@@ -512,7 +512,7 @@ enum RemoteLayout {
     static let volumeDown = RemoteFace("volumeDown", "音量 −", spoken: "音量を下げる")
     static let mute = RemoteFace("mute", "消音", glyph: .mute)
     static let volumeUp = RemoteFace("volumeUp", "音量 ＋", spoken: "音量を上げる")
-    static let satellite = RemoteFace("satellite", "スカパー！")
+    static let satellite = RemoteFace("satellite", "スカパー！\nプレミアム", spoken: "スカパー！プレミアム")
     static let link = RemoteFace("link", "ブラビアリンク")
     static let help = RemoteFace("help", "ヘルプ")
 

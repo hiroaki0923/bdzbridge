@@ -761,11 +761,12 @@ final class RemoteStateTests: XCTestCase {
         "recordings": "録画リスト", "tenKey": "10キー", "channelDown": "チャンネル −", "channelUp": "チャンネル ＋",
         "blue": "青", "red": "赤", "green": "緑", "yellow": "黄", "data": "d データ", "audio": "音声切換", "subtitles": "字幕",
         "record": "録画", "chapter": "チャプター書込み", "delete": "削除", "popUpMenu": "ポップアップ/メニュー",
-        "tray": "トレイ開閉", "volumeDown": "音量 −", "mute": "消音", "volumeUp": "音量 ＋", "satellite": "スカパー！",
+        "tray": "トレイ開閉", "volumeDown": "音量 −", "mute": "消音", "volumeUp": "音量 ＋", "satellite": "スカパー！\nプレミアム",
         "link": "ブラビアリンク", "help": "ヘルプ",
     ].merging((1...12).map { ("num\($0)", "\($0)") }, uniquingKeysWith: { first, _ in first })
     private static let spoken = ["channelDown": "チャンネルを戻す", "channelUp": "チャンネルを進める",
-                                 "volumeDown": "音量を下げる", "volumeUp": "音量を上げる"]
+                                 "volumeDown": "音量を下げる", "volumeUp": "音量を上げる",
+                                 "satellite": "スカパー！プレミアム"]
     private static let glyphs: [String: RemoteGlyph] = [
         "power": .power, "up": .up, "down": .down, "left": .left, "right": .right, "previous": .previous,
         "rewind": .rewind, "play": .play, "fastForward": .fastForward, "next": .next, "replay": .replay,
