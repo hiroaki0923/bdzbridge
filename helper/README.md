@@ -94,4 +94,4 @@ keyPassword=…
 
 ## 対応
 
-Android 7.0 以降の Android TV の BRAVIA に入ります。確かめたのは BRAVIA XRJ-65X95K（Android 12）だけです。入れ方は B（ADB）で確かめました。入れ方 A（Downloader）は、まだ確かめていません。
+Android 7.0 以降の Android TV の BRAVIA に入ります。2014年以前の BRAVIA と、その後の Android TV でない機種（W730C/W700C/W500C など）には入りません。Android 7.0 より前のテレビでは、入れようとすると断られます（ADB では `Requires newer sdk version`）。そのときは、テレビ本体のソフトウェアを更新してください。確かめたのは BRAVIA XRJ-65X95K（Android 12）だけです。入れ方は B（ADB）で確かめました。入れ方 A（Downloader）は、まだ確かめていません。
