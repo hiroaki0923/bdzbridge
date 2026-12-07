@@ -2927,6 +2927,51 @@ extension TVDriverTests {
         expectEqual(await bench.driver.press(try Self.remoteKey("Home")), .inStandby)
     }
 
+    /// The power key pressed wanting the television on, or in standby, by what the screen showed: the power is read
+    /// first, within the window too, and a television that is as wanted already is sent nothing, the key switching it
+    /// by turns. Wanted on and active, it says it is on, and the next key goes by the window that read opened; wanted
+    /// on and in standby, the key goes and switches it on. Wanted in standby and active, the key goes and switches it
+    /// off; wanted in standby and in standby, nothing goes.
+    func testThePowerKeyWantingThePowerSendsNothingToATelevisionThatIsAsWanted() async throws {
+        let power = try Self.remoteKey(TVDriver.powerKey), home = try Self.remoteKey("Home")
+        let on = await attached()
+        await on.television.turn("active")
+        var before = await on.television.calls.count
+        expectEqual(await on.driver.press(home), .pressed)
+        expectEqual(await on.driver.press(power, wanting: .on), .switchedOn)
+        expectEqual(await on.driver.press(home), .pressed)
+        expectEqual(await calls(of: on, since: before), [
+            "getPowerStatus cookie=no pin=no", "X_SendIRCC Home cookie=yes pin=no", "getPowerStatus cookie=no pin=no",
+            "X_SendIRCC Home cookie=yes pin=no",
+        ], "the power key went to a television on already, or was not read for within the window")
+        expectEqual(await on.television.power, "active")
+
+        let off = await attached()
+        before = await off.television.calls.count
+        expectEqual(await off.driver.press(power, wanting: .on), .pressed)
+        expectEqual(await calls(of: off, since: before),
+                    ["getPowerStatus cookie=no pin=no", "X_SendIRCC TvPower cookie=yes pin=no"])
+        expectEqual(await off.television.power, "active")
+
+        let toStandby = await attached()
+        await toStandby.television.turn("active")
+        before = await toStandby.television.calls.count
+        expectEqual(await toStandby.driver.press(home), .pressed)
+        expectEqual(await toStandby.driver.press(power, wanting: .standby), .pressed)
+        expectEqual(await calls(of: toStandby, since: before), [
+            "getPowerStatus cookie=no pin=no", "X_SendIRCC Home cookie=yes pin=no", "getPowerStatus cookie=no pin=no",
+            "X_SendIRCC TvPower cookie=yes pin=no",
+        ], "the power key was not read for within the window")
+        expectEqual(await toStandby.television.power, "standby")
+
+        let asleep = await attached()
+        before = await asleep.television.calls.count
+        expectEqual(await asleep.driver.press(power, wanting: .standby), .inStandby)
+        expectEqual(await calls(of: asleep, since: before), ["getPowerStatus cookie=no pin=no"],
+                    "the power key went to a television in standby already")
+        expectEqual(await asleep.television.power, "standby", "a television in standby already was switched on")
+    }
+
     /// A name the television's list does not hold is sent nothing, and the result says so; a listed name is sent
     /// by the code the list gave, whatever code the key handed in carries.
     func testAKeyTheTelevisionDoesNotListIsNotSent() async throws {

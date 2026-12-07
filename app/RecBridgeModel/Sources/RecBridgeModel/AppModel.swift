@@ -318,7 +318,8 @@ public final class AppModel {
             host: demo ? DemoRecorder.host : saved,
             session: SessionState(mac: demo ? DemoRecorder.mac : defaults.string(forKey: DefaultsKey.recorderMac),
                                   wirelessMac: demo ? nil : defaults.string(forKey: DefaultsKey.recorderWirelessMac)),
-            driver: RecorderDriver(busyRetryDelay: surroundings.busyRetryDelay),
+            driver: RecorderDriver(busyRetryDelay: surroundings.busyRetryDelay,
+                                   powerOnLimit: surroundings.recorderPowerOnLimit),
             environment: Self.nowhere)
         recorderHost = RecorderHost(link: recorder)
         // Anything else saved under these -- a type the app no longer offers, an order it has dropped -- is

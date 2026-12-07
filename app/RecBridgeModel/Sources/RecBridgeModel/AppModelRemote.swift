@@ -20,9 +20,11 @@ extension AppModel {
     /// Whether the screens offer the remote's button: there is a device to open it for.
     public var offersRemote: Bool { !remoteDevices.isEmpty }
 
-    /// A key of the recorder's remote (`RecorderHost.press`).
-    public func press(_ key: RecorderRemoteKey) async -> Pressed {
-        await recorderHost.press(key)
+    /// A key of the recorder's remote (`RecorderHost.press`), with what the reader wants of the power where it is
+    /// the power key: on where the screen showed the recorder in standby, standby where it showed it on, nil where
+    /// it showed neither (`RecorderDriver.press(_:wanting:)`).
+    public func press(_ key: RecorderRemoteKey, wanting: DevicePower? = nil) async -> Pressed {
+        await recorderHost.press(key, wanting: wanting)
     }
 
     /// The recorder switched on and then `key` pressed, once the reader has said yes to switching it on
@@ -31,10 +33,11 @@ extension AppModel {
         await recorderHost.switchOnAndPress(key)
     }
 
-    /// A key of the television's remote (`TVHost.press`), handed to the host of the television in play: with none,
-    /// nothing is sent, and the result says that the app is not connected.
-    public func press(_ key: TVRemoteKey) async -> Pressed {
-        await tvHost?.press(key) ?? .notDone(DeviceSlot.tv.notConnected)
+    /// A key of the television's remote (`TVHost.press`), with what the reader wants of the power where it is the
+    /// power key, as for the recorder (`TVDriver.press(_:wanting:)`), handed to the host of the television in play:
+    /// with none, nothing is sent, and the result says that the app is not connected.
+    public func press(_ key: TVRemoteKey, wanting: DevicePower? = nil) async -> Pressed {
+        await tvHost?.press(key, wanting: wanting) ?? .notDone(DeviceSlot.tv.notConnected)
     }
 
     /// The keys of the television's remote, as its last attach read them (`TVFacts.remoteKeys`): what a remote can

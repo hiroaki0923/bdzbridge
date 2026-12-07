@@ -6,10 +6,12 @@ import XCTest
 /// The remote as the reader works it (`RemoteState`), over the model's entries for it (`AppModelRemote.swift`): the
 /// devices it is offered for and the one it opens on, kept on the phone outside the demo and in memory in it; each
 /// page's buttons for the recorder and for televisions that list all their keys, fewer or none; the power read as
-/// it opens and the note it gives; the presses, one at a time with no more than ten waiting; what each press can come
-/// to, on either device; and the question before the recorder is switched on. Against the demo's recorder and
-/// television behind doors of the test's own (`KeyedRecorder`, `KeyedTelevision`). What a key does to a device, and
-/// what is sent for it, are the drivers', held in RecorderKit's tests.
+/// it opens and the note it gives, and a television's read again every few seconds while the remote is turned to it;
+/// the buttons that cannot be pressed, and the power's button that means what the screen shows; the presses, one at a
+/// time with no more than ten waiting; what each press can come to, on either device; and the question before the
+/// recorder is switched on. Against the demo's recorder and television behind doors of the test's own
+/// (`KeyedRecorder`, `KeyedTelevision`). What a key does to a device, and what is sent for it, are the drivers', held
+/// in RecorderKit's tests.
 @MainActor
 final class RemoteStateTests: XCTestCase {
     private static let key = "X_InputRemoteKey", status = "X_GetPlayStatus", power = "X_PowerControl"
@@ -285,7 +287,8 @@ final class RemoteStateTests: XCTestCase {
     // MARK: - the power, and what is said of it
 
     /// As the remote opens the power is read: nothing said of a device that is on, the standby line of one in
-    /// standby, with the buttons drawn fainter. On both devices.
+    /// standby. A television in standby has its buttons other than the power's subdued; a recorder in standby has
+    /// not, a press of one of them asking to switch it on. On both devices.
     func testTheRemoteOpensOnThePowerRead() async throws {
         let television = KeyedTelevision()
         let model = try await connected(KeyedRecorder(), television)
@@ -298,25 +301,248 @@ final class RemoteStateTests: XCTestCase {
         let inStandby = RemoteState(model: model)
         await inStandby.opened()
         XCTAssertEqual(inStandby.note, RemoteState.recorderInStandby)
-        XCTAssertTrue(inStandby.subdued)
+        XCTAssertFalse(inStandby.subdued, "a recorder in standby had its buttons subdued")
 
         inStandby.choose(.tv)
         try await until("the television's standby was never said") { inStandby.note == RemoteState.televisionInStandby }
         XCTAssertTrue(inStandby.subdued)
 
-        // Switched on with its own remote, the television takes a key, which says it is on.
         await television.television.turn("active")
-        try press("home", on: inStandby)
-        try await until("a key that went did not say the television was on") { inStandby.note == nil }
-        XCTAssertFalse(inStandby.subdued)
-        expectEqual(await television.keys, ["Home"])
-
         let active = RemoteState(model: model)
         XCTAssertEqual(active.device, .tv)
         await active.opened()
         XCTAssertNil(active.note)
         XCTAssertFalse(active.subdued)
         XCTAssertNil(active.progress)
+    }
+
+    /// A television in standby has its buttons other than the power's subdued: a press of one is sent nothing and
+    /// says nothing, and its power's button goes. A recorder in standby has none subdued: a press of one asks.
+    func testATelevisionInStandbyTakesItsPowersButtonAloneAndARecorderInStandbyAsks() async throws {
+        let recorder = KeyedRecorder(), television = KeyedTelevision()
+        let model = try await connected(recorder, television)
+        expectEqual(await model.press(.power), .pressed, "the recorder was not put into standby")
+        let remote = RemoteState(model: model, poll: .seconds(60))
+        await remote.opened()
+        XCTAssertEqual(remote.note, RemoteState.recorderInStandby)
+        XCTAssertFalse(remote.subdued, "a recorder in standby had its buttons subdued")
+        try press("home", on: remote)
+        try await until("a key on the recorder in standby did not ask") { remote.isAsking }
+        remote.askClosed()
+
+        remote.choose(.tv)
+        try await until("the television's standby was never said") { remote.subdued }
+        let heard = await television.heard.count
+        try press("home", "volumeUp", "num1", on: remote)
+        try await Task.sleep(for: .milliseconds(300))
+        expectEqual(await television.heard.count, heard, "a press of a subdued button reached the television")
+        XCTAssertNil(remote.failure, "a press of a subdued button said something")
+        XCTAssertEqual(remote.note, RemoteState.televisionInStandby)
+        try press("power", on: remote)
+        try await until("the power's button never reached the television") { await television.keys == ["TvPower"] }
+    }
+
+    /// While the remote is turned to a television its power is read again every `poll`, quietly: switched on behind
+    /// the remote's back, with its own remote, the television has its buttons back, and switched off, loses them.
+    /// A read with no clear answer keeps what was known.
+    func testATelevisionsPowerIsFollowedWhileTheRemoteIsTurnedToIt() async throws {
+        let television = KeyedTelevision()
+        let model = try await connected(KeyedRecorder(), television)
+        let remote = RemoteState(model: model, poll: .milliseconds(50))
+        remote.choose(.tv)
+        await remote.opened()
+        try await until("the television's standby was never said") { remote.subdued }
+
+        await television.television.turn("active")
+        try await until("the television switched on was never followed") { !remote.subdued && remote.note == nil }
+        await television.television.turn("standby")
+        try await until("the television switched off was never followed") {
+            remote.subdued && remote.note == RemoteState.televisionInStandby
+        }
+
+        // One read lost, and the read after it held, so that nothing says the power meanwhile.
+        await television.hold("getPowerStatus")
+        try await until("the power was never read again") { await television.holding == 1 }
+        await television.silenceNext("getPowerStatus")
+        let reads = await television.heard.filter { $0 == "getPowerStatus" }.count
+        await television.letTheFirstGo()
+        try await until("the read after the lost one never came") {
+            let read = await television.heard.filter { $0 == "getPowerStatus" }.count
+            let holding = await television.holding
+            return read == reads + 1 && holding == 1
+        }
+        XCTAssertEqual(remote.power, .standby, "a read with no clear answer took what was known away")
+        XCTAssertTrue(remote.subdued)
+        await television.letGo()
+        remote.closed()
+    }
+
+    /// The recorder's power is not read over and over: turned to the recorder, the remote reads it as it opens and
+    /// nothing more, and nothing of the television's; turned to the television, it reads the television's again
+    /// and again; turned back, it reads the recorder's once, and the television's no more.
+    func testNoPowerIsReadAgainAndAgainWhileTheRemoteIsTurnedToTheRecorder() async throws {
+        let recorder = KeyedRecorder(), television = KeyedTelevision()
+        let model = try await connected(recorder, television)
+        func recorderReads() async -> Int { await recorder.heard.filter { $0 == Self.status }.count }
+        func televisionReads() async -> Int { await television.heard.filter { $0 == "getPowerStatus" }.count }
+        let remote = RemoteState(model: model, poll: .milliseconds(50))
+        let recorderBefore = await recorderReads(), televisionBefore = await televisionReads()
+        await remote.opened()
+        try await Task.sleep(for: .milliseconds(500))
+        expectEqual(await recorderReads(), recorderBefore + 1, "the recorder's power was read again and again")
+        expectEqual(await televisionReads(), televisionBefore, "the television's power was read for the recorder")
+
+        remote.choose(.tv)
+        try await until("the television's power was never read again and again") {
+            await televisionReads() >= televisionBefore + 3
+        }
+        remote.choose(.recorder)
+        try await until("the recorder's power was not read as it was chosen") {
+            await recorderReads() == recorderBefore + 2
+        }
+        // A read of the television's may have been out as the remote was turned away.
+        try await Task.sleep(for: .milliseconds(100))
+        let televisionAfter = await televisionReads()
+        try await Task.sleep(for: .milliseconds(500))
+        expectEqual(await televisionReads(), televisionAfter, "the television's power was read for the recorder")
+        expectEqual(await recorderReads(), recorderBefore + 2, "the recorder's power was read again and again")
+        remote.closed()
+    }
+
+    /// The reads every `poll` end with the opening: once the remote has closed, and once the screen has let go of
+    /// the state, which the reads do not keep.
+    func testTheTelevisionsPowerIsReadNoMoreOnceTheRemoteIsClosedOrLetGoOf() async throws {
+        let television = KeyedTelevision()
+        let model = try await connected(KeyedRecorder(), television)
+        func reads() async -> Int { await television.heard.filter { $0 == "getPowerStatus" }.count }
+
+        let closing = RemoteState(model: model, poll: .milliseconds(50))
+        closing.choose(.tv)
+        await closing.opened()
+        var before = await reads()
+        try await until("the television's power was never read again") { await reads() >= before + 2 }
+        closing.closed()
+        try await Task.sleep(for: .milliseconds(100))
+        before = await reads()
+        try await Task.sleep(for: .milliseconds(500))
+        expectEqual(await reads(), before, "the television's power was read once the remote had closed")
+
+        var held: RemoteState? = RemoteState(model: model, poll: .milliseconds(50))
+        weak var letGo = held
+        held?.choose(.tv)
+        await held?.opened()
+        before = await reads()
+        try await until("the television's power was never read again") { await reads() >= before + 2 }
+        held = nil
+        try await until("the reads kept the state") { letGo == nil }
+        before = await reads()
+        try await Task.sleep(for: .milliseconds(500))
+        expectEqual(await reads(), before, "the television's power was read once the state was let go of")
+    }
+
+    /// The power's button means what the screen shows, and the television's power is read before anything is sent:
+    /// shown in standby and in standby, it is switched on; shown in standby and on, by its own remote, it is sent
+    /// nothing; shown on and on, it is switched off; shown on and in standby, by its own remote, it is sent nothing.
+    /// What the screen shows after is what the television is.
+    func testATelevisionsPowerButtonMeansWhatTheScreenShows() async throws {
+        let television = KeyedTelevision()
+        let model = try await connected(KeyedRecorder(), television)
+        let remote = RemoteState(model: model, settle: .milliseconds(100), poll: .seconds(60))
+        remote.choose(.tv)
+        await remote.opened()
+        try await until("the television's standby was never said") { remote.power == .standby }
+
+        try press("power", on: remote)
+        try await until("the television switched on was never said to be") { remote.power == .on }
+        expectEqual(await television.keys, ["TvPower"])
+        expectEqual(await television.television.power, "active")
+
+        await television.television.turn("standby")
+        try press("power", on: remote)
+        try await until("the television in standby already was never said to be") { remote.power == .standby }
+        XCTAssertEqual(remote.note, RemoteState.televisionInStandby)
+        XCTAssertNil(remote.failure)
+        expectEqual(await television.keys, ["TvPower"], "a television in standby already was pressed its power key")
+        expectEqual(await television.television.power, "standby")
+
+        await television.television.turn("active")
+        try press("power", on: remote)
+        try await until("the television on already was never said to be") { remote.power == .on }
+        XCTAssertNil(remote.note)
+        XCTAssertFalse(remote.subdued)
+        expectEqual(await television.keys, ["TvPower"], "a television on already was pressed its power key")
+        expectEqual(await television.television.power, "active")
+
+        try press("power", on: remote)
+        try await until("the television switched off was never said to be") { remote.power == .standby }
+        expectEqual(await television.keys, ["TvPower", "TvPower"])
+        expectEqual(await television.television.power, "standby")
+    }
+
+    /// The same on the recorder, whose power is read only as the remote opens and after its power's button: shown on
+    /// and on, it is switched off; shown in standby and switched on meanwhile, it is sent nothing; shown on and put
+    /// in standby meanwhile, it is sent nothing, and no question goes up; shown in standby and in standby, it is
+    /// switched on.
+    func testTheRecordersPowerButtonMeansWhatTheScreenShows() async throws {
+        let recorder = KeyedRecorder()
+        let model = try await connected(recorder)
+        func switchingsOn() async -> Int { await recorder.heard.filter { $0 == Self.power }.count }
+        let remote = RemoteState(model: model, settle: .milliseconds(100))
+        await remote.opened()
+        XCTAssertEqual(remote.power, .on)
+
+        try press("power", on: remote)
+        try await until("the recorder switched off was never said to be") { remote.power == .standby }
+        expectEqual(await recorder.keys, ["POWER"])
+        expectFalse(await recorder.isOn)
+
+        expectEqual(await model.press(.power, wanting: .on), .switchedOn, "the recorder was not switched on")
+        let switchedOn = await switchingsOn()
+        try press("power", on: remote)
+        try await until("the recorder on already was never said to be") { remote.power == .on }
+        expectEqual(await switchingsOn(), switchedOn, "a recorder on already was switched on")
+        expectEqual(await recorder.keys, ["POWER"], "a recorder on already was pressed its power key")
+        expectTrue(await recorder.isOn)
+
+        expectEqual(await model.press(.power), .pressed, "the recorder was not put into standby")
+        try press("power", on: remote)
+        try await until("the recorder in standby already was never said to be") { remote.power == .standby }
+        XCTAssertFalse(remote.isAsking)
+        XCTAssertNil(remote.failure)
+        XCTAssertEqual(remote.note, RemoteState.recorderInStandby)
+        expectEqual(await recorder.keys, ["POWER", "POWER"], "a recorder in standby already was pressed its power key")
+        expectEqual(await switchingsOn(), switchedOn, "a recorder in standby already was switched on")
+
+        try press("power", on: remote)
+        try await until("the recorder switched on was never said to be") { remote.power == .on }
+        expectEqual(await switchingsOn(), switchedOn + 1)
+        expectTrue(await recorder.isOn)
+        XCTAssertNil(remote.failure)
+    }
+
+    /// A recorder its power's button switched on that has not said it is on by the end of the wait is said not to
+    /// have come on, and no question goes up.
+    func testARecorderThatDoesNotComeOnForThePowersButtonIsSaidNotTo() async throws {
+        let recorder = KeyedRecorder()
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        bench.recorderPowerOnLimit = 0.5
+        let model = bench.model(recorder: recorder)
+        await model.start()
+        try await untilConnected(model)
+        expectEqual(await model.press(.power), .pressed, "the recorder was not put into standby")
+        let remote = RemoteState(model: model)
+        await remote.opened()
+        XCTAssertEqual(remote.power, .standby)
+
+        // Taken, and the demo's recorder never told: it stays in standby.
+        await recorder.answerNext(Self.power, with: .result("<power><powerstatus>on</powerstatus></power>"))
+        try press("power", on: remote)
+        try await until("the recorder's answer never came") { remote.failure != nil }
+        XCTAssertEqual(remote.failure, RemoteState.didNotComeOn)
+        XCTAssertEqual(remote.power, .standby)
+        XCTAssertFalse(remote.isAsking)
+        expectFalse(await recorder.isOn)
     }
 
     // MARK: - the presses
@@ -365,13 +591,14 @@ final class RemoteStateTests: XCTestCase {
         try await until("the question never went up") { remote.isAsking }
         XCTAssertNil(remote.failure, "the question went up over what went wrong before")
         XCTAssertEqual(remote.note, RemoteState.recorderInStandby)
-        XCTAssertTrue(remote.subdued)
+        XCTAssertFalse(remote.subdued, "a recorder in standby had its buttons subdued")
         try press("down", on: remote)
 
         let before = await recorder.heard.count
         remote.confirmSwitchOn()
         XCTAssertFalse(remote.isAsking)
         XCTAssertTrue(remote.holdsKeys)
+        XCTAssertTrue(remote.subdued, "the keys held were not subdued")
         try press("back", on: remote)
         try await until("the recorder's line was never said") { remote.progress != nil }
         XCTAssertTrue(remote.progress?.contains("電源を入れています") == true, remote.progress ?? "")
@@ -426,9 +653,9 @@ final class RemoteStateTests: XCTestCase {
     }
 
     /// What the recorder's keys come to: one turned down says why and drops what waited behind it; one that goes
-    /// takes what went wrong away; the power key on a recorder that is on switches it off, and its power, not known
-    /// after it, is read again a moment later; on one known to be in standby it switches it on, the recorder's line
-    /// said while the sheet waits, and the recorder is on.
+    /// takes what went wrong away; the power key on a recorder that is on, read for first, switches it off, and its
+    /// power, not known after it, is read again a moment later; on one known to be in standby it switches it on,
+    /// the recorder's line said while the sheet waits, and the recorder is on.
     func testWhatTheRecordersKeysComeTo() async throws {
         let recorder = KeyedRecorder()
         let model = try await connected(recorder)
@@ -452,15 +679,15 @@ final class RemoteStateTests: XCTestCase {
         try await until("the power was never read again after the power key") {
             remote.note == RemoteState.recorderInStandby
         }
-        XCTAssertTrue(remote.subdued)
+        XCTAssertFalse(remote.subdued, "a recorder in standby had its buttons subdued")
         expectEqual(await recorder.keys.last, "POWER")
-        expectEqual(await recorder.heard.filter { $0 == Self.status }.count, reads + 1,
-                    "the power was read before the power key, or more than once after it")
+        expectEqual(await recorder.heard.filter { $0 == Self.status }.count, reads + 2,
+                    "the power was not read before the power key, or was read more than once after it")
 
         try press("power", on: remote)
         try await until("the recorder's line was never said") { remote.progress != nil }
-        try await until("the recorder was never said to be on") { !remote.subdued }
-        XCTAssertNil(remote.note)
+        try await until("the recorder was never said to be on") { remote.note == nil }
+        XCTAssertEqual(remote.power, .on)
         XCTAssertNil(remote.progress)
         expectTrue(await recorder.heard.contains(Self.power), "the recorder was not switched on")
         expectEqual(await recorder.keys.filter { $0 == "POWER" }.count, 1, "the power key was sent to it in standby")
@@ -493,25 +720,30 @@ final class RemoteStateTests: XCTestCase {
         XCTAssertNil(remote.progress)
         XCTAssertNotNil(model.recorderBusy, "the line of other work went with the key")
 
+        // Opened on the recorder in standby, so that its power's button switches it on.
         expectEqual(await model.press(.power), .pressed, "the recorder was not put into standby")
+        let inStandby = RemoteState(model: model)
+        await inStandby.opened()
         await recorder.hold(Self.power)
-        try press("power", on: remote)
+        try press("power", on: inStandby)
         try await until("the recorder was never switched on") { await recorder.holding == 1 }
-        XCTAssertNotNil(remote.progress, "the recorder's line was not said while its power's button was out")
-        XCTAssertEqual(remote.progress, model.recorderBusy)
-        remote.choose(.tv)
-        XCTAssertNil(remote.progress, "the recorder's line was said on the television's remote")
-        remote.choose(.recorder)
-        XCTAssertNotNil(remote.progress, "the power's button still out was not waited on")
+        XCTAssertNotNil(inStandby.progress, "the recorder's line was not said while its power's button was out")
+        XCTAssertEqual(inStandby.progress, model.recorderBusy)
+        inStandby.choose(.tv)
+        XCTAssertNil(inStandby.progress, "the recorder's line was said on the television's remote")
+        inStandby.choose(.recorder)
+        XCTAssertNotNil(inStandby.progress, "the power's button still out was not waited on")
         await recorder.letGo()
-        try await until("the power's button never came back") { remote.progress == nil }
+        try await until("the power's button never came back") { inStandby.progress == nil }
         expectTrue(await recorder.isOn, "the recorder was not switched on")
 
-        remote.choose(.tv)
-        await television.hold("getPowerStatus")
-        try press("volumeUp", on: remote)
-        try await until("the key's power read never reached the television") { await television.holding >= 1 }
-        XCTAssertNil(remote.progress, "the recorder's line was said for a press out to the television")
+        await television.television.turn("active")
+        inStandby.choose(.tv)
+        try await until("the television was never read to be on") { inStandby.power == .on }
+        await television.hold(KeyedTelevision.key)
+        try press("volumeUp", on: inStandby)
+        try await until("the key never reached the television") { await television.holding >= 1 }
+        XCTAssertNil(inStandby.progress, "the recorder's line was said for a press out to the television")
         await television.letGo()
         endARecorderLine(line, on: model)
     }
@@ -554,8 +786,8 @@ final class RemoteStateTests: XCTestCase {
     }
 
     /// What a television's keys come to: in standby, a key is not sent and what waited behind it is dropped, which
-    /// the note says; the power key goes, its power is read again a moment later and found on; a key then goes; one
-    /// met by silence is said as an instruction's.
+    /// the note says; the power key, read for first, goes, and its power is read again a moment later and found on;
+    /// a key then goes; one met by silence is said as an instruction's.
     func testWhatATelevisionsKeysComeTo() async throws {
         let television = KeyedTelevision()
         let model = try await connected(KeyedRecorder(), television)
@@ -578,8 +810,9 @@ final class RemoteStateTests: XCTestCase {
         try await until("the power key never reached the television") { await television.keys == ["TvPower"] }
         let asked = await television.heard.dropFirst(before)
             .filter { $0 == "getPowerStatus" || $0 == KeyedTelevision.key }
-        XCTAssertEqual(asked, ["getPowerStatus", KeyedTelevision.key],
-                       "what waited behind a key the television in standby was not sent was sent")
+        XCTAssertEqual(asked, ["getPowerStatus", "getPowerStatus", KeyedTelevision.key],
+                       "what waited behind a key the television in standby was not sent was sent, or the power key "
+                       + "was not read for")
 
         try await until("the power was never read again after the power key") {
             await television.heard.last == "getPowerStatus"
@@ -628,7 +861,8 @@ final class RemoteStateTests: XCTestCase {
         let recorder = KeyedRecorder(), television = KeyedTelevision()
         let model = try await connected(recorder, television)
         await television.television.turn("active")
-        let remote = RemoteState(model: model, settle: .seconds(1))
+        // No read every few seconds while it is turned to the television, which this counts the reads of.
+        let remote = RemoteState(model: model, settle: .seconds(1), poll: .seconds(60))
         await remote.opened()
 
         await recorder.answerNext(Self.key, with: .fault(803))
@@ -678,7 +912,7 @@ final class RemoteStateTests: XCTestCase {
         expectEqual(await model.press(.power), .pressed, "the recorder was not put into standby")
         let remote = RemoteState(model: model)
         await remote.opened()
-        XCTAssertTrue(remote.subdued)
+        XCTAssertEqual(remote.note, RemoteState.recorderInStandby)
 
         await recorder.hold(Self.power)
         try press("power", on: remote)
@@ -692,7 +926,7 @@ final class RemoteStateTests: XCTestCase {
         expectEqual(await recorder.heard.filter { $0 == Self.power }.count, 1)
         expectEqual(await recorder.keys, ["POWER", "HOME"], "a second press of the power was sent")
         expectTrue(await recorder.isOn, "the recorder switched on was switched off again")
-        XCTAssertFalse(remote.subdued)
+        XCTAssertEqual(remote.power, .on)
 
         // Waiting behind another key, as well: the recorder, on, is switched off once, and not on again.
         await recorder.hold(Self.key)
@@ -724,6 +958,8 @@ final class RemoteStateTests: XCTestCase {
         try await until("the power key never reached the television") { await television.holding == 1 }
         try press("power", on: tvRemote)
         await television.letGo()
+        // Its other buttons subdued until the power key has come back, the television having been in standby.
+        try await until("the power key never came back") { !tvRemote.subdued }
         try press("home", on: tvRemote)
         try await until("the key after the power never went") {
             let keys = await television.keys

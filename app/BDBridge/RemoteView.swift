@@ -162,6 +162,9 @@ struct RemoteView: View {
                 Text(RemoteState.askMessage)
             }
             .task { await state.opened() }
+            // Closed, a television's power is read no more from here, rather than from whenever the sheet or the
+            // popover lets go of the state.
+            .onDisappear { state.closed() }
         }
     }
 
@@ -299,9 +302,9 @@ struct RemoteView: View {
             KeyFace(face: face, roomy: typeSize.isAccessibilitySize)
         }
         .buttonStyle(KeyStyle(tint: face.tint))
-        // Fainter while the device is in standby, and pressable all the same: a press says what it comes to.
-        .opacity(state.subdued ? 0.45 : 1)
-        .disabled(state.holdsKeys)
+        // Held back exactly while the state says the keys cannot be pressed, and drawn faint by its style for that
+        // alone, so that a faint key is never one that can be pressed.
+        .disabled(state.subdued)
         .accessibilityLabel(face.spoken)
         .accessibilityIdentifier("remote-key-" + face.id)
     }
@@ -358,7 +361,8 @@ private struct KeyFace: View {
 }
 
 /// A button of the remote: as wide as its share of the row, at least 48 points high, rounded, on the system's
-/// secondary fill or in its colour, darker and a little smaller while it is held down.
+/// secondary fill or in its colour, darker and a little smaller while it is held down, and faint while it is held
+/// back, which is the only time it is faint.
 private struct KeyStyle: ButtonStyle {
     let tint: RemoteTint?
 

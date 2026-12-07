@@ -62,6 +62,16 @@ public enum RemotePage: String, CaseIterable, Sendable {
 /// what each press comes to and what is said of it are here, where a test can hold them. What a key does to a device
 /// and what is sent for it are the drivers' (`AppModel.press`).
 ///
+/// A button is drawn faint exactly when it cannot be pressed (`subdued`, `holdsKeys`), so that what the screen shows
+/// is what a press does: a television known to be in standby has only its power's button, and a recorder in
+/// standby keeps all of its own, a press of one asking to switch it on. What the screen shows of the power follows
+/// the device: a television's is read again every few seconds while the remote is open and turned to it (`opened`),
+/// so that one switched on or off with its own remote has its buttons back, or loses them, within seconds. The
+/// recorder's is not: its buttons do not depend on it, and a recorder that has gone to sleep is not to be asked over
+/// and over. Since what the screen shows can still be a moment old, the power's button means what it shows -- switch
+/// on where it shows the device in standby, switch off where it shows it on -- and the driver reads the power before
+/// it sends anything, and sends nothing to a device that is as wanted already.
+///
 /// The buttons are those Sony's own app offers for each device, a device's own only: the recorder has every key of
 /// its table (`RecorderRemoteKey.all`), and a television the keys its list gave at its last attach
 /// (`AppModel.tvRemoteKeys`). The devices are named in the picker as the screens name them elsewhere
@@ -72,6 +82,10 @@ public final class RemoteState {
     @ObservationIgnored private let model: AppModel
     /// How long after the power key the power is read again: a device takes a moment to say it has changed.
     @ObservationIgnored private let settle: Duration
+    /// How often a television's power is read again while the remote is open and turned to it.
+    @ObservationIgnored private let poll: Duration
+    /// The reads of a television's power every `poll`, from the opening until the remote closes (`follow`).
+    @ObservationIgnored private var following: Task<Void, Never>?
 
     /// The page of buttons on screen.
     public var page = RemotePage.basic
@@ -86,7 +100,8 @@ public final class RemoteState {
     /// The recorder's key the question is up for: the recorder said it was in standby, and nothing was sent.
     private var askingFor: RecorderRemoteKey?
     /// Set from 電源を入れる under the question until the recorder's answer comes back, the key going once the
-    /// recorder is on: a press meanwhile is dropped, being for a recorder that is not on yet.
+    /// recorder is on: a press meanwhile is dropped, being for a recorder that is not on yet. Every button cannot be
+    /// pressed meanwhile, the power's among them, which the screens draw faint and hold back by this.
     public private(set) var holdsKeys = false
     /// Set from 電源を入れる until the recorder's answer comes back: the sheet waits for the recorder to come on.
     private var waitingForPower = false
@@ -106,10 +121,11 @@ public final class RemoteState {
     /// down, or pressed over and over against a device that does not answer, is not sent for long after.
     static let mostWaiting = 10
 
-    /// `settle` is short only in the tests, which have no seconds to wait.
-    public init(model: AppModel, settle: Duration = .seconds(3)) {
+    /// `settle` and `poll` are short only in the tests, which have no seconds to wait.
+    public init(model: AppModel, settle: Duration = .seconds(3), poll: Duration = .seconds(5)) {
         self.model = model
         self.settle = settle
+        self.poll = poll
         let saved = model.lastRemoteDevice
         chosen = saved.flatMap { model.remoteDevices.contains($0) ? $0 : nil }
     }
@@ -143,9 +159,22 @@ public final class RemoteState {
         Task { await readThePower() }
     }
 
-    /// The remote has opened: the power of the device it is turned to is read, quietly (`AppModel.power(of:)`).
+    /// The remote has opened: the power of the device it is turned to is read, quietly (`AppModel.power(of:)`), and
+    /// from then on, until the remote closes, a television's every `poll` while it is turned to one (`follow`). The
+    /// screen calls this in a task of the opening's, which it cancels as the remote goes: cancelled before the first
+    /// read is back, the reads every `poll` do not begin.
     public func opened() async {
         await readThePower()
+        guard !Task.isCancelled else { return }
+        follow()
+    }
+
+    /// The remote has closed: the power is not read again until it opens again. Nothing else changes: a press
+    /// already handed to it goes on. A screen that lets go of the state as the remote closes ends the reads by that
+    /// as well, the reads holding the state no more than the screen does.
+    public func closed() {
+        following?.cancel()
+        following = nil
     }
 
     // MARK: - the buttons
@@ -197,12 +226,16 @@ public final class RemoteState {
         return model.recorderBusy
     }
 
-    /// Whether the device is known to be in standby, for the screens to draw the buttons other than the power's
-    /// fainter. They stay pressable: a press says what it comes to.
-    public var subdued: Bool { power == .standby }
+    /// Whether the buttons other than the power's cannot be pressed, which the screens draw faint and hold back by
+    /// this alone, so that a faint button is one that cannot be pressed and a button that can is never faint: while
+    /// the remote is turned to a television known to be in standby, which is sent nothing but its power key, and
+    /// while the keys are held after 電源を入れる (`holdsKeys`, which holds the power's button too). Not for a
+    /// recorder in standby, whose buttons ask to switch it on.
+    public var subdued: Bool { holdsKeys || (device == .tv && power == .standby) }
 
-    /// The power the device the remote is turned to is known to have, nil while it is not.
-    private var power: DevicePower? {
+    /// The power the device the remote is turned to is known to have, nil while it is not: what the screen shows of
+    /// it, by the note and the buttons, and what the power's button means.
+    var power: DevicePower? {
         guard let known, known.device == device else { return nil }
         return known.power
     }
@@ -249,22 +282,34 @@ public final class RemoteState {
 
     /// A button pressed, for the device the remote is turned to now, which it goes to whatever is chosen after.
     /// Presses go one at a time, in the order pressed: up to `mostWaiting` wait behind the one being sent, and a
-    /// press beyond them is dropped. So is a press while the keys are held or the question is up, and one of a
-    /// button the device does not have. So is a press of the power's button for a device a press of it is being
+    /// press beyond them is dropped. So is a press while the keys are held or the question is up, one of a button the
+    /// device does not have, and one of a button other than the power's while they are subdued (`subdued`): nothing
+    /// is sent for it, and nothing said. So is a press of the power's button for a device a press of it is being
     /// sent to or waits for: on a recorder in standby the first switches it on and waits seconds for it, and a
     /// second, waiting behind it, would go out once the recorder is on and switch it off again.
+    ///
+    /// The power's button means what the screen shows as it is pressed: switch on where it shows the device in
+    /// standby, switch off where it shows it on. That goes with the press to the driver (`AppModel.press`), which
+    /// reads the power before it sends anything and sends nothing to a device that is as wanted already; where the
+    /// screen shows no power, nothing is wanted, and the driver goes by what it reads.
     ///
     /// What a press comes to, said of the device only while it is still the one chosen:
     /// - pressed: what went wrong before goes. A key other than the power's says the device is on. After the power's
     ///   the power is not known, and is read once more `settle` later, unless a press has said it by then.
-    /// - in standby: what waits is dropped. A recorder is in standby, and the question goes up for the key, which
-    ///   takes down what went wrong before; a television is in standby, which the note says.
-    /// - switched on: the recorder is on.
+    /// - in standby: what waits is dropped, and the device is in standby. For a recorder's key other than the
+    ///   power's, the question goes up for the key, which takes down what went wrong before; a television is in
+    ///   standby, which the note says. For the power's button no question goes up: where it was pressed wanting the
+    ///   device in standby, nothing more is said and what went wrong before goes; otherwise the recorder, switched
+    ///   on, had not come on by the end of the wait, which is said.
+    /// - switched on: the device is on.
     /// - not listed: the television has no such key, which is said; what waits goes on.
     /// - not done: what waits is dropped, and why is said.
     public func press(_ face: RemoteFace) {
         guard !holdsKeys, !isAsking, let device, let key = key(for: face, on: device) else { return }
-        let press = Press(key: key, isPower: face.id == RemoteLayout.power.id, turn: turn)
+        let isPower = face.id == RemoteLayout.power.id
+        guard isPower || !subdued else { return }
+        let wanting: DevicePower? = isPower ? power.map { $0 == .standby ? .on : .standby } : nil
+        let press = Press(key: key, isPower: isPower, wanting: wanting, turn: turn)
         if press.isPower, ([beingSent].compactMap { $0 } + waiting).contains(where: {
             $0.isPower && $0.device == press.device
         }) { return }
@@ -276,11 +321,12 @@ public final class RemoteState {
         Task { await sendInTurn() }
     }
 
-    /// One press, as it waits its turn: the key, for the device it was pressed for, and the choice it was pressed
-    /// under.
+    /// One press, as it waits its turn: the key, for the device it was pressed for, what the power's button wanted
+    /// of the power by what the screen showed as it was pressed, and the choice it was pressed under.
     private struct Press {
         let key: Key
         let isPower: Bool
+        let wanting: DevicePower?
         let turn: Int
 
         var device: DeviceSlot {
@@ -311,8 +357,8 @@ public final class RemoteState {
         while let press = beingSent {
             let came: Pressed
             switch press.key {
-            case .recorder(let key): came = await model.press(key)
-            case .television(let key): came = await model.press(key)
+            case .recorder(let key): came = await model.press(key, wanting: press.wanting)
+            case .television(let key): came = await model.press(key, wanting: press.wanting)
             }
             take(came, of: press)
             beingSent = waiting.isEmpty ? nil : waiting.removeFirst()
@@ -334,7 +380,9 @@ public final class RemoteState {
         case .inStandby:
             waiting = []
             say(.standby, of: press.device)
-            if case .recorder(let key) = press.key {
+            if press.isPower {
+                failure = press.device == .recorder && press.wanting != .standby ? Self.didNotComeOn : nil
+            } else if case .recorder(let key) = press.key {
                 failure = nil
                 askingFor = key
             }
@@ -358,13 +406,31 @@ public final class RemoteState {
     }
 
     /// Reads the power of the device the remote is turned to, and keeps what it says, unless another device has been
-    /// chosen or a press has said what the power is meanwhile.
+    /// chosen or a press has said what the power is meanwhile. A read with no clear answer leaves what is known as it
+    /// was, so that one answer lost does not take a television's buttons away, or give them back.
     private func readThePower() async {
         guard let device else { return }
         let turn = self.turn, said = powerSaid
-        let read = await model.power(of: device)
-        guard turn == self.turn, said == powerSaid, device == self.device else { return }
-        known = read.map { (device: device, power: $0) }
+        guard let read = await model.power(of: device),
+              turn == self.turn, said == powerSaid, device == self.device else { return }
+        known = (device: device, power: read)
+    }
+
+    /// Reads a television's power every `poll` from now until the remote closes or the state is let go of, while
+    /// the remote is turned to a television and nothing pressed is out to it or held, a press saying the power
+    /// itself. Each read goes as any other (`readThePower`). The loop holds the state only for the length of a read,
+    /// so that a screen that lets go of the state ends it as well.
+    private func follow() {
+        guard following == nil else { return }
+        let poll = self.poll
+        following = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: poll)
+                guard !Task.isCancelled, let remote = self else { return }
+                guard remote.device == .tv, remote.beingSent == nil, !remote.holdsKeys else { continue }
+                await remote.readThePower()
+            }
+        }
     }
 
     /// Reads the power once more, `settle` from now, if the same device is still chosen and no press has said what
@@ -396,7 +462,8 @@ public final class RemoteState {
     public static let askMessage = "電源が入ってから、押したボタンを送ります。"
     public static let confirmLabel = "電源を入れる"
 
-    /// Said when the recorder had not said it was on by the end of the wait after 電源を入れる.
+    /// Said when the recorder had not said it was on by the end of the wait after 電源を入れる, or after the power's
+    /// button that switched it on.
     public static let didNotComeOn = "レコーダーの電源が入りませんでした。"
 
     /// Said when the television's list holds no key of the button pressed, and nothing was sent (`Pressed.notListed`).

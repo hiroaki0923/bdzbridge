@@ -1795,10 +1795,11 @@ extension AndroidBridgeTests {
 
 extension AndroidBridgeTests {
     /// The remote's window on `app`'s model, its power read again a moment after the power's button rather than the
-    /// three seconds the app gives a device (`RemoteState.init(model:settle:)`).
+    /// three seconds the app gives a device, and a television's every `poll` rather than every five seconds
+    /// (`RemoteState.init(model:settle:poll:)`).
     @MainActor
-    private func remote(_ app: RecBridgeApp) -> RemoteWindow {
-        RemoteWindow(RemoteState(model: app.model, settle: .milliseconds(200)))
+    private func remote(_ app: RecBridgeApp, poll: Duration = .seconds(5)) -> RemoteWindow {
+        RemoteWindow(RemoteState(model: app.model, settle: .milliseconds(200), poll: poll))
     }
 
     /// A block's kind, as the window names it.
@@ -1885,9 +1886,9 @@ extension AndroidBridgeTests {
     }
 
     /// The power's button puts the demo's recorder in standby, which the line says once its power has been read again,
-    /// the keys drawn fainter. A key then asks before the recorder is switched on: キャンセル sends nothing and the key
-    /// asks again; 電源を入れる holds the keys until the recorder is on, and the line goes. Closed after its yes, the
-    /// question is not undone.
+    /// the keys still enabled. A key then asks before the recorder is switched on: キャンセル sends nothing and the key
+    /// asks again; 電源を入れる holds the keys, subdued, until the recorder is on, and the line goes. Closed after its
+    /// yes, the question is not undone.
     @MainActor
     func testTheRecordersPowerAndTheQuestionBeforeItIsSwitchedOn() async throws {
         let app = await demo()
@@ -1897,7 +1898,7 @@ extension AndroidBridgeTests {
 
         await window.press("power")
         let standby = await until(window.read, tries: 400) { $0.note == RemoteState.recorderInStandby.asABody }
-        XCTAssertTrue(standby.subdued)
+        XCTAssertFalse(standby.subdued, "the keys of a recorder in standby were not enabled")
         XCTAssertTrue(standby.failure.isEmpty)
         XCTAssertFalse(standby.holdsKeys, "the keys were held for a recorder in standby")
 
@@ -1906,7 +1907,8 @@ extension AndroidBridgeTests {
         await window.askClosed()
         let declined = await window.read()
         XCTAssertFalse(declined.asking)
-        XCTAssertTrue(declined.subdued, "キャンセル switched the recorder on")
+        XCTAssertEqual(declined.note, RemoteState.recorderInStandby.asABody, "キャンセル switched the recorder on")
+        XCTAssertFalse(declined.subdued)
         await window.press("home")
         _ = await until(window.read, tries: 400) { $0.asking }
 
@@ -1915,6 +1917,7 @@ extension AndroidBridgeTests {
         let switching = await window.read()
         XCTAssertFalse(switching.asking)
         XCTAssertTrue(switching.holdsKeys, "a close after 電源を入れる undid it")
+        XCTAssertTrue(switching.subdued, "the keys held were not subdued")
         let on = await until(window.read, tries: 2400) { !$0.holdsKeys }
         XCTAssertTrue(on.failure.isEmpty, on.failure)
         XCTAssertTrue(on.note.isEmpty, on.note)
@@ -1929,7 +1932,9 @@ extension AndroidBridgeTests {
 
     /// With the demo's television added, the remote offers both, the recorder first; turned to the television its
     /// buttons are the television's -- the volume, and not the recorder's オプション -- and its power's button puts it
-    /// in standby, which the line says. The choice is the one the next opening is turned to.
+    /// in standby, which the line says, its other keys subdued, a press of one sending nothing; switched on behind
+    /// the remote's back, it has them back by the next read. The choice is the one the next opening is turned to,
+    /// and a remote closed reads the television's power no more.
     @MainActor
     func testTheRemoteTurnsToTheDemosTelevision() async throws {
         let app = await demo()
@@ -1939,7 +1944,7 @@ extension AndroidBridgeTests {
         let registered = await app.model.registerTV(at: DemoTV.host, pin: DemoTV.pin)
         XCTAssertEqual(registered, .registered)
 
-        let window = remote(app)
+        let window = remote(app, poll: .milliseconds(100))
         defer { Task { await window.closed() } }
         let both = await until(window.read, tries: 800) { $0.devices.count == 2 }
         XCTAssertEqual(both.devices.map(\.code), ["recorder", "tv"])
@@ -1959,12 +1964,30 @@ extension AndroidBridgeTests {
 
         await window.press("power")
         let standby = await until(window.read, tries: 400) { $0.note == RemoteState.televisionInStandby.asABody }
-        XCTAssertTrue(standby.subdued)
+        XCTAssertTrue(standby.subdued, "the keys of a television in standby were enabled")
+        await window.press("volumeUp")
+        try await Task.sleep(for: .milliseconds(300))
+        let pressed = await window.read()
+        XCTAssertTrue(pressed.failure.isEmpty && pressed.subdued, "a key of a television in standby came to something")
+
+        // Its power key pressed by other means than this remote, as its own remote would.
+        let powerKey = try XCTUnwrap(app.model.tvRemoteKeys.first { $0.name == TVDriver.powerKey })
+        let switchedOn = await app.model.press(powerKey)
+        XCTAssertEqual(switchedOn, .pressed)
+        let back = await until(window.read, tries: 400) { !$0.subdued && $0.note.isEmpty }
+        XCTAssertTrue(back.failure.isEmpty, back.failure)
 
         let next = remote(app)
         let opened = await next.read()
         XCTAssertEqual(opened.device, "tv", "the next opening was not turned to the device chosen")
         await next.closed()
+
+        await window.closed()
+        let switchedOff = await app.model.press(powerKey)
+        XCTAssertEqual(switchedOff, .pressed)
+        try await Task.sleep(for: .milliseconds(600))
+        let closed = await window.read()
+        XCTAssertFalse(closed.subdued, "the television's power was read once the remote had closed")
     }
 
     /// Each opening is a remote of its own: what is turned on one is not on the next. A remote closed tells its

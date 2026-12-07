@@ -171,9 +171,15 @@ scroll; and the three pages at the foot. The row is as tall as the power's butto
 is more, whether or not anything is said, so that the keys stay where they are under the finger as the line comes and
 goes, on a narrow phone too; at the largest font scales the line goes under the row. It has no strip: the line says the
 recorder's line while the remote waits on the recorder. What a press comes to and what is said of it are the state's,
-and every word on the remote is the model's. A device known to be in standby has its keys drawn fainter and pressable
-all the same, and a key on a recorder in standby asks before the recorder is switched on. A press is a light tap to the
-hand. The arrows and the transport keys are laid out left to right whatever way the reader's language runs.
+and every word on the remote is the model's. A key is faint exactly when it cannot be pressed, by the model's word for
+it alone (the window's `subdued` for the keys, `holdsKeys` for the power's button): a television known to be in standby
+has its power's button alone, and a recorder in standby keeps its keys, a key on it asking before the recorder is
+switched on. The model reads a television's power again every five seconds while the remote is turned to it, so that a
+set switched on or off with its own remote has its keys back, or loses them, within seconds, and the window tells the
+state as the remote closes (`RemoteWindow.closed`), which ends those reads. The power's button means what the remote
+shows, switch on or switch off, and the driver sends nothing to a device that already is as wanted, as on iOS
+(app/README.md, "The remote"). A press is a light tap to the hand. The arrows and the transport keys are laid out left
+to right whatever way the reader's language runs.
 
 On a window narrower than 840 dp the remote is a bottom sheet at its full height. On one 840 dp wide or more it is a
 panel standing from the button to its start side, over the list, as the iPad's popover stands: its end edge clear of

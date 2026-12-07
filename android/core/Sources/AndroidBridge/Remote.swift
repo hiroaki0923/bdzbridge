@@ -66,8 +66,9 @@ public struct RemoteScreen: Sendable {
     public var progress: String
     public var failure: String
     public var note: String
-    /// The device is known to be in standby: the buttons other than the power's are drawn fainter, and stay
-    /// pressable. `holdsKeys`: none of them, the power's among them, may be pressed, while the recorder is switched on.
+    /// The buttons other than the power's cannot be pressed, and are drawn faint for that alone: a television known to
+    /// be in standby, and the wait after 電源を入れる (`RemoteState.subdued`). `holdsKeys`: none of them, the power's
+    /// among them, can be pressed, while the recorder is switched on after 電源を入れる.
     public var subdued: Bool
     public var holdsKeys: Bool
     /// The question before the recorder is switched on, while it is up, in its words and its two buttons'.
@@ -87,7 +88,8 @@ public final class RemoteWindow: Sendable {
     init(_ remote: RemoteState) {
         self.remote = remote
         shown = Watched { RemoteWindow.screen(remote) }
-        // `task { await state.opened() }`: the power of the device it is turned to, read quietly as it opens.
+        // `task { await state.opened() }`: the power of the device it is turned to, read quietly as it opens, and a
+        // television's read again every few seconds until it closes.
         follows.add(Task { await remote.opened() })
     }
 
@@ -97,9 +99,11 @@ public final class RemoteWindow: Sendable {
         follows.add(shown.watch(listener))
     }
 
-    /// The remote has closed: nothing more is followed for it. A press already handed to it goes on, as on iOS.
+    /// The remote has closed: nothing more is followed for it, and the state is told, so that a television's power
+    /// is read no more (`RemoteState.closed`). A press already handed to it goes on, as on iOS.
     public func closed() async {
         follows.end()
+        await MainActor.run { remote.closed() }
     }
 
     /// The device to turn it to, `recorder` or `tv`, one of those it offers.

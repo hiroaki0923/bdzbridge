@@ -393,11 +393,10 @@ private fun Line(remote: Remote) {
     }
 }
 
-/** How faint the keys are drawn while the device is in standby, and how faint a key is while it is held back. */
-private const val SubduedAlpha = 0.45f
+/** How faint a button is drawn while it is held back, which is the only time it is drawn faint. */
 private const val HeldAlpha = 0.4f
 
-/** The power's button: round, in red, never drawn fainter for standby, held back only while the recorder is switched on. */
+/** The power's button: round, in red, held back, and faint, only while the recorder is switched on (`holdsKeys`). */
 @Composable
 private fun PowerKey(power: RemoteKey, enabled: Boolean, press: () -> Unit) {
     val red = MaterialTheme.colorScheme.error
@@ -451,8 +450,7 @@ private fun KeyRow(keys: List<RemoteKey?>, remote: Remote, press: (RemoteKey) ->
             if (key == null) {
                 Spacer(Modifier.weight(1f))
             } else {
-                Key(key, subdued = remote.subdued, enabled = !remote.holdsKeys,
-                    modifier = Modifier.weight(1f).fillMaxHeight()) { press(key) }
+                Key(key, enabled = !remote.subdued, modifier = Modifier.weight(1f).fillMaxHeight()) { press(key) }
             }
         }
     }
@@ -460,17 +458,18 @@ private fun KeyRow(keys: List<RemoteKey?>, remote: Remote, press: (RemoteKey) ->
 
 /**
  * A button of the remote: its share of the row, at least 48 dp high, rounded, on the theme's highest container or in
- * its colour, with its glyph where it has one and its words otherwise, and said as the model says it. Fainter while
- * the device is in standby, and pressable all the same: a press says what it comes to.
+ * its colour, with its glyph where it has one and its words otherwise, and said as the model says it. Held back while
+ * the model says the keys cannot be pressed (`subdued`), and faint then alone, so that a faint key is never one that
+ * can be pressed; a screen reader is told it is not enabled by the button itself.
  */
 @Composable
-private fun Key(key: RemoteKey, subdued: Boolean, enabled: Boolean, modifier: Modifier, press: () -> Unit) {
+private fun Key(key: RemoteKey, enabled: Boolean, modifier: Modifier, press: () -> Unit) {
     val colours = tinted(key.tint)
     Surface(onClick = press, enabled = enabled, shape = RoundedCornerShape(12.dp),
             color = colours?.first ?: MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = colours?.second ?: MaterialTheme.colorScheme.onSurface,
             modifier = modifier.heightIn(min = 48.dp)
-                .alpha((if (subdued) SubduedAlpha else 1f) * (if (enabled) 1f else HeldAlpha))
+                .alpha(if (enabled) 1f else HeldAlpha)
                 .testTag("remote-key-" + key.id).semantics { contentDescription = key.spoken }) {
         Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
             val icon = glyph(key.glyph)

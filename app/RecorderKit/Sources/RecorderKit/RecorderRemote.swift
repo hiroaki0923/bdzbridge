@@ -114,29 +114,40 @@ extension RecorderDriver {
     /// The power key is the exception. A recorder that is on is sent it, which switches it off, after which it is
     /// not known to be on. One that is not on -- by the read, or by an 880 to the key -- is switched on as a play
     /// switches it on (`turnOn`: `X_PowerControl`, then the wait, under the power's line) and sent no key, and the
-    /// result says it was switched on (`Pressed.switchedOn`); the offer to switch it on goes, as `powerOn` takes it.
+    /// result says it was switched on (`Pressed.switchedOn`), or that it is in standby still where it had not
+    /// said it was on by the end of the wait; the offer to switch it on goes, as `powerOn` takes it.
+    ///
+    /// `wanting` is what the reader wants of the power, pressing the power key: on where the screen showed the
+    /// recorder in standby, standby where it showed it on, nil where it showed neither; for any other key it is
+    /// nothing. With something wanted the power is read first however lately the recorder was heard to be on,
+    /// and a recorder that is as wanted already is sent nothing, the result saying so (`Pressed.switchedOn`,
+    /// `Pressed.inStandby`): a screen that showed the power wrong switches it neither way. So too a recorder that
+    /// answers the power key 880 where it was wanted in standby: it is in standby, and is not switched on.
     ///
     /// Whatever is sent goes as `DeviceLink.run` makes an operation (`asked`): to the recorder in play as it was
     /// asked for, not after a check that heard something else than the recorder saying which it is, and silence
     /// on the key or the power said in the playback's sentence (`instructionMayHaveArrived`), since where to look
     /// is the television's screen, and not sent again. Anything else is said in the recorder's words, on the line
     /// and in the result.
-    public func press(_ key: RecorderRemoteKey) async -> Pressed {
+    public func press(_ key: RecorderRemoteKey, wanting: DevicePower? = nil) async -> Pressed {
         guard let link else { return .notDone(Self.notConnected) }
         guard link.client is RecorderClient, !link.session.unreachable, canBeAsked(on: link) else {
             return .notDone(whyNotConnected)
         }
         let began = link.generation
-        if !isHeardOn(link) {
+        let wanted = key == .power ? wanting : nil
+        if wanted != nil || !isHeardOn(link) {
             let power = await asked(nil, .aWrite(sending: nil), on: link, since: began) { _, client in
                 try await client.playStatus()["powerstatus"]
             }
             guard case .went(let status) = power else { return notPressed(power, on: link) }
             guard status == Self.powerOnStatus else {
                 heardOnAt = nil
-                return key == .power ? await switchOn(then: nil, on: link, since: began) : .inStandby
+                guard key == .power, wanted != .standby else { return .inStandby }
+                return await switchOn(then: nil, on: link, since: began)
             }
             heardOn(link, since: began)
+            if wanted == .on { return .switchedOn }
         }
         let sent = await asked(nil, .aWrite(sending: Self.instructionMayHaveArrived), on: link,
                                since: began) { _, client -> Bool in
@@ -153,7 +164,8 @@ extension RecorderDriver {
         }
         guard case .went(let took) = sent else { return notPressed(sent, on: link) }
         if took { return .pressed }
-        return key == .power ? await switchOn(then: nil, on: link, since: began) : .inStandby
+        guard key == .power, wanted != .standby else { return .inStandby }
+        return await switchOn(then: nil, on: link, since: began)
     }
 
     /// Switches the recorder on and then presses `key`, for the screen to call once the reader has said yes to
@@ -163,8 +175,9 @@ extension RecorderDriver {
     /// as `powerOn` takes it.
     ///
     /// What it came to: the key taken; the power key, which is not sent once the recorder has come on, since it
-    /// would switch it off again, answered as the recorder switched on (`Pressed.switchedOn`); and a recorder that
-    /// has not said it is on by the end of the wait, or answers the key 880, in standby still, with no key sent.
+    /// would switch it off again, answered as the recorder switched on (`Pressed.switchedOn`); and, for the power
+    /// key as for any other, a recorder that has not said it is on by the end of the wait, or answers the key 880,
+    /// in standby still, with no key sent.
     /// Turned away at the door, and sent, as `press` is.
     public func switchOnAndPress(_ key: RecorderRemoteKey) async -> Pressed {
         guard let link else { return .notDone(Self.notConnected) }
@@ -204,14 +217,16 @@ extension RecorderDriver {
 
     /// Switches the recorder on (`turnOn`) under the power's line, and then sends `key`, if there is one and it is
     /// not the power key, once the recorder has said it is on: what `press` does for a recorder that is not on,
-    /// with no key, and what `switchOnAndPress` does.
+    /// with no key, and what `switchOnAndPress` does. A recorder that has not said it is on by the end of the wait
+    /// is in standby still (`Pressed.inStandby`), with or without a key, so that the screen can say it did not
+    /// come on.
     private func switchOn(then key: RecorderRemoteKey?, on link: DeviceLink, since began: Int) async -> Pressed {
         let came = await asked(Self.turningOnLine, .aWrite(sending: Self.instructionMayHaveArrived), on: link,
                                since: began) { line, client -> Pressed in
             let on = try await self.turnOn(client, link, since: began, line: line)
             if !link.letGo(since: began) { link.session.powerNeeded(false) }
-            guard let key, key != .power else { return .switchedOn }
             guard on else { return .inStandby }
+            guard let key, key != .power else { return .switchedOn }
             try self.mayGoOn(link, since: began)
             do {
                 try await client.sendKey(key)
