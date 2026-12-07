@@ -13,7 +13,7 @@ GET http://<recorder>:60151//EPG_ADVCSDEPG_FILE.dat   CS4K
 GET http://<recorder>:60151//EPG_TRDLOGO_FILE.dat     局ロゴ（BS/CS/ADVBSD/ADVCSD も同様の名前）
 ```
 
-- 認証も特別なヘッダーも不要。パスはホストの直後に `/` が 2 つ。
+- 認証は無い。ただし、レコーダーがクライアント機器として登録していない機器には `403` を返す（`xsrs-api.md` の「クライアント機器の登録」）。パスはホストの直後に `/` が 2 つ。
 - 該当するチャンネルが無い種別は `416` を返す（BDZ-FBT4100 の CS4K）。ただし、4K チューナーのない機種は別で、BDZ-ZW1500 は BS4K も CS4K も `500` を返す（後述の「本体を再起動するとファイルが消える」と同じ答え）。
 - 応答は chunked。地デジ約 1 MB、BS 1.2 MB、CS 1.9 MB、BS4K 0.4 MB（26〜55 局、8 日分）。
 - ネットワークスタンバイ中でも取得できる。`description.xml` の `s-bras:EPG_CAP` が `01` の機種が対象。
