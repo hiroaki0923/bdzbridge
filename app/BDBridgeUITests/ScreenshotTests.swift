@@ -111,6 +111,15 @@ final class ScreenshotTests: XCTestCase {
             app.tab(.recordings).tap()
             self.waitFor(app.staticTexts.matching(labelContains("  テレビ  ")).firstMatch, "09_television")
         }
+
+        // 10. The remote, open on the recorder at its basic page, with the demo's television registered so that the
+        //     picker offers both. The television is added in this launch, as for 09; the remote's button is on the
+        //     recordings screen it ends on.
+        try shot("10_remote", arguments: ["-startTab", "settings", "-recordingsMode", "list"], sheet: true) { app in
+            self.addTheDemosTelevision(app)
+            app.tab(.recordings).tap()
+            self.openTheRemote(app)
+        }
     }
 
     /// The 13-inch iPad's set, in landscape: the iPhone's scenes that still mean something on a wide screen, and
@@ -202,6 +211,19 @@ final class ScreenshotTests: XCTestCase {
             app.tab(.recordings).tap()
             self.waitFor(app.staticTexts.matching(labelContains("  テレビ  ")).firstMatch, "09_television")
         }
+
+        // 10. The reservations with a row open in the column, and the remote open over the list as a popover, on the
+        //     recorder at its basic page, with the demo's television registered so that the picker offers both. The
+        //     television is added first, from the settings, and the reservations are opened after it.
+        try shot("10_remote", arguments: ["-startTab", "settings"], column: true) { app in
+            self.addTheDemosTelevision(app)
+            app.tab(.reservations).tap()
+            let row = app.staticTexts.matching(labelContains("ひかりの街")).firstMatch
+            self.waitFor(row, "10_remote")
+            row.tap()
+            self.waitFor(app.staticTexts["放送、サンプルテレビ"], "10_remote's column")
+            self.openTheRemote(app)
+        }
     }
 
     // MARK: - plumbing
@@ -253,6 +275,18 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["テレビを追加"].waitForNonExistence(timeout: 20), "the sheet did not close")
     }
 
+    /// Opens the remote from its round button and waits for its power button and its device picker, which is there
+    /// where the demo's television is registered as well as its recorder.
+    private func openTheRemote(_ app: XCUIApplication) {
+        let button = app.buttons["remote-button"]
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "the remote's button never appeared")
+        button.tap()
+        XCTAssertTrue(app.buttons["remote-power"].waitForExistence(timeout: 20), "the remote never opened")
+        XCTAssertTrue(app.segmentedControls["remote-device"].waitForExistence(timeout: 10), "the remote had no picker")
+        XCTAssertTrue(app.buttons["remote-key-options"].waitForExistence(timeout: 10),
+                      "the remote was not turned to the recorder")
+    }
+
     /// Launches the app on the demo recorder, lets the caller get the screen ready, and attaches the picture.
     /// `sheet` is for a sheet that is to be open over the screen, and `column`, on an iPad, for the column that is
     /// to be open beside its list.
@@ -274,13 +308,16 @@ final class ScreenshotTests: XCTestCase {
         // still gets filed under the name of the screen it was supposed to be. Every sheet here closes with
         // the same round button, so its absence is the check -- by its identifier, since the button the
         // system puts beside an open search field is called 閉じる as well. An iPad's column closes with it
-        // too, at the window's right edge, where a sheet's would be nearer the middle.
-        let close = app.buttons.matching(identifier: "sheet-close").firstMatch
-        XCTAssertEqual(close.exists, sheet || column,
+        // too, at the window's right edge, where a sheet's would be nearer the middle. With the remote's popover
+        // open over the list there are two such buttons, the popover's and the column's, so the column's is
+        // looked for among all of them.
+        let closes = app.buttons.matching(identifier: "sheet-close").allElementsBoundByIndex
+        XCTAssertEqual(!closes.isEmpty, sheet || column,
                        sheet || column ? "\(name): the sheet was not open" : "\(name): a sheet was over the screen")
         if column {
-            XCTAssertGreaterThan(close.frame.maxX, app.windows.firstMatch.frame.maxX - 60,
-                                 "\(name): what was open was not the column beside the list")
+            let edge = app.windows.firstMatch.frame.maxX - 60
+            XCTAssertTrue(closes.contains { $0.frame.maxX > edge },
+                          "\(name): what was open was not the column beside the list")
         }
 
         // An iPad's picture is of the whole screen, drawn the right way up (`upright`); an iPhone's is the app's.
