@@ -2696,6 +2696,79 @@ extension RecorderRecordingsTests {
         expectEqual(await poweredRecorder.actions, [Self.power, Self.status], "the power key was sent after it came on")
     }
 
+    /// The power key pressed wanting the recorder on, or in standby, by what the screen showed: the power is read
+    /// first, within the window too, and a recorder that is as wanted already is sent nothing. Wanted on and on, it
+    /// says it is on, and the next key goes by the window that read opened; wanted on and in standby, it is switched
+    /// on as with nothing wanted. Wanted in standby and on, it is sent the power key; wanted in standby and in
+    /// standby, nothing, and no line goes up; and wanted in standby, an 880 to the power key says it is in standby,
+    /// and it is not switched on.
+    func testThePowerKeyWantingThePowerSendsNothingToARecorderThatIsAsWanted() async throws {
+        let (_, on, onRecorder) = try await Self.playing([
+            Self.status: [Self.isOn], Self.key: [Self.taken], Self.power: [Self.poweredOn],
+        ])
+        expectEqual(await on.press(.home), .pressed)
+        expectEqual(await on.press(.power, wanting: .on), .switchedOn)
+        expectEqual(await on.press(.home), .pressed)
+        expectEqual(await onRecorder.actions, [Self.status, Self.key, Self.status, Self.key],
+                    "the power key went to a recorder on already, or was not read for within the window")
+        expectEqual(await Self.keysSent(to: onRecorder), ["HOME", "HOME"])
+
+        let (_, off, offRecorder) = try await Self.playing([
+            Self.status: [Self.inStandby, Self.isOn], Self.power: [Self.poweredOn], Self.key: [Self.taken],
+        ])
+        expectEqual(await off.press(.power, wanting: .on), .switchedOn)
+        expectEqual(await offRecorder.actions, [Self.status, Self.power, Self.status])
+        expectEqual(await Self.keysSent(to: offRecorder), [], "the power key was sent to a recorder in standby")
+
+        let (_, toStandby, toStandbyRecorder) = try await Self.playing([
+            Self.status: [Self.isOn], Self.key: [Self.taken],
+        ])
+        expectEqual(await toStandby.press(.home), .pressed)
+        expectEqual(await toStandby.press(.power, wanting: .standby), .pressed)
+        expectEqual(await toStandbyRecorder.actions, [Self.status, Self.key, Self.status, Self.key],
+                    "the power key was not read for within the window")
+        expectEqual(await Self.keysSent(to: toStandbyRecorder), ["HOME", "POWER"])
+
+        let (world, asleep, asleepRecorder) = try await Self.playing([
+            Self.status: [Self.inStandby], Self.key: [Self.taken], Self.power: [Self.poweredOn],
+        ])
+        let begun = world.begun.count
+        expectEqual(await asleep.press(.power, wanting: .standby), .inStandby)
+        expectEqual(await asleepRecorder.actions, [Self.status],
+                    "a recorder in standby already was sent the power key, or switched on")
+        XCTAssertEqual(Array(world.begun.dropFirst(begun)), [], "a line went up for a recorder in standby already")
+
+        let (_, refused, refusing) = try await Self.playing([
+            Self.status: [Self.isOn], Self.key: [Stub.fault("880")], Self.power: [Self.poweredOn],
+        ])
+        expectEqual(await refused.press(.power, wanting: .standby), .inStandby)
+        expectEqual(await refusing.actions, [Self.status, Self.key],
+                    "a recorder that answered the power key as one in standby was switched on")
+    }
+
+    /// A recorder switched on by its power key that has not said it is on by the end of the wait is in standby
+    /// still, and says so, whether the power was wanted on or nothing was wanted: it was not switched on. So too
+    /// after a yes for the power key.
+    func testARecorderItsPowerKeySwitchedOnThatHasNotComeOnIsInStandbyStill() async throws {
+        for wanting in [DevicePower.on, nil] {
+            let (_, never, neverOn) = try await Self.playing([
+                Self.status: [Self.inStandby], Self.power: [Self.poweredOn], Self.key: [Self.taken],
+            ], limit: 0.05, interval: .milliseconds(5))
+            expectEqual(await never.press(.power, wanting: wanting), .inStandby,
+                        "wanting \(String(describing: wanting))")
+            let actions = await neverOn.actions
+            XCTAssertEqual(actions.first, Self.status)
+            XCTAssertEqual(actions.filter { $0 == Self.power }.count, 1)
+            XCTAssertFalse(actions.contains(Self.key), "a key went to a recorder that never said it was on")
+        }
+
+        let (_, asked, askedRecorder) = try await Self.playing([
+            Self.status: [Self.inStandby], Self.power: [Self.poweredOn], Self.key: [Self.taken],
+        ], limit: 0.05, interval: .milliseconds(5))
+        expectEqual(await asked.switchOnAndPress(.power), .inStandby)
+        expectFalse(await askedRecorder.actions.contains(Self.key))
+    }
+
     /// Turned away at the door -- no link, a recorder known to be away -- nothing is sent, no line goes up, the
     /// line an earlier failure left stays, and the result says that the app is not connected. Silence on the read
     /// of the power is a read's, nothing having been sent; silence on the key may be a key that arrived, said in

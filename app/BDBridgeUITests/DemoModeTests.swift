@@ -762,9 +762,9 @@ final class DemoModeTests: XCTestCase {
     }
 
     /// The recorder's power: its button puts the demo's recorder in standby, which the remote then says, beside the
-    /// button, the keys staying where they were. A key pressed then asks before the recorder is switched on.
-    /// キャンセル sends nothing: the recorder is still in standby, and the key asks again. 電源を入れる switches it on,
-    /// and the line goes.
+    /// button, the keys staying where they were and enabled. A key pressed then asks before the recorder is switched
+    /// on. キャンセル sends nothing: the recorder is still in standby, and the key asks again. 電源を入れる switches it
+    /// on, and the line goes.
     func testTheRemoteAsksBeforeItSwitchesTheRecorderOn() {
         let app = launchWithoutARecorder()
         startTheDemo(app)
@@ -775,15 +775,16 @@ final class DemoModeTests: XCTestCase {
         app.buttons["remote-power"].tap()
         let line = remoteLine(app)
         XCTAssertTrue(line.waitForExistence(timeout: 20), "the remote did not say the recorder was in standby")
-        XCTAssertEqual(line.label, "レコーダーは待機中です。ボタンを押すと、電源を入れるかを尋ねます。")
+        XCTAssertEqual(line.label, "レコーダーの電源が切れています。ボタンを押すと、電源を入れるかを尋ねます。")
         XCTAssertEqual(home.frame.minY, keyBefore.minY, accuracy: 1, "the keys moved as the line came")
+        XCTAssertTrue(home.isEnabled, "a key of the recorder in standby was not enabled")
 
         home.tap()
         let ask = app.alerts["レコーダーの電源を入れますか？"]
         XCTAssertTrue(ask.waitForExistence(timeout: 20), "a key on the recorder in standby asked nothing")
         ask.buttons["キャンセル"].tap()
         XCTAssertTrue(ask.waitForNonExistence(timeout: 10), "キャンセル did not close the question")
-        XCTAssertTrue(line.label.hasPrefix("レコーダーは待機中です"), "after キャンセル the line was \(line.label)")
+        XCTAssertTrue(line.label.hasPrefix("レコーダーの電源が切れています"), "after キャンセル the line was \(line.label)")
         home.tap()
         XCTAssertTrue(ask.waitForExistence(timeout: 20), "the recorder was not in standby after キャンセル")
 
@@ -799,7 +800,8 @@ final class DemoModeTests: XCTestCase {
     }
 
     /// With the demo's television added, the remote is turned to it by its picker: its buttons are the television's,
-    /// the volume's among them, and its power's button puts it in standby, which the remote then says.
+    /// the volume's among them, and its power's button puts it in standby, which the remote then says, its other
+    /// keys no longer enabled. The power's button switches it on again, and the keys are enabled again.
     func testTheRemoteTurnsToTheDemosTelevision() {
         let app = launchWithoutARecorder()
         startTheDemo(app)
@@ -830,8 +832,15 @@ final class DemoModeTests: XCTestCase {
         app.buttons["remote-power"].tap()
         let line = remoteLine(app)
         XCTAssertTrue(line.waitForExistence(timeout: 20), "the remote did not say the television was in standby")
-        XCTAssertEqual(line.label, "テレビは待機中です。電源を入れると、ほかのボタンが使えます。")
+        XCTAssertEqual(line.label, "テレビの電源が切れています。電源を入れると、ほかのボタンが使えます。")
         XCTAssertEqual(volume.frame.minY, keyBefore.minY, accuracy: 1, "the keys moved as the line came")
+        XCTAssertFalse(volume.isEnabled, "a key of the television in standby was enabled")
+
+        app.buttons["remote-power"].tap()
+        XCTAssertTrue(line.waitForNonExistence(timeout: 20), "the line stayed: \(line.label)")
+        XCTAssertTrue(volume.isEnabled, "a key of the television switched on was not enabled")
+        volume.tap()
+        XCTAssertFalse(line.waitForExistence(timeout: 3), "the key said \(line.label)")
 
         remotesClose(app).tap()
         endTheDemo(app)

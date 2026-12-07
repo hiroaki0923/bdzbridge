@@ -84,7 +84,7 @@ struct RemoteButton: View {
     /// How large the remote is in a popover, where the system makes it no taller than the window allows: about a
     /// phone's screen, so that its rows are laid out as they are in the sheet.
     private static let popoverWidth: CGFloat = 380
-    private static let popoverHeight: CGFloat = 680
+    private static let popoverHeight: CGFloat = 720
 
     var body: some View {
         Button {
@@ -162,6 +162,9 @@ struct RemoteView: View {
                 Text(RemoteState.askMessage)
             }
             .task { await state.opened() }
+            // Closed, a television's power is read no more from here, rather than from whenever the sheet or the
+            // popover lets go of the state.
+            .onDisappear { state.closed() }
         }
     }
 
@@ -196,14 +199,24 @@ struct RemoteView: View {
     }
 
     /// What the remote says beside the power's button, which is set apart from the keys by its place at the end of
-    /// the row. The row is as tall as the button whether anything is said or not, and two lines fit beside it, so the
-    /// keys under it stay where they are as the line comes and goes. At the accessibility text sizes the words beside
-    /// the button would be a few characters wide: the line goes under the row there, across the sheet, and the keys
-    /// move with it.
+    /// the row. The row is as tall as the button or as the longest thing said of a device in standby, whichever is
+    /// more, at this width and text size: that sentence is laid out unseen under the line, so the keys under the row
+    /// stay where they are as the line comes and goes. What went wrong with a press can be longer, and moves them. At
+    /// the accessibility text sizes the words beside the button would be a few characters wide: the line goes under
+    /// the row there, across the sheet, and the keys move with it.
     private var powerRow: some View {
         VStack(spacing: 4) {
             HStack(spacing: 12) {
-                if !typeSize.isAccessibilitySize { line }
+                if !typeSize.isAccessibilitySize {
+                    ZStack(alignment: .leading) {
+                        Text(RemoteState.longestStandbyNote.asABody)
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .hidden()
+                            .accessibilityHidden(true)
+                        line
+                    }
+                }
                 Spacer(minLength: 0)
                 if let power = state.powerFace {
                     Button { press(power) } label: {
@@ -299,9 +312,9 @@ struct RemoteView: View {
             KeyFace(face: face, roomy: typeSize.isAccessibilitySize)
         }
         .buttonStyle(KeyStyle(tint: face.tint))
-        // Fainter while the device is in standby, and pressable all the same: a press says what it comes to.
-        .opacity(state.subdued ? 0.45 : 1)
-        .disabled(state.holdsKeys)
+        // Held back exactly while the state says the keys cannot be pressed, and drawn faint by its style for that
+        // alone, so that a faint key is never one that can be pressed.
+        .disabled(state.subdued)
         .accessibilityLabel(face.spoken)
         .accessibilityIdentifier("remote-key-" + face.id)
     }
@@ -358,7 +371,8 @@ private struct KeyFace: View {
 }
 
 /// A button of the remote: as wide as its share of the row, at least 48 points high, rounded, on the system's
-/// secondary fill or in its colour, darker and a little smaller while it is held down.
+/// secondary fill or in its colour, darker and a little smaller while it is held down, and faint while it is held
+/// back, which is the only time it is faint.
 private struct KeyStyle: ButtonStyle {
     let tint: RemoteTint?
 

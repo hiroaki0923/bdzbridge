@@ -2123,14 +2123,37 @@ as it was (the system takes the edge asked for from iPadOS 18.1 on, and puts the
 The remote is laid out from its state alone (`RemoteState`, one for each opening): the device it is turned to,
 in a row of its own where there are two; the one line it speaks in, beside the power's button; the page's
 buttons; and the three pages at the foot. The line is beside the power's button, and not in a row that comes and
-goes, so that the keys stay where they are under the finger; at the accessibility text sizes, where there is no
-room beside the button, it goes under that row. The remote has no strip, which a recording's sheet has: the strip
-says whatever the app is doing, and came and went above the keys. Its own line says the recorder's line while
+goes, so that the keys stay where they are under the finger: the row keeps the room the longest thing said of a
+device in standby takes at that width and text size (`RemoteState.longestStandbyNote`, laid out unseen under the
+line), and what went wrong with a press, which can be longer, moves the keys. At the accessibility text sizes, where
+there is no room beside the button, the line goes under that row. The remote has no strip, which a recording's sheet
+has: the strip says whatever the app is doing, and came and went above the keys. Its own line says the recorder's
+line while
 the remote waits on the recorder for what takes seconds -- for it to come on, after 電源を入れる or the power's
 button, or for a press whose check met silence and which waits while the recorder is woken. A press out to a
-connected recorder says nothing, whatever else the app is doing with the recorder. A device known
-to be in standby has its buttons drawn fainter and pressable all the same, and a press on a recorder in standby
-asks before the recorder is switched on.
+connected recorder says nothing, whatever else the app is doing with the recorder.
+
+A button is faint exactly when it cannot be pressed (`RemoteState.subdued`, `holdsKeys`), so that what the remote
+shows is what a press does. A television known to be in standby has its power's button alone: the others are faint
+and held back, since a television in standby is sent nothing but its power key. A recorder in standby keeps its
+buttons as they are, under the line that says it is in standby, since a press of one asks before the recorder is
+switched on. While the keys are held after 電源を入れる, every button is faint and held back, the power's too. A
+screen reader hears that a button is held back from the system, in no words of the app's.
+
+A screen that showed a television in standby while it was on would leave the power's button as the only one to
+press, and a television's power key switches it on and off by turns. Two rules keep that from happening. What the
+remote shows of the power follows the device: while it is open and turned to a television, the television's power
+is read again every five seconds while the app is in front, quietly, so that a set switched on or off with its own
+remote has its buttons back, or loses them, within seconds; a read with no clear answer leaves what was shown. The
+recorder's is read as the
+remote opens, as it is turned to the recorder, and after the power's button, and not over and over: its buttons do
+not depend on it, and a recorder that has gone to sleep is not to be asked again and again. The reads end as the
+remote closes (`RemoteState.closed`, which the screen calls as it goes), and with the state, once the screen has let
+go of it. And the power's button means what the remote shows as it is pressed: switch on where it shows the device in
+standby, switch off where it shows it on. The driver reads the power before it sends anything and sends nothing to
+a device that already is as wanted (`press(_:wanting:)`), so that a remote a moment out of date switches neither
+device the wrong way. A recorder that its power's button switched on and that has not said it is on by the end of
+the wait is said not to have come on.
 
 ## What is missing
 

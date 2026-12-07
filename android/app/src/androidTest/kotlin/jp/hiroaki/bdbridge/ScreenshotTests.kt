@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -101,6 +102,7 @@ class ScreenshotTests {
             theRecordersConditions()
             theSearch()
             theTelevision()
+            theRemote(wide)
         } finally {
             runBlocking {
                 RecBridge.act { it.guide.keepScale(scale) }
@@ -255,6 +257,36 @@ class ScreenshotTests {
         compose.waitForIdle()
         waitFor(hasText("KJ-SAMPLE"), 10_000)
         shoot("09_television")
+    }
+
+    /**
+     * 10. The remote on the recorder's basic page, with the demo's television still registered from 09, so that the
+     * choice of device offers both. A phone has it as a sheet over the recordings; a tablet has the weekly drama open
+     * in the pane beside the reservations' list and the remote's panel over the list. Both are closed afterwards.
+     */
+    private fun theRemote(wide: Boolean) {
+        val button = hasTestTag("remote-button")
+        if (wide) {
+            screens.destination("予約").performClick()
+            waitFor(aDay, 30_000)
+            waitFor(hasText("ひかりの街", substring = true), 30_000)
+            compose.waitUntil(30_000) { RecBridge.reservations.value?.line?.isEmpty() == true }
+            compose.onAllNodes(hasText("ひかりの街", substring = true) and hasClickAction())[0].performClick()
+            waitFor(hasText("予約を削除") and isEnabled(), 30_000)
+        } else {
+            screens.destination("録画").performClick()
+            waitFor(startsWithADayAndATime, 30_000)
+            waitFor(hasText("空色パズル", substring = true), 30_000)
+        }
+        waitFor(button, 10_000)
+        compose.onNode(button).performClick()
+        waitFor(hasTestTag("remote-power"), 10_000)
+        waitFor(hasTestTag("remote-device"), 10_000)
+        waitFor(hasTestTag("remote-key-options"), 10_000)
+        if (wide) waitFor(hasTestTag("remote-panel"), 10_000)
+        shoot("10_remote")
+        closeWhatIsOpen(hasTestTag("remote-power"))
+        if (wide) closeWhatIsOpen(hasText("予約を削除"))
     }
 
     // MARK: plumbing

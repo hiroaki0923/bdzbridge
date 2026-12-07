@@ -121,10 +121,16 @@ public enum Pressed: Sendable, Equatable {
     /// can light the television wired to it, so the screen is to ask, and to call
     /// `RecorderDriver.switchOnAndPress` once the reader says yes. A television in standby is pressed its power
     /// key alone (`TVDriver.press`): a television was seen to light its panel for keys other than that one.
+    ///
+    /// Of the power key: the device was in standby already where it was pressed wanting it there, and nothing
+    /// was sent; or a recorder switched on had not said it was on by the end of the wait, and is in standby
+    /// still.
     case inStandby
-    /// The recorder was not on, and its power key switched it on (`RecorderDriver.press`, `switchOnAndPress`) by
-    /// the request that does that, with no key sent: sent to a recorder that is on, the power key switches it
-    /// off. A recorder's alone.
+    /// The device is on by its power key. A recorder that was not on, switched on by the request that does that
+    /// (`RecorderDriver.press`, `switchOnAndPress`) with no key sent: sent to a recorder that is on, the power
+    /// key switches it off. Or a device that was on already where its power key was pressed wanting it on, to
+    /// which nothing was sent: a television's power key switches it on and off by turns, and would have
+    /// switched it off.
     case switchedOn
     /// Nothing was sent: the device lists no key of that name. A television's alone, whose keys are the ones its
     /// list gave at its last attach (`TVFacts.remoteKeys`).
@@ -135,7 +141,8 @@ public enum Pressed: Sendable, Equatable {
 
 /// What a quiet read of a device's power said (`RecorderDriver.power`, `TVDriver.power`), for a screen to show
 /// before anything is pressed. Only a clear answer is either: a read that came to anything else hands back no
-/// power at all, and the screen shows none.
+/// power at all, and the screen shows none. Also what the reader wants of the power, pressing the power key with
+/// the screen showing the other (`RecorderDriver.press(_:wanting:)`, `TVDriver.press(_:wanting:)`).
 public enum DevicePower: Sendable {
     /// The recorder said `PowerOn`, or the television `active`.
     case on

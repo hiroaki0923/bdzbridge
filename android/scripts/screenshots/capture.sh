@@ -110,8 +110,8 @@ done
 if [ "$BAD" -ne 0 ]; then
     exit 1
 fi
-if [ "$COUNT" -lt 9 ]; then
-    echo "画像が $COUNT 枚しかありません（9 枚必要）: $DEST" >&2
+if [ "$COUNT" -lt 10 ]; then
+    echo "画像が $COUNT 枚しかありません（10 枚必要）: $DEST" >&2
     exit 1
 fi
 echo "完了: $LABEL -> $DEST"

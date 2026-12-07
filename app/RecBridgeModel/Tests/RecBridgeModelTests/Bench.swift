@@ -20,6 +20,9 @@ final class Bench {
     /// How long the model's writes to its cache wait for another connection: the app's five seconds, unless a
     /// test that holds the lock on purpose shortens it before making the model.
     var storeBusyTimeoutMilliseconds: Int32 = 5000
+    /// How long a model made here waits for a recorder told to come on to say it is on: the app's half minute,
+    /// unless a test of a recorder that does not come on shortens it before making the model.
+    var recorderPowerOnLimit = RecorderClient.powerOnLimit
     /// How long after an attach found the USB slot answering none, while a disk was known, a model made here reads
     /// it again: the app's minute, unless a test that waits for that read shortens it before making the model.
     var slotReadAgainAfter = RecorderDriver.slotReadAgainAfter
@@ -305,6 +308,7 @@ final class Bench {
             reachesTheLAN: false,
             asksAboutNotifications: false,
             busyRetryDelay: 0...0,
+            recorderPowerOnLimit: recorderPowerOnLimit,
             storeBusyTimeoutMilliseconds: storeBusyTimeoutMilliseconds,
             slotReadAgainAfter: slotReadAgainAfter,
             slotSettling: slotSettling,

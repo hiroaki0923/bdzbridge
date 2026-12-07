@@ -220,7 +220,7 @@ private fun RemoteSheet(handle: RecBridge.RemoteHandle?, close: () -> Unit) {
 
 /** The panel's measures: about a phone's, as the iPad's popover's are, and how far it stands from the button. */
 private val PanelWidth = 380.dp
-private val PanelHeight = 680.dp
+private val PanelHeight = 720.dp
 private val PanelGap = 12.dp
 
 /** The room round the panel in its window for its shadow, which the window's edge would otherwise cut off. */
@@ -340,27 +340,28 @@ private fun DeviceChoice(remote: Remote, handle: RecBridge.RemoteHandle) {
 /** The power's button's diameter. */
 private val PowerSize = 52.dp
 
-/** How many lines of the remote's line its row has room for beside the power's button, whether or not it says any. */
-private const val LinesBeside = 3
-
 /**
  * What the remote says, beside the power's button, which is set apart from the keys by its place at the end of the
- * row. The row is as tall as the button or as three lines of what is said, whichever is more, whether anything is said
- * or not, so the keys under it stay where they are as the line comes and goes. Three, where the iOS row has room for
- * two: on a phone 320 dp wide the room beside the button is narrow, and what the remote says of a device in standby
- * would take three lines there. At the largest font scales the words beside the button would be a few characters
- * wide: the line goes under the row there, across the remote, and the keys move with it.
+ * row, as on iOS. The row is as tall as the button or as the longest thing said of a device in standby, whichever is
+ * more, at this width and font scale: that sentence is laid out unseen under the line, so that the keys under the row
+ * stay where they are as the line comes and goes. What went wrong with a press can be longer, and moves the keys. At
+ * the largest font scales the words beside the button would be a few characters wide: the line goes under the row
+ * there, across the remote, and the keys move with it.
  */
 @Composable
 private fun PowerRow(remote: Remote, press: (RemoteKey) -> Unit) {
-    val density = LocalDensity.current
-    val beside = density.fontScale < 1.5f
-    val tall = maxOf(PowerSize, with(density) { lineStyle().lineHeight.toDp() } * LinesBeside)
+    val beside = LocalDensity.current.fontScale < 1.5f
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = if (beside) tall else PowerSize),
+        Row(Modifier.fillMaxWidth().heightIn(min = PowerSize),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.weight(1f)) { if (beside) Line(remote) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (beside) {
+                    Text(remote.longestStandbyNote, style = lineStyle(),
+                         modifier = Modifier.alpha(0f).clearAndSetSemantics {})
+                    Line(remote)
+                }
+            }
             remote.power?.let { power -> PowerKey(power, enabled = !remote.holdsKeys) { press(power) } }
         }
         if (!beside) Line(remote)
@@ -393,11 +394,10 @@ private fun Line(remote: Remote) {
     }
 }
 
-/** How faint the keys are drawn while the device is in standby, and how faint a key is while it is held back. */
-private const val SubduedAlpha = 0.45f
+/** How faint a button is drawn while it is held back, which is the only time it is drawn faint. */
 private const val HeldAlpha = 0.4f
 
-/** The power's button: round, in red, never drawn fainter for standby, held back only while the recorder is switched on. */
+/** The power's button: round, in red, held back, and faint, only while the recorder is switched on (`holdsKeys`). */
 @Composable
 private fun PowerKey(power: RemoteKey, enabled: Boolean, press: () -> Unit) {
     val red = MaterialTheme.colorScheme.error
@@ -451,8 +451,7 @@ private fun KeyRow(keys: List<RemoteKey?>, remote: Remote, press: (RemoteKey) ->
             if (key == null) {
                 Spacer(Modifier.weight(1f))
             } else {
-                Key(key, subdued = remote.subdued, enabled = !remote.holdsKeys,
-                    modifier = Modifier.weight(1f).fillMaxHeight()) { press(key) }
+                Key(key, enabled = !remote.subdued, modifier = Modifier.weight(1f).fillMaxHeight()) { press(key) }
             }
         }
     }
@@ -460,17 +459,18 @@ private fun KeyRow(keys: List<RemoteKey?>, remote: Remote, press: (RemoteKey) ->
 
 /**
  * A button of the remote: its share of the row, at least 48 dp high, rounded, on the theme's highest container or in
- * its colour, with its glyph where it has one and its words otherwise, and said as the model says it. Fainter while
- * the device is in standby, and pressable all the same: a press says what it comes to.
+ * its colour, with its glyph where it has one and its words otherwise, and said as the model says it. Held back while
+ * the model says the keys cannot be pressed (`subdued`), and faint then alone, so that a faint key is never one that
+ * can be pressed; a screen reader is told it is not enabled by the button itself.
  */
 @Composable
-private fun Key(key: RemoteKey, subdued: Boolean, enabled: Boolean, modifier: Modifier, press: () -> Unit) {
+private fun Key(key: RemoteKey, enabled: Boolean, modifier: Modifier, press: () -> Unit) {
     val colours = tinted(key.tint)
     Surface(onClick = press, enabled = enabled, shape = RoundedCornerShape(12.dp),
             color = colours?.first ?: MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = colours?.second ?: MaterialTheme.colorScheme.onSurface,
             modifier = modifier.heightIn(min = 48.dp)
-                .alpha((if (subdued) SubduedAlpha else 1f) * (if (enabled) 1f else HeldAlpha))
+                .alpha(if (enabled) 1f else HeldAlpha)
                 .testTag("remote-key-" + key.id).semantics { contentDescription = key.spoken }) {
         Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
             val icon = glyph(key.glyph)

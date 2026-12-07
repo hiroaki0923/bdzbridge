@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -1043,9 +1044,9 @@ class DemoTests {
 
     /**
      * The recorder's power: its button puts the demo's recorder in standby, which the remote then says beside the
-     * button, the keys staying where they were. A key pressed then asks before the recorder is switched on. キャンセル
-     * sends nothing: the recorder is still in standby, and the key asks again. 電源を入れる switches it on, and the line
-     * goes.
+     * button, the keys staying where they were and enabled. A key pressed then asks before the recorder is switched
+     * on. キャンセル sends nothing: the recorder is still in standby, and the key asks again. 電源を入れる switches it on,
+     * and the line goes.
      */
     @Test fun theRemoteAsksBeforeItSwitchesTheDemosRecorderOn() {
         openTheDemo()
@@ -1053,10 +1054,11 @@ class DemoTests {
         val home = compose.onNodeWithTag("remote-key-home")
         val before = top(home)
         compose.onNodeWithTag("remote-power").performClick()
-        val standby = "レコーダーは待機中です。ボタンを押すと、電源を入れるかを尋ねます。"
+        val standby = "レコーダーの電源が切れています。ボタンを押すと、電源を入れるかを尋ねます。"
         withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(remoteLine and hasText(standby), 20_000) }
         compose.waitForIdle()
         if (keysStayAsTheLineComes()) assertEquals("the keys moved as the line came", before, top(home), 1f)
+        home.assertIsEnabled()
 
         val question = hasText("レコーダーの電源を入れますか？")
         home.performClick()
@@ -1082,7 +1084,8 @@ class DemoTests {
     /**
      * With the demo's television added, the remote is turned to it by its choice of device: its buttons are the
      * television's, the volume's among them, and its power's button puts it in standby, which the remote then says,
-     * the keys staying where they were.
+     * the keys staying where they were and no longer enabled. The power's button switches it on again, and the keys
+     * are enabled again.
      */
     @Test fun theRemoteTurnsToTheDemosTelevision() {
         openTheDemo()
@@ -1105,10 +1108,17 @@ class DemoTests {
         val volume = compose.onNodeWithTag("remote-key-volumeUp")
         val before = top(volume)
         compose.onNodeWithTag("remote-power").performClick()
-        val standby = "テレビは待機中です。電源を入れると、ほかのボタンが使えます。"
+        val standby = "テレビの電源が切れています。電源を入れると、ほかのボタンが使えます。"
         withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(remoteLine and hasText(standby), 20_000) }
         compose.waitForIdle()
         if (keysStayAsTheLineComes()) assertEquals("the keys moved as the line came", before, top(volume), 1f)
+        volume.assertIsNotEnabled()
+
+        compose.onNodeWithTag("remote-power").performClick()
+        withTheScreenOnFailure { compose.waitUntilDoesNotExist(remoteLine, 20_000) }
+        withTheScreenOnFailure {
+            compose.waitUntilAtLeastOneExists(hasTestTag("remote-key-volumeUp") and isEnabled(), 10_000)
+        }
         closeTheRemote()
     }
 

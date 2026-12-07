@@ -158,11 +158,12 @@ final class TVHost: LinkHost {
 
     // MARK: - its remote
 
-    /// A key of the television's remote (`TVDriver.press`). What it came to, for the remote to say.
-    func press(_ key: TVRemoteKey) async -> Pressed {
+    /// A key of the television's remote, with what the reader wants of the power for its power key
+    /// (`TVDriver.press(_:wanting:)`). What it came to, for the remote to say.
+    func press(_ key: TVRemoteKey, wanting: DevicePower?) async -> Pressed {
         await model?.start()
         guard let driver else { return .notDone(TVDriver.notConnected) }
-        return await driver.press(key)
+        return await driver.press(key, wanting: wanting)
     }
 
     /// The television's power, read quietly (`TVDriver.power`): nil for no clear answer.

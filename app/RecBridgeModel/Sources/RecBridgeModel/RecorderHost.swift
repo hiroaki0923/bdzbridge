@@ -720,11 +720,12 @@ final class RecorderHost: RecorderLinkHost {
 
     // MARK: - the remote
 
-    /// A key of the recorder's remote (`RecorderDriver.press`). What it came to, for the remote to say.
-    func press(_ key: RecorderRemoteKey) async -> Pressed {
+    /// A key of the recorder's remote, with what the reader wants of the power for its power key
+    /// (`RecorderDriver.press(_:wanting:)`). What it came to, for the remote to say.
+    func press(_ key: RecorderRemoteKey, wanting: DevicePower?) async -> Pressed {
         await model?.start()
         guard let recorderDriver else { return .notDone(RecorderDriver.notConnected) }
-        return await recorderDriver.press(key)
+        return await recorderDriver.press(key, wanting: wanting)
     }
 
     /// The recorder switched on and then a key pressed, once the reader has said yes to switching it on
