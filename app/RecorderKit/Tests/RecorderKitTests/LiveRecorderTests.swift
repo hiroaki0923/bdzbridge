@@ -102,7 +102,8 @@ final class LiveRecorderTests: XCTestCase {
 
     /// Names this client to the recorder as the app is to name itself (`Soap.clientInfo`) and reads, writing
     /// nothing: the description and the reservations. RECORDER_CLIENT_NAME gives the name, RecBridge (iPhone)
-    /// otherwise. What the recorder made of it is on its own screen, under ［設定］＞［通信設定］＞
+    /// otherwise, and set empty, no name: the client as it was before it named itself. What the recorder made of it
+    /// is on its own screen, under ［設定］＞［通信設定］＞
     /// ［ホームサーバー設定］＞［登録機器一覧］, for whoever is at the television to read:
     ///
     ///     RECORDER_HOST=192.0.2.63 RECORDER_CLIENT_NAME="RecBridge (iPhone)" \
@@ -111,15 +112,22 @@ final class LiveRecorderTests: XCTestCase {
         guard let host = ProcessInfo.processInfo.environment["RECORDER_HOST"], !host.isEmpty else {
             throw XCTSkip("set RECORDER_HOST to a recorder on the LAN")
         }
-        let name = ProcessInfo.processInfo.environment["RECORDER_CLIENT_NAME"].flatMap { $0.isEmpty ? nil : $0 }
-            ?? "RecBridge (iPhone)"
-        let client = RecorderClient(host: host, clientName: name)
+        let given = ProcessInfo.processInfo.environment["RECORDER_CLIENT_NAME"]
+        let name = given == nil ? "RecBridge (iPhone)" : given!.isEmpty ? nil : given
+        let client = RecorderClient(host: host, streamPort: Upnp.defaultStreamPort, clientName: name)
+        print(name.map { "named as \(Soap.clientInfoHeader): \(Soap.clientInfo(name: $0))" } ?? "named as nothing")
 
         let info = try await client.describe()
-        let reservations = try await client.reservations()
-
-        print("named as \(Soap.clientInfoHeader): \(Soap.clientInfo(name: name))")
-        print("recorder: \(info.product), \(reservations.count) reservations read")
+        print("description: \(info.product)")
+        // Each step says what came of it and the next goes all the same, so that one run shows which of the
+        // recorder's two servers lets a client in: the SOAP service, then a file of the media server's, then the
+        // SOAP service again.
+        func step(_ what: String, _ read: () async throws -> String) async {
+            do { print("\(what): \(try await read())") } catch { print("\(what): \(error)") }
+        }
+        await step("reservations") { "\(try await client.reservations().count) read" }
+        await step("logo file td") { "\(try await client.logoFile("td")?.count ?? 0) bytes" }
+        await step("reservations again") { "\(try await client.reservations().count) read" }
     }
 
     func testReadsWhatTheRecorderHas() async throws {
