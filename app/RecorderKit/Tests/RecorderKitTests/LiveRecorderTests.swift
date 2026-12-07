@@ -100,6 +100,28 @@ final class LiveRecorderTests: XCTestCase {
         return RecorderClient(host: host)
     }
 
+    /// Names this client to the recorder as the app is to name itself (`Soap.clientInfo`) and reads, writing
+    /// nothing: the description and the reservations. RECORDER_CLIENT_NAME gives the name, RecBridge (iPhone)
+    /// otherwise. What the recorder made of it is on its own screen, under ［設定］＞［通信設定］＞
+    /// ［ホームサーバー設定］＞［登録機器一覧］, for whoever is at the television to read:
+    ///
+    ///     RECORDER_HOST=192.0.2.63 RECORDER_CLIENT_NAME="RecBridge (iPhone)" \
+    ///         swift test --filter LiveRecorderTests/testNamingItself
+    func testNamingItself() async throws {
+        guard let host = ProcessInfo.processInfo.environment["RECORDER_HOST"], !host.isEmpty else {
+            throw XCTSkip("set RECORDER_HOST to a recorder on the LAN")
+        }
+        let name = ProcessInfo.processInfo.environment["RECORDER_CLIENT_NAME"].flatMap { $0.isEmpty ? nil : $0 }
+            ?? "RecBridge (iPhone)"
+        let client = RecorderClient(host: host, clientName: name)
+
+        let info = try await client.describe()
+        let reservations = try await client.reservations()
+
+        print("named as \(Soap.clientInfoHeader): \(Soap.clientInfo(name: name))")
+        print("recorder: \(info.product), \(reservations.count) reservations read")
+    }
+
     func testReadsWhatTheRecorderHas() async throws {
         let client = try liveClient()
 

@@ -37,6 +37,20 @@ public enum Soap {
         ]
     }
 
+    /// The header a client names itself to the recorder by, as Sony's own app does, for the recorder's list of the
+    /// clients it has let in (［ホームサーバー設定］＞［登録機器一覧］) to say which is which: a BDZ-FBT4100 was seen
+    /// to list Sony's app by the name it gives here, and a client that gives none by what looks like a hardware
+    /// address. Sent on every request of a client given a name (`RecorderClient`).
+    public static let clientInfoHeader = "X-AV-Client-Info"
+
+    /// That header's value for `name`, in the shape Sony's app writes its own (`av=5.0; mn="…";`), with the name
+    /// alone: no maker is named, and never Sony. A quote or a backslash in the name is escaped, as a quoted string
+    /// takes them.
+    public static func clientInfo(name: String) -> String {
+        let quoted = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        return "av=5.0; mn=\"\(quoted)\";"
+    }
+
     /// The `errorCode` of a SOAP fault, if the response carries one. 402 means the request shape was rejected,
     /// 820 an unknown title id, 880 a recorder that is in network standby.
     public static func errorCode(in response: XmlNode) -> String? {
