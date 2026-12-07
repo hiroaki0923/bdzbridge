@@ -742,8 +742,8 @@ final class RemoteStateTests: XCTestCase {
         XCTAssertEqual([DeviceSlot.recorder.label, DeviceSlot.tv.label], ["レコーダー", "テレビ"])
         XCTAssertEqual([RemoteState.televisionInStandby, RemoteState.recorderInStandby, RemoteState.noKeys,
                         RemoteState.didNotComeOn, RemoteState.notListed], [
-            "テレビは待機中です。電源を入れると、ほかのボタンが使えます。",
-            "レコーダーは待機中です。ボタンを押すと、電源を入れるかを尋ねます。",
+            "テレビの電源が切れています。電源を入れると、ほかのボタンが使えます。",
+            "レコーダーの電源が切れています。ボタンを押すと、電源を入れるかを尋ねます。",
             "このテレビからは、ボタンの一覧を読めませんでした。",
             "レコーダーの電源が入りませんでした。",
             "このテレビには、そのボタンがありません。",

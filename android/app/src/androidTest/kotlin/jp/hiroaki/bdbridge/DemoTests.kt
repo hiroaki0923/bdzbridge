@@ -1053,7 +1053,7 @@ class DemoTests {
         val home = compose.onNodeWithTag("remote-key-home")
         val before = top(home)
         compose.onNodeWithTag("remote-power").performClick()
-        val standby = "レコーダーは待機中です。ボタンを押すと、電源を入れるかを尋ねます。"
+        val standby = "レコーダーの電源が切れています。ボタンを押すと、電源を入れるかを尋ねます。"
         withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(remoteLine and hasText(standby), 20_000) }
         compose.waitForIdle()
         if (keysStayAsTheLineComes()) assertEquals("the keys moved as the line came", before, top(home), 1f)
@@ -1105,7 +1105,7 @@ class DemoTests {
         val volume = compose.onNodeWithTag("remote-key-volumeUp")
         val before = top(volume)
         compose.onNodeWithTag("remote-power").performClick()
-        val standby = "テレビは待機中です。電源を入れると、ほかのボタンが使えます。"
+        val standby = "テレビの電源が切れています。電源を入れると、ほかのボタンが使えます。"
         withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(remoteLine and hasText(standby), 20_000) }
         compose.waitForIdle()
         if (keysStayAsTheLineComes()) assertEquals("the keys moved as the line came", before, top(volume), 1f)

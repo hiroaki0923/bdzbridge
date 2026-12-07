@@ -385,8 +385,8 @@ public final class RemoteState {
 
     /// What the note says of a device in standby: a television, which only its power key reaches there, and the
     /// recorder, which a key asks to switch on.
-    public static let televisionInStandby = "テレビは待機中です。電源を入れると、ほかのボタンが使えます。"
-    public static let recorderInStandby = "レコーダーは待機中です。ボタンを押すと、電源を入れるかを尋ねます。"
+    public static let televisionInStandby = "テレビの電源が切れています。電源を入れると、ほかのボタンが使えます。"
+    public static let recorderInStandby = "レコーダーの電源が切れています。ボタンを押すと、電源を入れるかを尋ねます。"
 
     /// What the note says of a television that listed no keys at its last attach, which has no buttons.
     public static let noKeys = "このテレビからは、ボタンの一覧を読めませんでした。"
