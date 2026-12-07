@@ -2123,9 +2123,12 @@ as it was (the system takes the edge asked for from iPadOS 18.1 on, and puts the
 The remote is laid out from its state alone (`RemoteState`, one for each opening): the device it is turned to,
 in a row of its own where there are two; the one line it speaks in, beside the power's button; the page's
 buttons; and the three pages at the foot. The line is beside the power's button, and not in a row that comes and
-goes, so that the keys stay where they are under the finger; at the accessibility text sizes, where there is no
-room beside the button, it goes under that row. The remote has no strip, which a recording's sheet has: the strip
-says whatever the app is doing, and came and went above the keys. Its own line says the recorder's line while
+goes, so that the keys stay where they are under the finger: the row keeps the room the longest thing said of a
+device in standby takes at that width and text size (`RemoteState.longestStandbyNote`, laid out unseen under the
+line), and what went wrong with a press, which can be longer, moves the keys. At the accessibility text sizes, where
+there is no room beside the button, the line goes under that row. The remote has no strip, which a recording's sheet
+has: the strip says whatever the app is doing, and came and went above the keys. Its own line says the recorder's
+line while
 the remote waits on the recorder for what takes seconds -- for it to come on, after 電源を入れる or the power's
 button, or for a press whose check met silence and which waits while the recorder is woken. A press out to a
 connected recorder says nothing, whatever else the app is doing with the recorder.
@@ -2140,8 +2143,9 @@ screen reader hears that a button is held back from the system, in no words of t
 A screen that showed a television in standby while it was on would leave the power's button as the only one to
 press, and a television's power key switches it on and off by turns. Two rules keep that from happening. What the
 remote shows of the power follows the device: while it is open and turned to a television, the television's power
-is read again every five seconds, quietly, so that a set switched on or off with its own remote has its buttons back,
-or loses them, within seconds; a read with no clear answer leaves what was shown. The recorder's is read as the
+is read again every five seconds while the app is in front, quietly, so that a set switched on or off with its own
+remote has its buttons back, or loses them, within seconds; a read with no clear answer leaves what was shown. The
+recorder's is read as the
 remote opens, as it is turned to the recorder, and after the power's button, and not over and over: its buttons do
 not depend on it, and a recorder that has gone to sleep is not to be asked again and again. The reads end as the
 remote closes (`RemoteState.closed`, which the screen calls as it goes), and with the state, once the screen has let

@@ -1899,6 +1899,7 @@ extension AndroidBridgeTests {
         await window.press("power")
         let standby = await until(window.read, tries: 400) { $0.note == RemoteState.recorderInStandby.asABody }
         XCTAssertFalse(standby.subdued, "the keys of a recorder in standby were not enabled")
+        XCTAssertEqual(standby.longestStandbyNote, RemoteState.longestStandbyNote.asABody)
         XCTAssertTrue(standby.failure.isEmpty)
         XCTAssertFalse(standby.holdsKeys, "the keys were held for a recorder in standby")
 

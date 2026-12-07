@@ -66,6 +66,9 @@ public struct RemoteScreen: Sendable {
     public var progress: String
     public var failure: String
     public var note: String
+    /// The longest sentence the note can be, for the row to keep room for beside the power's button
+    /// (`RemoteState.longestStandbyNote`).
+    public var longestStandbyNote: String
     /// The buttons other than the power's cannot be pressed, and are drawn faint for that alone: a television known to
     /// be in standby, and the wait after 電源を入れる (`RemoteState.subdued`). `holdsKeys`: none of them, the power's
     /// among them, can be pressed, while the recorder is switched on after 電源を入れる.
@@ -154,6 +157,7 @@ public final class RemoteWindow: Sendable {
             power: power.map(RemoteKey.init) ?? RemoteKey(id: "", label: "", glyph: "", tint: "", spoken: ""),
             // As the iOS line says them: the recorder's line as it is, what went wrong and the note as a body.
             progress: remote.progress ?? "", failure: remote.failure?.asABody ?? "", note: remote.note?.asABody ?? "",
+            longestStandbyNote: RemoteState.longestStandbyNote.asABody,
             subdued: remote.subdued, holdsKeys: remote.holdsKeys,
             asking: remote.isAsking, askTitle: RemoteState.askTitle, askMessage: RemoteState.askMessage,
             confirmLabel: RemoteState.confirmLabel, cancelLabel: SheetWords.cancelLabel)

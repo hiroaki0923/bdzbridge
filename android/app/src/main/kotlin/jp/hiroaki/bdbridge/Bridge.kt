@@ -1108,13 +1108,14 @@ data class RemoteBlock(val kind: String, val columns: Int, val keys: List<Remote
 
 /**
  * The remote (`RemoteWindow`), as the model has it: the devices and the one it is turned to, the pages and the one on
- * screen with its buttons, the power's button where the device has one, the one line's three sources, and the question
- * before the recorder is switched on, while it is up, in the model's words.
+ * screen with its buttons, the power's button where the device has one, the one line's three sources and the longest
+ * it says of a device in standby, and the question before the recorder is switched on, while it is up, in the model's
+ * words.
  */
 data class Remote(
     val devices: List<Labelled>, val device: String, val pages: List<Labelled>, val page: String,
     val blocks: List<RemoteBlock>, val power: RemoteKey?, val progress: String, val failure: String, val note: String,
-    val subdued: Boolean, val holdsKeys: Boolean, val asked: Asked?,
+    val longestStandbyNote: String, val subdued: Boolean, val holdsKeys: Boolean, val asked: Asked?,
 )
 
 private fun RemoteKey(it: jp.hiroaki.bdbridge.bridge.RemoteKey) = RemoteKey(it.id, it.label, it.glyph, it.tint, it.spoken)
@@ -1124,8 +1125,8 @@ private fun Remote(it: jp.hiroaki.bdbridge.bridge.RemoteScreen) = Remote(
     it.getBlocks(arena).map { block ->
         RemoteBlock(block.kind, block.columns.toInt(), block.getKeys(arena).map { key -> RemoteKey(key) })
     },
-    if (it.isHasPower) RemoteKey(it.getPower(arena)) else null, it.progress, it.failure, it.note, it.isSubdued,
-    it.isHoldsKeys,
+    if (it.isHasPower) RemoteKey(it.getPower(arena)) else null, it.progress, it.failure, it.note,
+    it.longestStandbyNote, it.isSubdued, it.isHoldsKeys,
     // The question as the sheets put theirs up (`AskDialog`): 電源を入れる, and キャンセル that closes it.
     if (it.isAsking) Asked("", it.askTitle, it.askMessage, it.confirmLabel, false, it.cancelLabel) else null,
 )

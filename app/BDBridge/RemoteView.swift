@@ -84,7 +84,7 @@ struct RemoteButton: View {
     /// How large the remote is in a popover, where the system makes it no taller than the window allows: about a
     /// phone's screen, so that its rows are laid out as they are in the sheet.
     private static let popoverWidth: CGFloat = 380
-    private static let popoverHeight: CGFloat = 680
+    private static let popoverHeight: CGFloat = 720
 
     var body: some View {
         Button {
@@ -199,14 +199,24 @@ struct RemoteView: View {
     }
 
     /// What the remote says beside the power's button, which is set apart from the keys by its place at the end of
-    /// the row. The row is as tall as the button whether anything is said or not, and two lines fit beside it, so the
-    /// keys under it stay where they are as the line comes and goes. At the accessibility text sizes the words beside
-    /// the button would be a few characters wide: the line goes under the row there, across the sheet, and the keys
-    /// move with it.
+    /// the row. The row is as tall as the button or as the longest thing said of a device in standby, whichever is
+    /// more, at this width and text size: that sentence is laid out unseen under the line, so the keys under the row
+    /// stay where they are as the line comes and goes. What went wrong with a press can be longer, and moves them. At
+    /// the accessibility text sizes the words beside the button would be a few characters wide: the line goes under
+    /// the row there, across the sheet, and the keys move with it.
     private var powerRow: some View {
         VStack(spacing: 4) {
             HStack(spacing: 12) {
-                if !typeSize.isAccessibilitySize { line }
+                if !typeSize.isAccessibilitySize {
+                    ZStack(alignment: .leading) {
+                        Text(RemoteState.longestStandbyNote.asABody)
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .hidden()
+                            .accessibilityHidden(true)
+                        line
+                    }
+                }
                 Spacer(minLength: 0)
                 if let power = state.powerFace {
                     Button { press(power) } label: {

@@ -65,12 +65,12 @@ public enum RemotePage: String, CaseIterable, Sendable {
 /// A button is drawn faint exactly when it cannot be pressed (`subdued`, `holdsKeys`), so that what the screen shows
 /// is what a press does: a television known to be in standby has only its power's button, and a recorder in
 /// standby keeps all of its own, a press of one asking to switch it on. What the screen shows of the power follows
-/// the device: a television's is read again every few seconds while the remote is open and turned to it (`opened`),
-/// so that one switched on or off with its own remote has its buttons back, or loses them, within seconds. The
-/// recorder's is not: its buttons do not depend on it, and a recorder that has gone to sleep is not to be asked over
-/// and over. Since what the screen shows can still be a moment old, the power's button means what it shows -- switch
-/// on where it shows the device in standby, switch off where it shows it on -- and the driver reads the power before
-/// it sends anything, and sends nothing to a device that is as wanted already.
+/// the device: a television's is read again every few seconds while the remote is open and turned to it and the app
+/// is in front (`opened`), so that one switched on or off with its own remote has its buttons back, or loses them,
+/// within seconds. The recorder's is not: its buttons do not depend on it, and a recorder that has gone to sleep is
+/// not to be asked over and over. Since what the screen shows can still be a moment old, the power's button means
+/// what it shows -- switch on where it shows the device in standby, switch off where it shows it on -- and the
+/// driver reads the power before it sends anything, and sends nothing to a device that is as wanted already.
 ///
 /// The buttons are those Sony's own app offers for each device, a device's own only: the recorder has every key of
 /// its table (`RecorderRemoteKey.all`), and a television the keys its list gave at its last attach
@@ -160,9 +160,9 @@ public final class RemoteState {
     }
 
     /// The remote has opened: the power of the device it is turned to is read, quietly (`AppModel.power(of:)`), and
-    /// from then on, until the remote closes, a television's every `poll` while it is turned to one (`follow`). The
-    /// screen calls this in a task of the opening's, which it cancels as the remote goes: cancelled before the first
-    /// read is back, the reads every `poll` do not begin.
+    /// from then on, until the remote closes, a television's every `poll` while it is turned to one and the app is
+    /// in front (`follow`). The screen calls this in a task of the opening's, which it cancels as the remote goes:
+    /// cancelled before the first read is back, the reads every `poll` do not begin.
     public func opened() async {
         await readThePower()
         guard !Task.isCancelled else { return }
@@ -417,9 +417,10 @@ public final class RemoteState {
     }
 
     /// Reads a television's power every `poll` from now until the remote closes or the state is let go of, while
-    /// the remote is turned to a television and nothing pressed is out to it or held, a press saying the power
-    /// itself. Each read goes as any other (`readThePower`). The loop holds the state only for the length of a read,
-    /// so that a screen that lets go of the state ends it as well.
+    /// the remote is turned to a television, the app is in front, and nothing pressed is out to it or held, a press
+    /// saying the power itself. A tick that finds the app away reads nothing, and the first one after it is back
+    /// reads again. Each read goes as any other (`readThePower`). The loop holds the state only for the length of a
+    /// read, so that a screen that lets go of the state ends it as well.
     private func follow() {
         guard following == nil else { return }
         let poll = self.poll
@@ -427,7 +428,8 @@ public final class RemoteState {
             while !Task.isCancelled {
                 try? await Task.sleep(for: poll)
                 guard !Task.isCancelled, let remote = self else { return }
-                guard remote.device == .tv, remote.beingSent == nil, !remote.holdsKeys else { continue }
+                guard remote.device == .tv, remote.beingSent == nil, !remote.holdsKeys,
+                      !remote.model.inBackground else { continue }
                 await remote.readThePower()
             }
         }
@@ -453,6 +455,11 @@ public final class RemoteState {
     /// recorder, which a key asks to switch on.
     public static let televisionInStandby = "テレビの電源が切れています。電源を入れると、ほかのボタンが使えます。"
     public static let recorderInStandby = "レコーダーの電源が切れています。ボタンを押すと、電源を入れるかを尋ねます。"
+
+    /// The longer of the two notes of a device in standby: what a screen keeps room for beside the power's button,
+    /// so that the keys stay where they are as a note comes and goes.
+    public static let longestStandbyNote = televisionInStandby.count >= recorderInStandby.count
+        ? televisionInStandby : recorderInStandby
 
     /// What the note says of a television that listed no keys at its last attach, which has no buttons.
     public static let noKeys = "このテレビからは、ボタンの一覧を読めませんでした。"

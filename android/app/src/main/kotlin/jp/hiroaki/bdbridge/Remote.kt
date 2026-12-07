@@ -220,7 +220,7 @@ private fun RemoteSheet(handle: RecBridge.RemoteHandle?, close: () -> Unit) {
 
 /** The panel's measures: about a phone's, as the iPad's popover's are, and how far it stands from the button. */
 private val PanelWidth = 380.dp
-private val PanelHeight = 680.dp
+private val PanelHeight = 720.dp
 private val PanelGap = 12.dp
 
 /** The room round the panel in its window for its shadow, which the window's edge would otherwise cut off. */
@@ -340,27 +340,28 @@ private fun DeviceChoice(remote: Remote, handle: RecBridge.RemoteHandle) {
 /** The power's button's diameter. */
 private val PowerSize = 52.dp
 
-/** How many lines of the remote's line its row has room for beside the power's button, whether or not it says any. */
-private const val LinesBeside = 3
-
 /**
  * What the remote says, beside the power's button, which is set apart from the keys by its place at the end of the
- * row. The row is as tall as the button or as three lines of what is said, whichever is more, whether anything is said
- * or not, so the keys under it stay where they are as the line comes and goes. Three, where the iOS row has room for
- * two: on a phone 320 dp wide the room beside the button is narrow, and what the remote says of a device in standby
- * would take three lines there. At the largest font scales the words beside the button would be a few characters
- * wide: the line goes under the row there, across the remote, and the keys move with it.
+ * row, as on iOS. The row is as tall as the button or as the longest thing said of a device in standby, whichever is
+ * more, at this width and font scale: that sentence is laid out unseen under the line, so that the keys under the row
+ * stay where they are as the line comes and goes. What went wrong with a press can be longer, and moves the keys. At
+ * the largest font scales the words beside the button would be a few characters wide: the line goes under the row
+ * there, across the remote, and the keys move with it.
  */
 @Composable
 private fun PowerRow(remote: Remote, press: (RemoteKey) -> Unit) {
-    val density = LocalDensity.current
-    val beside = density.fontScale < 1.5f
-    val tall = maxOf(PowerSize, with(density) { lineStyle().lineHeight.toDp() } * LinesBeside)
+    val beside = LocalDensity.current.fontScale < 1.5f
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = if (beside) tall else PowerSize),
+        Row(Modifier.fillMaxWidth().heightIn(min = PowerSize),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.weight(1f)) { if (beside) Line(remote) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (beside) {
+                    Text(remote.longestStandbyNote, style = lineStyle(),
+                         modifier = Modifier.alpha(0f).clearAndSetSemantics {})
+                    Line(remote)
+                }
+            }
             remote.power?.let { power -> PowerKey(power, enabled = !remote.holdsKeys) { press(power) } }
         }
         if (!beside) Line(remote)

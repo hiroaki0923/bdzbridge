@@ -440,6 +440,38 @@ final class RemoteStateTests: XCTestCase {
         expectEqual(await reads(), before, "the television's power was read once the state was let go of")
     }
 
+    /// The room kept for a note beside the power's button is the longer of the two notes of a device in standby.
+    func testTheLongestStandbyNoteIsOneOfTheTwoAndNeitherIsLonger() {
+        let notes = [RemoteState.televisionInStandby, RemoteState.recorderInStandby]
+        XCTAssertTrue(notes.contains(RemoteState.longestStandbyNote))
+        XCTAssertTrue(notes.allSatisfy { $0.count <= RemoteState.longestStandbyNote.count })
+    }
+
+    /// The television's power is not read while the app is away, and is read again from the first tick after it is
+    /// back, the remote having stayed open all the while.
+    func testTheTelevisionsPowerIsNotReadWhileTheAppIsAway() async throws {
+        let television = KeyedTelevision()
+        let model = try await connected(KeyedRecorder(), television)
+        func reads() async -> Int { await television.heard.filter { $0 == "getPowerStatus" }.count }
+
+        let remote = RemoteState(model: model, poll: .milliseconds(50))
+        remote.choose(.tv)
+        await remote.opened()
+        var before = await reads()
+        try await until("the television's power was never read again") { await reads() >= before + 2 }
+
+        model.wentToBackground()
+        try await Task.sleep(for: .milliseconds(100))
+        before = await reads()
+        try await Task.sleep(for: .milliseconds(500))
+        expectEqual(await reads(), before, "the television's power was read while the app was away")
+
+        await model.returnedToForeground()
+        before = await reads()
+        try await until("the television's power was never read once the app was back") { await reads() >= before + 2 }
+        remote.closed()
+    }
+
     /// The power's button means what the screen shows, and the television's power is read before anything is sent:
     /// shown in standby and in standby, it is switched on; shown in standby and on, by its own remote, it is sent
     /// nothing; shown on and on, it is switched off; shown on and in standby, by its own remote, it is sent nothing.
