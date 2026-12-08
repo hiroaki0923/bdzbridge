@@ -2,8 +2,9 @@ import Foundation
 import XCTest
 @testable import RecorderKit
 
-/// A television of the 2014 sets' kind (`DemoTV(older:)`), which answers error 12 to a method in a version it does
-/// not have: it is connected to all the same, its disk is not known, and what it cannot do is said in words.
+/// A television of the 2014 sets' kind (`DemoTV(older:)`), which answers error 14 to a method in a version it does
+/// not have, as a 2015 set was seen to, and 12 to a method it has in none: it is connected to all the same, its disk
+/// is not known, and what it cannot do is said in words. One that answers 12 for both is read the same.
 @MainActor
 final class OlderTelevisionTests: XCTestCase {
     private func attached(older: Bool) async -> (LinkWorld, DeviceLink, DemoTV) {
@@ -112,7 +113,7 @@ final class OlderTelevisionTests: XCTestCase {
         XCTAssertEqual(titles.map(\.channelName), ["サンプルテレビ", "サンプルテレビ"])
         XCTAssertEqual(titles.map(\.recording), [false, false])
         var versions = await listVersions(television)
-        XCTAssertEqual(versions, ["1.5", "1.2"], "1.5 answered error 12, and 1.2 was asked by source")
+        XCTAssertEqual(versions, ["1.5", "1.2"], "1.5 answered error 14, and 1.2 was asked by source")
         _ = try await client.recordings()
         versions = await listVersions(television)
         XCTAssertEqual(versions, ["1.5", "1.2", "1.2"], "the next read goes straight to the version that answered")
@@ -234,6 +235,71 @@ final class OlderTelevisionTests: XCTestCase {
         let error = ScalarError.rpc(method: "addSchedule", version: "1.1", code: 12, message: "addSchedule")
         XCTAssertEqual(error.explanation, "このテレビは、RecBridge が使う方式での予約に対応していません")
         XCTAssertEqual(error.failure, .deviceCannot(reason: error.explanation))
+    }
+
+    /// Error 14, Unsupported Version, is what a 2015 set answered to `getContentList` 1.5: a version the television
+    /// lacks, as 12 is, and said in the same words. Another code is not.
+    func testErrorFourteenIsAVersionTheTelevisionLacksAsTwelveIs() {
+        let error = ScalarError.rpc(method: "getContentList", version: "1.5", code: 14, message: "Unsupported Version")
+        XCTAssertTrue(error.versionNotThere)
+        XCTAssertEqual(error.explanation, "このテレビは、RecBridge が使う方式での録画一覧の読み取りに対応していません")
+        XCTAssertEqual(error.failure, .deviceCannot(reason: error.explanation))
+        XCTAssertTrue(ScalarError.rpc(method: "getContentList", version: "1.5", code: 12, message: "").versionNotThere)
+        for code in [7, 15, 40005, 41020] {
+            XCTAssertFalse(ScalarError.rpc(method: "getContentList", version: "1.5", code: code, message: "").versionNotThere,
+                           "\(code)")
+        }
+        XCTAssertFalse(ScalarError.http(status: 404, method: "getContentList").versionNotThere)
+    }
+
+    /// An older television that answers error 12 to a version it lacks, rather than 14, is read in the older versions
+    /// all the same: its recordings in 1.2, its reservations read and deleted in 1.0, and its disk not known.
+    func testAnOlderTelevisionThatAnswersTwelveForAVersionIsReadTheSame() async throws {
+        let station = DemoTV.Station(serviceID: 0x428)
+        let television = DemoTV(stations: [station],
+                                recordings: [DemoTV.Recording(contentID: 1, start: Self.start)], older: true)
+        await television.knows("BDBridge:test", cookie: "kept")
+        let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept",
+                                                            cookieReceived: Date(), cookieMaxAge: 1_209_600))
+        let client = ScalarClient(host: Stub.host, transport: TwelveForFourteen(television: television),
+                                  credentials: credentials)
+        let titles = try await client.recordings()
+        XCTAssertEqual(titles.count, 1)
+        let versions = await listVersions(television)
+        XCTAssertEqual(versions, ["1.5", "1.2"])
+        try await client.addSchedule(byTime: try byTime(on: station))
+        let rows = try await client.schedules()
+        XCTAssertEqual(rows.count, 1)
+        try await client.deleteSchedule(try XCTUnwrap(rows.first))
+        let after = try await client.schedules()
+        XCTAssertEqual(after, [])
+        let storage = try await client.storage()
+        XCTAssertNil(storage)
+        let bodies = await television.bodies
+        XCTAssertTrue(bodies.contains { $0.contains(#""method":"deleteSchedule""#) && $0.contains(#""version":"1.0""#) })
+    }
+
+    /// A television that has the disk's read in another version only answers 14 to 1.1: its disk is not known, as
+    /// one with no such read at all.
+    func testATelevisionWithTheDisksReadInAnotherVersionHasItsDiskNotKnown() async throws {
+        let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept",
+                                                            cookieReceived: Date(), cookieMaxAge: 1_209_600))
+        let answer = HTTPResponse(statusCode: 200, body: Data(#"{"error":[14,"getStorageList"],"id":1}"#.utf8))
+        let client = ScalarClient(host: Stub.host, transport: StubTransport(always: answer), credentials: credentials)
+        let storage = try await client.storage()
+        XCTAssertNil(storage)
+    }
+
+    /// The older demo television with every error 14 it answers made 12.
+    private struct TwelveForFourteen: HTTPTransport {
+        let television: DemoTV
+
+        func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+            var response = try await television.send(request)
+            response.body = Data(String(decoding: response.body, as: UTF8.self)
+                .replacingOccurrences(of: #""error":[14,"#, with: #""error":[12,"#).utf8)
+            return response
+        }
     }
 
     /// The two lists are called as every other sentence of the television's calls them, and a method with no

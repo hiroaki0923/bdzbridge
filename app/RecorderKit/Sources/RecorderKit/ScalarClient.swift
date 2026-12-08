@@ -92,8 +92,8 @@ public enum ScalarError: Error, Equatable, Sendable {
         case .rpc(_, _, 41222, _): .alreadyThere
         case .rpc(_, _, 41200, _), .rpc(_, _, 41001, _): .unknownItem
         // The method, in the version asked, is not one the television has: an older one. Every request would get
-        // the same answer.
-        case .rpc(_, _, 12, _): .deviceCannot(reason: explanation)
+        // the same answer (`versionNotThere`).
+        case .rpc(_, _, 12, _), .rpc(_, _, 14, _): .deviceCannot(reason: explanation)
         case .fault: .refused(reason: explanation)
         case .http, .rpc, .unreadable, .notATelevision: .unexpected(explanation)
         }
@@ -108,7 +108,7 @@ public enum ScalarError: Error, Equatable, Sendable {
         case .http(let status, let method): "テレビが HTTP \(status) を返しました (\(method))"
         case .rpc(_, _, 40005, _): "テレビの電源が入っていないため、操作できませんでした"
         case .rpc(_, _, 41020, _): "録画用の USB HDD が見つかりません"
-        case .rpc(let method, let version, 12, _):
+        case .rpc(let method, let version, 12, _), .rpc(let method, let version, 14, _):
             "このテレビは、RecBridge が使う方式での\(Self.feature(of: method, version: version))に対応していません"
         case .rpc(let method, _, let code, _), .fault(action: let method, let code):
             "テレビがエラーを返しました (\(code): \(method))"
@@ -119,6 +119,18 @@ public enum ScalarError: Error, Equatable, Sendable {
 }
 
 extension ScalarError: DeviceError {}
+
+extension ScalarError {
+    /// Whether the television said that it has not the method in the version asked: error 12 (No Such Method),
+    /// which it gives for a method it has in no version, and which a 2014 set was taken to give for any version it
+    /// lacks, or 14 (Unsupported Version), which a 2015 set gave for a method it has in other versions
+    /// (`getContentList` 1.5, where it lists 1.0 and 1.2). Either is an older television, to be asked in an older
+    /// version where the app has one, and what it cannot do said in words (`failure`, `explanation`).
+    var versionNotThere: Bool {
+        if case .rpc(_, _, let code, _) = self { return code == 12 || code == 14 }
+        return false
+    }
+}
 
 extension ScalarError {
     /// What a method does, in words for a sentence about a television that does not have it. One with no words
@@ -341,7 +353,7 @@ public actor ScalarClient {
     nonisolated var cookieReceived: Date? { credentials.load()?.cookieReceived }
     private var nextID = 1
     /// The version a method answered in on this television, where it was found by asking another first: an
-    /// older television answers error 12 to a version it does not have.
+    /// older television answers error 12 or 14 to a version it does not have (`ScalarError.versionNotThere`).
     private var speaks: [String: String] = [:]
     /// For a request with no timeout of its own. The television answers in a fraction of a second, in standby
     /// as well, so this is generous.
@@ -554,15 +566,16 @@ public actor ScalarClient {
 
     // MARK: - what needs a registration
 
-    /// The USB disk: `usb:recStorage`. Version 1.1 only; 1.0 answers error 12. Nil for a television that answers
-    /// error 12 to 1.1 as well: an older one, which has no way to say its disk (a 2014 set lists no
-    /// `getStorageList` at all), and whose disk is then not known either way.
+    /// The USB disk: `usb:recStorage`. Version 1.1 only; 1.0 answers error 12. Nil for a television that has not
+    /// 1.1 either (`ScalarError.versionNotThere`): an older one, which has no way to say its disk (a 2014 set lists
+    /// no `getStorageList` at all, and a 2015 set answered it with error 12), and whose disk is then not known
+    /// either way.
     public func storage() async throws -> TVStorage? {
         let result: Any
         do {
             result = try await authenticated("system", "getStorageList", version: "1.1",
                                              params: [["uri": "usb:recStorage"]])
-        } catch ScalarError.rpc(_, _, 12, _) {
+        } catch let error as ScalarError where error.versionNotThere {
             return nil
         }
         guard let row = (result as? [[[String: Any]]])?.first?.first else {
@@ -578,8 +591,8 @@ public actor ScalarClient {
     /// hold, and never a second: what `stIdx` counts from has not been measured. A row without what every row
     /// has is left out (`TVScheduleRow.init`), as the recorder's are.
     ///
-    /// An older television has the method in 1.0 alone, and answers error 12 to 1.1: it is asked in 1.0 then, the
-    /// same parameters, and its rows carry no `eventId`. Which version answered is kept for this client
+    /// An older television has the method in 1.0 alone, and answers error 12 or 14 to 1.1
+    /// (`ScalarError.versionNotThere`): it is asked in 1.0 then, the same parameters, and its rows carry no `eventId`. Which version answered is kept for this client
     /// (`speaks`), so that the next read goes straight to it.
     func schedules() async throws -> [TVScheduleRow] {
         if speaks["getScheduleList"] == nil {
@@ -587,7 +600,7 @@ public actor ScalarClient {
                 let rows = try await schedules(version: "1.1")
                 speaks["getScheduleList"] = "1.1"
                 return rows
-            } catch ScalarError.rpc(_, _, 12, _) {
+            } catch let error as ScalarError where error.versionNotThere {
                 speaks["getScheduleList"] = "1.0"
             }
         }
@@ -613,8 +626,8 @@ public actor ScalarClient {
     /// a repeating reservation whole. A row the television no longer has is answered with error 41200, an id
     /// it never gave as well. Nothing is sent a second time for silence: the first may have arrived.
     ///
-    /// An older television has the method in 1.0 alone, and answers error 12 to 1.1: the same row is sent to it in
-    /// 1.0, as the one object of the parameters rather than in a list. Which version answered is kept for this
+    /// An older television has the method in 1.0 alone, and answers error 12 or 14 to 1.1: the same row is sent to it
+    /// in 1.0, as the one object of the parameters rather than in a list. Which version answered is kept for this
     /// client (`speaks`).
     func deleteSchedule(_ row: TVScheduleRow) async throws {
         if speaks["deleteSchedule"] == nil {
@@ -622,7 +635,7 @@ public actor ScalarClient {
                 try await deleteSchedule(row, version: "1.1")
                 speaks["deleteSchedule"] = "1.1"
                 return
-            } catch ScalarError.rpc(_, _, 12, _) {
+            } catch let error as ScalarError where error.versionNotThere {
                 speaks["deleteSchedule"] = "1.0"
             }
         }
@@ -777,8 +790,8 @@ public actor ScalarClient {
     /// would say of every recording past that page that the television does not have it. So does a disk that is
     /// not there, 41020. A list that has not ended after `recordingPages` throws as an answer that cannot be read.
     ///
-    /// An older television answers error 12 to 1.5: it is asked in 1.2 then, and in 1.0 after error 12 again, by
-    /// `source` in place of `uri`. Which version answered is kept for this client (`speaks`).
+    /// An older television answers error 12 or 14 to 1.5 (`ScalarError.versionNotThere`; a 2015 set gave 14): it is
+    /// asked in 1.2 then, and in 1.0 after the same again, by `source` in place of `uri`. Which version answered is kept for this client (`speaks`).
     func recordings() async throws -> [RecordedTitle] {
         if let known = speaks["getContentList"] { return try await recordings(version: known) }
         for version in ["1.5", "1.2", "1.0"] {
@@ -786,7 +799,7 @@ public actor ScalarClient {
                 let titles = try await recordings(version: version)
                 speaks["getContentList"] = version
                 return titles
-            } catch ScalarError.rpc(_, _, 12, _) where version != "1.0" {
+            } catch let error as ScalarError where error.versionNotThere && version != "1.0" {
                 continue
             }
         }

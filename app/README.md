@@ -609,9 +609,9 @@ test's recorder for its own.
 A television the app does not work with can be read from the app itself: the television's settings have
 対応状況を調べる, which asks it, changing nothing, for its model, its power and recording status, whether it
 gives a MAC to wake it by, and the versions and methods of each service the app sends to (`TVCapabilities`,
-`ScalarClient.capabilities`), and shows them as text to copy and send on. An older television answers error 12 to
-a version it does not have -- a 2014 set to version 1.1 of `getStorageList` -- and this says what it has in place
-of it. A method listed may still not answer (a television lists `getScheduleList` 1.0 and answers it with error
+`ScalarClient.capabilities`), and shows them as text to copy and send on. An older television answers error 12 or 14 to
+a version it does not have -- a 2014 set 12 to version 1.1 of `getStorageList`, a 2015 set 14 to version 1.5 of
+`getContentList` -- and this says what it has in place of it. A method listed may still not answer (a television lists `getScheduleList` 1.0 and answers it with error
 7), so with the registration the app holds, the app's reads are tried as well, in every version the app may send
 them in: the disk, the reservations, the recordings, the stations of each kind of broadcast, and the question a
 reservation is checked with, asked of one as the app writes it, which makes nothing. For each it says whether it

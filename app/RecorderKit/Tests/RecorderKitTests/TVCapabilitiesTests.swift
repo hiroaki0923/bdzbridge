@@ -158,15 +158,16 @@ final class TVCapabilityTrialsTests: XCTestCase {
         XCTAssertFalse(calls.contains { $0.hasPrefix("addSchedule") || $0.hasPrefix("deleteSchedule") }, "\(calls)")
     }
 
+    /// As a 2015 set answered: 12 for a method it has in no version, 14 for one it has in another.
     func testAnOlderTelevisionSaysWhichVersionsAnswer() async throws {
         let capabilities = await registered(await television(older: true)).capabilities()
         XCTAssertEqual(try trial("getStorageList 1.1", in: capabilities).failure, "エラー 12（getStorageList）")
-        XCTAssertEqual(try trial("getScheduleList 1.1", in: capabilities).failure, "エラー 12（getScheduleList）")
+        XCTAssertEqual(try trial("getScheduleList 1.1", in: capabilities).failure, "エラー 14（getScheduleList）")
         let schedules = try trial("getScheduleList 1.0", in: capabilities)
         XCTAssertNil(schedules.failure)
         XCTAssertEqual([schedules.rows, schedules.taken], [1, 1])
         XCTAssertFalse(schedules.fields.contains("eventId:string"), "\(schedules.fields)")
-        XCTAssertEqual(try trial("getContentList 1.5（録画）", in: capabilities).failure, "エラー 12（getContentList）")
+        XCTAssertEqual(try trial("getContentList 1.5（録画）", in: capabilities).failure, "エラー 14（getContentList）")
         let recordings = try trial("getContentList 1.2（録画）", in: capabilities)
         XCTAssertEqual([recordings.rows, recordings.taken], [1, 1])
     }

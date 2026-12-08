@@ -67,8 +67,9 @@ public actor DemoTV: HTTPTransport {
     /// `titles` what it lists a reservation of a programme under: given as it is made, for whoever makes it where
     /// nothing can be awaited, as the app makes the demo's television in its transport. Each is empty unless given.
     ///
-    /// `older` makes it a television of the 2014 sets' kind: it has the methods those list, in their versions, and
-    /// answers error 12 to any other -- no `getStorageList` at all, the recording service in 1.0 alone.
+    /// `older` makes it a television of the 2014 sets' kind: it has the methods those list, in their versions -- no
+    /// `getStorageList` at all, the recording service in 1.0 alone -- and answers any other as a 2015 set was seen
+    /// to: error 12 to a method it has in no version, and 14 to one it has in another version (`unknown`).
     public init(power: String = "standby", mac: String = DemoTV.mac, stations: [Station] = [],
                 holding: [Schedule] = [], titles: [Programme: String] = [:], recordings: [Recording] = [],
                 diskMB: Int = 1000, older: Bool = false) {
@@ -471,7 +472,8 @@ public actor DemoTV: HTTPTransport {
         let service = String(request.url.path.dropFirst("/sony/".count))
         if older, !["getVersions", "getMethodTypes"].contains(method),
            !(Self.olderSpeaks[service] ?? []).contains(where: { $0 == (method, object["version"] as? String ?? "") }) {
-            return unknown(method, id)
+            let hasIt = (Self.olderSpeaks[service] ?? []).contains { $0.method == method }
+            return hasIt ? notInThisVersion(method, id) : unknown(method, id)
         }
         switch method {
         case "getPowerStatus":
@@ -593,6 +595,11 @@ public actor DemoTV: HTTPTransport {
     /// What a real one answers a method, or a version of one, that it does not have.
     private func unknown(_ method: String, _ id: Int) -> HTTPResponse {
         HTTPResponse(statusCode: 200, body: Data(#"{"error":[12,"\#(method)"],"id":\#(id)}"#.utf8))
+    }
+
+    /// What an older one answers to a method it has in other versions alone: error 14, Unsupported Version.
+    private func notInThisVersion(_ method: String, _ id: Int) -> HTTPResponse {
+        HTTPResponse(statusCode: 200, body: Data(#"{"error":[14,"\#(method)"],"id":\#(id)}"#.utf8))
     }
 
     /// Whether a request went to `service` in `version`: a version of a method the app sends, at the service

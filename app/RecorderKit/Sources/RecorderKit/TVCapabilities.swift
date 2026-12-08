@@ -1,8 +1,8 @@
 import Foundation
 
 /// What a television says it speaks, for the services the app sends to: the versions of each, and its methods with
-/// their versions. A television the app does not work with as it is -- an older one answers error 12 to a version
-/// it does not have -- is understood from this, which the reader can copy from the settings and send on. Asked
+/// their versions. A television the app does not work with as it is -- an older one answers error 12 or 14 to a
+/// version it does not have -- is understood from this, which the reader can copy from the settings and send on. Asked
 /// with no registration, and nothing is changed: `getInterfaceInformation`, `getPowerStatus`, `getRecordingStatus`,
 /// `getSystemSupportedFunction`, and `getVersions` and `getMethodTypes` of each service.
 ///
