@@ -101,8 +101,47 @@ final class NotRegisteredTests: XCTestCase {
         XCTAssertEqual(came, .waiting(row, saying: RecorderDriver.stillWaitsForTheRegistration))
         XCTAssertEqual(world.problem, Self.named)
         expectEqual(try await store.pendingReservations(), [row])
+        XCTAssertTrue(driver.facts.needsPairing, "the refusal said was not put down")
+        XCTAssertTrue(link.clientIsAttached)
+        XCTAssertFalse(driver.canBeAsked, "a recorder that refused this device could be asked")
         let justAsked = await driver.resend(row, neverWaited: true).came
         XCTAssertEqual(justAsked, .waiting(row, saying: RecorderDriver.waitsForTheRegistration))
+    }
+
+    /// A connect to a recorder that has not let this device in ends at the first call after the description: the
+    /// recorder is described, and so connected, but its attach did not go through, and nothing more is asked of it,
+    /// so that nothing known of it goes for want of an answer. That it wants the registration is put down, the line
+    /// says where to let the device in by its name, and so does anything not sent meanwhile. Once the reader has, a
+    /// connect goes through and takes it back.
+    func testAConnectToARecorderThatHasNotLetTheDeviceInEndsAtItsFirstCall() async throws {
+        let world = LinkWorld()
+        world.clientName = "RecBridge (iPhone)"
+        let recorder = try ScriptedRecorder(at: Stub.host, udn: DeviceLinkTests.udn, world: world)
+        world.devices[Stub.host] = recorder
+        await recorder.refuse(with: 403)
+        let driver = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0)
+        let link = DeviceLink(host: Stub.host, session: SessionState(mac: nil), driver: driver,
+                              environment: world.environment)
+        link.owner = world
+
+        await link.connect()
+
+        XCTAssertTrue(driver.facts.needsPairing)
+        XCTAssertTrue(link.session.connected, "the recorder that described itself was not taken as connected")
+        XCTAssertFalse(link.clientIsAttached)
+        XCTAssertFalse(driver.canBeAsked)
+        XCTAssertEqual(world.problem, Self.named)
+        XCTAssertEqual(driver.whyNotConnected, Self.named)
+        let asked = world.events.filter { $0.hasPrefix("ask ") && !$0.contains("description.xml") }
+        XCTAssertEqual(asked.count, 1, "\(asked)")
+
+        // Registered: it refuses only what an attach does without, as the scripted recorder always has.
+        await recorder.refuse(with: 500)
+        await link.connect()
+
+        XCTAssertFalse(driver.facts.needsPairing)
+        XCTAssertTrue(link.clientIsAttached)
+        XCTAssertNil(world.problem)
     }
 
     /// With no screen, a round stopped by a recorder that has not let this device in is said by the Shortcuts

@@ -1439,6 +1439,9 @@ func telling(_ told: Tellings) -> BackgroundWork.Telling {
 enum Ask {
     /// What a connect asks first, and the check before an operation.
     static let description = "description.xml"
+    /// The first call a connect makes after the description, which a recorder that has not let the device in
+    /// refuses.
+    static let firmware = "X_GetFirmwareVersion"
     static let reservations = "X_GetRecordScheduleList"
     static let create = "X_CreateRecordSchedule"
     static let recordings = "X_GetTitleList"

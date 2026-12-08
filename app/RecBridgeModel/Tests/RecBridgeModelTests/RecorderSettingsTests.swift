@@ -157,6 +157,30 @@ final class RecorderSettingsTests: XCTestCase {
             .map { bench.defaults.string(forKey: $0) }
     }
 
+    /// A recorder that has stopped letting this device in, as 再接続 finds it: the state says that a registration is
+    /// needed, as a television's does, 再接続 is offered beside it, and the line says where on the recorder to let
+    /// the device in, by the name the app gives it. Once the reader has, 再接続 goes through: 接続済み, and no 再接続.
+    func testARecorderThatHasNotLetTheDeviceInSaysARegistrationIsNeeded() async throws {
+        let (_, recorder, model) = try await connectedHome()
+        let settings = RecorderSettingsState(model: model)
+        settings.appeared()
+        XCTAssertEqual(settings.standing, "接続済み")
+        XCTAssertFalse(settings.offersReconnect)
+
+        await recorder.answer(Ask.firmware, with: .status(403))
+        await reconnect(model)
+
+        XCTAssertEqual(settings.standing, "登録が必要です")
+        XCTAssertTrue(settings.offersReconnect)
+        XCTAssertEqual(model.problem(for: .recorder),
+                       RecorderError.notRegistered(as: Surroundings.defaultClientName).explanation)
+
+        await reconnect(model)
+
+        XCTAssertEqual(settings.standing, "接続済み")
+        XCTAssertFalse(settings.offersReconnect)
+    }
+
     /// With the saved address in the field and nothing connected, 再接続 is offered; an address typed offers
     /// このアドレスに接続 in its place, said back with a port it will not use, and held for an address no URL can be
     /// built on.

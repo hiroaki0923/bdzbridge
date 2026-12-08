@@ -200,6 +200,14 @@ public protocol LinkDriver: AnyObject, Sendable {
     func findElsewhere(_ link: DeviceLink) async -> DeviceFailure?
     /// The check before an operation's ask: why it failed, if it did, and whether another device answered.
     func check(_ link: DeviceLink, client: any LinkClient) async -> (failure: DeviceFailure?, stranger: Bool)
+    /// What the driver keeps of a refusal the link has just said (`DeviceLink.say`). The recorder's puts down a
+    /// refusal for want of a registration (`RecorderFacts.needsPairing`); the television's keeps its own where
+    /// it says one (`TVDriver.note`), and this does nothing for it.
+    func saidRefusal(_ failure: DeviceFailure?)
+}
+
+public extension LinkDriver {
+    func saidRefusal(_ failure: DeviceFailure?) {}
 }
 
 /// Why a device is not up for what the reader asked for: what the check before an operation found

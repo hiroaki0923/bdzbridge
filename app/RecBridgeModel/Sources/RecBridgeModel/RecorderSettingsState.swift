@@ -60,10 +60,13 @@ public final class RecorderSettingsState {
     // MARK: - what the screen shows
 
     /// 状態: how the link to the recorder stands, in the words the television's section uses for its own; once there
-    /// is an address.
+    /// is an address. A recorder that has not let this device in says that first, as a television to be registered
+    /// does (`RecorderFacts.needsPairing`).
     public var standing: String? {
-        model.host.isEmpty ? nil : model.session.standing()
+        model.host.isEmpty ? nil : model.session.standing(needsPairing: needsPairing)
     }
+
+    private var needsPairing: Bool { model.recorderDriver?.facts.needsPairing == true }
 
     /// The address field, tidied: what connecting would use, and what is said under the field (`note`).
     public var tidied: RecorderAddress.Typed { RecorderAddress.tidy(typedHost) }
@@ -78,8 +81,9 @@ public final class RecorderSettingsState {
     /// changed (`AppModel.canChangeRecorder`).
     public var holdsConnect: Bool { !RecorderAddress.isUsable(tidied.host) || !model.canChangeRecorder }
 
-    /// 再接続, in the connect button's place, for the saved address while the app is not connected to it.
-    public var offersReconnect: Bool { !offersConnect && !model.connected && !model.host.isEmpty }
+    /// 再接続, in the connect button's place, for the saved address while the app is not connected to it, or while the
+    /// recorder has not let this device in: the reader registers it on the recorder, and the app asks again here.
+    public var offersReconnect: Bool { !offersConnect && (!model.connected || needsPairing) && !model.host.isEmpty }
 
     /// 再接続 is held while the recorder works, and while a run is under way, when a connect is only owed until it
     /// ends, and dropped if it meets silence first (`DeviceLink.connect`); by nothing the television does.
