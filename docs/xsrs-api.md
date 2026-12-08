@@ -53,8 +53,10 @@ Sony BDZ シリーズ（確認機種: BDZ-FBT4100、ファーム 35.003.1）が 
 
 RecorderKit の `RecorderClient` は、名前を渡されると、すべての要求（`description.xml`、SOAP、番組表のファイル）に `X-AV-Client-Info: av=5.0; mn="<名前>";` を付ける（`Soap.clientInfo`）。会社名（`cn`）は付けない。
 
-- iOS と Android のアプリは、端末の種類で `RecBridge (iPhone)`・`RecBridge (iPad)`・`RecBridge (Android)` と名乗る（`Surroundings.clientName`）。テレビのヘルパーに登録するときと同じ名前。画面の接続も、深夜の処理とショートカットのアクションも名乗る。サーバー（`bdzbridge`）は名乗らない。
+- iOS と Android のアプリは、端末の種類で `RecBridge (iPhone)`・`RecBridge (iPad)`・`RecBridge (Android)` と名乗る（`Surroundings.clientName`）。テレビのヘルパーに登録するときと同じ名前。画面の接続も、深夜の処理とショートカットのアクションも名乗る。
 - 403 は、登録が要ること（`RecorderError.notRegistered`、`DeviceFailure.needsPairing`）。送信待ちの回はそこで止まり、どの行も送らず、理由も書かずに残す。画面は［設定］＞［通信設定］＞［ホームサーバー設定］＞［未登録機器一覧］で登録することを、一覧に出る名前を挙げて言う。画面の無い処理は、名前の代わりに「この端末」と言う。
+- 接続は、`description.xml` の次の最初の呼び出し（ファームウェアの版）で 403 を受けると、そこで終わる（`RecorderFacts.needsPairing`）。レコーダーは名乗ったので接続済みのままだが、それ以上は何も読まないので、MAC や USB ディスクのように知っていたことが、答えが無いために消えることはない。設定の状態は、テレビと同じく「登録が必要です」で、［再接続］が出る。その間は何も頼まず、送らなかったものは登録の場所を言う。接続中に 403 を受けたときも同じ。次の接続が最初の呼び出しを越えれば、元に戻る。
+- サーバー（`bdzbridge`）は `bdzbridge` と名乗る（`xsrs.CLIENT_NAME`）。レコーダーへのどの要求にも付ける（`RecorderClient` の HTTP クライアントのヘッダー）。探索の `description.xml` には付けない。アプリの探索と同じ。素の 403 は登録が要ることで（`XsrsError.not_registered`）、API の答えも番組表の更新の誤りも、［未登録機器一覧］で「bdzbridge」を登録することを言う。番組表の更新はそこで止まる。USB の差し込み口の読み取りは、403 を「ディスク無し」とは読まない。
 
 出どころ: [BDZ 2021年モデル 取扱説明書（ホームサーバー設定、クライアント機器について）](https://www.sony.jp/support/bd/manual/2021/contents/TP1000381292.html)、[BDZ 2013年モデル 取扱説明書（設定項目一覧）](https://www.sony.jp/support/bd/manual/2013/setting/settings.html)、[Video & TV SideView：ホーム機器を登録できない／ホーム機器を認識しない](https://www.sony.jp/support/software/videotvsideview/faq/faq01.html)
 
