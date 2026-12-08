@@ -53,6 +53,9 @@ Sony BDZ シリーズ（確認機種: BDZ-FBT4100、ファーム 35.003.1）が 
 
 RecorderKit の `RecorderClient` は、名前を渡されると、すべての要求（`description.xml`、SOAP、番組表のファイル）に `X-AV-Client-Info: av=5.0; mn="<名前>";` を付ける（`Soap.clientInfo`）。会社名（`cn`）は付けない。
 
+- iOS と Android のアプリは、端末の種類で `RecBridge (iPhone)`・`RecBridge (iPad)`・`RecBridge (Android)` と名乗る（`Surroundings.clientName`）。テレビのヘルパーに登録するときと同じ名前。画面の接続も、深夜の処理とショートカットのアクションも名乗る。サーバー（`bdzbridge`）は名乗らない。
+- 403 は、登録が要ること（`RecorderError.notRegistered`、`DeviceFailure.needsPairing`）。送信待ちの回はそこで止まり、どの行も送らず、理由も書かずに残す。画面は［設定］＞［通信設定］＞［ホームサーバー設定］＞［未登録機器一覧］で登録することを、一覧に出る名前を挙げて言う。画面の無い処理は、名前の代わりに「この端末」と言う。
+
 出どころ: [BDZ 2021年モデル 取扱説明書（ホームサーバー設定、クライアント機器について）](https://www.sony.jp/support/bd/manual/2021/contents/TP1000381292.html)、[BDZ 2013年モデル 取扱説明書（設定項目一覧）](https://www.sony.jp/support/bd/manual/2013/setting/settings.html)、[Video & TV SideView：ホーム機器を登録できない／ホーム機器を認識しない](https://www.sony.jp/support/software/videotvsideview/faq/faq01.html)
 
 ## X_ScheduledRecording のアクション
