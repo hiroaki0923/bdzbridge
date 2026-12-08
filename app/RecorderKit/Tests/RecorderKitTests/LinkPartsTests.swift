@@ -46,6 +46,27 @@ final class LinkPartsTests: XCTestCase {
         return (world, recorder, link)
     }
 
+    /// The recorder's clients a link makes say on every request the name the app gives the link
+    /// (`LinkEnvironment.clientName`), and no name where it gives none.
+    func testALinksClientsSayTheNameTheAppGives() async throws {
+        for name in ["RecBridge (iPhone)", nil] as [String?] {
+            let world = LinkWorld()
+            world.clientName = name
+            let heard = StubTransport(always: Stub.soap("X_GetRecordScheduleList", result: "<xsrs></xsrs>",
+                                                        totalMatches: 0))
+            world.devices[Stub.host] = heard
+            let link = makeLink(world)
+            let client = try XCTUnwrap(link.driver.makeClient(for: link) as? RecorderClient)
+
+            _ = try await client.reservations()
+
+            let requests = await heard.requests
+            XCTAssertEqual(requests.count, 1)
+            XCTAssertEqual(requests.first?.headers["X-AV-Client-Info"], name.map(Soap.clientInfo(name:)),
+                           name ?? "no name")
+        }
+    }
+
     // MARK: - the check, and why
 
     /// A device that answers the check, or is not asked at all. With no client there is nothing to ask with,

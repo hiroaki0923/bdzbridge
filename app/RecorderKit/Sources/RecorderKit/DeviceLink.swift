@@ -52,6 +52,9 @@ public struct LinkEnvironment {
     /// unless a test gives less -- a test holds a request for as long as it likes, and that a request waits is
     /// the package's to test.
     public var wireWaitLimit: TimeInterval?
+    /// What the recorder's clients the link makes call this device on every request, for the recorder's lists of
+    /// its clients (`Soap.clientInfo`): nil for no name.
+    public var clientName: String?
 
     public init(transport: @escaping (_ host: String) -> any HTTPTransport,
                 networkSignature: @escaping () -> String,
@@ -63,7 +66,7 @@ public struct LinkEnvironment {
                 slotReadAgainAfter: Duration = RecorderDriver.slotReadAgainAfter,
                 slotSettling: SlotSettling = .afterAWaking,
                 pauseBetweenLooks: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-                wireWaitLimit: TimeInterval? = nil) {
+                wireWaitLimit: TimeInterval? = nil, clientName: String? = nil) {
         self.transport = transport
         self.networkSignature = networkSignature
         self.sendPacket = sendPacket
@@ -75,6 +78,7 @@ public struct LinkEnvironment {
         self.slotSettling = slotSettling
         self.pauseBetweenLooks = pauseBetweenLooks
         self.wireWaitLimit = wireWaitLimit
+        self.clientName = clientName
     }
 }
 

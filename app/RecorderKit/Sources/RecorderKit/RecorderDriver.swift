@@ -137,7 +137,8 @@ public final class RecorderDriver: LinkDriver {
     public func makeClient(for link: DeviceLink) -> any LinkClient {
         RecorderClient(host: link.host, transport: link.environment.transport(link.host),
                        busyRetryDelay: busyRetryDelay, slotSettling: link.environment.slotSettling,
-                       madeBy: link.session.clients, waitingForTheWireAtMost: link.environment.wireWaitLimit)
+                       madeBy: link.session.clients, waitingForTheWireAtMost: link.environment.wireWaitLimit,
+                       clientName: link.environment.clientName)
     }
 
     /// Once a MAC is known, which is what a magic packet needs. The address cannot be guessed and iOS will not
