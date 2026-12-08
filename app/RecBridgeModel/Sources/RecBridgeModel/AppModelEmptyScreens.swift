@@ -96,6 +96,12 @@ extension AppModel {
 
     public static let fetchingTheGuide = ScreenSays("番組表を取得しています", "初回は少し時間がかかります")
 
+    /// Under the title of a television that shows the helper channels and no programmes: what the helper sees,
+    /// and how the reader tells a television that keeps its programmes from other apps from one that has none yet.
+    public static let tvShowsNoProgrammes =
+        "テレビの局はヘルパーから見えていますが、番組が見えていません。テレビの番組表に番組が出ているなら、"
+            + "このテレビは番組をほかのアプリに見せていません"
+
     /// Nothing on screen because of what the reader chose rather than what the cache holds: every channel hidden,
     /// or the list narrowed to a channel with nothing that day. Said ahead of anything about the recorder, which is
     /// not the reason and could not put it right.
@@ -105,8 +111,9 @@ extension AppModel {
 
     /// What the guide says when there is nothing to show for the day, in the list and in the grid alike. It says
     /// why, since most of the reasons are not put right by a refresh: every channel hidden, the list narrowed to a
-    /// channel with nothing that day, a recorder with no guide to give. Not for a recorder that cannot be reached,
-    /// nor for a guide on its way, which the screen says before this (`guideShows(grid:)`).
+    /// channel with nothing that day, a recorder with no guide to give, a television that shows the helper no
+    /// programmes. Not for a recorder that cannot be reached, nor for a guide on its way, which the screen says
+    /// before this (`guideShows(grid:)`).
     public enum GuideEmpty: Equatable, Sendable {
         /// Every channel of the type hidden: the way to the channel settings.
         case everyChannelHidden
@@ -117,6 +124,10 @@ extension AppModel {
         /// A recorder that gives no guide, where it is the device the guide is fetched from: in a home with no
         /// helper registered. Beside a helper the television gives the guide, and this is not said.
         case notCapable
+        /// A television that shows the helper its channels and no programmes, where it is the device the guide is
+        /// fetched from (`TVHelperGuide.showsNoProgrammes`), with nothing of the type in the cache: one that keeps
+        /// its programmes from other apps, as a 2015 set did, or has none yet.
+        case tvShowsNoProgrammes
         /// What went wrong, in the words of whoever knows.
         case cannotShow(String)
         /// The other types came in and this one did not: the recorder had no file for it, which is what a model
@@ -135,6 +146,7 @@ extension AppModel {
         if narrowed, !programs.isEmpty { return .narrowedToNothing }
         if demo { return .demo }
         if guideSource == .recorder, info?.epgCapable == false { return .notCapable }
+        if guideSource == .tv, cached == 0, tvHelper?.showsNoProgrammes == true { return .tvShowsNoProgrammes }
         if let problem = whyNothingToShow { return .cannotShow(problem) }
         if cached == 0, counts.values.contains(where: { $0.programs > 0 }) { return .typeNotAnswered }
         if cached == 0 { return .notFetched }
@@ -157,6 +169,8 @@ extension AppModel {
                               DemoLineUp.guideCoverage)
         case .notCapable:
             return ScreenSays("このレコーダーは番組表に対応していません", "この機種からは番組表を取得できません")
+        case .tvShowsNoProgrammes:
+            return ScreenSays("テレビの番組を読み取れません", Self.tvShowsNoProgrammes)
         case .cannotShow(let problem):
             return ScreenSays("番組表を表示できません", problem)
         case .typeNotAnswered:

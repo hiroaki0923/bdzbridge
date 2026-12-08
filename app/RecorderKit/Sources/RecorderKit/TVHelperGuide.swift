@@ -50,6 +50,10 @@ public final class TVHelperGuide {
     public private(set) var isRegistered: Bool
     /// When the helper last said what it has, nil before it has or since `forgetTheCheck`.
     public private(set) var lastCheck: Date?
+    /// Whether the helper, when it last said what it has, said that the television shows it channels and no
+    /// programmes (`TVHelperInfo.showsNoProgrammes`): for the guide to say why it is empty. False before it has
+    /// said, and once the registration is forgotten; kept while the helper cannot be asked.
+    public private(set) var showsNoProgrammes = false
     /// Whether a fetch is out.
     public private(set) var isFetching = false
     /// The fetch that is out, which whoever asks meanwhile waits for.
@@ -81,6 +85,7 @@ public final class TVHelperGuide {
     public func forgetRegistration() {
         client.forgetRegistration()
         isRegistered = false
+        showsNoProgrammes = false
     }
 
     /// Whether the helper is to be asked again: never asked, or not within `checkInterval`.
@@ -162,8 +167,9 @@ public final class TVHelperGuide {
         let outcome: GuideRefresh.Outcome
         do {
             outcome = try await Self.fetchTypes(every: every, from: client, into: store, television: television,
-                                                knownAs: mac, inPlay: inPlay, checked: {
+                                                knownAs: mac, inPlay: inPlay, checked: { info in
                 self.lastCheck = Date()
+                self.showsNoProgrammes = info.showsNoProgrammes
             }, onType: { broadcasting in
                 if let line { host?.updateActivity(line, to: Self.line(for: broadcasting)) }
                 return true
@@ -198,7 +204,7 @@ public final class TVHelperGuide {
     /// The fetch's steps, which have no line and keep nothing of their own, for the screens' fetch (`fetch`) and
     /// the overnight run's (`refreshWithNoScreen`): the television is asked which it is, the helper is asked what
     /// it has, the types to fetch are judged -- those it has programmes of that are behind (`behind`), or all of
-    /// them (`every`) -- and `checked` is told; then the types are fetched in the guide's one turn
+    /// them (`every`) -- and `checked` is told what it said; then the types are fetched in the guide's one turn
     /// (`GuideRefresh.run`), in which a type the television does not have is emptied first (`notHad`), and each
     /// type answered for has the helper's mark of its copy noted, so that the next fetch passes over a copy it
     /// has. What the turn came to is handed back. What the helper said in place of what it has is thrown, with
@@ -225,7 +231,7 @@ public final class TVHelperGuide {
     nonisolated static func fetchTypes(every: Bool, from client: TVHelperClient, into store: GuideStore,
                                        television: ScalarClient, knownAs mac: String?,
                                        inPlay: (@MainActor @Sendable () -> Bool)? = nil,
-                                       checked: (@MainActor @Sendable () -> Void)? = nil,
+                                       checked: (@MainActor @Sendable (TVHelperInfo) -> Void)? = nil,
                                        onType: (@MainActor @Sendable (String) -> Bool)? = nil,
                                        onStored: (@MainActor @Sendable (String) async -> Void)? = nil)
         async throws -> GuideRefresh.Outcome {
@@ -256,7 +262,7 @@ public final class TVHelperGuide {
             }
             types = behind(types, by: info, held: held, filledFrom: filledFrom)
         }
-        await checked?()
+        await checked?(info)
         // The turn is taken with nothing to fetch as well: what the television does not have is emptied in it.
         let outcome = await GuideRefresh.run(asked: .only(types), onTurn: {
             // The wait for the turn can be as long as a refresh in front of it.

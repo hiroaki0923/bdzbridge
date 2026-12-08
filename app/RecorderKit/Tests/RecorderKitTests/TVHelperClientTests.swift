@@ -87,6 +87,20 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertEqual(sent, ["/v1/pair", "/v1/pair"], "set up wrong: the helper was not asked to register")
     }
 
+    /// Channels and no programmes of any type is what a television that keeps its programmes from other apps shows
+    /// the helper; one type's programmes are enough, and a helper with no copy yet has no type to judge by.
+    func testATelevisionShowsNoProgrammesWhenEveryTypeHasNone() {
+        func info(_ programs: [String: Int]) -> TVHelperInfo {
+            TVHelperInfo(version: "0.1.2", listingsPermission: true, tunerInstalled: true, building: false,
+                         lastBuildError: nil, tunerLastWrite: nil,
+                         types: programs.mapValues { TVHelperTypeState(changedAt: Date(), snapshotAt: Date(),
+                                                                       programs: $0, channels: 1) })
+        }
+        XCTAssertTrue(info(["td": 0, "bs": 0, "cs": 0]).showsNoProgrammes)
+        XCTAssertFalse(info(["td": 0, "bs": 3, "cs": 0]).showsNoProgrammes)
+        XCTAssertFalse(info([:]).showsNoProgrammes)
+    }
+
     func testReadsCarryTheTokenAndReadTheAnswersForWhatTheySay() async throws {
         let channelsAnswer = json(200, ["channels": [["bt": "td", "sid": 1024, "number": "011", "name": "一", "hasPrograms": true]]])
         let guideAnswer = json(200, ["bt": "td", "programs": [
@@ -129,6 +143,7 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertEqual(info.types["td"]?.programs, 1)
         XCTAssertEqual(info.types["td"]?.changedAt, Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertEqual(info.tunerLastWrite, Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertFalse(info.showsNoProgrammes)
         // The channels were read once, for every type.
         let requests = await helper.requests
         XCTAssertEqual(requests.map(\.url.path).filter { $0 == "/v1/channels" }.count, 1)

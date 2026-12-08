@@ -1080,7 +1080,12 @@ is the one line テレビ, as in a home with a television alone, the choice save
 that hears such a recorder, where that makes the television the source, fetches what is behind of the
 television's guide (`AppModel.recorderSaid(givesAGuide:)`), and a helper registered there fetches all of it at
 once. With no helper registered such a recorder gives the guide, as it always has, and an empty guide says that
-it has none (`GuideEmpty.notCapable`, said only where the recorder gives the guide). The other device is asked
+it has none (`GuideEmpty.notCapable`, said only where the recorder gives the guide). Where the television gives
+it and the helper last said that the television shows it stations and no programme of any type
+(`TVHelperInfo.showsNoProgrammes`, kept by `TVHelperGuide`), an empty guide with nothing of the type in the cache
+says that the television's programmes cannot be read, and that a television whose own guide shows programmes
+keeps them from other apps (`GuideEmpty.tvShowsNoProgrammes`): a refresh would not put it right, so it is not
+said to be a guide not yet fetched. A 2015 set was seen to do so. The other device is asked
 for no guide by itself. Where the television gives it, a connect to the recorder reads the reservations and the
 lists and starts no refresh (`AppModel.guideIsStale`), and the night wakes the recorder, sends what waits and
 reads the slot and the free space, and asks for no guide file (`RecorderDriver.refreshWithNoScreen`, told by the
