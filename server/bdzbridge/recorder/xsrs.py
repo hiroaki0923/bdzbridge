@@ -26,6 +26,29 @@ _CLIENT_HEADERS = {
     "Accept-Language": "ja",
 }
 
+# What the recorder lists this server as, in its 登録機器一覧 and 未登録機器一覧: a recorder lets in only the devices
+# registered there, and names each by what its requests say (docs/xsrs-api.md). The apps name themselves
+# "RecBridge (iPhone)" and the like; the server is bdzbridge.
+CLIENT_NAME = "bdzbridge"
+CLIENT_INFO_HEADER = "X-AV-Client-Info"
+
+
+def client_info(name: str) -> str:
+    """The `X-AV-Client-Info` value for `name`, in the shape Sony's app writes its own (`av=5.0; mn="…";`), with the
+    name alone: no maker is named. A quote or a backslash in the name is escaped, as a quoted string takes them."""
+    quoted = name.replace("\\", "\\\\").replace('"', '\\"')
+    return f'av=5.0; mn="{quoted}";'
+
+
+# Every request a recorder's client sends carries the server's name (RecorderClient), the description and the guide's
+# files as well as SOAP, as the apps' do.
+NAMED_HEADERS = {CLIENT_INFO_HEADER: client_info(CLIENT_NAME)}
+
+# What a recorder that has not let this server in answers to everything but its description: a bare HTTP 403, with no
+# SOAP fault in it. Said with the name it lists the server by.
+NOT_REGISTERED = ("レコーダーにこのサーバーが登録されていません。レコーダーの［設定］＞［通信設定］＞［ホームサーバー設定］＞"
+                  f"［未登録機器一覧］で「{CLIENT_NAME}」を登録してください")
+
 
 # The official client sends no SearchCriteria for the internal disk, and `recordDestinationID="USBHDD"`
 # (no spaces, quoted) only when listing a USB one. A value the recorder cannot parse silently matches
@@ -79,6 +102,8 @@ class XsrsError(Exception):
         if self.busy:
             return ("レコーダーがほかの要求を処理していて、応答できませんでした。"
                     f"しばらくしてから、もう一度お試しください (503: {self.action})")
+        if self.not_registered:
+            return f"{NOT_REGISTERED} (403: {self.action})"
         if self.status == 200:  # a 200 with no code in it is one whose body could not be read
             return f"レコーダーの応答を読み取れませんでした ({self.action})"
         return f"レコーダーが HTTP {self.status} を返しました ({self.action})"
@@ -88,6 +113,12 @@ class XsrsError(Exception):
         """The recorder answered 503: it serves one request at a time, and this one arrived while it was busy with
         somebody else's -- the official app, the iOS app. It said nothing about the request itself."""
         return self.status == 503
+
+    @property
+    def not_registered(self) -> bool:
+        """The recorder answered a bare 403: it has not let this server in (`NOT_REGISTERED`). It said nothing about
+        the request itself either."""
+        return self.status == 403 and not self.code
 
 
 @dataclass

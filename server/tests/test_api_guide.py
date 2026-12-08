@@ -6,6 +6,7 @@ import httpx
 
 from bdzbridge.recorder import codes
 from bdzbridge.recorder.client import RecorderClient
+from bdzbridge.recorder.xsrs import NOT_REGISTERED
 from bdzbridge.services import epg
 from tests.conftest import (
     H,
@@ -166,6 +167,20 @@ async def test_a_file_the_recorder_does_not_know_is_no_guide():
     async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(404))) as http:
         recorder.http = http
         assert await recorder.fetch_epg("bs4k") is None
+
+
+def test_a_recorder_that_has_not_let_the_server_in_ends_the_refresh_and_says_where_to_register_it(client):
+    asked = []
+
+    async def not_let_in(bt):
+        asked.append(bt)
+        request = httpx.Request("GET", f"http://192.0.2.10//{codes.EPG_FILES[bt]}")
+        raise httpx.HTTPStatusError("403", request=request, response=httpx.Response(403, request=request))
+    client.bridge.recorder.fetch_epg = not_let_in
+    res = client.post("/api/v1/epg/refresh", headers=H).json()
+    assert len(asked) == 1
+    assert res[asked[0]] == {"error": NOT_REGISTERED}
+    assert client.bridge.last_error == NOT_REGISTERED
 
 
 def test_a_recorder_gone_partway_ends_the_refresh(client):

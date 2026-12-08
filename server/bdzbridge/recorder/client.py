@@ -16,7 +16,7 @@ import httpx
 from . import codes
 from .epg import Service, decode_epg_file
 from .logo import Logo, decode_logo_file
-from .xsrs import XsrsClient, past_busy
+from .xsrs import NAMED_HEADERS, XsrsClient, past_busy
 
 log = logging.getLogger("bdzbridge.recorder")
 DEFAULT_STREAM_PORT = 60151
@@ -42,12 +42,15 @@ class RecorderInfo:
 
 
 class RecorderClient:
-    def __init__(self, host: str, upnp_port: int = 64220, stream_port: int | None = None):
+    def __init__(self, host: str, upnp_port: int = 64220, stream_port: int | None = None,
+                 transport: httpx.AsyncBaseTransport | None = None):
+        """`transport` is the network's, unless a test answers in the process."""
         self.host = host
         self.upnp_port = upnp_port
         self.stream_port = stream_port or DEFAULT_STREAM_PORT
         self._stream_port_detected = stream_port is not None
-        self.http = httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=120.0))
+        # Named on every request, so that the recorder lists the server by its name (xsrs.CLIENT_NAME).
+        self.http = httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=120.0), headers=NAMED_HEADERS, transport=transport)
         self.xsrs = XsrsClient(host, self.http, upnp_port)
         self.lock = asyncio.Lock()
         self.info: RecorderInfo | None = None

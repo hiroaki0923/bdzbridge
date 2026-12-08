@@ -314,6 +314,15 @@ def test_silence_and_a_busy_recorder_say_nothing_of_the_slot(client):
     assert client.bridge.usb_none_since is None
 
 
+def test_a_recorder_that_has_not_let_the_server_in_says_nothing_of_the_slot(client):
+    x = client.bridge.recorder.xsrs
+    x.usb = usb_disk()
+    client.get("/api/v1/recorder", headers=H)
+    x.usb_error = XsrsError("X_GetMediaInfo", 403, None)
+    assert client.get("/api/v1/recorder", headers=H).json()["usb"]["answered"] is False
+    assert client.bridge.usb_none_since is None
+
+
 def test_a_refusal_is_no_disk(client):
     client.bridge.recorder.xsrs.usb_error = XsrsError("X_GetMediaInfo", 500, "803")
     assert client.get("/api/v1/recorder", headers=H).json()["usb"] is None

@@ -59,13 +59,14 @@ def known(bridge) -> Disk | None:
 async def read(bridge) -> tuple[Disk | None, bool]:
     """The disk in the slot, and whether the recorder has just said so; False hands back the disk last known. Silence
     and a recorder busy with someone else say nothing of the slot. One answer of no disk is not believed while a disk
-    is known: it is forgotten when a reading SETTLE_SECONDS later says the same. A refusal is no disk."""
+    is known: it is forgotten when a reading SETTLE_SECONDS later says the same. A refusal is no disk, but for a
+    recorder that has not let the server in, which refuses everything and so says nothing of the slot either."""
     rec, store = bridge.recorder, bridge.store
     try:
         async with rec.lock:
             disk = await rec.xsrs.usb_disk()
     except XsrsError as e:
-        if e.busy:
+        if e.busy or e.not_registered:
             return known(bridge), False
         log.debug("the USB slot refused: %s", e)
         disk = None

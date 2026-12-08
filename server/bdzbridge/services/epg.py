@@ -8,6 +8,7 @@ import httpx
 from fastapi import HTTPException
 
 from ..recorder import codes
+from ..recorder.xsrs import NOT_REGISTERED
 from . import session
 from .autorec import run_rules
 from .monitor import run_checks
@@ -17,6 +18,7 @@ log = logging.getLogger("bdzbridge.epg")
 NO_ANSWER = "the recorder does not answer, even after Wake-on-LAN"
 # A guide file answered with an HTTP error is not a fault: the recorder has not made it yet, after a restart or a
 # night off the network, and it comes back within hours (docs/epg-format.md). The same for every type, so said once.
+# But for a 403, which is a recorder that has not let the server in (xsrs.NOT_REGISTERED).
 FILE_NOT_MADE = "レコーダーの番組表ファイルがまだできていません。ふつうは数時間から一晩で作り直され、取得できるようになります。"
 NO_CHANNELS = {"programs": 0, "channels": 0, "note": "no channels"}
 
@@ -63,6 +65,10 @@ async def refresh_epg(bridge) -> dict:
                 services = await recorder.fetch_epg(bt)
             except httpx.HTTPStatusError as e:  # keep serving the cache
                 log.warning("EPG %s fetch failed: %s", bt, e)
+                if e.response.status_code == 403:  # not let in: every other file would be refused the same
+                    errors.append(NOT_REGISTERED)
+                    result[bt] = {"error": NOT_REGISTERED}
+                    break
                 result[bt] = {"error": FILE_NOT_MADE}
                 continue
             except httpx.TransportError as e:  # the recorder has gone: the next type would only wait for it too
