@@ -995,14 +995,19 @@ public final class RecorderDriver: LinkDriver {
     /// row (`heldAfterSilence`), and loses the recorder: the reservation may have been made, and it is held for
     /// the reader to look. Silence before anything was sent -- the USB slot, waited for in the round -- is said as
     /// a read's is, the recorder lost, while it is not known to be away already (`takesSilenceOnARead`). A
-    /// recorder's round stops for nothing else.
+    /// recorder that has not let this device in is said as its refusal is, with where to let it in, naming the
+    /// device by the name the link gives the recorder (`RecorderError.notRegistered`). A recorder's round stops for
+    /// nothing else.
     private func say(stopped stop: SendingStop?, on link: DeviceLink) {
         switch stop {
         case .silent(afterSending: true)?:
             _ = link.say(.silentAfterSending(sentence: Self.heldAfterSilence))
         case .silent(afterSending: false)?:
             _ = link.say(.silentOnARead(sentence: noAnswerLine))
-        case .needsPairing?, .cannotRecord?, .saysNothing?, .notKnownThere?, .letGo?, nil:
+        case .needsPairing?:
+            let refusal = RecorderError.notRegistered(as: link.environment.clientName)
+            _ = link.say(.refused(refusal.failure, sentence: refusal.explanation))
+        case .cannotRecord?, .saysNothing?, .notKnownThere?, .letGo?, nil:
             break
         }
     }
@@ -1178,7 +1183,8 @@ public final class RecorderDriver: LinkDriver {
         return .waiting(row, saying: still)
     }
 
-    private static let keptStill = [keptUnsent: stillKeptUnsent, waitsPassedOver: stillPassedOver]
+    private static let keptStill = [keptUnsent: stillKeptUnsent, waitsPassedOver: stillPassedOver,
+                                    waitsForTheRegistration: stillWaitsForTheRegistration]
 
     /// What a round for one row, and the list read after it, hand back: nil for a round that never ran, and
     /// for a list that was not read.
@@ -1226,6 +1232,8 @@ public final class RecorderDriver: LinkDriver {
     /// - Passed over: kept with no reason, to go by itself (`waitsPassedOver`).
     /// - The round stopped at silence after its create: held with the reason the round wrote on it
     ///   (`heldAfterSilence`). At silence before it, at the list or the USB slot: kept as it was (`notSent`).
+    /// - The round stopped because the recorder has not let this device in: kept, and said to wait for that
+    ///   (`waitsForTheRegistration`), where to let it in being on the line.
     /// - The round stopped with nothing sent for a row held after silence, its list not able to say the row was
     ///   not there: held with its reason, and said so, by why the list could not say it -- too long
     ///   (`notKnownThere`) or not read (`notKnownThereUnread`).
@@ -1252,7 +1260,9 @@ public final class RecorderDriver: LinkDriver {
             return .waiting(held, saying: Self.heldAfterSilence)
         case .notKnownThere(let listRead)?:
             return .waiting(row, saying: listRead ? Self.notKnownThere : Self.notKnownThereUnread)
-        case .silent(afterSending: false)?, .needsPairing?, .cannotRecord?, .saysNothing?, .letGo?:
+        case .needsPairing?:
+            return .waiting(row, saying: Self.waitsForTheRegistration)
+        case .silent(afterSending: false)?, .cannotRecord?, .saysNothing?, .letGo?:
             return notSent(row)
         case nil:
             break
@@ -1809,6 +1819,13 @@ public final class RecorderDriver: LinkDriver {
         + "次にレコーダーにつながったときに送ります。予約タブで削除できます。"
     public static let stillKeptUnsent = "レコーダーに送れなかったため、予約はこの端末に残しています。"
         + "次にレコーダーにつながったときに送ります。予約タブで削除できます。"
+    /// Said of one kept because the recorder has not let this device in, as a television's is
+    /// (`TVDriver.waitsForTheRegistration`): where to let it in is on the line (`RecorderError.notRegistered`). A row
+    /// sent again is said to be left on the phone (`stillWaitsForTheRegistration`).
+    public static let waitsForTheRegistration = "レコーダーへのこの端末の登録が必要なため、予約をこの端末に保存しました。"
+        + "登録が済むと、次にレコーダーにつながったときに送ります。予約タブで削除できます。"
+    public static let stillWaitsForTheRegistration = "レコーダーへのこの端末の登録が必要なため、予約はこの端末に残しています。"
+        + "登録が済むと、次にレコーダーにつながったときに送ります。予約タブで削除できます。"
 
     /// What a screen says a reservation on the recorder will do, before the reader confirms it: sent, or, with
     /// the recorder known to be away (`away`), kept on the phone and sent at the next connect.

@@ -17,6 +17,10 @@ public actor RecorderClient {
     public private(set) var lastAnswer: Date?
 
     private let transport: any HTTPTransport
+    /// What this client calls itself to the recorder, nil for nothing: said on every request
+    /// (`Soap.clientInfoHeader`), and by the sentence for a recorder that has not let it in
+    /// (`RecorderError.notRegistered`), which names it as the recorder's lists do.
+    private let clientName: String?
     /// What every request of this client names it as (`Soap.clientInfoHeader`), nil for a client that names
     /// itself as nothing.
     private let clientInfo: String?
@@ -71,6 +75,7 @@ public actor RecorderClient {
          busyRetryDelay: ClosedRange<Double>, slotSettling: SlotSettling, madeBy clients: LinkClients?,
          waitingForTheWireAtMost wireWaitLimit: TimeInterval? = nil, clientName: String? = nil) {
         place = clients?.enrol()
+        self.clientName = clientName
         clientInfo = clientName.map(Soap.clientInfo(name:))
         self.wireWaitLimit = wireWaitLimit
         self.host = host
@@ -447,6 +452,10 @@ public actor RecorderClient {
     /// so that nothing else of this client's goes in between. A 503 after that is thrown as `busy`, naming
     /// `asking`, rather than left to the callers, each of which would read it as it reads other statuses.
     ///
+    /// A 403 is the recorder not having let this device in (`RecorderError.notRegistered`): a plain HTTP 403 to
+    /// everything but its description, the SOAP calls and the guide's files alike (docs/xsrs-api.md, クライアント
+    /// 機器の登録). Thrown here for the same reason.
+    ///
     /// A client of a link's sends nothing once it is retired (`LinkClients`): asked just before the request
     /// goes and before each time it is sent again, inside the queue, so that what was handed over before the
     /// device was let go of and waited its turn is not sent to whatever answers at the address now. Nor does it
@@ -473,6 +482,7 @@ public actor RecorderClient {
         }
         lastAnswer = Date()
         if response.statusCode == 503 { throw RecorderError.busy(action: asking) }
+        if response.statusCode == 403 { throw RecorderError.notRegistered(as: clientName) }
         return response
     }
 

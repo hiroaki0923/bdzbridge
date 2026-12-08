@@ -400,7 +400,8 @@ public enum BackgroundWork {
     /// (`TVDriver.says`); a device with nothing to say is left out, and with neither, 「送信待ちの予約はありません。」
     /// once. The television has nothing to say only when nothing waited for it, or another sending took what
     /// did. The recorder has nothing to say in a home with no recorder, with nothing waiting for it, and after a
-    /// sending with nothing in it that was not cut short. Two sentences are joined with 。, each without its own
+    /// sending with nothing in it that was neither cut short nor stopped by a recorder that has not let this
+    /// device in. Two sentences are joined with 。, each without its own
     /// at the end; the answer ends with one, as a body does (`String.asABody`).
     public static func saying(_ sending: BackgroundWork.Sending, beside television: NoScreenSending?,
                               televisionSaved: Bool) -> String {
@@ -409,7 +410,8 @@ public enum BackgroundWork {
         switch sending {
         case .noRecorder, .nothingWaiting:
             break
-        case .sent(let outcome) where outcome.said(withATelevisionSaved: true) == nil && !outcome.interrupted:
+        case .sent(let outcome) where outcome.said(withATelevisionSaved: true) == nil && !outcome.interrupted
+            && outcome.stopped != .needsPairing:
             break
         default:
             recorders = saying(sending, televisionSaved: true)

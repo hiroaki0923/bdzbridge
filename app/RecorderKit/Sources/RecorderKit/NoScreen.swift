@@ -87,7 +87,7 @@ public struct NoScreenWords: Sendable {
 /// last, and the rows told of as not having reached it in time. The television's and the recorder's are kept
 /// apart (`TVDriver.sendWithNoScreen`, `RecorderDriver.refreshWithNoScreen`).
 public struct ToldOnce: Codable, Sendable, Equatable {
-    /// What kept a round from going, of the kinds told once. The recorder has the first of the three alone.
+    /// What kept a round from going, of the kinds told once. The recorder has the first two alone.
     /// Each device says them in its own words (`TVDriver.says`, `NoScreenWords.recorder`).
     public enum Stop: String, Codable, Sendable {
         case another, registration, disk

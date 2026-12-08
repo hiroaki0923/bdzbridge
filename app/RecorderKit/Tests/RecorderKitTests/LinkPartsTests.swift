@@ -721,6 +721,9 @@ actor ScriptedRecorder: HTTPTransport {
     private weak var world: LinkWorld?
     /// The reservations it keeps, and the guide it serves beside them, once a test has given it some.
     private var reservations: RecorderReservations?
+    /// What it answers the rest with while it keeps no reservations: a 500, unless a test gives another
+    /// (`refuse`).
+    private var refusal = 500
 
     init(at host: String, udn: String, world: LinkWorld) throws {
         self.host = host
@@ -761,11 +764,17 @@ actor ScriptedRecorder: HTTPTransport {
         self.reservations = reservations
     }
 
+    /// Answers whatever is not an ask of who it is with `status` from now on, while it keeps no reservations: 403
+    /// for a recorder that has not let the app in.
+    func refuse(with status: Int) {
+        refusal = status
+    }
+
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let asked = request.url.lastPathComponent
         await world?.put("ask \(asked) at \(host)")
         guard asked == "description.xml" else {
-            return try await reservations?.answer(request) ?? HTTPResponse(statusCode: 500)
+            return try await reservations?.answer(request) ?? HTTPResponse(statusCode: refusal)
         }
         if holdsTheNext {
             holdsTheNext = false

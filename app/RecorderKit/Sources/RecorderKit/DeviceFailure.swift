@@ -62,6 +62,7 @@ extension RecorderError: DeviceError {
         case .transport, .notHTTP: .silent
         case .busy: .busy
         case .badAddress: .badAddress
+        case .notRegistered: .needsPairing
         case .soap(_, _, "880", _): .needsPower
         case .soap(_, 503, _, _): .busy
         case .soap(_, _, "804", _), .soap(_, _, "820", _): .unknownItem

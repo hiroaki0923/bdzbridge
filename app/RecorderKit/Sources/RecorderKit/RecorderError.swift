@@ -25,6 +25,11 @@ public enum RecorderError: Error, Equatable, Sendable {
     /// The saved address is not something a URL can be built on, so nothing was sent. Not silence: the
     /// recorder was never asked, and waking it would not make the address any better.
     case badAddress(host: String)
+    /// The recorder answered HTTP 403: it has not let this device in as one of its clients (［ホームサーバー設定］,
+    /// docs/xsrs-api.md, クライアント機器の登録), and answers it nothing until the reader registers it there. `as`
+    /// is the name the client gives itself, which the recorder's lists show it by (`Soap.clientInfo`); nil for
+    /// none.
+    case notRegistered(as: String?)
 
     /// What to put in front of the reader. Japanese, because this is the text the app shows; the code and
     /// the action stay in it so that a report of it can be looked up in docs/xsrs-api.md.
@@ -62,6 +67,10 @@ public enum RecorderError: Error, Equatable, Sendable {
         case .badAddress(let host):
             "「\(host)」はレコーダーのアドレスとして使えません。"
                 + "設定の「IP アドレス」に、192.168.1.10 のような形で入力し直してください。"
+        // Where it is registered, by the menus' own names, and by which name the device is listed there.
+        case .notRegistered(let name):
+            "レコーダーにこの端末が登録されていません。レコーダーの［設定］＞［通信設定］＞［ホームサーバー設定］＞"
+                + "［未登録機器一覧］で\(name.map { "「\($0)」" } ?? "この端末")を登録してください"
         }
     }
 
