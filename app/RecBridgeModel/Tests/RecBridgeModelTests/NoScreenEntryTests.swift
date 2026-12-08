@@ -214,6 +214,26 @@ final class NoScreenEntryTests: XCTestCase {
         XCTAssertEqual(KeptOnce.recorder(in: bench.defaults).read(), ToldOnce())
     }
 
+    /// Both entries call this device to the recorder by the name they are handed
+    /// (`NoScreenSurroundings.clientName`), on every request they send it, as the screens' link does.
+    func testBothEntriesCallThisDeviceToTheRecorderByTheNameTheyAreHanded() async throws {
+        let (bench, recorder, _) = try await connectedHome()
+        let store = try GuideStore(path: bench.guidePath)
+        var (surroundings, _, _) = handedIn(bench, recorder: recorder)
+        surroundings.clientName = "RecBridge (Android)"
+        let before = await recorder.namesHeard.count
+
+        _ = await BackgroundWork.refreshNow(in: surroundings)
+        let night = await recorder.namesHeard.count
+        try await store.queue(waiting("朝の番組", startingIn: 120, programme: 4321))
+        _ = await BackgroundWork.sendWaiting(in: surroundings)
+
+        let names = await recorder.namesHeard
+        XCTAssertGreaterThan(night, before, "the night asked the recorder nothing")
+        XCTAssertGreaterThan(names.count, night, "the action asked the recorder nothing")
+        XCTAssertEqual(Set(names.dropFirst(before)), [Soap.clientInfo(name: "RecBridge (Android)")])
+    }
+
     // MARK: - the television's part
 
     /// The television's part, with a television saved and no recorder, as the overnight run has it: what waits

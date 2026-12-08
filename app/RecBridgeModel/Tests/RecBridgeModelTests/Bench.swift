@@ -48,6 +48,9 @@ final class Bench {
     /// test holds a probe for as long as it likes, which its deadline would otherwise cut short on a machine that
     /// stands still for a second or two (`Discovery.raced`).
     var scanProbeTimeout: TimeInterval = 60
+    /// What a model made here calls this device to the recorder and the helper: the model's own unless a test
+    /// gives one (`Surroundings.clientName`).
+    var clientName = Surroundings.defaultClientName
     /// How many clients a model made here has made, whatever the address: one for each attempt at a recorder.
     private(set) var clientsMade = 0
     /// What the searches of the models made here wrote for the log, in order: kept here in place of the
@@ -296,7 +299,7 @@ final class Bench {
             defaults.removeObject(forKey: DefaultsKey.recorderHost)
         }
         let folder = folder
-        return AppModel(surroundings: Surroundings(
+        var surroundings = Surroundings(
             defaults: defaults,
             folder: { folder },
             transport: { [weak self] host in
@@ -340,7 +343,9 @@ final class Bench {
             },
             scanPause: { [weak self] in await self?.pause(for: $0) },
             scanProbeTimeout: scanProbeTimeout,
-            scanLog: { [weak self] in self?.scanLog.append($0) }))
+            scanLog: { [weak self] in self?.scanLog.append($0) })
+        surroundings.clientName = clientName
+        return AppModel(surroundings: surroundings)
     }
 
     /// The database a model made here opens for a real recorder.
@@ -570,6 +575,9 @@ actor NamedRecorder: HTTPTransport {
     private(set) var asked: [String: Int] = [:]
     /// Everything it was asked, in the order it arrived, by SOAP action or by the file's name.
     private(set) var heard: [String] = []
+    /// The name each request it was asked called its client by (`Soap.clientInfo`), in order: "none" for one
+    /// that gave none.
+    private(set) var namesHeard: [String] = []
     /// What it was told to answer, by kind (`answer`).
     private var told: [String: (answer: Answer, times: Int, after: Int)] = [:]
     /// Whether the list after its next delete or change of a reservation is to be an old one (`beAMomentBehind`), the
@@ -746,6 +754,7 @@ actor NamedRecorder: HTTPTransport {
         let what = Self.kind(of: request)
         asked[what, default: 0] += 1
         heard.append(what)
+        namesHeard.append(request.headers[Soap.clientInfoHeader] ?? "none")
         if let body = request.body, let elements = (try? XmlNode.parse(body))?.firstDescendantText("Elements") {
             lastElements[what] = elements
         }

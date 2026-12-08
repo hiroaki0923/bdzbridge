@@ -282,4 +282,22 @@ final class AppModelTests: XCTestCase {
 
         try await until("the app stayed given up at home", within: 15) { model.connected && !model.gaveUp }
     }
+
+    /// The screens' link calls this device to the recorder by the name the app gives it (`Surroundings.clientName`),
+    /// on every request of a connect and of what is read after it, for the recorder's lists of the devices it lets
+    /// in to show it by.
+    func testTheScreensCallThisDeviceToTheRecorderByTheNameTheAppGives() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        bench.clientName = "RecBridge (iPad)"
+        let recorder = NamedRecorder(1)
+        let model = bench.model(recorders: [Bench.host: recorder])
+        await model.start()
+        try await untilConnected(model)
+        await model.loadTitles(force: true)
+
+        let names = await recorder.namesHeard
+        XCTAssertFalse(names.isEmpty)
+        XCTAssertEqual(Set(names), [Soap.clientInfo(name: "RecBridge (iPad)")])
+    }
 }

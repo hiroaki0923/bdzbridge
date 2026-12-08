@@ -236,7 +236,7 @@ enum Notify {
 }
 
 extension Notifications {
-    /// The system's, as the steps above take them (`Surroundings.app`, `NoScreenSurroundings.app`).
+    /// The system's, as the steps above take them (`Surroundings.app`, `NoScreenSurroundings.app()`).
     static let system = Notifications(
         permission: { await Notify.permission() },
         allowQuietly: { await Notify.allowQuietly() },
