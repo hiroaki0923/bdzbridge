@@ -7,8 +7,11 @@ plugins {
 
 android {
     namespace = "jp.hiroaki.bdbridge.helper"
-    // Built against the same API and build-tools as the Android app. It still targets 33: what it asks of the
-    // television, a foreground service started at boot among it, behaves as it was measured to.
+    // Built against the same API and build-tools as the Android app, and targets the same. Google Play Protect on a
+    // 2026 Google TV BRAVIA (Android 14) blocks a sideloaded app that targets an older Android ("does not include the
+    // latest privacy protections"), which 33 did. From 34 the foreground service names its type (connectedDevice, in
+    // the manifest and in startForeground): it serves phones on the LAN, and that type may still be started at boot
+    // on Android 15, where dataSync may not.
     compileSdk = 36
     buildToolsVersion = "36.0.0"
 
@@ -17,9 +20,9 @@ android {
         // Android 7.0, the last version a 2015 BRAVIA was given (#213). Its guide store already shows an app holding
         // READ_TV_LISTINGS the searchable rows; what came later is asked for by version (Build.VERSION.SDK_INT).
         minSdk = 24
-        targetSdk = 33
-        versionCode = 3
-        versionName = "0.1.2"
+        targetSdk = 36
+        versionCode = 5
+        versionName = "0.1.4"
     }
 
     buildFeatures {
