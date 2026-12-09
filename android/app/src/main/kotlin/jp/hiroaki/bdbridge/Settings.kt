@@ -110,6 +110,9 @@ fun SettingsScreen(arrange: () -> Unit, readDisclaimer: () -> Unit, setUp: () ->
                 items(shown.facts) { FactItem(it) }
                 if (shown.standing.isNotEmpty()) item { FactItem(Fact(words.standingLabel, shown.standing)) }
                 item { RecorderFields(shown) }
+                // 無線 MAC アドレス, under the MAC field as on iOS, once the recorder has answered.
+                if (shown.wirelessMac.isNotEmpty()) item { FactItem(Fact(words.wirelessMacLabel, shown.wirelessMac)) }
+                item { RecorderButtons(shown) }
 
                 item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
                 item { QualityItem(shown) }
@@ -217,7 +220,8 @@ fun SettingsScreen(arrange: () -> Unit, readDisclaimer: () -> Unit, setUp: () ->
 }
 
 /**
- * The address and the MAC, as typed, and このアドレスに接続 or 再接続. Each field shows what is typed as it is typed, and
+ * The address and the MAC, as typed; このアドレスに接続 or 再接続 are under them (`RecorderButtons`), with the wireless
+ * MAC between. Each field shows what is typed as it is typed, and
  * the model's value when the model has set the field itself -- the address saved, or the recorder found somewhere
  * else (`RecBridge.Field`).
  */
@@ -226,7 +230,8 @@ private fun RecorderFields(shown: Settings) {
     val host by RecBridge.hostField.text.collectAsState()
     val mac by RecBridge.macField.text.collectAsState()
     val words = RecBridge.settingsWords
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // No room under them: the buttons' column gives it, as the one column did, with the wireless MAC between.
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(value = host, onValueChange = { RecBridge.hostField.type(it) }, label = { Text(words.hostLabel) }, placeholder = { Text(words.hostPlaceholder) }, singleLine = true,
                           isError = shown.addressWarning,
                           supportingText = if (shown.addressNote.isNotEmpty()) ({ Text(shown.addressNote) }) else null,
@@ -236,6 +241,14 @@ private fun RecorderFields(shown: Settings) {
                           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None,
                                                             autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
                           modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** このアドレスに接続 or 再接続 under the fields, with what is said under them, spaced as when they were one column. */
+@Composable
+private fun RecorderButtons(shown: Settings) {
+    val words = RecBridge.settingsWords
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (shown.offersConnect) {
             FilledTonalButton(onClick = { RecBridge.afterTyping { it.connect() } }, enabled = !shown.connectHeld) {
                 Text(words.connectLabel)

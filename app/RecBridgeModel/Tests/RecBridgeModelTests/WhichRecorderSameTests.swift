@@ -318,7 +318,7 @@ extension WhichRecorderTests {
             settings.appeared()
             settings.macMoved()
             XCTAssertEqual(settings.typedMac, DemoRecorder.mac, way)
-            XCTAssertEqual(settings.facts.last?.value, RecorderSettingsState.noWirelessMac,
+            XCTAssertEqual(settings.wirelessMacShown, RecorderSettingsState.noWirelessMac,
                            "the demo showed the real recorder's wireless MAC: \(way)")
             settings.typedMac = "F8-4E-17-00-00-0B"
 
@@ -329,7 +329,7 @@ extension WhichRecorderTests {
                            "the demo's end lost the wireless MAC, or kept the MAC typed in the demo: \(way)")
             XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderMac), way)
             XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderTypedMac), way)
-            XCTAssertEqual(settings.facts.last?.value, wireless,
+            XCTAssertEqual(settings.wirelessMacShown, wireless,
                            "the real recorder's wireless MAC was not shown again: \(way)")
             XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderWirelessMac), wireless,
                            "the demo's end took the wireless MAC from the runs with no screen: \(way)")

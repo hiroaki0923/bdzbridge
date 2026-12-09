@@ -60,6 +60,9 @@ struct SettingsScreen: View {
                             .keyboardType(.asciiCapable)
                     }
                     .onChange(of: recorder.macShown, initial: true) { recorder.macMoved() }
+                    if let wireless = recorder.wirelessMacShown {
+                        LabeledContent(RecorderSettingsState.wirelessMacLabel, value: wireless)
+                    }
                     if recorder.offersConnect {
                         Button(RecorderSettingsState.connectLabel) { Task { await recorder.connect() } }
                             .disabled(recorder.holdsConnect)

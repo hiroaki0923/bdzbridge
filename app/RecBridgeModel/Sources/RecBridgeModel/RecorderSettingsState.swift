@@ -71,10 +71,7 @@ public final class RecorderSettingsState {
     }
 
     /// What the recorder says of itself once connected, one line each, in the order the television's section gives
-    /// its own: its model, its name, its firmware where it said, whether it gives a guide, its free space, and last
-    /// the wireless MAC kept, or none. A recorder on Wi-Fi that reports none wakes only at a MAC typed (a BDZ-EW520
-    /// did), and this is where its reader sees that it reported none. In the demo, the demo's recorder's, which has
-    /// none: the real one's is not shown there.
+    /// its own: its model, its name, its firmware where it said, whether it gives a guide, and its free space.
     public var facts: [Fact] {
         guard let info = model.info else { return [] }
         var facts = [Fact(label: Self.productLabel, value: info.product),
@@ -84,8 +81,17 @@ public final class RecorderSettingsState {
         facts.append(Fact(label: Self.guideLabel, value: Self.guideShown(info.epgCapable)))
         facts += AppModel.storageRows(storage: model.storage, usb: model.usbDisk)
             .map { Fact(label: $0.label, value: $0.value) }
-        facts.append(Fact(label: Self.wirelessMacLabel, value: model.session.wirelessMac ?? Self.noWirelessMac))
         return facts
+    }
+
+    /// 無線 MAC アドレス, under the MAC field: the wireless MAC kept, which a packet goes to beside the wired one and
+    /// the one typed, or none once the recorder has answered with none; nothing before it has answered, when none
+    /// would be a guess. A recorder on Wi-Fi that reports none wakes only at a MAC typed (a BDZ-EW520 did), and this
+    /// is where its reader sees that it reported none. In the demo, the demo's recorder's, which has none: the real
+    /// one's is not shown there.
+    public var wirelessMacShown: String? {
+        if let wireless = model.session.wirelessMac { return wireless }
+        return model.info == nil ? nil : Self.noWirelessMac
     }
 
     /// 状態: how the link to the recorder stands, in the words the television's section uses for its own; once there
@@ -137,8 +143,8 @@ public final class RecorderSettingsState {
     public static let hostPlaceholder = "192.168.1.10"
     public static let macLabel = "MAC アドレス"
     public static let macPlaceholder = "接続時に自動で記録"
-    /// The wireless MAC among what the recorder says of itself (`facts`), and what it shows when there is none.
-    public static let wirelessMacLabel = "無線 LAN の MAC アドレス"
+    /// The wireless MAC under the MAC field (`wirelessMacShown`), and what it shows when there is none.
+    public static let wirelessMacLabel = "無線 MAC アドレス"
     public static let noWirelessMac = "なし"
     public static let connectLabel = "このアドレスに接続"
     public static let reconnectLabel = "再接続"

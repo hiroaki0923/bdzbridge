@@ -29,7 +29,7 @@ final class SettingsWordsTests: XCTestCase {
         XCTAssertEqual(RecorderSettingsState.hostPlaceholder, "192.168.1.10")
         XCTAssertEqual(RecorderSettingsState.macLabel, "MAC アドレス")
         XCTAssertEqual(RecorderSettingsState.macPlaceholder, "接続時に自動で記録")
-        XCTAssertEqual(RecorderSettingsState.wirelessMacLabel, "無線 LAN の MAC アドレス")
+        XCTAssertEqual(RecorderSettingsState.wirelessMacLabel, "無線 MAC アドレス")
         XCTAssertEqual(RecorderSettingsState.noWirelessMac, "なし")
         XCTAssertEqual(RecorderSettingsState.connectLabel, "このアドレスに接続")
         XCTAssertEqual(RecorderSettingsState.reconnectLabel, "再接続")
