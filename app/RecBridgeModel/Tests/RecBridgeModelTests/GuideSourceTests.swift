@@ -875,6 +875,63 @@ final class GuideSourceTests: XCTestCase {
         XCTAssertEqual(model.guideEmpty(narrowed: false), .typeNotAnswered)
     }
 
+    /// A television that shows the helper its stations and no programmes, where it gives the guide: the empty
+    /// guide says so of every type, in place of a guide not yet fetched, which a refresh would not put right. Once
+    /// the helper has programmes it is said of no type, and with the television's programmes in the cache an empty
+    /// day is a day with nothing, whatever the helper says after that.
+    func testATelevisionThatShowsTheHelperNoProgrammesIsWhatTheEmptyGuideSays() async throws {
+        let home = try await aHome(recorderGives: [])
+        home.bench.defaults.removeObject(forKey: DefaultsKey.recorderHost)
+        home.helper.newCopies(["td": 0, "bs": 0])
+        let model = try await started(home, theHelperIsAsked: true)
+
+        XCTAssertEqual(model.guideSource, .tv)
+        XCTAssertEqual(home.helper.asked.filter { $0.hasPrefix("/v1/guide/") }, [],
+                       "set up wrong: a type with no programmes was asked for")
+        for type in ["td", "bs"] {
+            model.broadcasting = type
+            await model.reloadFromCache()
+            XCTAssertEqual(model.guideShows(grid: false), .empty, type)
+            XCTAssertEqual(model.guideEmpty(narrowed: false), .tvShowsNoProgrammes, type)
+        }
+        XCTAssertEqual(model.says(.tvShowsNoProgrammes),
+                       AppModel.ScreenSays("テレビの番組を読み取れません", AppModel.tvShowsNoProgrammes))
+
+        home.helper.newCopies(["td": 2, "bs": 1])
+        let said = await model.refreshGuideByHandFromSource()
+        XCTAssertNil(said)
+        try await expect("td", .televisions, in: home)
+        model.broadcasting = "cs"
+        await model.reloadFromCache()
+        XCTAssertEqual(model.guideEmpty(narrowed: false), .typeNotAnswered)
+
+        home.helper.newCopies(["td": 0, "bs": 0])
+        _ = await model.refreshGuideByHandFromSource()
+        XCTAssertEqual(model.tvHelper?.showsNoProgrammes, true, "set up wrong: the helper said it sees programmes")
+        model.broadcasting = "td"
+        await model.reloadFromCache()
+        XCTAssertEqual(model.guideEmpty(narrowed: false), .nothingThatDay,
+                       "the television's programmes in the cache were said to be unseen")
+    }
+
+    /// Where the recorder gives the guide, what the helper last said of the television's programmes is not said:
+    /// the guide is not the television's.
+    func testWhereTheRecorderGivesTheGuideTheTelevisionsProgrammesAreNotSpokenOf() async throws {
+        let home = try await aHome(recorderGives: [])
+        home.bench.defaults.set(GuideSourceChoice.tv.rawValue, forKey: DefaultsKey.guideSource)
+        home.helper.newCopies(["td": 0, "bs": 0])
+        let model = try await started(home, theHelperIsAsked: true)
+        XCTAssertEqual(model.guideSource, .tv, "set up wrong: the television was not chosen")
+        XCTAssertEqual(model.guideEmpty(narrowed: false), .tvShowsNoProgrammes, "set up wrong")
+
+        await model.setGuideSourcePreference(.recorder)
+
+        XCTAssertEqual(model.guideSource, .recorder)
+        XCTAssertEqual(model.tvHelper?.showsNoProgrammes, true, "set up wrong: what the helper said was forgotten")
+        XCTAssertNotEqual(model.guideEmpty(narrowed: false), .tvShowsNoProgrammes,
+                          "the television's programmes were spoken of where the recorder gives the guide")
+    }
+
     /// A recorder that says it gives no guide, added to a home that had a television alone: the television goes on
     /// giving the guide. The connect that hears the recorder starts no refresh of the recorder's guide, and the
     /// television's guide stays as it was.

@@ -434,6 +434,40 @@ final class TVHelperGuideTests: XCTestCase {
         XCTAssertFalse(guide.isFetching)
     }
 
+    /// The helper saying that the television shows it channels and no programmes is kept for the guide to say,
+    /// until it says otherwise or the registration is forgotten; a helper that cannot be asked changes nothing.
+    func testAHelperThatSeesChannelsAndNoProgrammesIsKeptForTheGuideToSay() async throws {
+        XCTAssertFalse(guide.showsNoProgrammes)
+        helper.programs = ["td": 0, "bs": 0]
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertTrue(guide.showsNoProgrammes)
+        let asked = await guideRequests()
+        XCTAssertEqual(asked, [], "a type with no programmes was asked for")
+
+        helper.answer("/v1/info", with: nil)
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertTrue(guide.showsNoProgrammes, "a helper that could not be asked took it away")
+
+        helper.answer("/v1/info", with: Helper.json(200, ["helperVersion": "0.1.0", "listingsPermission": true,
+                                                          "tunerInstalled": true, "building": true, "types": [:]]))
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertFalse(guide.showsNoProgrammes, "a helper with no copy yet was taken to see channels")
+
+        let again = Helper()
+        again.programs = ["td": 0, "bs": 1]
+        transport = StubTransport { request, _ in try await again.respond(to: request) }
+        let mixed = TVHelperGuide(client: TVHelperClient(host: Stub.host, transport: transport, tokens: tokens))
+        await mixed.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertNotNil(mixed.lastCheck, "set up wrong: the helper was not asked")
+        XCTAssertFalse(mixed.showsNoProgrammes, "one type's programmes were not enough")
+
+        again.programs = ["td": 0, "bs": 0]
+        await mixed.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertTrue(mixed.showsNoProgrammes)
+        mixed.forgetRegistration()
+        XCTAssertFalse(mixed.showsNoProgrammes, "it outlived the registration")
+    }
+
     func testTheHelperIsAskedAgainAnHourAfterItLastSaidWhatItHas() async throws {
         XCTAssertTrue(guide.isDue())
         await guide.fetch(into: store, on: link, stored: { _ in })

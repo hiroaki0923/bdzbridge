@@ -55,6 +55,12 @@ public struct TVHelperInfo: Sendable, Equatable {
     /// When the tuner last wrote to the guide store, as the helper saw it; nil while it has not seen a write.
     public var tunerLastWrite: Date?
     public var types: [String: TVHelperTypeState]
+
+    /// Whether the television's guide store showed the helper the tuner's channels and no programme of any of
+    /// them, as the helper last read it: a type is there only with channels of it, and every type is there with
+    /// none. A 2015 set was seen to keep its programmes from every other app so, the tuner's channels readable;
+    /// a television just set up may hold none yet. Not before the helper's first copy, which has no type.
+    public var showsNoProgrammes: Bool { !types.isEmpty && types.values.allSatisfy { $0.programs == 0 } }
 }
 
 /// What asking the helper came to that was not an answer.
