@@ -574,9 +574,9 @@ closing what it holds of a recorder whose lists have gone, and the first screen 
 of the app's phase. Nor what the app hands the entries with no screen (`NoScreenSurroundings.app`: its own
 defaults, folder, sessions, Keychain and notifications), nor the magic packet going onto the LAN, which the tests
 put a way of sending of their own in the place of (`NoScreenSurroundings.sendPacket`, `sendingPacketsBy:`), so that
-they see it go to both MACs and nothing goes on the network they run on: the entries themselves are tried with
+they see it go to every MAC kept and nothing goes on the network they run on: the entries themselves are tried with
 the bench's handed in (`NoScreenEntryTests`: nothing done in the demo or with no recorder saved, the night's order
-and the time the settings show, what is posted before what is kept, the packet to both MACs, and the television's
+and the time the settings show, what is posted before what is kept, the packet to every MAC, and the television's
 part taken away or out of time; the night's fetch of the television's guide in `GuideSourceTests`), and the work
 behind each with its client and cache handed in (`BackgroundWork.refresh`, `BackgroundWork.sendWaiting`, and in
 RecorderKit `RecorderDriver.refreshWithNoScreen`, `sendWithNoScreen` and `TVHelperGuide.refreshWithNoScreen`).

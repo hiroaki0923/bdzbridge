@@ -10,7 +10,7 @@ import XCTest
 final class RecorderSettingsTests: XCTestCase {
     /// The recorder's wireless MAC, handed over at an attach, is kept for the next launch and the runs with no
     /// screen, beside the MAC the field shows and not in it; one reported as none leaves it, another reported takes
-    /// its place, and forgetting the MAC forgets both (issue #185).
+    /// its place, and forgetting the MAC forgets it with the others (issue #185).
     func testTheWirelessMACIsKeptBesideTheOneShownAndGoesWithIt() async throws {
         let bench = try aBench()
         bench.keep(mac: WhichRecorderTests.firstsMAC)
@@ -31,13 +31,16 @@ final class RecorderSettingsTests: XCTestCase {
 
         model.recorderHost.keepWirelessMAC("f8:4e:17:00:00:0b")
         XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderWirelessMac), "f8:4e:17:00:00:0b")
+        model.remember(typedMac: "f8:4e:17:00:00:0c")
         model.forgetMac()
         XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderWirelessMac), "forgetting the MAC kept the other")
+        XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderTypedMac), "forgetting the MAC kept the one typed")
         XCTAssertEqual(model.recorder.session.macsToWake, [])
     }
 
-    /// The fields start at what is saved. A MAC typed is kept as it is typed, a half-typed one is not, and an emptied
-    /// field forgets it; the field follows the model's MAC, but for a half-typed MAC with none saved, which already
+    /// The fields start at what is saved. A MAC typed is kept as it is typed, apart from the wired one, and is what
+    /// the field shows; a half-typed one is not kept, and an emptied field forgets every MAC. The field follows the
+    /// MAC it shows -- the one typed, or else the wired one -- but for a half-typed MAC with none, which already
     /// agrees with none.
     func testTheFieldsStartAtWhatIsSavedAndTheMACIsKeptAsItIsTyped() async throws {
         let bench = try aBench()
@@ -52,10 +55,13 @@ final class RecorderSettingsTests: XCTestCase {
 
         let typed = "F8-4E-17-00-00-02"
         settings.typedMac = typed
-        XCTAssertEqual(model.mac, WakeOnLan.normalise(typed), "the MAC typed was not kept")
+        XCTAssertEqual(model.session.typedMac, WakeOnLan.normalise(typed), "the MAC typed was not kept")
+        XCTAssertEqual(model.mac, saved, "the MAC typed took the wired one's place")
+        XCTAssertEqual(settings.macShown, WakeOnLan.normalise(typed))
         settings.typedMac = "02:00"
-        XCTAssertEqual(model.mac, WakeOnLan.normalise(typed), "a half-typed MAC replaced the one before it")
+        XCTAssertEqual(model.session.typedMac, WakeOnLan.normalise(typed), "a half-typed MAC replaced the one before it")
         settings.typedMac = ""
+        XCTAssertNil(model.session.typedMac, "the emptied field did not forget the MAC typed")
         XCTAssertNil(model.mac, "the emptied field did not forget the MAC")
 
         model.recorderHost.remember(mac: WhichRecorderTests.firstsMAC)
@@ -74,57 +80,32 @@ final class RecorderSettingsTests: XCTestCase {
         XCTAssertEqual(settings.typedHost, Bench.otherHost)
     }
 
-    /// A MAC typed in place of the one kept is another recorder's for all the app can tell, and the wireless MAC
-    /// read beside the one kept goes, from the session and from what the runs with no screen read. The same MAC
-    /// typed again, however it is written, and a half-typed one, which is not kept, forget nothing.
-    func testTypingAnotherMACForgetsTheWirelessOneReadBesideTheLast() async throws {
-        let bench = try aBench()
-        bench.keep(mac: WhichRecorderTests.firstsMAC)
+    /// Typing a MAC forgets nothing the recorder reported, whatever is typed -- the wired MAC again, however it is
+    /// written, half a MAC, another MAC -- and with no wired MAC kept as well: the wired one and the wireless one
+    /// stay in the session and for the runs with no screen, and are woken at beside the one typed.
+    func testTypingAMACForgetsNothingTheRecorderReported() async throws {
         let wireless = "f8:4e:17:00:00:0a"
-        bench.defaults.set(wireless, forKey: DefaultsKey.recorderWirelessMac)
-        let model = bench.model(recorders: [:])
-        let settings = RecorderSettingsState(model: model)
-        settings.appeared()
-        settings.macMoved()
-        XCTAssertEqual(model.session.wirelessMac, wireless, "set up wrong")
+        for wired in [WhichRecorderTests.firstsMAC, nil] {
+            let bench = try aBench()
+            if let wired { bench.keep(mac: wired) }
+            bench.defaults.set(wireless, forKey: DefaultsKey.recorderWirelessMac)
+            let model = bench.model(recorders: [:])
+            let settings = RecorderSettingsState(model: model)
+            settings.appeared()
+            settings.macMoved()
+            let reported = [DefaultsKey.recorderMac, DefaultsKey.recorderMacHost, DefaultsKey.recorderWirelessMac]
+            let kept = reported.map { bench.defaults.string(forKey: $0) }
 
-        for same in ["F8-4E-17-00-00-01", "02:00"] {
-            settings.typedMac = same
-            XCTAssertEqual(model.mac, WhichRecorderTests.firstsMAC, same)
-            XCTAssertEqual(model.session.wirelessMac, wireless, "forgotten for \(same)")
-            XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderWirelessMac), wireless,
-                           "forgotten for \(same)")
+            for typed in ["F8-4E-17-00-00-01", "02:00", "F8-4E-17-00-00-02"] {
+                settings.typedMac = typed
+                XCTAssertEqual(model.mac, wired, typed)
+                XCTAssertEqual(model.session.wirelessMac, wireless, "forgotten for \(typed)")
+                XCTAssertEqual(reported.map { bench.defaults.string(forKey: $0) }, kept,
+                               "the runs with no screen lost a MAC for \(typed)")
+            }
+            XCTAssertEqual(model.session.macsToWake, ["f8:4e:17:00:00:02", wired, wireless].compactMap { $0 })
+            XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderTypedMac), "f8:4e:17:00:00:02")
         }
-
-        settings.typedMac = "F8-4E-17-00-00-02"
-        XCTAssertEqual(model.mac, "f8:4e:17:00:00:02")
-        XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderMac), "f8:4e:17:00:00:02")
-        XCTAssertNil(model.session.wirelessMac, "a packet would go on to the last recorder's wireless MAC")
-        XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderWirelessMac),
-                     "the runs with no screen would go on waking the last recorder's wireless MAC")
-        XCTAssertEqual(model.session.macsToWake, ["f8:4e:17:00:00:02"])
-    }
-
-    /// A recorder known by its wireless MAC alone, its wired one never read as one, keeps it when the reader types
-    /// the wired one, from the label say: with no wired MAC kept, the wireless one is this recorder's, another's
-    /// having gone as that one was recognised.
-    func testTypingTheWiredMACWithNoneKeptKeepsTheWirelessOne() async throws {
-        let bench = try aBench()
-        let wireless = "f8:4e:17:00:00:0a"
-        bench.defaults.set(wireless, forKey: DefaultsKey.recorderWirelessMac)
-        let model = bench.model(recorders: [:])
-        let settings = RecorderSettingsState(model: model)
-        settings.appeared()
-        settings.macMoved()
-        XCTAssertNil(model.mac, "set up wrong")
-
-        settings.typedMac = "F8-4E-17-00-00-01"
-
-        XCTAssertEqual(model.session.macsToWake, [WhichRecorderTests.firstsMAC, wireless],
-                       "the wireless MAC went as the wired one was typed")
-        XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderMac), WhichRecorderTests.firstsMAC)
-        XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderWirelessMac), wireless,
-                       "the runs with no screen lost the wireless MAC as the wired one was typed")
     }
 
     /// The field following the model's MAC is not the reader typing: the model's MAC gone to none, or moved to
@@ -149,11 +130,21 @@ final class RecorderSettingsTests: XCTestCase {
         settings.macMoved()
         XCTAssertEqual(settings.typedMac, "f8:4e:17:00:00:02", "the field did not follow the model's MAC")
         XCTAssertEqual(Self.macsKept(in: bench), kept, "following the model to another MAC wrote it down")
+
+        model.session.remember(typedMac: "f8:4e:17:00:00:0c")
+        settings.macMoved()
+        XCTAssertEqual(settings.typedMac, "f8:4e:17:00:00:0c", "the field did not follow the MAC typed")
+        model.session.remember(mac: "f8:4e:17:00:00:03")
+        settings.macMoved()
+        XCTAssertEqual(settings.typedMac, "f8:4e:17:00:00:0c", "the wired MAC moving took the MAC typed off the field")
+        XCTAssertEqual(Self.macsKept(in: bench), kept, "following the model wrote down what it holds")
     }
 
-    /// What the defaults keep for waking the recorder: the wired MAC, where it was read, and the wireless MAC.
+    /// What the defaults keep for waking the recorder: the wired MAC, where it was read, the wireless MAC and the
+    /// MAC typed.
     private static func macsKept(in bench: Bench) -> [String?] {
-        [DefaultsKey.recorderMac, DefaultsKey.recorderMacHost, DefaultsKey.recorderWirelessMac]
+        [DefaultsKey.recorderMac, DefaultsKey.recorderMacHost, DefaultsKey.recorderWirelessMac,
+         DefaultsKey.recorderTypedMac]
             .map { bench.defaults.string(forKey: $0) }
     }
 

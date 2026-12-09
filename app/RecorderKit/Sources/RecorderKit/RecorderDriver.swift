@@ -349,11 +349,13 @@ public final class RecorderDriver: LinkDriver {
         }
         guard inMemory == .another || onDisk == .another else { return true }
         // Recognised as another, by the session or by the cache's owner: the wireless MAC was read from the last
-        // recorder, whatever is kept of the wired one -- none, or one the reader typed -- and this one may not say
-        // its own (`attach` reads it after this); left, it would wake the last recorder. The wired one goes only when
-        // it is not this recorder's, which its UDN says. A recorder first heard over a cache of no owner, or with no
-        // cache open, cannot be told from the last, and what is kept of the last stays until it reports its own.
+        // recorder and the one the reader typed was typed for it, whatever is kept of the wired one, and this one
+        // may not say a wireless one of its own (`attach` reads it after this); left, they would wake the last
+        // recorder. The wired one goes only when it is not this recorder's, which its UDN says. A recorder first
+        // heard over a cache of no owner, or with no cache open, cannot be told from the last, and what is kept of
+        // the last stays until it reports its own, the MAC typed until the reader empties the field.
         recorderHost(owner)?.forgetWirelessMAC()
+        recorderHost(owner)?.forgetTypedMAC()
         if let mac = link.session.mac, !recorder.hasMAC(mac) { recorderHost(owner)?.forgetMac() }
         guard onDisk == .another else { return true }
         // A USB disk known goes where the cache goes, from memory as well: one the session still holds was learned

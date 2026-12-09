@@ -207,9 +207,10 @@ public final class SettingsWindow: Sendable {
         self.television = television
         self.quality = quality
         shown = Watched { SettingsWindow.screen(model, recorder, television, quality, typing, version) }
-        // As the iOS screen follows them: `onChange(of: model.mac, initial: true)` and `onChange(of: model.host)`.
+        // As the iOS screen follows them: `onChange(of: recorder.macShown, initial: true)` and
+        // `onChange(of: model.host)`.
         typing.counting(recorder) { recorder.macMoved() }
-        follows.add(onChange(of: { model.mac }) { _ in typing.counting(recorder) { recorder.macMoved() } })
+        follows.add(onChange(of: { recorder.macShown }) { _ in typing.counting(recorder) { recorder.macMoved() } })
         follows.add(onChange(of: { model.host }) { _ in typing.counting(recorder) { recorder.hostMoved() } })
     }
 

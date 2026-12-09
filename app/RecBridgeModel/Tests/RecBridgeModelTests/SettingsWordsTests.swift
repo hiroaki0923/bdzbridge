@@ -18,7 +18,8 @@ final class SettingsWordsTests: XCTestCase {
     func testTheRecordersPartSaysWhatTheScreenSaid() {
         XCTAssertEqual(RecorderSettingsState.heading, "レコーダー")
         XCTAssertEqual(RecorderSettingsState.footer,
-                       "MAC アドレスは、スリープ中のレコーダーを起動するために使います。接続時に自動で記録されるので、通常は入力不要です。")
+                       "MAC アドレスは、スリープ中のレコーダーを起動するために使います。接続時に自動で記録されるので、通常は入力不要です。"
+                           + "入力した MAC アドレスは、接続しても置き換わらず、自動で記録したものと一緒に使います。")
         XCTAssertEqual(RecorderSettingsState.productLabel, "機種")
         XCTAssertEqual(RecorderSettingsState.nameLabel, "名前")
         XCTAssertEqual(RecorderSettingsState.firmwareLabel, "ファームウェア")

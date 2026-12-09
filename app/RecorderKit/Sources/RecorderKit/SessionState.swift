@@ -68,9 +68,9 @@ public final class SessionState {
     /// Bumped each time an attach goes through. A count rather than a flag, so that a screen where a device
     /// has just been chosen can tell the answer to that choice from a connection that was already up.
     public private(set) var timesAttached = 0
-    /// The MAC a magic packet is sent to. Read from the device itself while it answers, or typed by the
-    /// reader for one that has never been reached (`remember(mac:)`), and kept. A recorder's is its wired MAC,
-    /// which its UDN ends with, and which tells it from any other (`RecorderDescription.hasMAC`).
+    /// The MAC a magic packet is sent to. Read from the device itself while it answers (`remember(mac:)`), and
+    /// kept. A recorder's is its wired MAC, which its UDN ends with, and which tells it from any other
+    /// (`RecorderDescription.hasMAC`). One the reader types is kept apart (`typedMac`).
     public private(set) var mac: String?
     /// A recorder's wireless MAC, which a packet is sent to as well (`macsToWake`). A recorder says both and not
     /// which of them it is on the network by, and one on Wi-Fi wakes only to this one (issue #185). Read from the
@@ -78,6 +78,13 @@ public final class SessionState {
     /// An answer of none leaves it; it goes when the caller says it is no longer this recorder's
     /// (`forgetWirelessMac`, `forgetMac`), and stays when the wired one alone goes (`forgetWiredMac`).
     public private(set) var wirelessMac: String?
+    /// A MAC the reader typed for waking a recorder, which a packet is sent to as well (`macsToWake`): the
+    /// wireless MAC of a recorder that does not report it -- a BDZ-EW520 on Wi-Fi was woken only by the one its
+    /// reader typed -- or the MAC of one never reached. Nothing the recorder reports replaces it, so that it is
+    /// typed once, and it never tells one recorder from another. It goes when the caller says it is no longer
+    /// this recorder's (`forgetTypedMac`, `forgetMac`), and stays when the wired one alone goes
+    /// (`forgetWiredMac`).
+    public private(set) var typedMac: String?
     /// Where the device was last tried, and whether the phone has been elsewhere since (`LinkState`).
     public private(set) var link = LinkState()
     /// Which device this is all about: the UDN of the last one that described itself. The firmware, the free
@@ -102,9 +109,10 @@ public final class SessionState {
     /// `mac` is what was saved, as it was saved. `device` is which device was saved, for one that has nothing
     /// else to be known by from one launch to the next -- a television, by its MAC; a recorder is known by its
     /// cache's owner -- so that another at its address is another from the first answer.
-    public init(mac: String? = nil, wirelessMac: String? = nil, device: String? = nil) {
+    public init(mac: String? = nil, wirelessMac: String? = nil, typedMac: String? = nil, device: String? = nil) {
         self.mac = mac
         self.wirelessMac = wirelessMac
+        self.typedMac = typedMac
         self.device = device
     }
 
@@ -112,9 +120,10 @@ public final class SessionState {
     /// True once a MAC is known, which is what a magic packet needs.
     public var canWake: Bool { !macsToWake.isEmpty }
 
-    /// Every MAC a magic packet goes to, the one kept first.
+    /// Every MAC a magic packet goes to, each once: the one the reader typed first, then the wired one and the
+    /// wireless one the recorder reported.
     public var macsToWake: [String] {
-        [mac, wirelessMac].compactMap { $0 }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        [typedMac, mac, wirelessMac].compactMap { $0 }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
     /// Whether the phone, now on `network`, is on a network the last try was not made on, or has been since.
@@ -335,10 +344,27 @@ public final class SessionState {
         return true
     }
 
-    /// Forgets the MACs: the wireless one goes with the one it was read beside.
+    /// Keeps a MAC the reader typed (`typedMac`), as `remember(mac:)` keeps one: anything that is not a MAC is
+    /// ignored rather than kept. Returns whether it was kept. Kept here only: writing it down for the next launch
+    /// is the caller's.
+    @discardableResult
+    public func remember(typedMac text: String) -> Bool {
+        guard let normalised = WakeOnLan.normalise(text) else { return false }
+        typedMac = normalised
+        return true
+    }
+
+    /// Forgets the MACs: the wireless one goes with the one it was read beside, and the one typed with them.
     public func forgetMac() {
         mac = nil
         wirelessMac = nil
+        typedMac = nil
+    }
+
+    /// Forgets the MAC the reader typed alone: it was typed for a recorder that is no longer the one in play, or
+    /// the session is the demo's, whose invented recorder is woken by its own.
+    public func forgetTypedMac() {
+        typedMac = nil
     }
 
     /// Forgets the wireless MAC alone: it was read beside a wired one that is no longer the one kept, or from a
@@ -348,9 +374,9 @@ public final class SessionState {
         wirelessMac = nil
     }
 
-    /// Forgets the wired MAC alone, and leaves the wireless one, which a recorder known by it alone is still woken
-    /// at: for a caller with no wired MAC for the recorder in play and its wireless one still, as the demo ends with
-    /// none kept from before it.
+    /// Forgets the wired MAC alone, and leaves the wireless one and the one typed, which a recorder known by them
+    /// alone is still woken at: for a caller with no wired MAC for the recorder in play and the others still, as
+    /// the demo ends with none kept from before it.
     public func forgetWiredMac() {
         mac = nil
     }

@@ -227,8 +227,8 @@ final class RecorderHost: RecorderLinkHost {
 
     // MARK: - the MAC
 
-    /// Keeps a MAC for waking the recorder. Anything that is not one is ignored rather than stored, so a
-    /// half-typed address never replaces a good one. Returns whether it was kept.
+    /// Keeps the wired MAC for waking the recorder, as the recorder reported it. Anything that is not one is ignored
+    /// rather than stored. Returns whether it was kept. One the reader types is kept apart (`remember(typedMac:)`).
     ///
     /// In the demo the session alone changes, as with the other MACs here: what the phone keeps for waking the
     /// real recorder stays as it was through the demo, whatever is typed in it or reported by the invented
@@ -240,30 +240,41 @@ final class RecorderHost: RecorderLinkHost {
         return true
     }
 
-    /// A MAC the reader typed, kept as `remember(mac:)` keeps one. One other than a wired MAC kept is another
-    /// recorder's for all the app can tell, and the wireless MAC read beside the one kept goes with it
-    /// (`forgetWirelessMAC`). With no wired MAC kept the wireless one stays: it is taken for the recorder's own
-    /// (`keepWirelessMAC`), one known by it alone, whose wired MAC the reader is typing. The same MAC again, however
-    /// it is written, and text that is not kept, forget nothing. Returns whether it was kept.
+    /// A MAC the reader typed, kept apart from the ones the recorder reports (`SessionState.typedMac`) and woken at
+    /// as well: the wireless MAC of a recorder that reports none, or the MAC of one never reached. What the
+    /// recorder reports at the next connect replaces neither it nor anything for it, so that it is typed once, and
+    /// typing it forgets nothing the recorder reported, which is woken at beside it. It goes when the field is
+    /// emptied (`forgetMac`) or another recorder answers (`forgetTypedMAC`). Text that is not a MAC is not kept, so
+    /// a half-typed one never replaces it. Returns whether it was kept. In the demo the session's alone
+    /// (`remember(mac:)`).
     @discardableResult
     func remember(typedMac text: String) -> Bool {
-        let before = session.mac.flatMap(WakeOnLan.normalise)
-        guard remember(mac: text) else { return false }
-        if let before, session.mac != before { forgetWirelessMAC() }
+        guard session.remember(typedMac: text), let normalised = session.typedMac else { return false }
+        if !demo { model?.defaults.set(normalised, forKey: DefaultsKey.recorderTypedMac) }
         return true
     }
 
-    /// Forgets the MACs, and where the wired one was read. In the demo the session's alone (`remember(mac:)`).
+    /// Forgets the MACs, the one typed among them, and where the wired one was read. In the demo the session's
+    /// alone (`remember(mac:)`).
     func forgetMac() {
         session.forgetMac()
         guard !demo, let defaults = model?.defaults else { return }
         defaults.removeObject(forKey: DefaultsKey.recorderMac)
         defaults.removeObject(forKey: DefaultsKey.recorderMacHost)
         defaults.removeObject(forKey: DefaultsKey.recorderWirelessMac)
+        defaults.removeObject(forKey: DefaultsKey.recorderTypedMac)
     }
 
-    /// Forgets the wireless MAC alone: another recorder answered, or the reader typed another wired MAC, and the
-    /// one kept was read beside the last one's. In the demo the session's alone (`remember(mac:)`).
+    /// Forgets the MAC the reader typed alone: another recorder answered, and it was typed for the last one. In the
+    /// demo the session's alone (`remember(mac:)`).
+    func forgetTypedMAC() {
+        session.forgetTypedMac()
+        guard !demo else { return }
+        model?.defaults.removeObject(forKey: DefaultsKey.recorderTypedMac)
+    }
+
+    /// Forgets the wireless MAC alone: another recorder answered, and the one kept was read beside the last one's.
+    /// In the demo the session's alone (`remember(mac:)`).
     func forgetWirelessMAC() {
         session.forgetWirelessMac()
         guard !demo else { return }
@@ -273,8 +284,9 @@ final class RecorderHost: RecorderLinkHost {
     /// The real recorder's MACs, taken up by the session again as the demo ends, with the demo off. The wired one is
     /// `wired`, the one from before the demo, and written down again; with none from before -- or none that is a MAC
     /// -- the wired MAC goes, the demo's from the session and, from the defaults, one an earlier version wrote there
-    /// in the demo, with where it was read. The wireless one is taken up from the defaults, which the demo left
-    /// alone, and stays with no wired MAC: a recorder may be known by it alone.
+    /// in the demo, with where it was read. The wireless one and the one typed are taken up from the defaults, which
+    /// the demo left alone, and stay with no wired MAC: a recorder may be known by them alone. One typed in the demo
+    /// goes with it.
     func takeUpTheMACsKept(wired: String?) {
         let keptTheWired = wired.map { remember(mac: $0) } ?? false
         if !keptTheWired {
@@ -284,6 +296,10 @@ final class RecorderHost: RecorderLinkHost {
         }
         if let kept = model?.defaults.string(forKey: DefaultsKey.recorderWirelessMac) {
             session.remember(wirelessMac: kept)
+        }
+        session.forgetTypedMac()
+        if let typed = model?.defaults.string(forKey: DefaultsKey.recorderTypedMac) {
+            session.remember(typedMac: typed)
         }
     }
 

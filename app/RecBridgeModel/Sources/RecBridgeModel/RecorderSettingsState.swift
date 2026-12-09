@@ -41,14 +41,19 @@ public final class RecorderSettingsState {
         typedHost = model.host
     }
 
-    /// The model's MAC has changed, and the field follows it: ending the demo can leave none. A half-typed MAC is left
-    /// alone, since it is no MAC and so already agrees with none. Told as the screen first appears as well, which is
-    /// how the field starts at the saved MAC. The field alone changes: what the model holds is not handed back to it
-    /// as typed.
+    /// The MAC the field shows when the reader is not typing in it: the one they typed, kept, or else the wired one
+    /// the recorder reported. A connect that reports the wired one again leaves one typed on screen, as it leaves
+    /// it in the model.
+    public var macShown: String? { model.session.typedMac ?? model.mac }
+
+    /// The MAC the field shows has changed (`macShown`), and the field follows it: ending the demo can leave none. A
+    /// half-typed MAC is left alone, since it is no MAC and so already agrees with none. Told as the screen first
+    /// appears as well, which is how the field starts at the saved MAC. The field alone changes: what the model holds
+    /// is not handed back to it as typed.
     public func macMoved() {
-        guard WakeOnLan.normalise(typedMac) != model.mac else { return }
+        guard WakeOnLan.normalise(typedMac) != macShown else { return }
         following = true
-        typedMac = model.mac ?? ""
+        typedMac = macShown ?? ""
         following = false
     }
 
@@ -98,6 +103,7 @@ public final class RecorderSettingsState {
     /// field's label (`TVSettingsState`, `TVRegisterState`).
     public static let heading = "レコーダー"
     public static let footer = "MAC アドレスは、スリープ中のレコーダーを起動するために使います。接続時に自動で記録されるので、通常は入力不要です。"
+        + "入力した MAC アドレスは、接続しても置き換わらず、自動で記録したものと一緒に使います。"
     public static let productLabel = "機種"
     public static let nameLabel = "名前"
     public static let firmwareLabel = "ファームウェア"

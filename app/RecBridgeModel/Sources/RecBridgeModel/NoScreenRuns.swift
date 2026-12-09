@@ -123,6 +123,7 @@ public enum BackgroundWork {
         return await refresh(client: client, store: store,
                              mac: defaults.string(forKey: DefaultsKey.recorderMac),
                              wirelessMac: defaults.string(forKey: DefaultsKey.recorderWirelessMac),
+                             typedMac: defaults.string(forKey: DefaultsKey.recorderTypedMac),
                              sendingPacketsBy: surroundings.sendPacket,
                              givesTheGuide: guideSource(in: surroundings) == .recorder,
                              telling: .through(surroundings), told: KeptOnce.recorder(in: defaults).reading,
@@ -208,6 +209,7 @@ public enum BackgroundWork {
         let (sending, _) = await sendWaiting(client: client, store: store,
                                              mac: defaults.string(forKey: DefaultsKey.recorderMac),
                                              wirelessMac: defaults.string(forKey: DefaultsKey.recorderWirelessMac),
+                                             typedMac: defaults.string(forKey: DefaultsKey.recorderTypedMac),
                                              sendingPacketsBy: surroundings.sendPacket,
                                              told: kept.reading, nextRun: nextNightlyRun()) { sending, news in
             if case .sent(let outcome) = sending { await notifications.queueFlushed(outcome) }
@@ -299,13 +301,14 @@ public enum BackgroundWork {
     /// as well: whether the recorder is the device this home's guide is fetched from, which the entry says
     /// (`guideSource(in:)`), and whoever else asks says too.
     static func refresh(client: RecorderClient, store: GuideStore, mac: String?, wirelessMac: String? = nil,
+                               typedMac: String? = nil,
                                sendingPacketsBy send: @escaping PacketSending = packetOnTheLAN,
                                givesTheGuide: Bool, telling: Telling,
                                told: @escaping @Sendable () -> ToldOnce = { ToldOnce() },
                                nextRun: Date? = nil) async -> Bool {
         await RecorderDriver.refreshWithNoScreen(client, store: store, givesTheGuide: givesTheGuide, told: told,
                                                  nextRun: nextRun,
-                                                 sendPacket: packet(for: client, macs: [mac, wirelessMac],
+                                                 sendPacket: packet(for: client, macs: [typedMac, mac, wirelessMac],
                                                                     sentBy: send)) { found in
             switch found {
             case .heldBack: await telling.heldBack()
@@ -353,6 +356,7 @@ public enum BackgroundWork {
     /// entry posts and keeps them; whether there is anything to tell is the driver's
     /// (`RecorderDriver.sendWithNoScreen`).
     static func sendWaiting(client: RecorderClient, store: GuideStore, mac: String?, wirelessMac: String? = nil,
+                                   typedMac: String? = nil,
                                    sendingPacketsBy send: @escaping PacketSending = packetOnTheLAN,
                                    told: @escaping @Sendable () -> ToldOnce, nextRun: Date?, now: Date = Date(),
                                    tell: @escaping @Sendable (NoScreenSending, NoScreenTold) async -> Void) async
@@ -360,7 +364,7 @@ public enum BackgroundWork {
         let (came, news) = await RecorderDriver.sendWithNoScreen(client, store: store, told: told, nextRun: nextRun,
                                                                  now: now,
                                                                  sendPacket: packet(for: client,
-                                                                                    macs: [mac, wirelessMac],
+                                                                                    macs: [typedMac, mac, wirelessMac],
                                                                                     sentBy: send),
                                                                  tell: tell)
         let sending: Sending = switch came {
@@ -381,9 +385,9 @@ public enum BackgroundWork {
         WakeOnLan.wake(mac, addresses: WakeOnLan.addresses(forRecorderAt: host)) > 0
     }
 
-    /// The magic packet for the recorder the client asks, to each MAC the app wrote down the last time it
-    /// reached it -- the wired one and the wireless one, since it does not say which it is on the network by --
-    /// each sent by `send`, one packet to a MAC kept as both as the screens send it (`SessionState.macsToWake`), and
+    /// The magic packet for the recorder the client asks, to each MAC the app wrote down for it -- the one the
+    /// reader typed, and the wired one and the wireless one it reported the last time it was reached, since it does
+    /// not say which it is on the network by -- each sent by `send`, one packet to a MAC kept as both as the screens send it (`SessionState.macsToWake`), and
     /// whether one went out: without a MAC there is nothing to send and nothing to wait for. It goes before the
     /// first probe (`RecorderDriver.reachWithNoScreen`), which saves five seconds the Shortcuts action can ill
     /// afford: how long the system lets it run in the background is not published.

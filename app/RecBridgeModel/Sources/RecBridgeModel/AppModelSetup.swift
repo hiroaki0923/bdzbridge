@@ -20,10 +20,12 @@ extension AppModel {
         demo = true
         await openStore()
         host = DemoRecorder.host
-        // The invented recorder's MAC, and no wireless one, which it has none of, as at a launch in the demo: in
-        // the session alone, the demo being on (`RecorderHost.remember(mac:)`).
+        // The invented recorder's MAC, and no wireless one, which it has none of, nor the one the reader typed for
+        // the real one, as at a launch in the demo: in the session alone, the demo being on
+        // (`RecorderHost.remember(mac:)`).
         recorderHost.remember(mac: DemoRecorder.mac)
         recorderHost.forgetWirelessMAC()
+        recorderHost.forgetTypedMAC()
         await connect()
     }
 

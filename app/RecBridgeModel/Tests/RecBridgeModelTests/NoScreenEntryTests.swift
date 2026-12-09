@@ -135,18 +135,20 @@ final class NoScreenEntryTests: XCTestCase {
 
     // MARK: - the packet
 
-    /// Both entries wake the recorder at both the MACs the screens wrote down, the wired one first and then the
-    /// wireless one, since the recorder does not say which it is on the network by: each to the recorder's
-    /// address, once, the recorder answering at once. Something waits, so that the Shortcuts action has something
-    /// to send.
-    func testBothEntriesWakeTheRecorderAtBothTheMACsKept() async throws {
+    /// Both entries wake the recorder at the MACs the screens wrote down: the one the reader typed first, then the
+    /// wired one and the wireless one, since the recorder does not say which it is on the network by: each to the
+    /// recorder's address, once, the recorder answering at once. Something waits, so that the Shortcuts action has
+    /// something to send.
+    func testBothEntriesWakeTheRecorderAtEveryMACKept() async throws {
         let (bench, recorder, _) = try await connectedHome()
         let wireless = "f8:4e:17:00:00:0a"
+        let typed = "f8:4e:17:00:00:0c"
         for entry in ["the overnight run", "the Shortcuts action"] {
             try await GuideStore(path: bench.guidePath).queue(waiting(entry, startingIn: 120, programme: 4321))
             var (surroundings, _, _) = handedIn(bench, recorder: recorder)
             bench.defaults.set(WhichRecorderTests.firstsMAC, forKey: DefaultsKey.recorderMac)
             bench.defaults.set(wireless, forKey: DefaultsKey.recorderWirelessMac)
+            bench.defaults.set(typed, forKey: DefaultsKey.recorderTypedMac)
             let packets = Packets()
             surroundings.sendPacket = { packets.send($0, for: $1) }
 
@@ -157,7 +159,7 @@ final class NoScreenEntryTests: XCTestCase {
                 guard case .sent = sending else { return XCTFail("not sent: \(sending)") }
             }
 
-            XCTAssertEqual(packets.all, ["\(WhichRecorderTests.firstsMAC) for \(Bench.host)",
+            XCTAssertEqual(packets.all, ["\(typed) for \(Bench.host)", "\(WhichRecorderTests.firstsMAC) for \(Bench.host)",
                                          "\(wireless) for \(Bench.host)"], entry)
             expectEqual(try await GuideStore(path: bench.guidePath).pendingReservations(), [],
                         "what waited was not sent by \(entry)")

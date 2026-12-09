@@ -70,7 +70,7 @@ struct SettingsScreen: View {
                             .autocorrectionDisabled()
                             .keyboardType(.asciiCapable)
                     }
-                    .onChange(of: model.mac, initial: true) { recorder.macMoved() }
+                    .onChange(of: recorder.macShown, initial: true) { recorder.macMoved() }
                     if recorder.offersConnect {
                         Button(RecorderSettingsState.connectLabel) { Task { await recorder.connect() } }
                             .disabled(recorder.holdsConnect)

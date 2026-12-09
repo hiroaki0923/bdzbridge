@@ -532,6 +532,40 @@ final class SessionStateTests: XCTestCase {
         XCTAssertTrue(SessionState(wirelessMac: "f8:4e:17:00:00:02").canWake)
     }
 
+    /// A MAC the reader typed is kept apart from the ones the recorder reports and woken at first, beside them:
+    /// what is reported after it replaces it not, and it replaces nothing reported. Text that is not a MAC is not
+    /// kept. It goes alone, with every MAC, and not with the wired one alone; the same MAC kept twice is woken at
+    /// once, and a recorder known by it alone can be woken.
+    func testAMACTypedIsKeptApartAndWokenAtFirst() {
+        let session = SessionState(mac: "f8:4e:17:00:00:01", wirelessMac: "f8:4e:17:00:00:02")
+        XCTAssertTrue(session.remember(typedMac: "F8-4E-17-00-00-0C"))
+        XCTAssertEqual(session.typedMac, "f8:4e:17:00:00:0c")
+        XCTAssertEqual(session.mac, "f8:4e:17:00:00:01", "the MAC typed took the wired one's place")
+        XCTAssertEqual(session.macsToWake, ["f8:4e:17:00:00:0c", "f8:4e:17:00:00:01", "f8:4e:17:00:00:02"])
+
+        XCTAssertTrue(session.remember(mac: "f8:4e:17:00:00:01"))
+        XCTAssertTrue(session.remember(wirelessMac: "f8:4e:17:00:00:03"))
+        XCTAssertEqual(session.typedMac, "f8:4e:17:00:00:0c", "what the recorder reported replaced the MAC typed")
+        XCTAssertFalse(session.remember(typedMac: "02:00"))
+        XCTAssertEqual(session.typedMac, "f8:4e:17:00:00:0c", "a half-typed MAC replaced the one typed")
+
+        session.forgetWiredMac()
+        XCTAssertEqual(session.macsToWake, ["f8:4e:17:00:00:0c", "f8:4e:17:00:00:03"],
+                       "the MAC typed went with the wired one alone")
+        session.forgetTypedMac()
+        XCTAssertNil(session.typedMac)
+        XCTAssertEqual(session.macsToWake, ["f8:4e:17:00:00:03"], "the wireless MAC went with the one typed")
+
+        XCTAssertTrue(session.remember(typedMac: "f8:4e:17:00:00:0c"))
+        session.forgetMac()
+        XCTAssertNil(session.typedMac, "forgetting the MAC kept the one typed")
+        XCTAssertFalse(session.canWake)
+
+        XCTAssertTrue(SessionState(typedMac: "f8:4e:17:00:00:0c").canWake)
+        XCTAssertEqual(SessionState(mac: "f8:4e:17:00:00:01", typedMac: "f8:4e:17:00:00:01").macsToWake,
+                       ["f8:4e:17:00:00:01"])
+    }
+
     /// A waking that is over, and a wish for power that has been met, are shown no more. Nothing else reads these
     /// two going down; the flags going up, and the connect's either way, are read where they are used.
     func testTheFlagsSayWhatIsUnderWay() {
