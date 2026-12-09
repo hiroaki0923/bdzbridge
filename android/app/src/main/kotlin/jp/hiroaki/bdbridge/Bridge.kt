@@ -1341,7 +1341,7 @@ private fun ConditionsWords(it: jp.hiroaki.bdbridge.bridge.ConditionsWordsText) 
 data class SettingsWords(
     val title: String, val recorderHeading: String, val recorderFooter: String, val standingLabel: String,
     val hostLabel: String, val hostPlaceholder: String, val macLabel: String, val macPlaceholder: String,
-    val connectLabel: String, val reconnectLabel: String, val defaultQualityLabel: String,
+    val wirelessMacLabel: String, val connectLabel: String, val reconnectLabel: String, val defaultQualityLabel: String,
     val defaultQualityFooter: String, val searchLabel: String, val foundRecordersHeading: String,
     val causesHeading: String, val foundTelevisionsHeading: String, val inUseLabel: String,
     val registerFoundLabel: String, val connectFoundLabel: String,
@@ -1352,7 +1352,7 @@ data class SettingsWords(
 
 private fun SettingsWords(it: jp.hiroaki.bdbridge.bridge.SettingsWordsText) = SettingsWords(
     it.title, it.recorderHeading, it.recorderFooter, it.standingLabel, it.hostLabel, it.hostPlaceholder, it.macLabel,
-    it.macPlaceholder, it.connectLabel, it.reconnectLabel, it.defaultQualityLabel, it.defaultQualityFooter,
+    it.macPlaceholder, it.wirelessMacLabel, it.connectLabel, it.reconnectLabel, it.defaultQualityLabel, it.defaultQualityFooter,
     it.searchLabel, it.foundRecordersHeading, it.causesHeading, it.foundTelevisionsHeading, it.inUseLabel,
     it.registerFoundLabel, it.connectFoundLabel,
     it.channelsLabel, it.channelsFooter, it.guideHeading, it.guideSourceLabel, it.refreshGuideLabel,
@@ -1366,7 +1366,7 @@ private fun SettingsWords(it: jp.hiroaki.bdbridge.bridge.SettingsWordsText) = Se
  */
 data class Settings(
     val facts: List<Fact>, val standing: String, val typedHost: String, val hostSet: Long, val typedMac: String,
-    val macSet: Long, val addressNote: String, val addressWarning: Boolean, val offersConnect: Boolean,
+    val macSet: Long, val wirelessMac: String, val addressNote: String, val addressWarning: Boolean, val offersConnect: Boolean,
     val connectHeld: Boolean, val offersReconnect: Boolean, val reconnectHeld: Boolean, val qualities: List<Labelled>,
     val quality: String, val television: TelevisionPart, val searchHeld: Boolean, val searched: Long,
     val toSearch: Long, val searchingLine: String, val searchFooter: String, val outcome: String,
@@ -1445,7 +1445,8 @@ private fun HelperRegisterScreen(it: jp.hiroaki.bdbridge.bridge.HelperRegisterSc
 private fun facts(list: Array<jp.hiroaki.bdbridge.bridge.Fact>) = list.map { Fact(it.label, it.value) }
 
 private fun Settings(it: jp.hiroaki.bdbridge.bridge.SettingsScreen) = Settings(
-    facts(it.getFacts(arena)), it.standing, it.typedHost, it.hostSet, it.typedMac, it.macSet, it.addressNote,
+    facts(it.getFacts(arena)), it.standing, it.typedHost, it.hostSet, it.typedMac, it.macSet, it.wirelessMac,
+    it.addressNote,
     it.isAddressWarning, it.isOffersConnect, it.isConnectHeld, it.isOffersReconnect, it.isReconnectHeld,
     labelled(it.getQualities(arena)), it.quality, TelevisionPart(it.getTelevision(arena)), it.isSearchHeld,
     it.searched, it.toSearch, it.searchingLine, it.searchFooter, it.outcome, it.isOutcomeFailed, it.outcomeNote,

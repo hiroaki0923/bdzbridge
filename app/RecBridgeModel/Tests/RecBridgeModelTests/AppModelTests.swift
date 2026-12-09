@@ -72,7 +72,7 @@ final class AppModelTests: XCTestCase {
 
     /// The recorder's network settings as one answers them, with `wireless` beside its wired MAC, the one its UDN
     /// ends with (`NamedRecorder.udn(1)`).
-    private static func networkSettings(wireless: String) -> NamedRecorder.Answer {
+    static func networkSettings(wireless: String) -> NamedRecorder.Answer {
         .result("<network><macAddress>F8-4E-17-00-00-01</macAddress><wirelessMacAddress>\(wireless)"
                 + "</wirelessMacAddress><ipAddress>\(Bench.host)</ipAddress><useDhcp>1</useDhcp></network>")
     }

@@ -36,21 +36,10 @@ struct SettingsScreen: View {
             Form {
                 Section {
                     // What the recorder says of itself once connected, then how the link stands and where it is,
-                    // in the order the television's section gives its own.
-                    if let info = model.info {
-                        LabeledContent(RecorderSettingsState.productLabel, value: info.product)
-                        LabeledContent(RecorderSettingsState.nameLabel, value: info.friendlyName)
-                        // empty when the recorder would not say, which another model may not
-                        if !model.firmware.isEmpty {
-                            LabeledContent(RecorderSettingsState.firmwareLabel, value: model.firmware)
-                        }
-                        LabeledContent(RecorderSettingsState.guideLabel,
-                                       value: RecorderSettingsState.guideShown(info.epgCapable))
-                        // By position: a disk the owner named HDD on the recorder would share the internal one's label.
-                        ForEach(Array(AppModel.storageRows(storage: model.storage, usb: model.usbDisk).enumerated()),
-                                id: \.offset) { _, row in
-                            LabeledContent(row.label, value: row.value)
-                        }
+                    // in the order the television's section gives its own. By position: a disk the owner named HDD
+                    // on the recorder would share the internal one's label.
+                    ForEach(Array(recorder.facts.enumerated()), id: \.offset) { _, fact in
+                        LabeledContent(fact.label, value: fact.value)
                     }
                     if let standing = recorder.standing {
                         LabeledContent(RecorderSettingsState.standingLabel, value: standing)
@@ -71,6 +60,9 @@ struct SettingsScreen: View {
                             .keyboardType(.asciiCapable)
                     }
                     .onChange(of: recorder.macShown, initial: true) { recorder.macMoved() }
+                    if let wireless = recorder.wirelessMacShown {
+                        LabeledContent(RecorderSettingsState.wirelessMacLabel, value: wireless)
+                    }
                     if recorder.offersConnect {
                         Button(RecorderSettingsState.connectLabel) { Task { await recorder.connect() } }
                             .disabled(recorder.holdsConnect)

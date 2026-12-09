@@ -20,6 +20,8 @@ public struct SettingsScreen: Sendable {
     public var hostSet: Int64
     public var typedMac: String
     public var macSet: Int64
+    /// 無線 MAC アドレス, under the MAC field; empty where it is not shown, before the recorder has answered.
+    public var wirelessMac: String
     /// What is said under the address field, `addressWarning` in red.
     public var addressNote: String
     public var addressWarning: Bool
@@ -101,6 +103,7 @@ public struct SettingsWordsText: Sendable {
     public var hostPlaceholder: String
     public var macLabel: String
     public var macPlaceholder: String
+    public var wirelessMacLabel: String
     public var connectLabel: String
     public var reconnectLabel: String
     public var defaultQualityLabel: String
@@ -133,6 +136,7 @@ public struct SettingsWordsText: Sendable {
         recorderFooter: RecorderSettingsState.footer, standingLabel: RecorderSettingsState.standingLabel,
         hostLabel: RecorderSettingsState.hostLabel, hostPlaceholder: RecorderSettingsState.hostPlaceholder,
         macLabel: RecorderSettingsState.macLabel, macPlaceholder: RecorderSettingsState.macPlaceholder,
+        wirelessMacLabel: RecorderSettingsState.wirelessMacLabel,
         connectLabel: RecorderSettingsState.connectLabel, reconnectLabel: RecorderSettingsState.reconnectLabel,
         defaultQualityLabel: SettingsWords.defaultQualityLabel,
         defaultQualityFooter: SettingsWords.defaultQualityFooter,
@@ -348,19 +352,7 @@ public final class SettingsWindow: Sendable {
     @MainActor
     private static func screen(_ model: AppModel, _ recorder: RecorderSettingsState, _ television: TVSettingsState,
                                _ quality: ChosenQuality, _ typing: Typing, _ version: String) -> SettingsScreen {
-        var facts: [Fact] = []
-        if let info = model.info {
-            facts.append(Fact(label: RecorderSettingsState.productLabel, value: info.product))
-            facts.append(Fact(label: RecorderSettingsState.nameLabel, value: info.friendlyName))
-            // empty when the recorder would not say, which another model may not
-            if !model.firmware.isEmpty {
-                facts.append(Fact(label: RecorderSettingsState.firmwareLabel, value: model.firmware))
-            }
-            facts.append(Fact(label: RecorderSettingsState.guideLabel,
-                              value: RecorderSettingsState.guideShown(info.epgCapable)))
-            facts += AppModel.storageRows(storage: model.storage, usb: model.usbDisk)
-                .map { Fact(label: $0.label, value: $0.value) }
-        }
+        let facts = recorder.facts.map { Fact(label: $0.label, value: $0.value) }
         var guide = GuideRefresh.offeredTypes(model.counts).map { broadcasting in
             Fact(label: Codes.broadcastingLabel[broadcasting] ?? broadcasting,
                  value: SettingsWords.countsLine(model.counts[broadcasting]))
@@ -379,6 +371,7 @@ public final class SettingsWindow: Sendable {
         return SettingsScreen(
             facts: facts, standing: recorder.standing ?? "",
             typedHost: recorder.typedHost, hostSet: typing.hostSet, typedMac: recorder.typedMac, macSet: typing.macSet,
+            wirelessMac: recorder.wirelessMacShown ?? "",
             addressNote: note?.text ?? "", addressWarning: note?.warning ?? false,
             offersConnect: recorder.offersConnect, connectHeld: recorder.holdsConnect,
             offersReconnect: recorder.offersReconnect, reconnectHeld: recorder.holdsReconnect,
