@@ -132,6 +132,43 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.session.macsToWake, [WhichRecorderTests.firstsMAC, "f8:4e:17:00:00:0b"])
     }
 
+    /// A recorder on Wi-Fi that reports its wired MAC and no wireless one wakes only at the wireless MAC its
+    /// reader types: a BDZ-EW520 did, and every connect put its wired MAC back in the field. The MAC typed is kept
+    /// apart: the reconnect that reports the wired one again replaces neither it nor what the field shows, it is
+    /// written down for the runs with no screen, and the session wakes at it first, beside the wired one, at this
+    /// launch and the next.
+    func testAMACTypedIsKeptThroughTheConnectsThatReportTheWiredOne() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let recorder = NamedRecorder(1)
+        await recorder.answer("X_GetPrivateIp", with: Self.networkSettings(wireless: ""))
+        let model = bench.model(recorders: [Bench.host: recorder])
+        await model.start()
+        try await untilConnected(model)
+        let settings = RecorderSettingsState(model: model)
+        settings.appeared()
+        settings.macMoved()
+        XCTAssertEqual(settings.typedMac, WhichRecorderTests.firstsMAC, "set up wrong")
+        XCTAssertEqual(model.session.macsToWake, [WhichRecorderTests.firstsMAC], "set up wrong")
+
+        let wireless = "f8:4e:17:00:00:0a"
+        settings.typedMac = "F8-4E-17-00-00-0A"
+        let asked = await recorder.asked("X_GetPrivateIp")
+        await reconnect(model)
+        expectEqual(await recorder.asked("X_GetPrivateIp"), asked + 1, "the reconnect did not read the MACs")
+        settings.macMoved()
+
+        XCTAssertEqual(WakeOnLan.normalise(settings.typedMac), wireless, "the field went back to the wired MAC")
+        XCTAssertEqual(settings.macShown, wireless)
+        XCTAssertEqual(model.session.macsToWake, [wireless, WhichRecorderTests.firstsMAC])
+        XCTAssertEqual(model.mac, WhichRecorderTests.firstsMAC)
+        XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderTypedMac), wireless,
+                       "the runs with no screen would not wake at the MAC typed")
+        XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderMac), WhichRecorderTests.firstsMAC)
+        XCTAssertEqual(bench.model(recorders: [:]).session.macsToWake, [wireless, WhichRecorderTests.firstsMAC],
+                       "the next launch did not wake at the MAC typed")
+    }
+
     /// Work overlaps -- a tab loading its list while another is still loading, 再接続 in the middle of both --
     /// and the recorder answers first come, first served. When each piece of work saved the line it found and
     /// put it back when it finished, the first to finish put back a line from before the second began, and the

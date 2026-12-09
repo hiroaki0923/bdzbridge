@@ -56,25 +56,30 @@ extension WhichRecorderTests {
         XCTAssertTrue(model.anotherTookOver, "nothing says why the lists under the reader are other ones")
     }
 
-    /// The wireless MAC kept was read from the last recorder, and goes when another answers, whatever is kept of
-    /// the wired one -- here none at all, and a newcomer that keeps its own to itself: left, a packet would go on
-    /// waking the last recorder, here and in the runs with no screen.
-    func testAnotherRecorderAnsweringForgetsTheWirelessMACKeptOfTheLast() async throws {
+    /// The wireless MAC kept was read from the last recorder, and the one the reader typed was typed for it: both
+    /// go when another answers, whatever is kept of the wired one -- here none at all, and a newcomer that keeps its
+    /// own to itself: left, a packet would go on waking the last recorder, here and in the runs with no screen.
+    func testAnotherRecorderAnsweringForgetsTheWirelessMACAndTheMACTypedOfTheLast() async throws {
         let bench = try aBench()
         let wireless = "f8:4e:17:00:00:0a"
+        let typed = "f8:4e:17:00:00:0c"
         bench.defaults.set(wireless, forKey: DefaultsKey.recorderWirelessMac)
+        bench.defaults.set(typed, forKey: DefaultsKey.recorderTypedMac)
         let recorder = NamedRecorder(1)
         let model = try await connected(bench, at: [Bench.host: recorder])
         XCTAssertNil(model.mac, "set up wrong")
-        XCTAssertEqual(model.session.wirelessMac, wireless, "set up wrong")
+        XCTAssertEqual(model.session.macsToWake, [typed, wireless], "set up wrong")
 
         await recorder.become(2)
         await model.connect()
         try await untilTakenUp(model, 2)
 
         XCTAssertNil(model.session.wirelessMac, "the packet would go on waking the last recorder")
+        XCTAssertNil(model.session.typedMac, "the packet would go on waking the last recorder at the MAC typed")
         XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderWirelessMac),
                      "the runs with no screen would go on waking the last recorder")
+        XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderTypedMac),
+                     "the runs with no screen would go on waking the last recorder at the MAC typed")
         XCTAssertFalse(model.session.canWake)
     }
 

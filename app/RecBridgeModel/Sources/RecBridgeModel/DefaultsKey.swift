@@ -21,11 +21,15 @@ public enum DefaultsKey {
     static let recorderMacHost = "recorderMacHost"
     /// Its wireless MAC, which it is woken at as well, being on Wi-Fi for all the app can tell (issue #185). Read
     /// from the recorder at each attach, never typed, and left alone in the demo; an attach that reads none
-    /// leaves it. Gone with the MAC above, when a recorder answers that is recognised as another, by the session or
-    /// by the cache's owner -- one first heard over a cache of no owner cannot be told from the last -- and when the
-    /// reader types a wired MAC other than the one kept. It stays where no wired MAC is kept, a recorder being known
-    /// by it alone. See `RecorderHost.keepWirelessMAC`.
+    /// leaves it. Gone with the MAC above, and when a recorder answers that is recognised as another, by the session
+    /// or by the cache's owner -- one first heard over a cache of no owner cannot be told from the last. It stays
+    /// where no wired MAC is kept, a recorder being known by it alone. See `RecorderHost.keepWirelessMAC`.
     static let recorderWirelessMac = "recorderWirelessMac"
+    /// A MAC the reader typed, which it is woken at as well, and which nothing the recorder reports replaces: a
+    /// recorder on Wi-Fi that reports no wireless MAC is woken by the one typed (`SessionState.typedMac`). Left
+    /// alone in the demo. Gone with the MACs above, and when a recorder answers that is recognised as another. See
+    /// `RecorderHost.remember(typedMac:)`.
+    static let recorderTypedMac = "recorderTypedMac"
     /// Whether it gives a guide, as it said of itself (`RecorderDescription.epgCapable`): written either way at
     /// every attach that takes a recorder up (`RecorderHost.keepWhetherItGivesAGuide`), so that one that gives a
     /// guide, put in the place of one that gives none, puts it right. Unset, a recorder never heard, it counts as

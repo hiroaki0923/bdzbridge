@@ -248,8 +248,8 @@ public final class AppModel {
     /// phone's, apart from each device's (`problem(for:)`): no device said it, and nothing a device answers
     /// takes it away. It stands until the cache has been read (`reloadFromCache`).
     public var phoneProblem: String?
-    /// The MAC a magic packet is sent to. The recorder reports it whenever it is reached; the reader can
-    /// also type it, for a recorder that has never been reached from this phone.
+    /// The wired MAC a magic packet is sent to, which the recorder reports whenever it is reached. One the reader
+    /// types is kept apart (`SessionState.typedMac`), and a packet goes to every one (`SessionState.macsToWake`).
     public var mac: String? { session.mac }
     /// Where notification permission stands, for the settings to say. Nil until it has been read. The app
     /// changes it itself -- provisionally after the first connect, with the dialog when a reservation is
@@ -317,7 +317,8 @@ public final class AppModel {
         recorder = DeviceLink(
             host: demo ? DemoRecorder.host : saved,
             session: SessionState(mac: demo ? DemoRecorder.mac : defaults.string(forKey: DefaultsKey.recorderMac),
-                                  wirelessMac: demo ? nil : defaults.string(forKey: DefaultsKey.recorderWirelessMac)),
+                                  wirelessMac: demo ? nil : defaults.string(forKey: DefaultsKey.recorderWirelessMac),
+                                  typedMac: demo ? nil : defaults.string(forKey: DefaultsKey.recorderTypedMac)),
             driver: RecorderDriver(busyRetryDelay: surroundings.busyRetryDelay,
                                    powerOnLimit: surroundings.recorderPowerOnLimit),
             environment: Self.nowhere)

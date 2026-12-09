@@ -133,6 +133,7 @@ final class LinkWorld: RecorderLinkHost {
     func forgetMac() { events.append("MAC forgotten") }
     /// Nothing is put down: the model's tests hold what becomes of the wireless MAC when another recorder answers.
     func forgetWirelessMAC() {}
+    func forgetTypedMAC() {}
     /// What the last attach that took a recorder up said of whether it gives a guide; nil before any. Beside
     /// `events` and not among them, which tests compare whole.
     private(set) var givesAGuide: Bool?
