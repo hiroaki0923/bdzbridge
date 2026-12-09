@@ -980,9 +980,9 @@ extension AndroidBridgeTests {
                         SettingsWords.versionLabel])
     }
 
-    /// What the settings say by what the model holds is the model's too: the recorder's facts, the modes offered, the
-    /// guide's counts and its last refresh, the footers in the demo and out of it, and how far a search has got, which
-    /// the tutorial says in the same words.
+    /// What the settings say by what the model holds is the model's too: the recorder's facts, its wireless MAC last
+    /// among them, the modes offered, the guide's counts and its last refresh, the footers in the demo and out of it,
+    /// and how far a search has got, which the tutorial says in the same words.
     @MainActor
     func testTheSettingsSayWhatTheModelHoldsInItsWords() async throws {
         let app = await demo()
@@ -993,6 +993,8 @@ extension AndroidBridgeTests {
                        [RecorderSettingsState.productLabel, RecorderSettingsState.nameLabel])
         let guideRow = shown.facts.first { $0.label == RecorderSettingsState.guideLabel }
         XCTAssertEqual(guideRow?.value, RecorderSettingsState.guideShown(info.epgCapable))
+        XCTAssertEqual(shown.facts.map(\.label), RecorderSettingsState(model: app.model).facts.map(\.label))
+        XCTAssertEqual(shown.facts.last?.label, RecorderSettingsState.wirelessMacLabel)
         XCTAssertEqual(shown.qualities.map(\.label), RecorderDriver.recordsIn.map(SheetWords.qualityLabel))
         XCTAssertEqual(shown.guide.first { $0.label == Codes.broadcastingLabel["td"] }?.value,
                        SettingsWords.countsLine(app.model.counts["td"]))

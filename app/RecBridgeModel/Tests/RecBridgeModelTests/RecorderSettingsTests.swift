@@ -246,4 +246,32 @@ final class RecorderSettingsTests: XCTestCase {
         settings.hostMoved()
         XCTAssertEqual(settings.typedHost, model.host, "the field kept an address the model had moved from")
     }
+
+    /// What the recorder says of itself is there once it has answered, and ends with the wireless MAC kept: none
+    /// for a recorder that reports none -- one on Wi-Fi then wakes only at a MAC typed, as a BDZ-EW520 did --, and
+    /// the one reported once there is one. The MAC typed is not it.
+    func testWhatTheRecorderSaysOfItselfEndsWithItsWirelessMACOrNone() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let recorder = NamedRecorder(1)
+        await recorder.answer("X_GetPrivateIp", with: AppModelTests.networkSettings(wireless: ""))
+        let model = bench.model(recorders: [Bench.host: recorder])
+        let settings = RecorderSettingsState(model: model)
+        XCTAssertEqual(settings.facts, [], "said before the recorder did")
+
+        await model.start()
+        try await untilConnected(model)
+        let none = RecorderSettingsState.Fact(label: RecorderSettingsState.wirelessMacLabel,
+                                              value: RecorderSettingsState.noWirelessMac)
+        XCTAssertEqual(settings.facts.first?.label, RecorderSettingsState.productLabel)
+        XCTAssertEqual(settings.facts.last, none)
+        XCTAssertEqual(settings.facts.filter { $0.label == RecorderSettingsState.wirelessMacLabel }.count, 1)
+        settings.typedMac = "F8-4E-17-00-00-0C"
+        XCTAssertEqual(settings.facts.last, none, "the MAC typed was shown as the wireless one")
+
+        await recorder.answer("X_GetPrivateIp", with: AppModelTests.networkSettings(wireless: "F8-4E-17-00-00-0A"))
+        await reconnect(model)
+        XCTAssertEqual(settings.facts.last?.label, RecorderSettingsState.wirelessMacLabel)
+        XCTAssertEqual(settings.facts.last?.value, "f8:4e:17:00:00:0a", "the wireless MAC reported was not shown")
+    }
 }

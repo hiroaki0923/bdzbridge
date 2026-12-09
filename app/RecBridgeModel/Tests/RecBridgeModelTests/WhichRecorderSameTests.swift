@@ -296,6 +296,7 @@ extension WhichRecorderTests {
     /// launched in or entered: with no wired MAC from before the demo, its end forgets the demo's MAC and leaves the
     /// wireless one, which the session takes up again. It stays as the settings' field, there since the demo,
     /// follows the model's MAC to none. A MAC typed in the demo goes with it, none having been typed for the real one.
+    /// The settings show the demo's recorder's wireless MAC, none, and the real one's again after it.
     func testTheDemoKeepsAWirelessMACKeptAlone() async throws {
         let wireless = "f8:4e:17:00:00:0a"
         for way in ["entered", "launched in"] {
@@ -317,6 +318,8 @@ extension WhichRecorderTests {
             settings.appeared()
             settings.macMoved()
             XCTAssertEqual(settings.typedMac, DemoRecorder.mac, way)
+            XCTAssertEqual(settings.facts.last?.value, RecorderSettingsState.noWirelessMac,
+                           "the demo showed the real recorder's wireless MAC: \(way)")
             settings.typedMac = "F8-4E-17-00-00-0B"
 
             await model.leaveDemo()
@@ -326,6 +329,8 @@ extension WhichRecorderTests {
                            "the demo's end lost the wireless MAC, or kept the MAC typed in the demo: \(way)")
             XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderMac), way)
             XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderTypedMac), way)
+            XCTAssertEqual(settings.facts.last?.value, wireless,
+                           "the real recorder's wireless MAC was not shown again: \(way)")
             XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderWirelessMac), wireless,
                            "the demo's end took the wireless MAC from the runs with no screen: \(way)")
 
