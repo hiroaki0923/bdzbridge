@@ -1,4 +1,21 @@
 import Foundation
+import Observation
+
+/// What the recorder's driver has learnt of the recorder for the screens, kept apart from `SessionState`, which
+/// holds what every device has, as a television's is (`TVFacts`). False until the recorder has said.
+@MainActor
+@Observable
+public final class RecorderFacts {
+    /// Set when the recorder answers its description and refuses the rest, not having let this device in
+    /// (`RecorderError.notRegistered`): at an attach, which ends there, or at anything said since
+    /// (`RecorderDriver.saidRefusal`). The settings say so (`SessionState.standing`), nothing is asked of the
+    /// recorder until another attach (`canBeAsked`), and what is not sent says where to let it in
+    /// (`RecorderDriver.whyNotConnected`). An attach that gets past its first call takes it back: the reader has
+    /// registered the device on the recorder, which the app cannot know until it asks.
+    public internal(set) var needsPairing = false
+
+    public init() {}
+}
 
 /// What is particular to a BDZ recorder in a link: it is woken by a magic packet and waited for, found at another
 /// address by the MAC at the end of its UDN, recognised by that UDN, and read on every attach for its firmware,
@@ -54,6 +71,8 @@ public final class RecorderDriver: LinkDriver {
     var titlesReading: ReadOut<Bool>?
     var conditionsReading: ReadOut<ConditionsRead>?
     var listReadsBegun = 0
+    /// What the screens are shown of the recorder beyond the session: whether it has let this device in.
+    public let facts = RecorderFacts()
 
     /// The reason written on the rows held for another recorder, the waking's limit and interval, the pause
     /// before a 503 is sent again, how long and how often a play waits for the recorder's power, and how long the
@@ -84,10 +103,21 @@ public final class RecorderDriver: LinkDriver {
 
     /// Why something the reader asked for was not sent at all: the app is not connected. While the local network
     /// permission is what stands in the way (`SessionState.connectBlocked`), the title the screens give that
-    /// (`LocalNetwork.accessNotAllowed`); otherwise `notConnected`. What the link says on the host's line when it
-    /// has nothing to ask (`LinkDriver.whyNotConnected`).
+    /// (`LocalNetwork.accessNotAllowed`); while the recorder has not let this device in (`RecorderFacts`), where to
+    /// let it in, by the name the link gives the recorder (`RecorderError.notRegistered`); otherwise
+    /// `notConnected`. What the link says on the host's line when it has nothing to ask
+    /// (`LinkDriver.whyNotConnected`).
     public var whyNotConnected: String {
-        link?.session.connectBlocked == true ? LocalNetwork.accessNotAllowed : Self.notConnected
+        if link?.session.connectBlocked == true { return LocalNetwork.accessNotAllowed }
+        if facts.needsPairing { return RecorderError.notRegistered(as: link?.environment.clientName).explanation }
+        return Self.notConnected
+    }
+
+    /// A refusal for want of a registration, said by the link, is put down at once: the reader took this device
+    /// off the recorder's list while the link stood, and the next attach may be a while off. The next attach that
+    /// gets past its first call takes it back (`attach`).
+    public func saidRefusal(_ failure: DeviceFailure?) {
+        if failure == .needsPairing { facts.needsPairing = true }
     }
 
     /// Said when something the reader asked for was not done because another recorder answered where the
@@ -137,7 +167,8 @@ public final class RecorderDriver: LinkDriver {
     public func makeClient(for link: DeviceLink) -> any LinkClient {
         RecorderClient(host: link.host, transport: link.environment.transport(link.host),
                        busyRetryDelay: busyRetryDelay, slotSettling: link.environment.slotSettling,
-                       madeBy: link.session.clients, waitingForTheWireAtMost: link.environment.wireWaitLimit)
+                       madeBy: link.session.clients, waitingForTheWireAtMost: link.environment.wireWaitLimit,
+                       clientName: link.environment.clientName)
     }
 
     /// Once a MAC is known, which is what a magic packet needs. The address cannot be guessed and iOS will not
@@ -157,8 +188,12 @@ public final class RecorderDriver: LinkDriver {
     /// Reads what the recorder says about itself. Only the description decides whether the app is connected. The
     /// firmware, the MAC, the free space and the disk in the USB slot are read too, but another model may refuse
     /// one or answer in a shape of its own, and that must not fail the attach: what cannot be read is left
-    /// unknown. Silence still ends it. What waits is sent before the slot is read, and an attach that met silence
-    /// in either has not reached anything to show. Once the description and what goes with it have been read, and
+    /// unknown. Silence still ends it, and so does a recorder that has not let this device in, which answers its
+    /// description and refuses the first call after it, the firmware's (`RecorderError.notRegistered`): that is
+    /// put down for the screens (`RecorderFacts.needsPairing`), and nothing else is read, so that nothing known of
+    /// it -- its MAC, its USB disk -- goes for want of an answer. One that gets past that call takes it back. What
+    /// waits is sent before the slot is read, and an attach that met silence in either has not reached anything
+    /// to show. Once the description and what goes with it have been read, and
     /// before what waits is sent, the client is the one whose attach went through (`DeviceLink.attachedClient`),
     /// as a television's attach has it: what is asked from inside the attach is asked of that client.
     ///
@@ -188,8 +223,8 @@ public final class RecorderDriver: LinkDriver {
             // which also says before the next connect which device the home's guide is fetched from.
             owner?.keepAddress(link.host)
             recorderHost(owner)?.keepWhetherItGivesAGuide(answered.epgCapable)
-            link.session.learned(firmware: try await RecorderError.silenceOnly { try await client.firmwareVersion() }
-                ?? "")
+            link.session.learned(firmware: try await Self.unlessRefused { try await client.firmwareVersion() } ?? "")
+            facts.needsPairing = false
             // Kept for waking it later, and read every time: on iOS the recorder is the only place they come from.
             // Both, since a recorder does not say whether it is on the network by wire or by Wi-Fi.
             if let settings = try await RecorderError.silenceOnly({ try await client.networkSettings() }) {
@@ -222,6 +257,7 @@ public final class RecorderDriver: LinkDriver {
             return false
         } catch {
             let deviceError = error as? any DeviceError
+            if deviceError?.failure == .needsPairing { facts.needsPairing = true }
             // Nothing answered, so the app is not connected; nor when the address is not an address. Anything
             // else answered, and what is known of the recorder stands (`SessionState.attachFailed`).
             link.session.attachFailed(deviceError?.failure)
@@ -231,6 +267,19 @@ public final class RecorderDriver: LinkDriver {
                 owner?.problem = deviceError?.explanation ?? String(describing: error)
             }
             return false
+        }
+    }
+
+    /// A read the attach can do without, run as `RecorderError.silenceOnly` runs one, but that lets a recorder that
+    /// has not let this device in through as well (`DeviceFailure.needsPairing`): it would refuse everything after.
+    private static func unlessRefused<T>(isolation: isolated (any Actor)? = #isolation,
+                                         _ read: () async throws -> T) async throws -> T? {
+        do {
+            return try await read()
+        } catch let error as any DeviceError where error.failure == .needsPairing {
+            throw error
+        } catch {
+            return try await RecorderError.silenceOnly { throw error }
         }
     }
 
@@ -751,7 +800,7 @@ public final class RecorderDriver: LinkDriver {
     public var canBeAsked: Bool { link.map { canBeAsked(on: $0) } ?? false }
 
     func canBeAsked(on link: DeviceLink) -> Bool {
-        link.clientIsAttached && link.session.connected
+        link.clientIsAttached && link.session.connected && !facts.needsPairing
     }
 
     /// The line on screen while the reservations are read.
@@ -994,14 +1043,19 @@ public final class RecorderDriver: LinkDriver {
     /// row (`heldAfterSilence`), and loses the recorder: the reservation may have been made, and it is held for
     /// the reader to look. Silence before anything was sent -- the USB slot, waited for in the round -- is said as
     /// a read's is, the recorder lost, while it is not known to be away already (`takesSilenceOnARead`). A
-    /// recorder's round stops for nothing else.
+    /// recorder that has not let this device in is said as its refusal is, with where to let it in, naming the
+    /// device by the name the link gives the recorder (`RecorderError.notRegistered`). A recorder's round stops for
+    /// nothing else.
     private func say(stopped stop: SendingStop?, on link: DeviceLink) {
         switch stop {
         case .silent(afterSending: true)?:
             _ = link.say(.silentAfterSending(sentence: Self.heldAfterSilence))
         case .silent(afterSending: false)?:
             _ = link.say(.silentOnARead(sentence: noAnswerLine))
-        case .needsPairing?, .cannotRecord?, .saysNothing?, .notKnownThere?, .letGo?, nil:
+        case .needsPairing?:
+            let refusal = RecorderError.notRegistered(as: link.environment.clientName)
+            _ = link.say(.refused(refusal.failure, sentence: refusal.explanation))
+        case .cannotRecord?, .saysNothing?, .notKnownThere?, .letGo?, nil:
             break
         }
     }
@@ -1177,7 +1231,8 @@ public final class RecorderDriver: LinkDriver {
         return .waiting(row, saying: still)
     }
 
-    private static let keptStill = [keptUnsent: stillKeptUnsent, waitsPassedOver: stillPassedOver]
+    private static let keptStill = [keptUnsent: stillKeptUnsent, waitsPassedOver: stillPassedOver,
+                                    waitsForTheRegistration: stillWaitsForTheRegistration]
 
     /// What a round for one row, and the list read after it, hand back: nil for a round that never ran, and
     /// for a list that was not read.
@@ -1225,6 +1280,8 @@ public final class RecorderDriver: LinkDriver {
     /// - Passed over: kept with no reason, to go by itself (`waitsPassedOver`).
     /// - The round stopped at silence after its create: held with the reason the round wrote on it
     ///   (`heldAfterSilence`). At silence before it, at the list or the USB slot: kept as it was (`notSent`).
+    /// - The round stopped because the recorder has not let this device in: kept, and said to wait for that
+    ///   (`waitsForTheRegistration`), where to let it in being on the line.
     /// - The round stopped with nothing sent for a row held after silence, its list not able to say the row was
     ///   not there: held with its reason, and said so, by why the list could not say it -- too long
     ///   (`notKnownThere`) or not read (`notKnownThereUnread`).
@@ -1251,7 +1308,9 @@ public final class RecorderDriver: LinkDriver {
             return .waiting(held, saying: Self.heldAfterSilence)
         case .notKnownThere(let listRead)?:
             return .waiting(row, saying: listRead ? Self.notKnownThere : Self.notKnownThereUnread)
-        case .silent(afterSending: false)?, .needsPairing?, .cannotRecord?, .saysNothing?, .letGo?:
+        case .needsPairing?:
+            return .waiting(row, saying: Self.waitsForTheRegistration)
+        case .silent(afterSending: false)?, .cannotRecord?, .saysNothing?, .letGo?:
             return notSent(row)
         case nil:
             break
@@ -1267,8 +1326,12 @@ public final class RecorderDriver: LinkDriver {
     /// One that still carries a reason -- one that could not be taken off, or one held after silence, which
     /// keeps it -- waits for the reader, and why it was not sent is that the app is not connected.
     private func notSent(_ row: PendingReservation) -> Reserved {
-        .waiting(row, saying: row.problem == nil ? Self.keptUnsent : whyNotConnected)
+        .waiting(row, saying: row.problem == nil ? keptUnsentSentence : whyNotConnected)
     }
+
+    /// What a reservation kept on the phone unsent is said to wait for: the recorder to let this device in, while
+    /// it has not (`waitsForTheRegistration`), and otherwise the next connect (`keptUnsent`).
+    private var keptUnsentSentence: String { facts.needsPairing ? Self.waitsForTheRegistration : Self.keptUnsent }
 
     /// What a row came to that `resend` left to the connect it made, which sent it with the rest, its reason
     /// being off: what that sending came to is the host's to say, as any connect's is. What is left to answer
@@ -1292,7 +1355,7 @@ public final class RecorderDriver: LinkDriver {
             return nil
         }
         if let reason = waits.problem { return reason == consent ? notSent(waits) : .waiting(waits, saying: reason) }
-        return .waiting(waits, saying: canBeAsked(on: link) ? Self.waitsPassedOver : Self.keptUnsent)
+        return .waiting(waits, saying: canBeAsked(on: link) ? Self.waitsPassedOver : keptUnsentSentence)
     }
 
     // MARK: - deleting a waiting row
@@ -1808,6 +1871,13 @@ public final class RecorderDriver: LinkDriver {
         + "次にレコーダーにつながったときに送ります。予約タブで削除できます。"
     public static let stillKeptUnsent = "レコーダーに送れなかったため、予約はこの端末に残しています。"
         + "次にレコーダーにつながったときに送ります。予約タブで削除できます。"
+    /// Said of one kept because the recorder has not let this device in, as a television's is
+    /// (`TVDriver.waitsForTheRegistration`): where to let it in is on the line (`RecorderError.notRegistered`). A row
+    /// sent again is said to be left on the phone (`stillWaitsForTheRegistration`).
+    public static let waitsForTheRegistration = "レコーダーへのこの端末の登録が必要なため、予約をこの端末に保存しました。"
+        + "登録が済むと、次にレコーダーにつながったときに送ります。予約タブで削除できます。"
+    public static let stillWaitsForTheRegistration = "レコーダーへのこの端末の登録が必要なため、予約はこの端末に残しています。"
+        + "登録が済むと、次にレコーダーにつながったときに送ります。予約タブで削除できます。"
 
     /// What a screen says a reservation on the recorder will do, before the reader confirms it: sent, or, with
     /// the recorder known to be away (`away`), kept on the phone and sent at the next connect.
@@ -2033,7 +2103,7 @@ public final class RecorderDriver: LinkDriver {
             return .notDone(PendingQueue.couldNotBeKept(error))
         }
         await owner?.queueWritten()
-        return .waiting(row, saying: Self.keptUnsent)
+        return .waiting(row, saying: keptUnsentSentence)
     }
 
     // MARK: - what the sheets offer and say

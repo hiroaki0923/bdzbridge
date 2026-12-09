@@ -37,10 +37,12 @@ public final class NightRun: Sendable {
         let keptFolder = URL(fileURLWithPath: kept, isDirectory: true)
         self.files = files
         self.interfaces = interfaces
-        surroundings = NoScreenSurroundings(
+        var surroundings = NoScreenSurroundings(
             defaults: WrittenDefaults.android(files: files), folder: { folder }, transport: transport,
             tvTransport: tvTransport, tvCredentials: KeptTVCredentials(folder: keptFolder),
             tvHelperTokens: KeptTVHelperToken(folder: keptFolder), notifications: Notifications())
+        surroundings.clientName = RecBridgeApp.clientName
+        self.surroundings = surroundings
     }
 
     /// When the next run is to be asked for, in whole seconds since 1970: the next 02:00 by the model's rule

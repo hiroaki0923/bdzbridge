@@ -214,6 +214,51 @@ final class NoScreenEntryTests: XCTestCase {
         XCTAssertEqual(KeptOnce.recorder(in: bench.defaults).read(), ToldOnce())
     }
 
+    /// Both entries call this device to the recorder by the name they are handed
+    /// (`NoScreenSurroundings.clientName`), on every request they send it, as the screens' link does.
+    func testBothEntriesCallThisDeviceToTheRecorderByTheNameTheyAreHanded() async throws {
+        let (bench, recorder, _) = try await connectedHome()
+        let store = try GuideStore(path: bench.guidePath)
+        var (surroundings, _, _) = handedIn(bench, recorder: recorder)
+        surroundings.clientName = "RecBridge (Android)"
+        let before = await recorder.namesHeard.count
+
+        _ = await BackgroundWork.refreshNow(in: surroundings)
+        let night = await recorder.namesHeard.count
+        try await store.queue(waiting("朝の番組", startingIn: 120, programme: 4321))
+        _ = await BackgroundWork.sendWaiting(in: surroundings)
+
+        let names = await recorder.namesHeard
+        XCTAssertGreaterThan(night, before, "the night asked the recorder nothing")
+        XCTAssertGreaterThan(names.count, night, "the action asked the recorder nothing")
+        XCTAssertEqual(Set(names.dropFirst(before)), [Soap.clientInfo(name: "RecBridge (Android)")])
+    }
+
+    /// The Shortcuts action on a recorder that has stopped letting this device in sends nothing, keeps the row
+    /// waiting with nothing written on it, and answers where to let it in, alone and beside a television's
+    /// sending, with no name: there is no client in hand where it is said.
+    func testTheActionOnARecorderThatHasNotLetTheDeviceInSaysWhereToLetItIn() async throws {
+        let (bench, recorder, _) = try await connectedHome()
+        let store = try GuideStore(path: bench.guidePath)
+        let morning = waiting("朝の番組", startingIn: 120, programme: 4321)
+        try await store.queue(morning)
+        await recorder.answer(Ask.reservations, with: .status(403), times: 10)
+        await recorder.answer(Ask.create, with: .status(403), times: 10)
+        let (surroundings, _, _) = handedIn(bench, recorder: recorder)
+
+        let sending = await BackgroundWork.sendWaiting(in: surroundings)
+
+        guard case .sent(let round) = sending else { return XCTFail("not sent: \(sending)") }
+        XCTAssertEqual(round.stopped, .needsPairing)
+        XCTAssertEqual(round.sent, [])
+        expectEqual(try await store.pendingReservations().map(\.id), [morning.id])
+        let said = RecorderError.notRegistered(as: nil).explanation + "。"
+        XCTAssertEqual(BackgroundWork.saying(sending), said)
+        XCTAssertEqual(BackgroundWork.saying(sending, beside: .nothingWaiting, televisionSaved: true), said)
+        XCTAssertEqual(BackgroundWork.saying(sending, beside: .unreachable, televisionSaved: true),
+                       said + "テレビが応答しないため送っていません。次にテレビにつながったときに送ります。")
+    }
+
     // MARK: - the television's part
 
     /// The television's part, with a television saved and no recorder, as the overnight run has it: what waits

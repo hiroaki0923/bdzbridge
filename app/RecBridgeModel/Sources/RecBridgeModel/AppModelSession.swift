@@ -142,7 +142,8 @@ extension AppModel {
             slotReadAgainAfter: surroundings.slotReadAgainAfter,
             slotSettling: surroundings.slotSettling,
             pauseBetweenLooks: surroundings.pauseBetweenLooks,
-            wireWaitLimit: surroundings.wireWaitLimit)
+            wireWaitLimit: surroundings.wireWaitLimit,
+            clientName: surroundings.clientName)
     }
 
     /// What the link has until the model is made: nothing reaches anything.

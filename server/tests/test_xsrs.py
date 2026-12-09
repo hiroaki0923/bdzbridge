@@ -7,13 +7,16 @@ from xml.sax.saxutils import escape
 import httpx
 import pytest
 
+from bdzbridge.recorder.client import RecorderClient
 from bdzbridge.recorder.epg import JST
 from bdzbridge.recorder.xsrs import (
+    NOT_REGISTERED,
     XsrsClient,
     XsrsError,
     build_create_elements,
     build_recorder_rule_elements,
     build_update_elements,
+    client_info,
     parse_disk,
     parse_recorder_rule,
     parse_reservation,
@@ -245,3 +248,32 @@ async def test_the_usb_disk_is_asked_for_by_name_and_filtered_again():
     client = XsrsClient("192.0.2.10", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     assert [t.id for t in await client.list_titles_all(destination="USBHDD")] == ["0x2"]
     assert "recordDestinationID=&quot;USBHDD&quot;" in sent[0]
+
+
+async def test_every_request_names_the_server_and_a_403_says_where_to_register_it():
+    """A recorder lists a client by what its requests say, and refuses one it has not let in with a bare 403 to all but
+    its description (docs/xsrs-api.md): every request of a recorder's client says the server is bdzbridge, and a 403
+    says where on the recorder to let it in, by that name."""
+    description = (Path(__file__).parents[2] / "docs" / "upnp" / "description.xml").read_text()
+    named = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        named.append((request.url.path, request.headers.get("X-AV-Client-Info")))
+        if request.url.path == "/description.xml":
+            return httpx.Response(200, text=description)
+        return httpx.Response(403, text="Forbidden")
+    recorder = RecorderClient("192.0.2.10", stream_port=60151, transport=httpx.MockTransport(handler))
+    await recorder.discover()
+    with pytest.raises(httpx.HTTPStatusError):
+        await recorder.fetch_epg("td")
+    with pytest.raises(XsrsError) as refused:
+        await recorder.xsrs.list_reservations()
+    assert refused.value.not_registered and not refused.value.busy
+    assert refused.value.explanation == f"{NOT_REGISTERED} (403: X_GetRecordScheduleList)"
+    assert "［未登録機器一覧］で「bdzbridge」を登録してください" in NOT_REGISTERED
+    assert named[0][0] == "/description.xml" and len(named) == 3
+    assert {name for _, name in named} == {'av=5.0; mn="bdzbridge";'}
+
+
+def test_a_name_is_quoted_as_a_quoted_string_takes_it():
+    assert client_info('a "b" \\c') == 'av=5.0; mn="a \\"b\\" \\\\c";'

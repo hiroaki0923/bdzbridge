@@ -207,7 +207,8 @@ extension DeviceLink {
     /// written. Silence on something sent is always said, in the operation's sentence: it may have arrived.
     /// Silence on a read is the device's rule (`LinkDriver.takesSilenceOnARead`): where the driver says no,
     /// nothing is touched, neither the link nor the line. A refusal is said in the device's words and the
-    /// device kept: it was not silence. Nothing is said for what was not sent: the check has said it.
+    /// device kept: it was not silence, and its driver keeps what the refusal says of the device
+    /// (`LinkDriver.saidRefusal`). Nothing is said for what was not sent: the check has said it.
     ///
     /// Apart from telling what a failure is (`OperationFailure.init`), so that an operation handed an outcome
     /// rather than an error can say it here all the same. Hands back what it was given, for a caller that
@@ -225,9 +226,10 @@ extension DeviceLink {
         switch failure {
         case .notSent, .letGoMeanwhile:
             break
-        case .refused(_, let sentence):
+        case .refused(let kind, let sentence):
             guard !(letGo && ofARead) else { break }
             owner?.problem = sentence
+            driver.saidRefusal(kind)
         case .silentAfterSending(let sentence):
             if !letGo { lost() }
             owner?.problem = sentence

@@ -46,6 +46,27 @@ final class LinkPartsTests: XCTestCase {
         return (world, recorder, link)
     }
 
+    /// The recorder's clients a link makes say on every request the name the app gives the link
+    /// (`LinkEnvironment.clientName`), and no name where it gives none.
+    func testALinksClientsSayTheNameTheAppGives() async throws {
+        for name in ["RecBridge (iPhone)", nil] as [String?] {
+            let world = LinkWorld()
+            world.clientName = name
+            let heard = StubTransport(always: Stub.soap("X_GetRecordScheduleList", result: "<xsrs></xsrs>",
+                                                        totalMatches: 0))
+            world.devices[Stub.host] = heard
+            let link = makeLink(world)
+            let client = try XCTUnwrap(link.driver.makeClient(for: link) as? RecorderClient)
+
+            _ = try await client.reservations()
+
+            let requests = await heard.requests
+            XCTAssertEqual(requests.count, 1)
+            XCTAssertEqual(requests.first?.headers["X-AV-Client-Info"], name.map(Soap.clientInfo(name:)),
+                           name ?? "no name")
+        }
+    }
+
     // MARK: - the check, and why
 
     /// A device that answers the check, or is not asked at all. With no client there is nothing to ask with,
@@ -700,6 +721,9 @@ actor ScriptedRecorder: HTTPTransport {
     private weak var world: LinkWorld?
     /// The reservations it keeps, and the guide it serves beside them, once a test has given it some.
     private var reservations: RecorderReservations?
+    /// What it answers the rest with while it keeps no reservations: a 500, unless a test gives another
+    /// (`refuse`).
+    private var refusal = 500
 
     init(at host: String, udn: String, world: LinkWorld) throws {
         self.host = host
@@ -740,11 +764,17 @@ actor ScriptedRecorder: HTTPTransport {
         self.reservations = reservations
     }
 
+    /// Answers whatever is not an ask of who it is with `status` from now on, while it keeps no reservations: 403
+    /// for a recorder that has not let the app in.
+    func refuse(with status: Int) {
+        refusal = status
+    }
+
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let asked = request.url.lastPathComponent
         await world?.put("ask \(asked) at \(host)")
         guard asked == "description.xml" else {
-            return try await reservations?.answer(request) ?? HTTPResponse(statusCode: 500)
+            return try await reservations?.answer(request) ?? HTTPResponse(statusCode: refusal)
         }
         if holdsTheNext {
             holdsTheNext = false

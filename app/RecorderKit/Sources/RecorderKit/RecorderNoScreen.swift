@@ -56,15 +56,17 @@ public struct NoScreenTold: Sendable, Equatable {
 
 public extension NoScreenWords {
     /// The recorder's. Its rows; its own first sentence for the notice of reservations not yet there; in their
-    /// way, another recorder, or the recorder not answering -- nobody reached, or a round that stopped at
-    /// silence -- and otherwise nothing known, so that opening the app sends them; the one stop it has, another
-    /// recorder, in the sentence the notification of a queue held back says; and of a round, what a round
-    /// with no screen tells (`RecorderDriver.tells`), a late notice or none.
+    /// way, another recorder, the recorder not answering -- nobody reached, or a round that stopped at silence --
+    /// or a recorder that has not let this device in, and otherwise nothing known, so that opening the app sends
+    /// them; its two stops, another recorder, in the sentence the notification of a queue held back says, and a
+    /// recorder that has not let this device in; and of a round, what a round with no screen tells
+    /// (`RecorderDriver.tells`), a late notice or none.
     static let recorder = NoScreenWords(
         slot: RecorderClient.slot,
         notYet: { RecorderDriver.notYetAtTheRecorder($0) },
         inTheWay: { RecorderDriver.inTheWay(after: $0) },
-        stop: { _ in RecorderDriver.anotherAnsweredWithNoScreen },
+        stop: { $0 == .registration ? RecorderDriver.notRegisteredWithNoScreen
+            : RecorderDriver.anotherAnsweredWithNoScreen },
         round: { outcome, device, _ in RecorderDriver.tells(outcome, naming: device) })
 }
 
@@ -538,7 +540,8 @@ extension RecorderDriver {
     /// and a sentence has to say which the reservations went to. A round with no news may still have something
     /// for whoever ran the action -- a reservation the recorder was too busy for, which goes again by itself --
     /// and that is said as the queue says it; one cut short by silence before the queue had anything to say,
-    /// with nothing sent, is `cutShortWithNoScreen`.
+    /// with nothing sent, is `cutShortWithNoScreen`; and one stopped by a recorder that has not let this device
+    /// in, with nothing else to say, is where to let it in (`notRegisteredWithNoScreen`).
     public nonisolated static func says(_ sending: NoScreenSending, naming device: String?) -> String? {
         switch sending {
         case .nothingWaiting:
@@ -550,6 +553,7 @@ extension RecorderDriver {
         case .sent(let outcome):
             tells(outcome, naming: device) ?? outcome.says(naming: device)
                 ?? (outcome.interrupted ? cutShortWithNoScreen : nil)
+                ?? (outcome.stopped == .needsPairing ? notRegisteredWithNoScreen : nil)
         }
     }
 
@@ -617,19 +621,27 @@ extension RecorderDriver {
     /// with no screen that came to `sending`; nil when nothing known does, and opening the app sends them.
     /// Another recorder, in the sentence said of it with no screen. The recorder not answering, when nobody
     /// was reached and when a round stopped at silence: at a create too, whose own row is held with a reason
-    /// by then and is no late row, so that this is said of the rows behind it.
+    /// by then and is no late row, so that this is said of the rows behind it. A recorder that has not let this
+    /// device in, with where to let it in.
     nonisolated static func inTheWay(after sending: NoScreenSending) -> String? {
         switch sending {
         case .anotherAnswered:
             anotherAnsweredWithNoScreen
         case .unreachable:
             notAnsweringWithNoScreen
+        case .sent(let outcome) where outcome.stopped == .needsPairing:
+            notRegisteredWithNoScreen
         case .sent(let outcome):
             outcome.interrupted ? notAnsweringWithNoScreen : nil
         case .nothingWaiting:
             nil
         }
     }
+
+    /// Said by a run with no screen of a recorder that has not let this device in, in the notice of reservations
+    /// not yet there and by the Shortcuts action: where to let it in, as the screens say it
+    /// (`RecorderError.notRegistered`), with no name, there being no client in hand where it is said.
+    nonisolated static let notRegisteredWithNoScreen = RecorderError.notRegistered(as: nil).explanation
 
     /// The first sentence of the notice of reservations that have not reached the recorder in time: the first
     /// of `rows` by its title and its start in Japan, and how many more, as the television's names them

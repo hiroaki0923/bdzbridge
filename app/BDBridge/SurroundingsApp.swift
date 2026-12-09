@@ -39,14 +39,17 @@ extension Surroundings {
         }
         app.demoLogo = DemoData.logo
         app.appVersion = { SettingsScreen.version }
-        app.helperLabel = "RecBridge (\(ThisDevice.name))"
+        app.clientName = ThisDevice.clientName
         return app
     }
 }
 
 /// The device in the reader's hand, as the app's own words name it: in the tutorial, and to the helper on the
-/// television, which lists it among those registered with it. iPad on an iPad; iPhone on an iPhone, as before.
+/// television and the recorder, which list it among the devices they let in. iPad on an iPad; iPhone on an
+/// iPhone, as before.
 @MainActor
 enum ThisDevice {
     static let name = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+    /// What the app calls itself to the helper and the recorder (`Surroundings.clientName`).
+    static let clientName = "RecBridge (\(name))"
 }

@@ -32,6 +32,43 @@ final class RecorderClientTests: XCTestCase {
         XCTAssertTrue(body.contains("<SortCriteria>-scheduledStartDateTime</SortCriteria>"), body)
     }
 
+    /// A client given a name says it on every kind of request it makes -- the description, a SOAP call, a guide
+    /// file -- in the shape Sony's app gives its own, and naming no maker.
+    func testANamedClientSaysItsNameOnEveryRequest() async throws {
+        let transport = StubTransport { request, _ in
+            request.method == "POST" ? Stub.soap("X_GetRecordScheduleList", result: "<xsrs></xsrs>", totalMatches: 0)
+                : HTTPResponse(statusCode: 404)
+        }
+        let client = RecorderClient(host: Stub.host, transport: transport, streamPort: 60151,
+                                    clientName: "RecBridge (iPhone)")
+
+        _ = try? await client.describe()
+        _ = try await client.reservations()
+        _ = try await client.epgFile("td")
+
+        let requests = await transport.requests
+        XCTAssertEqual(requests.map(\.url.path), ["/description.xml", "/XSRS", "//EPG_TRDEPG_FILE.dat"])
+        for request in requests {
+            XCTAssertEqual(request.headers["X-AV-Client-Info"], "av=5.0; mn=\"RecBridge (iPhone)\";", request.url.path)
+        }
+    }
+
+    func testAClientWithNoNameSaysNone() async throws {
+        let transport = StubTransport(always: Stub.soap("X_GetRecordScheduleList", result: "<xsrs></xsrs>",
+                                                        totalMatches: 0))
+        let client = RecorderClient(host: Stub.host, transport: transport)
+
+        _ = try await client.reservations()
+
+        let requests = await transport.requests
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertNil(request.headers["X-AV-Client-Info"])
+    }
+
+    func testAQuoteInTheNameIsEscaped() {
+        XCTAssertEqual(Soap.clientInfo(name: #"a "b" \c"#), #"av=5.0; mn="a \"b\" \\c";"#)
+    }
+
     func testAllTitlesFollowsTotalMatches() async throws {
         let first = "<xsrs>" + (0..<2).map { titleItem(id: "0x\($0)") }.joined() + "</xsrs>"
         let second = "<xsrs>\(titleItem(id: "0x2"))</xsrs>"

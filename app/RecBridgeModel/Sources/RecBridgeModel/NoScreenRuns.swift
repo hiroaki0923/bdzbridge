@@ -118,7 +118,9 @@ public enum BackgroundWork {
               let store = surroundings.openGuide() else {
             return false
         }
-        return await refresh(client: RecorderClient(host: host, transport: surroundings.transport(host)), store: store,
+        let client = RecorderClient(host: host, transport: surroundings.transport(host),
+                                    clientName: surroundings.clientName)
+        return await refresh(client: client, store: store,
                              mac: defaults.string(forKey: DefaultsKey.recorderMac),
                              wirelessMac: defaults.string(forKey: DefaultsKey.recorderWirelessMac),
                              sendingPacketsBy: surroundings.sendPacket,
@@ -201,7 +203,8 @@ public enum BackgroundWork {
         }
         let kept = KeptOnce.recorder(in: defaults)
         let notifications = surroundings.notifications
-        let client = RecorderClient(host: host, transport: surroundings.transport(host))
+        let client = RecorderClient(host: host, transport: surroundings.transport(host),
+                                    clientName: surroundings.clientName)
         let (sending, _) = await sendWaiting(client: client, store: store,
                                              mac: defaults.string(forKey: DefaultsKey.recorderMac),
                                              wirelessMac: defaults.string(forKey: DefaultsKey.recorderWirelessMac),
@@ -397,7 +400,8 @@ public enum BackgroundWork {
     /// (`TVDriver.says`); a device with nothing to say is left out, and with neither, 「送信待ちの予約はありません。」
     /// once. The television has nothing to say only when nothing waited for it, or another sending took what
     /// did. The recorder has nothing to say in a home with no recorder, with nothing waiting for it, and after a
-    /// sending with nothing in it that was not cut short. Two sentences are joined with 。, each without its own
+    /// sending with nothing in it that was neither cut short nor stopped by a recorder that has not let this
+    /// device in. Two sentences are joined with 。, each without its own
     /// at the end; the answer ends with one, as a body does (`String.asABody`).
     public static func saying(_ sending: BackgroundWork.Sending, beside television: NoScreenSending?,
                               televisionSaved: Bool) -> String {
@@ -406,7 +410,8 @@ public enum BackgroundWork {
         switch sending {
         case .noRecorder, .nothingWaiting:
             break
-        case .sent(let outcome) where outcome.said(withATelevisionSaved: true) == nil && !outcome.interrupted:
+        case .sent(let outcome) where outcome.said(withATelevisionSaved: true) == nil && !outcome.interrupted
+            && outcome.stopped != .needsPairing:
             break
         default:
             recorders = saying(sending, televisionSaved: true)
@@ -475,7 +480,7 @@ extension BackgroundWork.Telling {
 /// What a run with no screen reaches of the platform it runs on, having no model to ask: what the screens saved,
 /// the guide's folder, the way to each device, where the television's registration and the helper's token are
 /// kept, the notifications, and how the recorder's magic packet goes, which only a test changes from the LAN. The
-/// app hands in its own (`NoScreenSurroundings.app`), and a test its own.
+/// app hands in its own (`NoScreenSurroundings.app()`), and a test its own.
 ///
 /// Handed to both parts of a run, each in a task of its own, and Sendable by hand for that: `UserDefaults` is not
 /// marked so, and Apple's page for it says that it "is thread-safe, and you can use the same object in multiple
@@ -504,6 +509,9 @@ public struct NoScreenSurroundings: @unchecked Sendable {
     /// How a run's magic packet goes to the recorder: onto the LAN (`BackgroundWork.packetOnTheLAN`), unless a test
     /// puts a way of its own here, which sends nothing on the network the test is run on.
     var sendPacket: BackgroundWork.PacketSending = BackgroundWork.packetOnTheLAN
+    /// What the recorder is told this device is called, on every request of a run, as the screens' link tells it
+    /// (`Surroundings.clientName`).
+    public var clientName = Surroundings.defaultClientName
 
     public init(defaults: UserDefaults, folder: @escaping @Sendable () throws -> URL,
                 transport: @escaping @Sendable (_ host: String) -> any HTTPTransport,

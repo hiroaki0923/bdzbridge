@@ -107,7 +107,7 @@ extension AppModel {
     /// Where the recorder still gives it, nothing is fetched, and the reader chooses in the settings.
     public func registerHelper(code: String) async -> String? {
         guard let tvHelper else { return TVDriver.notConnected }
-        if let why = await tvHelper.register(code: code, label: surroundings.helperLabel) { return why }
+        if let why = await tvHelper.register(code: code, label: surroundings.clientName) { return why }
         helperProblem = nil
         if guideSource == .tv { await adoptGuideSource() }
         return nil

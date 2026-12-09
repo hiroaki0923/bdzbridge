@@ -5,7 +5,7 @@ Sony BDZ シリーズ（確認機種: BDZ-FBT4100、ファーム 35.003.1）が 
 ## 概要
 
 - ポート `64220` に UPnP MediaServer がある。`GET /description.xml` にサービス一覧、`s-bras:productName`（機種名）、`s-bras:EPG_CAP`（番組表提供の可否）が入る（`docs/upnp/description.xml`）。
-- 認証は無い。LAN 内なら誰でも呼べるので、ブリッジは LAN の外に公開しない。
+- 認証は無い。ただし、レコーダーがクライアント機器として登録した機器にしか応えない（「クライアント機器の登録」）。ブリッジは LAN の外に公開しない。
 - 同時に複数の要求を送ると 503 を返すことがある。要求は直列化する。
 - ネットワークスタンバイ中も応答する。
 - サービス（SCPD は `docs/upnp/`）:
@@ -16,7 +16,49 @@ Sony BDZ シリーズ（確認機種: BDZ-FBT4100、ファーム 35.003.1）が 
 
 ## 呼び出し方
 
-通常の UPnP SOAP。`POST <controlURL>`、ヘッダー `Content-Type: text/xml; charset="utf-8"`、`SOAPACTION: "<serviceType>#<action>"`。応答の `Result` には XML 文字列（エスケープ済み）が入る。名前空間は `urn:schemas-xsrs-org:metadata-1-0/x_srs/`。
+通常の UPnP SOAP。`POST <controlURL>`、ヘッダー `Content-Type: text/xml; charset="utf-8"`、`SOAPACTION: "<serviceType>#<action>"`。応答の `Result` には XML 文字列（エスケープ済み）が入る。名前空間は `urn:schemas-xsrs-org:metadata-1-0/x_srs/`。機器の名前は `X-AV-Client-Info` ヘッダーで伝える（次の節）。
+
+## クライアント機器の登録
+
+レコーダーは、LAN の機器を「クライアント機器」として登録し、登録した機器にだけ応える。設定はレコーダーの［設定］＞［通信設定］＞［ホームサーバー設定］にある。
+
+- ［クライアント機器登録方法］：［自動］か［手動］。［手動］では、［未登録機器一覧］から選んだ機器だけが登録される。
+- ［登録機器一覧］：登録した機器。行の詳細には、機器名と MAC アドレスが出る。行は消せる。
+- ［未登録機器一覧］：来たが登録されていない機器。選んで登録できる。
+
+2012年・2013年・2021年モデルの取扱説明書に同じ設定がある。2021年モデルは 10 台まで登録できる。
+
+### 機器の見分け方と名前
+
+- 機器は MAC アドレスで見分ける。登録済みのアドレスから来た要求には、名前が無くても応える。
+- 一覧に出る名前は、要求の `X-AV-Client-Info` ヘッダーの `mn`。Video & TV SideView は `av=5.0; cn="Sony Corporation"; mn="Video & TV SideView"; mv="8.3.0";` を送る。`av=5.0; mn="RecBridge (iPhone)";` だけでも一覧の名前になり、`cn` は無くてよい。
+- 名前を付けた要求が来ると、登録済みの行の名前も書き換わる。
+- 名前を付けない機器は、BDZ-EW1100 の［未登録機器一覧］では IP アドレスで出た（読者の報告）。BDZ-FBT4100 の［登録機器一覧］には、MAC アドレスのような名前の行もある。
+
+### 登録されていない機器への答え
+
+どれも［自動］のとき。BDZ-FBT4100 で確かめたものと、BDZ-EW1100 の読者の報告。
+
+| 来た機器 | 答え |
+|---|---|
+| どちらの一覧にも無く、名前を付けている | BDZ-FBT4100：その場で登録し、応える |
+| どちらの一覧にも無く、名前を付けていない | BDZ-EW1100：登録されず、予約も録画も HTTP 403 で、番組表も取れなかった。［未登録機器一覧］に IP アドレスで出て、そこで登録すると、どれも使えた。BDZ-FBT4100：未確認 |
+| ［登録機器一覧］から消された | BDZ-FBT4100：名前があっても無くても、SOAP（64220）も番組表のファイル（60151）も HTTP 403。［未登録機器一覧］に回り、名前を付けていれば名前で出る。そこで登録すれば応える |
+
+- 403 は SOAP の fault ではなく、本文に `errorCode` の無い素の HTTP 403。
+- `description.xml` は登録が無くても返すので、探索では見つかる。
+- `X_PvrControl` の `X_RegisterRemoteDevice` は、この登録のためのものではないとみられる（取扱説明書の「リモート機器登録」、外から録画予約するための登録）。試していない。
+
+### 本プロジェクトのクライアント
+
+RecorderKit の `RecorderClient` は、名前を渡されると、すべての要求（`description.xml`、SOAP、番組表のファイル）に `X-AV-Client-Info: av=5.0; mn="<名前>";` を付ける（`Soap.clientInfo`）。会社名（`cn`）は付けない。
+
+- iOS と Android のアプリは、端末の種類で `RecBridge (iPhone)`・`RecBridge (iPad)`・`RecBridge (Android)` と名乗る（`Surroundings.clientName`）。テレビのヘルパーに登録するときと同じ名前。画面の接続も、深夜の処理とショートカットのアクションも名乗る。
+- 403 は、登録が要ること（`RecorderError.notRegistered`、`DeviceFailure.needsPairing`）。送信待ちの回はそこで止まり、どの行も送らず、理由も書かずに残す。画面は［設定］＞［通信設定］＞［ホームサーバー設定］＞［未登録機器一覧］で登録することを、一覧に出る名前を挙げて言う。画面の無い処理は、名前の代わりに「この端末」と言う。
+- 接続は、`description.xml` の次の最初の呼び出し（ファームウェアの版）で 403 を受けると、そこで終わる（`RecorderFacts.needsPairing`）。レコーダーは名乗ったので接続済みのままだが、それ以上は何も読まないので、MAC や USB ディスクのように知っていたことが、答えが無いために消えることはない。設定の状態は、テレビと同じく「登録が必要です」で、［再接続］が出る。その間は何も頼まず、送らなかったものは登録の場所を言う。接続中に 403 を受けたときも同じ。次の接続が最初の呼び出しを越えれば、元に戻る。
+- サーバー（`bdzbridge`）は `bdzbridge` と名乗る（`xsrs.CLIENT_NAME`）。レコーダーへのどの要求にも付ける（`RecorderClient` の HTTP クライアントのヘッダー）。探索の `description.xml` には付けない。アプリの探索と同じ。素の 403 は登録が要ることで（`XsrsError.not_registered`）、API の答えも番組表の更新の誤りも、［未登録機器一覧］で「bdzbridge」を登録することを言う。番組表の更新はそこで止まる。USB の差し込み口の読み取りは、403 を「ディスク無し」とは読まない。
+
+出どころ: [BDZ 2021年モデル 取扱説明書（ホームサーバー設定、クライアント機器について）](https://www.sony.jp/support/bd/manual/2021/contents/TP1000381292.html)、[BDZ 2013年モデル 取扱説明書（設定項目一覧）](https://www.sony.jp/support/bd/manual/2013/setting/settings.html)、[Video & TV SideView：ホーム機器を登録できない／ホーム機器を認識しない](https://www.sony.jp/support/software/videotvsideview/faq/faq01.html)
 
 ## X_ScheduledRecording のアクション
 

@@ -78,6 +78,9 @@ final class NetworkReports: @unchecked Sendable {
 
 /// The app: its one model, and the windows of its screens.
 public final class RecBridgeApp: Sendable {
+    /// What the app calls itself to the helper on the television and to the recorder, which list it among the
+    /// devices they let in (`Surroundings.clientName`), the screens' and the overnight run's alike (`NightRun`).
+    static let clientName = "RecBridge (Android)"
     let model: AppModel
     /// The setting the settings screen writes itself, as the iOS screen writes it, and what the app's version is
     /// called, for the settings to say.
@@ -284,7 +287,7 @@ extension Surroundings {
         android.appVersion = { version }
         android.tvCredentials = KeptTVCredentials(folder: keptFolder)
         android.tvHelperTokens = KeptTVHelperToken(folder: keptFolder)
-        android.helperLabel = "RecBridge (Android)"
+        android.clientName = RecBridgeApp.clientName
         android.demoLogo = { text, index in tiles.logo(text, index) }
         android.watchTheNetwork = { reported in network.watch(reported) }
         // The step of a bulk job in hand when the reader leaves the app is finished, as on iOS: Swift's main queue

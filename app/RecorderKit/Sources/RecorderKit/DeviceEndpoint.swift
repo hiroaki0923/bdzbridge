@@ -154,7 +154,8 @@ public extension QueueTarget {
 extension QueueTarget {
     /// What one waiting row came to when `create` was sent for it, the one request that makes a reservation, and
     /// what its failure says of the row (`DeviceFailure`). Silence ends the round: the device has gone, and the
-    /// row may have been made. A refusal with a reason of the device's own (`DeviceFailure.turnsTheRequestDown`)
+    /// row may have been made. So does a device that wants the app registered with it: it takes no row until it
+    /// is, and this one was not made. A refusal with a reason of the device's own (`DeviceFailure.turnsTheRequestDown`)
     /// is the row's, and is written on it -- for a row off the internal disk turned down for what its disk could
     /// be behind, with what to do about a row that cannot change its disk (`RecorderDisk.waitingRowTurnedDown`).
     /// A failure that says nothing about the reservation -- a 503, an answer with no code -- passes it over; an
@@ -168,6 +169,9 @@ extension QueueTarget {
             return .made(saying: nil)
         } catch let error as any DeviceError where error.failure == .silent {
             return .stopped(.silent(afterSending: true), passedOver: false)
+        } catch let error as any DeviceError where error.failure == .needsPairing {
+            // Not taken: the device answers nothing of this app's until it is registered.
+            return .stopped(.needsPairing, passedOver: false)
         } catch is DeviceLetGo {
             // Nothing was sent: the round's client was retired.
             return .stopped(.letGo, passedOver: false)
@@ -261,9 +265,10 @@ extension RecorderClient: QueueTarget {
     /// there -- one held after silence at its create, which the reader sends again (`send`) -- goes only on a
     /// whole one.
     ///
-    /// Silence at the read stops the round there, as silence anywhere in it does, with nothing sent. A list that
-    /// cannot be had otherwise -- the recorder busy, a fault, an answer that does not read -- opens the round with
-    /// nothing found and the list not whole: every other row goes as it would with no look.
+    /// Silence at the read stops the round there, as silence anywhere in it does, with nothing sent, and so does a
+    /// recorder that has not let this device in (`RecorderError.notRegistered`), which would take no row either. A
+    /// list that cannot be had otherwise -- the recorder busy, a fault, an answer that does not read -- opens the
+    /// round with nothing found and the list not whole: every other row goes as it would with no look.
     ///
     /// The USB disk kept with the cache (`GuideStore.knownUSBDisk`) is read as well, by the screens and by the runs
     /// with no screen alike, for the rows that name the slot (`send`). A cache that cannot be read knows none.
@@ -280,6 +285,9 @@ extension RecorderClient: QueueTarget {
             read = try await reservationList(count: asked)
         } catch let error as any DeviceError where error.failure == .silent {
             return .stopped(.silent(afterSending: false))
+        } catch let error as any DeviceError where error.failure == .needsPairing {
+            // A recorder that has not let this device in answers nothing of it: no row would be taken.
+            return .stopped(.needsPairing)
         } catch is DeviceLetGo {
             return .stopped(.letGo)
         } catch {

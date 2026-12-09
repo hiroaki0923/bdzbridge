@@ -30,6 +30,8 @@ final class LinkWorld: RecorderLinkHost {
     var wireWaitLimit: TimeInterval? = 0.05
     /// Whether the home has a television saved beside the recorder, which names the recorder's lines.
     var televisionSaved = false
+    /// What the link's recorder clients call this device: none unless a test gives one. Read as the link is made.
+    var clientName: String?
 
     var problem: String?
     var macReadAt: String?
@@ -59,7 +61,8 @@ final class LinkWorld: RecorderLinkHost {
             },
             slotReadAgainAfter: slotReadAgainAfter,
             slotSettling: slotSettling,
-            wireWaitLimit: wireWaitLimit)
+            wireWaitLimit: wireWaitLimit,
+            clientName: clientName)
     }
 
     func put(_ event: String) { events.append(event) }

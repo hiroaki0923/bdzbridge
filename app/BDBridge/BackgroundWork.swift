@@ -71,27 +71,30 @@ extension BackgroundWork {
     /// The work itself, with no screen behind it, as the model does it with the app's own surroundings
     /// (`refreshNow(in:)`): the television's part beside the recorder's, both awaited.
     @discardableResult
-    static func refreshNow() async -> Bool { await refreshNow(in: .app) }
+    static func refreshNow() async -> Bool { await refreshNow(in: .app()) }
 
     /// The television's sending, which the Shortcuts action runs beside the recorder's sending
     /// (`sendToTheTelevisionNow(in:)`).
     @discardableResult
-    static func sendToTheTelevisionNow() async -> NoScreenSending? { await sendToTheTelevisionNow(in: .app) }
+    static func sendToTheTelevisionNow() async -> NoScreenSending? { await sendToTheTelevisionNow(in: .app()) }
 
     /// Sends what is waiting in the queue to the recorder, for the Shortcuts action (`SendWaitingIntent`,
     /// `sendWaiting(in:)`).
-    static func sendWaiting() async -> Sending { await sendWaiting(in: .app) }
+    static func sendWaiting() async -> Sending { await sendWaiting(in: .app()) }
 }
 
 extension NoScreenSurroundings {
     /// The app's own, as the model's are (`Surroundings.app`): the standard defaults, the guide's folder, the
     /// real sessions -- the television's keeping no cookies -- the registration and the helper's token in the
-    /// Keychain, and the system's notifications.
-    static var app: NoScreenSurroundings {
-        NoScreenSurroundings(defaults: .standard, folder: Storage.directory,
-                             transport: { _ in URLSessionTransport() },
-                             tvTransport: { _ in URLSessionTransport.withoutCookies() },
-                             tvCredentials: KeychainTVCredentials(), tvHelperTokens: KeychainTVHelperToken(),
-                             notifications: .system)
+    /// Keychain, the system's notifications, and the name the screens give the recorder, read on the main actor,
+    /// where the device's kind is.
+    static func app() async -> NoScreenSurroundings {
+        var app = NoScreenSurroundings(defaults: .standard, folder: Storage.directory,
+                                       transport: { _ in URLSessionTransport() },
+                                       tvTransport: { _ in URLSessionTransport.withoutCookies() },
+                                       tvCredentials: KeychainTVCredentials(), tvHelperTokens: KeychainTVHelperToken(),
+                                       notifications: .system)
+        app.clientName = await ThisDevice.clientName
+        return app
     }
 }

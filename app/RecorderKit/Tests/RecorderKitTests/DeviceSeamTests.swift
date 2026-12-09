@@ -45,10 +45,12 @@ final class DeviceSeamTests: XCTestCase {
     }
 
     /// A device with `create` alone is sent what waits by that one request, and each kind of failure is what the
-    /// queue has always made of it. Silence ends the sending there: the row as it was, in no list, and nothing
-    /// sent after it. What turns the request itself down is written on the row, in the device's words. Anything
-    /// else -- the other failures of a device, and an error that is no device's -- leaves the row as it was to
-    /// go next time. After all but silence the next row is still sent.
+    /// queue has always made of it, but for the want of a registration. Silence ends the sending there: the row
+    /// as it was, in no list, and nothing sent after it. So does a device that wants the app registered with it,
+    /// which takes no row until it is, without cutting the round short: it answered. What turns the request
+    /// itself down is written on the row, in the device's words. Anything else -- the other failures of a device,
+    /// and an error that is no device's -- leaves the row as it was to go next time. After all but those two the
+    /// next row is still sent.
     func testEachKindOfFailureIsWhatTheQueueHasAlwaysMadeOfIt() async throws {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         let refusal = "この局は録画できません"
@@ -59,7 +61,7 @@ final class DeviceSeamTests: XCTestCase {
             Kind("busy", OtherError(failure: .busy), .passedOver),
             Kind("refused", OtherError(failure: .refused(reason: refusal)), .refused(refusal)),
             Kind("the device cannot", OtherError(failure: .deviceCannot(reason: "録画先がありません")), .passedOver),
-            Kind("needs pairing", OtherError(failure: .needsPairing), .passedOver),
+            Kind("needs pairing", OtherError(failure: .needsPairing), .stoppedForARegistration),
             Kind("needs power", OtherError(failure: .needsPower), .passedOver),
             Kind("no such item", gone, .refused(gone.explanation)),
             Kind("already there", OtherError(failure: .alreadyThere), .passedOver),
@@ -164,6 +166,9 @@ private struct Came: Equatable {
     /// The first met silence: it is in no list, the second was never asked for, and both wait as they were.
     static let stopped = Came(interrupted: true, asked: ["最初の番組"], left: ["最初の番組", "次の番組"],
                               written: [nil, nil])
+    /// The first was not taken for want of a registration: as for silence, but not cut short.
+    static let stoppedForARegistration = Came(asked: ["最初の番組"], left: ["最初の番組", "次の番組"],
+                                              written: [nil, nil])
     /// The first left as it was, and the second made.
     static let passedOver = Came(sent: ["次の番組"], deferred: ["最初の番組"], left: ["最初の番組"], written: [nil])
     /// The first kept with the reason on it, and the second made.

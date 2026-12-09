@@ -124,10 +124,14 @@ public struct Surroundings {
     /// The app's version and build as the store calls them, `0.2 (12)`, for what the reader copies to send
     /// (`AppModel.tvCapabilities`): the settings' in the app (`SettingsScreen.version`).
     public var appVersion: () -> String = { "?" }
-    /// What the helper on the television lists this device as among those registered with it, for the reader to
-    /// tell them apart there (`AppModel.registerHelper`): in the app, `RecBridge (iPhone)` on an iPhone and
-    /// `RecBridge (iPad)` on an iPad.
-    public var helperLabel = "RecBridge"
+    /// What this device calls itself to the devices that keep a list of those they let in, for the reader to
+    /// tell it apart there: the helper on the television, which lists it among those registered with it
+    /// (`AppModel.registerHelper`), and the recorder, whose ［登録機器一覧］ and ［未登録機器一覧］ show it
+    /// (`LinkEnvironment.clientName`). In the app, `RecBridge (iPhone)` on an iPhone and `RecBridge (iPad)` on an
+    /// iPad.
+    public var clientName = Surroundings.defaultClientName
+    /// The name of a device the app gives none of its own: the app's alone.
+    public static let defaultClientName = "RecBridge"
 }
 
 extension Surroundings {

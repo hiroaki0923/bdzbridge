@@ -17,6 +17,13 @@ public actor RecorderClient {
     public private(set) var lastAnswer: Date?
 
     private let transport: any HTTPTransport
+    /// What this client calls itself to the recorder, nil for nothing: said on every request
+    /// (`Soap.clientInfoHeader`), and by the sentence for a recorder that has not let it in
+    /// (`RecorderError.notRegistered`), which names it as the recorder's lists do.
+    private let clientName: String?
+    /// What every request of this client names it as (`Soap.clientInfoHeader`), nil for a client that names
+    /// itself as nothing.
+    private let clientInfo: String?
     private let queue = SerialQueue()
     /// How many requests have been handed to the queue and are not back (`SerialQueue.inLine`): the one going,
     /// and those waiting behind it. Read by the tests, which wait for a request to be queued behind another.
@@ -54,19 +61,22 @@ public actor RecorderClient {
     /// How long at most a request waits for the wire, nil for its own timeout (`LinkEnvironment.wireWaitLimit`).
     private let wireWaitLimit: TimeInterval?
 
+    /// `clientName`: what the recorder is told this client is called, on every request (`Soap.clientInfo`).
     public init(host: String, transport: any HTTPTransport = URLSessionTransport(),
                 upnpPort: Int = Upnp.port, streamPort: Int? = nil, busyRetryDelay: ClosedRange<Double> = 0.5...1,
-                slotSettling: SlotSettling = .afterAWaking) {
+                slotSettling: SlotSettling = .afterAWaking, clientName: String? = nil) {
         self.init(host: host, transport: transport, upnpPort: upnpPort, streamPort: streamPort,
-                  busyRetryDelay: busyRetryDelay, slotSettling: slotSettling, madeBy: nil)
+                  busyRetryDelay: busyRetryDelay, slotSettling: slotSettling, madeBy: nil, clientName: clientName)
     }
 
     /// A client of a link's, given its place among the clients the link has made (`clients`), and how long at
     /// most a request of it waits for the wire (`onTheWire`), nil for its own timeout.
     init(host: String, transport: any HTTPTransport, upnpPort: Int = Upnp.port, streamPort: Int? = nil,
          busyRetryDelay: ClosedRange<Double>, slotSettling: SlotSettling, madeBy clients: LinkClients?,
-         waitingForTheWireAtMost wireWaitLimit: TimeInterval? = nil) {
+         waitingForTheWireAtMost wireWaitLimit: TimeInterval? = nil, clientName: String? = nil) {
         place = clients?.enrol()
+        self.clientName = clientName
+        clientInfo = clientName.map(Soap.clientInfo(name:))
         self.wireWaitLimit = wireWaitLimit
         self.host = host
         self.upnpPort = upnpPort
@@ -434,13 +444,17 @@ public actor RecorderClient {
         return url
     }
 
-    /// Every request goes through here, one at a time.
+    /// Every request goes through here, one at a time, named as the client is named (`clientInfo`).
     ///
     /// A 503 is the recorder busy with another request -- from the official app, another phone, or this app's
     /// overnight run -- and says nothing about this one. So it is sent again, up to `busyRetries` times: after
     /// a random pause, so that two clients that met are not in step when they ask again, and inside the queue,
     /// so that nothing else of this client's goes in between. A 503 after that is thrown as `busy`, naming
     /// `asking`, rather than left to the callers, each of which would read it as it reads other statuses.
+    ///
+    /// A 403 is the recorder not having let this device in (`RecorderError.notRegistered`): a plain HTTP 403 to
+    /// everything but its description, the SOAP calls and the guide's files alike (docs/xsrs-api.md, クライアント
+    /// 機器の登録). Thrown here for the same reason.
     ///
     /// A client of a link's sends nothing once it is retired (`LinkClients`): asked just before the request
     /// goes and before each time it is sent again, inside the queue, so that what was handed over before the
@@ -449,6 +463,7 @@ public actor RecorderClient {
     /// the recorder would answer 503 or answer out of order (`onTheWire`).
     private func send(_ request: HTTPRequest, asking: String,
                       keepingTheWire: Bool = false) async throws -> HTTPResponse {
+        let request = named(request)
         let transport = self.transport
         let delay = busyRetryDelay
         let place = self.place, host = self.host
@@ -467,7 +482,16 @@ public actor RecorderClient {
         }
         lastAnswer = Date()
         if response.statusCode == 503 { throw RecorderError.busy(action: asking) }
+        if response.statusCode == 403 { throw RecorderError.notRegistered(as: clientName) }
         return response
+    }
+
+    /// `request` with this client's name on it, where it has one.
+    private func named(_ request: HTTPRequest) -> HTTPRequest {
+        guard let clientInfo else { return request }
+        var named = request
+        named.headers[Soap.clientInfoHeader] = clientInfo
+        return named
     }
 
     /// Sends `request` once, as the client of a link's at `place`, or as any other client with no place. One of a
