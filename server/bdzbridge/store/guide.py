@@ -52,7 +52,8 @@ class GuideMixin:
         if where:
             q += " WHERE " + " AND ".join(where)
         q += " ORDER BY c.bt, COALESCE(cp.position, 100000 + c.sort), c.sort"
-        return [dict(r) for r in self.db.execute(q, args)]
+        with self._lock:  # one connection for every thread: a read during a refresh would see it half done
+            return [dict(r) for r in self.db.execute(q, args)]
 
     def set_channel_prefs(self, bt: str, order: list[int] | None = None, hidden: list[int] | None = None) -> None:
         """`order`: service ids in the wanted order (empty list = back to the recorder's order);
@@ -116,17 +117,20 @@ class GuideMixin:
             where.append("COALESCE(cp.hidden, 0)=0")
         sql = self._SELECT + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY p.start, p.bt, p.service_id LIMIT ? OFFSET ?"
         args += [limit, offset]
-        return [self._row(r) for r in self.db.execute(sql, args)]
+        with self._lock:
+            return [self._row(r) for r in self.db.execute(sql, args)]
 
     def program(self, bt: str, service_id: int, event_id: int) -> ProgramRow | None:
-        r = self.db.execute(self._SELECT + " WHERE p.bt=? AND p.service_id=? AND p.event_id=? ORDER BY p.start LIMIT 1",
-                            (bt, service_id, event_id)).fetchone()
+        with self._lock:
+            r = self.db.execute(self._SELECT + " WHERE p.bt=? AND p.service_id=? AND p.event_id=? ORDER BY p.start LIMIT 1",
+                                (bt, service_id, event_id)).fetchone()
         return self._row(r) if r else None
 
     def now_on_air(self, bt: str, at: datetime | None = None) -> list[ProgramRow]:
         at = at or datetime.now(JST)
-        rows = self.db.execute(self._SELECT + " WHERE p.bt=? AND p.start<=? AND p.end>? ORDER BY c.sort",
-                               (bt, int(at.timestamp()), int(at.timestamp()))).fetchall()
+        with self._lock:
+            rows = self.db.execute(self._SELECT + " WHERE p.bt=? AND p.start<=? AND p.end>? ORDER BY c.sort",
+                                   (bt, int(at.timestamp()), int(at.timestamp()))).fetchall()
         return [self._row(r) for r in rows]
 
     def guide_blurbs(self) -> list[tuple[str, str, datetime]]:
