@@ -1,0 +1,11 @@
+# Only server/ and web/ go into the build, and of them nothing local: no secrets, no caches, no build output.
+*
+!server/pyproject.toml
+!server/uv.lock
+!server/bdzbridge/
+!web/
+web/node_modules/
+web/dist/
+**/__pycache__/
+**/.env
+**/*.sqlite3
