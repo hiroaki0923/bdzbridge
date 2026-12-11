@@ -74,7 +74,7 @@ uv run python -m bdzbridge     # http://127.0.0.1:8000/ （LAN に出すなら B
 ## 動作確認機種
 
 - レコーダー: BDZ-FBT4100（2021 年モデル）。他の機種は `description.xml` の `EPG_CAP` が `01` であれば番組表も取れる見込みですが未確認です。
-- テレビ: BRAVIA XRJ-65X95K（Android 12）。ヘルパーで確かめたことと、まだのことは `helper/README.md` にあります。他の機種は未確認です。
+- テレビ: BRAVIA XRJ-65X95K（Android 12）。ヘルパーで確かめたことと、まだのことは `helper/README.md` にあります。BRAVIA 7 II（K-55XR70M2、Android 14）では、ヘルパーが番組表を配れることと、テレビの LAN API の答えを確かめました（`docs/xr70m2.md`。アプリからの操作は未確認）。他の機種は未確認です。
 
 他の機種での動作報告は、[動作報告のページ](https://blog.hiroaki.jp/recbridge/compatibility/)で受け付けています。届いた報告は、機種ごとの数で見られます。
 
