@@ -9,6 +9,28 @@ object Tuner {
     /** The package whose channels the helper takes. Seen on the X95K; a television of another year may differ (#213). */
     const val PACKAGE = "com.sony.dtv.tvinput.tuner"
 
+    /**
+     * The tuner of a Google TV BRAVIA of 2026 (K-55XR70M2, Android 14). It has one input,
+     * `com.sony.dtv.tvinput.jptuner/.tis.JpTvInputService/HW0`, which writes the channels of every type, so its
+     * channels are typed by their network IDs (typeOfNetwork). Measured: 159 channels, terrestrial 24, BS 60, CS 57,
+     * BS4K 10 and CS4K 8, each with an ARIB network ID.
+     */
+    const val JP_TUNER_PACKAGE = "com.sony.dtv.tvinput.jptuner"
+
+    /** The packages whose channels the helper takes, in the order they are looked for. */
+    val PACKAGES = listOf(PACKAGE, JP_TUNER_PACKAGE)
+
+    /**
+     * The broadcasting type of a channel in the store, or null where the helper does not take it: the X95K's tuner
+     * by the input's name alone, as before; the 2026 tuner by the input's name where it says one, else by the
+     * channel's network ID.
+     */
+    fun typeOfChannel(packageName: String?, inputId: String?, onid: Int?): String? = when (packageName) {
+        PACKAGE -> typeOf(inputId)
+        JP_TUNER_PACKAGE -> typeOf(inputId) ?: onid?.let { typeOfNetwork(it) }
+        else -> null
+    }
+
     /** The broadcasting types, in the order they are served and shown. */
     val TYPES = listOf("td", "bs", "cs", "bs4k", "cs4k")
 

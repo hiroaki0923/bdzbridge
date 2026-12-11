@@ -10,7 +10,20 @@
     <!-- A LAN listener only; nothing is sent anywhere else. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Android 14 and later: the service's type, connectedDevice (it answers phones and tablets on the LAN), and
+         what that type asks for beside it. CHANGE_NETWORK_STATE is a normal permission, granted at install; the
+         helper changes no network state with it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Android 11 and later hide other packages from an app that targets 30 or more: without these the helper could
+         not see that the tuner is installed (Helper.tunerInstalled), and said there was none while it served its
+         guide. The two tuners Tuner.PACKAGES names; nothing else is looked up. -->
+    <queries>
+        <package android:name="com.sony.dtv.tvinput.tuner" />
+        <package android:name="com.sony.dtv.tvinput.jptuner" />
+    </queries>
 
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -20,6 +33,8 @@
         android:banner="@drawable/banner"
         android:icon="@drawable/banner"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <activity
@@ -32,7 +47,10 @@
             </intent-filter>
         </activity>
 
-        <service android:name=".HelperService" android:exported="false" />
+        <service
+            android:name=".HelperService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
