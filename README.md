@@ -69,6 +69,14 @@ uv run python -m bdzbridge     # http://127.0.0.1:8000/ （LAN に出すなら B
 予約画面の「レコーダーのおまかせ・まる録」からも同じ条件を本体に登録できます。サーバー側の「自動予約」（番組表の
 更新のたびにこちらで予約を入れるもの）とは別で、本体に登録したものはサーバーが止まっていても働きます。
 
+常時動かすなら Docker Compose も使えます（再起動・ログの世代管理・健康チェック付き。手順と Tailscale で
+外出先から開く方法は [docs/docker.md](docs/docker.md)）。
+
+```
+cp server/.env.example server/.env && chmod 600 server/.env
+mkdir -p data && docker compose up -d --build
+```
+
 初回はブラウザでトークンを入力し、LAN 内のレコーダーを探索して選びます。選択は保存され、DHCP で IP が変わっても追従します。PWA を更新したときも、`web/` で `npm install && npm run build` してサーバーを再起動します。外出先から使うなら Tailscale などの VPN 越しにしてください。
 
 ## 動作確認機種

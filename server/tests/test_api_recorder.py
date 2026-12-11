@@ -28,6 +28,10 @@ def test_auth_required(client):
     assert client.get("/api/v1/channels", headers={"Authorization": f"Bearer {TOKEN}x"}).status_code == 401
     assert client.get("/api/v1/channels", headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 200
 
+def test_health_needs_no_token_and_tells_nothing(client):
+    r = client.get("/api/v1/health")
+    assert r.status_code == 200 and r.json() == {"status": "ok"}
+
 def test_the_examples_placeholder_token_is_refused(tmp_path):
     settings = Settings(recorder_host="", api_token=PLACEHOLDER_TOKEN, db_path=str(tmp_path / "p.sqlite3"),
                         epg_refresh_on_start=False)

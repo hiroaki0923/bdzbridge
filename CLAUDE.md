@@ -79,6 +79,8 @@ uv run python -m bdzbridge.tools.apidoc  # regenerate docs/api.md + docs/openapi
 uv run python -m bdzbridge.tools.portkit # regenerate docs/port/ (conformance vectors for a native port; same freshness test and hook)
 ```
 
+Always on, from the repository's root: `docker compose up -d --build` (`Dockerfile`, `compose.yaml`; the host's network for SSDP and Wake-on-LAN, `server/.env` for the settings, `./data` for the cache; see `docs/docker.md`).
+
 Every call to the server's API needs `Authorization: Bearer <BDZBRIDGE_API_TOKEN>`.
 
 Web (inside `web/`): `npm install`, `npm run build` (writes `web/dist`; restart the server to pick it up), `npm run dev`, `npm test` (the rules in `src/api.js`, with Node's own test runner).

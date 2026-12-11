@@ -27,3 +27,6 @@ app/build/
 .swiftpm/
 DerivedData/
 *.xcuserdatad
+
+# the cache of the Docker Compose service (compose.yaml)
+/data/
