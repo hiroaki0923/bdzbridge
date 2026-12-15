@@ -99,8 +99,8 @@ extension AppModel {
     /// Under the title of a television that shows the helper channels and no programmes: what the helper sees,
     /// and how the reader tells a television that keeps its programmes from other apps from one that has none yet.
     public static let tvShowsNoProgrammes =
-        "テレビの局はヘルパーから見えていますが、番組が見えていません。テレビの番組表に番組が出ているなら、"
-            + "このテレビは番組をほかのアプリに見せていません"
+        "ヘルパーは、テレビの局を読み取れましたが、番組を読み取れませんでした。テレビ本体の番組表に番組が出ているなら、"
+            + "このテレビでは、ほかのアプリから番組を読み取れません"
 
     /// Nothing on screen because of what the reader chose rather than what the cache holds: every channel hidden,
     /// or the list narrowed to a channel with nothing that day. Said ahead of anything about the recorder, which is

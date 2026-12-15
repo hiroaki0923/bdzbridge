@@ -49,7 +49,7 @@ public final class TVSettingsState {
 
     /// With no television, the way to add one by its address, and what its row says.
     public static let addLabel = "アドレスを入力して追加"
-    public static let noTelevision = "未登録"
+    public static let noTelevision = "未設定"
 
     /// What is said under the part with no television: in the demo, that the invented one can be added and goes with
     /// the demo.
@@ -82,7 +82,7 @@ public final class TVSettingsState {
     }
 
     /// What the television's row on the settings screen says, as the recorder's says its own: the model it said it is
-    /// and how the link stands; how the link stands alone until it has said; 未登録 with no television. Drawn as a
+    /// and how the link stands; how the link stands alone until it has said; 未設定 with no television. Drawn as a
     /// problem while anything is said under 状態 (`footer`).
     public var summary: DeviceSummary {
         guard let standing else { return DeviceSummary(standing: Self.noTelevision, troubled: footer != nil) }

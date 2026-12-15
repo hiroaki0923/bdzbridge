@@ -868,13 +868,13 @@ to register in the settings after the tutorial closed. The television's page in 
 offers アドレスを入力して追加 for a television the search did not find.
 
 The settings put the devices first, under 機器: a row for the recorder and one for the television, the same in
-shape, each saying the model the device said it is and how its link stands, `Sony-BDZ・接続済み` -- the standing
-alone until the device has said, 未設定 with no recorder's address, 未登録 with no television -- with the standing in
+shape, each saying the model the device said it is and how its link stands, `Sony-BDZ · 接続済み` -- the standing
+alone until the device has said, 未設定 with no recorder's address or no television -- with the standing in
 red while the device's page says something in red, and each opening that page; レコーダーとテレビを探す is under
 them (`RecorderSettingsState.summary`, `TVSettingsState.summary`). The recorder's page has how its link stands and
 再接続, with what went wrong with the recorder under them; what it says of itself (機器の情報); its address and its
-MACs with このアドレスに接続 (つなぎ方); and 既定の録画モード (録画予約). The television's page has the same first
-three, its address alone under つなぎ方, then the helper's registration (番組表（ヘルパー）) and テレビを外す. The guide
+MACs with このアドレスに接続 (アドレス); and 既定の録画モード (録画予約). The television's page has the same first
+three, its address alone under アドレス, then the helper's registration (番組表（ヘルパー）) and テレビを外す. The guide
 is one section, 番組表: where it comes from, the stations shown, what is kept and 番組表を更新. What the app is doing
 and what went wrong with the phone's own cache are at the screen's foot, where nothing a device said is.
 

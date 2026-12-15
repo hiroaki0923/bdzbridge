@@ -246,7 +246,7 @@ class ScreenshotTests {
         // Once it has connected, which its row says after its model, so that the page says so too. The settings are a
         // lazy list, scrolled down to the television found: its row is scrolled back to, to be made again.
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(screens.deviceRow("tv"))
-        waitFor(screens.deviceRow("tv") and hasText("KJ-SAMPLE・接続済み"), 30_000)
+        waitFor(screens.deviceRow("tv") and hasText("KJ-SAMPLE · 接続済み"), 30_000)
         screens.openThePageOf("tv")
         waitFor(hasText("KJ-SAMPLE"), 10_000)
         waitFor(hasText("接続済み"), 10_000)

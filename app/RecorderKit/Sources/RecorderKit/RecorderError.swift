@@ -66,7 +66,7 @@ public enum RecorderError: Error, Equatable, Sendable {
                 + "しばらくしてから、もう一度お試しください (503: \(action))"
         case .badAddress(let host):
             "「\(host)」はレコーダーのアドレスとして使えません。"
-                + "設定の「IP アドレス」に、192.168.1.10 のような形で入力し直してください。"
+                + "設定の「レコーダー」にある「IP アドレス」に、192.168.1.10 のような形で入力し直してください。"
         // Where it is registered, by the menus' own names, and by which name the device is listed there.
         case .notRegistered(let name):
             "レコーダーにこの端末が登録されていません。レコーダーの［設定］＞［通信設定］＞［ホームサーバー設定］＞"

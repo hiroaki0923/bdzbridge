@@ -73,10 +73,10 @@ final class NotRegisteredTests: XCTestCase {
     /// A reservation asked for a moment ago is said to be saved there.
     func testARowSentToARecorderThatHasNotLetTheDeviceInWaitsForTheRegistration() async throws {
         XCTAssertEqual(RecorderDriver.waitsForTheRegistration,
-                       "レコーダーへのこの端末の登録が必要なため、予約をこの端末に保存しました。"
+                       "この端末がレコーダーに登録されていないため、予約をこの端末に保存しました。"
                            + "登録が済むと、次にレコーダーにつながったときに送ります。予約タブで削除できます。")
         XCTAssertEqual(RecorderDriver.stillWaitsForTheRegistration,
-                       "レコーダーへのこの端末の登録が必要なため、予約はこの端末に残しています。"
+                       "この端末がレコーダーに登録されていないため、予約はこの端末に残しています。"
                            + "登録が済むと、次にレコーダーにつながったときに送ります。予約タブで削除できます。")
         let world = LinkWorld()
         world.clientName = "RecBridge (iPhone)"

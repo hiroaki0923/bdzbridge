@@ -113,7 +113,7 @@ internal class DemoScreens(private val compose: ComposeTestRule, private val sce
         compose.waitUntilAtLeastOneExists(hasScrollToNodeAction(), 30_000)
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(deviceRow("recorder"))
         withTheScreenOnFailure {
-            compose.waitUntilAtLeastOneExists(deviceRow("recorder") and hasText("・接続済み", substring = true), 30_000)
+            compose.waitUntilAtLeastOneExists(deviceRow("recorder") and hasText(" · 接続済み", substring = true), 30_000)
         }
     }
 

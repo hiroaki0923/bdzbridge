@@ -246,7 +246,7 @@ public struct TelevisionPart: Sendable {
     public var standing: String
     /// 機種 and the USB disk, as far as the television has said them, under 機器の情報.
     public var facts: [Fact]
-    /// Its address, under つなぎ方; empty with none added.
+    /// Its address, under アドレス; empty with none added.
     public var host: String
     /// Whether 登録する is offered, or 再接続 in its place, and whether that is held.
     public var offersRegistering: Bool
