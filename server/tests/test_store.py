@@ -47,22 +47,40 @@ def test_title_summary_cache(tmp_path):
     assert s.title_summary("0x1") == ""  # an empty answer is remembered too, so the recorder is not asked again
 
 
-def test_a_read_waits_for_a_refresh_in_another_thread(tmp_path):
+def _read_during_half_done_refresh(s, read, delete_sql):
     # The store has one connection for every thread, and the guide is rewritten in a worker thread
     # (asyncio.to_thread). A read on that connection mid-refresh would see the rows deleted and not yet put back:
-    # an empty guide for a moment. It waits for the refresh instead.
+    # an empty guide for a moment. It waits for the refresh instead, and returns what it returned before.
     import threading
 
-    s = _store(tmp_path)
-    before = len(s.channels("td"))
+    before = read()
     got = []
     with s._lock:
         s.db.execute("BEGIN")
-        s.db.execute("DELETE FROM channels WHERE bt='td'")  # a refresh half done
-        reader = threading.Thread(target=lambda: got.append(len(s.channels("td"))))
+        s.db.execute(delete_sql)  # a refresh half done
+        reader = threading.Thread(target=lambda: got.append(read()))
         reader.start()
         reader.join(0.3)
         assert reader.is_alive() and not got
         s.db.execute("ROLLBACK")
     reader.join(5)
-    assert got == [before] and before > 0
+    assert got == [before]
+    return before
+
+
+def test_a_read_waits_for_a_refresh_in_another_thread(tmp_path):
+    s = _store(tmp_path)
+    before = _read_during_half_done_refresh(s, lambda: len(s.channels("td")), "DELETE FROM channels WHERE bt='td'")
+    assert before > 0
+
+
+def test_the_summary_waits_for_a_refresh_in_another_thread(tmp_path):
+    s = _store(tmp_path)
+    before = _read_during_half_done_refresh(s, s.summary, "DELETE FROM channels WHERE bt='td'")
+    assert before["td"]["channels"] > 0
+
+
+def test_the_blurbs_wait_for_a_refresh_in_another_thread(tmp_path):
+    s = _store(tmp_path)
+    before = _read_during_half_done_refresh(s, s.guide_blurbs, "DELETE FROM programs WHERE bt='td'")
+    assert before
