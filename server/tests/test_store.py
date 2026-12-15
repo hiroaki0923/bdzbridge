@@ -45,3 +45,24 @@ def test_title_summary_cache(tmp_path):
     assert s.title_summary("0x1") is None
     s.set_title_summary("0x1", "")
     assert s.title_summary("0x1") == ""  # an empty answer is remembered too, so the recorder is not asked again
+
+
+def test_a_read_waits_for_a_refresh_in_another_thread(tmp_path):
+    # The store has one connection for every thread, and the guide is rewritten in a worker thread
+    # (asyncio.to_thread). A read on that connection mid-refresh would see the rows deleted and not yet put back:
+    # an empty guide for a moment. It waits for the refresh instead.
+    import threading
+
+    s = _store(tmp_path)
+    before = len(s.channels("td"))
+    got = []
+    with s._lock:
+        s.db.execute("BEGIN")
+        s.db.execute("DELETE FROM channels WHERE bt='td'")  # a refresh half done
+        reader = threading.Thread(target=lambda: got.append(len(s.channels("td"))))
+        reader.start()
+        reader.join(0.3)
+        assert reader.is_alive() and not got
+        s.db.execute("ROLLBACK")
+    reader.join(5)
+    assert got == [before] and before > 0
