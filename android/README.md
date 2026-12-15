@@ -45,17 +45,22 @@ nothing that would replace it is taken. A turn or a resize does not make the act
 manifest), and changes the form, not what is shown: the lists stay where they were scrolled, the top app bars keep
 what they have open, and what is open goes from the pane onto a sheet or back as the width crosses 840 dp, with the
 one window it has to the model, so its picks, its question and a request of its own still out go with it. Its settings
-have the recorder (what it says of itself, how the link stands, its address and MAC, このアドレスに接続 and 再接続), the mode
-a new reservation starts at, the television (what it says of itself, 対応状況を調べる, 登録する or 再接続, the helper on it,
-テレビを外す), the search and the recorders and televisions it found, which stations the guide shows and in what order,
-the guide kept on the device and which device it is fetched from, the demo and ご利用上の注意, over the model's states of
-them (`RecorderSettingsState`, `TVSettingsState`, `ChannelsState`) and in the model's words: `SettingsWords` and the
+have the devices first, as the iOS settings have them: a row for the recorder and one for the television, each saying
+the device's model and how its link stands (in the error colour while its page says something in red), and opening
+the device's own page over the screens, from which the back key comes back to the settings where they were left. The
+recorder's page has how the link stands with 再接続 and what went wrong, what it says of itself, its address and MAC
+with このアドレスに接続, and the mode a new reservation starts at; the television's has how its link stands with
+登録する or 再接続, what it says of itself with 対応状況を調べる, whose page goes back to it, its address, the helper on
+it, and テレビを外す, or with none added the way to add one by its address. Under the rows are the search and the
+recorders and televisions it found, then the guide (which device it is fetched from, which stations it shows and in
+what order, what is kept of it on the device), the demo and ご利用上の注意, over the model's states of them
+(`RecorderSettingsState`, `TVSettingsState`, `ChannelsState`) and in the model's words: `SettingsWords` and the
 recorder's part's own, and the television's part's, which Kotlin keeps from the model's start as it keeps the sheets'.
 The chooser is the tutorial: the introduction and the four steps, then the search, an address and the demo, over the
 model's state of it (`WelcomeState`) and its sentences
 (`Tutorial`), but for three that are Android's own (the introduction and the second step's title say this device, and
 the third step has no detail, as Android asks no local network question); the settings' セットアップ手順を見る opens it
-again. A television is added from a search, the settings or the
+again. A television is added from a search, its page in the settings or the
 strip's 登録 on a sheet over the model's state of it (`TVRegisterState`), and the helper on it on another
 (`HelperRegisterState`), each in its state's words, and what the television speaks is read on a page in the model's
 words too (`TVCapabilitiesWords`); the television's words that never change -- the part's, the sheets' and the page's --
@@ -88,9 +93,10 @@ television has been sent; the settings say the time under either.
   condition's form have of their own, without the demo's line),
   `Search.swift` (the search, whose window runs for as long as the
   screen is on what the iOS screen runs with `task(id:)`), `Remote.swift` (the remote's round button, and the remote,
-  a window made as it opens and ended as it closes, over a state of its own), `Settings.swift` (the settings, whose fields keep what is typed and
-  take the model's value when the model sets them itself), `Television.swift` (the television's sheets, its part of
-  the settings and the televisions a search found), `Kept.swift` (where the television's registration and the
+  a window made as it opens and ended as it closes, over a state of its own), `Settings.swift` (the settings and the
+  recorder's page, with what each device's row says, whose fields keep what is typed and take the model's value when
+  the model sets them itself), `Television.swift` (the television's sheets, its part of the settings -- its row and
+  its page -- and the televisions a search found), `Kept.swift` (where the television's registration and the
   helper's token are kept, sealed by `KeystoreSealer` in `app/.../Kept.kt` with a key the Android Keystore keeps), `Night.swift` (the overnight run, and the rule that it goes only on the network of a device
   saved), `Channels.swift` (the stations' page) and `Sheets.swift`
   (the sheets, a window made as a sheet opens and
@@ -113,8 +119,9 @@ television has been sent; the settings say the time under either.
   conditions' page and the full-screen form for a new one), `Remote.kt` (the remote's round button on each tab's
   screen, the room it is given, and the remote on its sheet or its panel), `Devices.kt`, `Sheets.kt` (the sheets, which open at once
   with what the row says and fill in as their window is read, the window the screen opened for what is open, whichever
-  form shows it), `Settings.kt` (the settings and ご利用上の注意), `Television.kt` (the television's sheets, the
-  televisions a search found, and the television's 対応状況), `Channels.kt` (the stations' page, a station dragged by
+  form shows it), `Settings.kt` (the settings with a row for each device, the recorder's page and ご利用上の注意),
+  `Television.kt` (the television's sheets, its page in the settings, the televisions a search found, and the
+  television's 対応状況), `Channels.kt` (the stations' page, a station dragged by
   its handle to another place), `Night.kt` (the overnight run's worker, and when it is asked for), and `Parts.kt` (the
   empty states, the marks, the strip with its 登録 sheet put up at one place whichever strip it was pressed on, what a
   search found, and a row with what a swipe either way asks for, which never takes the row with it).

@@ -3,13 +3,17 @@ import Observation
 import RecBridgeModel
 import RecorderKit
 
-/// The settings, as the iOS app's settings screen has them, of what Android has yet: the recorder -- what it says of
-/// itself, how the link stands, its address and MAC --, the mode a new reservation starts at, the television, the
-/// search and the recorders and televisions it found, the guide kept on the phone and where it is fetched from, the
-/// demo, and the app. The notifications and the Shortcuts action are the iOS app's own. The labels and the sentences
-/// that never change are the model's, kept by Kotlin from the model's start (`SettingsWordsText`, and the
-/// television's in `TelevisionWordsText`); what is said by what the model holds comes with each read.
+/// The settings, as the iOS app's settings screen and the two device pages pushed from it have them, of what Android
+/// has yet: on the screen, a row for the recorder and one for the television, the search and the recorders and
+/// televisions it found, the guide kept on the phone with where it is fetched from and the stations shown, the demo,
+/// and the app; on the recorder's page, how its link stands, what it says of itself, its address and MAC, and the mode
+/// a new reservation starts at; on the television's page, its part (`TelevisionPart`). The notifications and the
+/// Shortcuts action are the iOS app's own. The labels and the sentences that never change are the model's, kept by
+/// Kotlin from the model's start (`SettingsWordsText`, and the television's in `TelevisionWordsText`); what is said
+/// by what the model holds comes with each read.
 public struct SettingsScreen: Sendable {
+    /// What the recorder's row on the screen says (`RecorderSettingsState.summary`).
+    public var recorderSummary: Summary
     /// What the recorder says of itself once connected: 機種, 名前, ファームウェア, 番組表, and its disks.
     public var facts: [Fact]
     /// 状態, once there is an address.
@@ -63,9 +67,9 @@ public struct SettingsScreen: Sendable {
     public var guideSourceAlone: String
     public var helperProblem: String
     public var guideSourceFooter: String
-    /// 保存されている番組表: each broadcasting type's stations and programmes, when the guide was last fetched, and
-    /// when the overnight run last fetched it (最終自動更新), from whichever device gives the guide, which is not said
-    /// until a run has fetched one (`AppModel.lastOvernightRefresh`).
+    /// What is kept of the guide, under 番組表: each broadcasting type's stations and programmes, when the guide was last
+    /// fetched, and when the overnight run last fetched it (最終自動更新), from whichever device gives the guide, which
+    /// is not said until a run has fetched one (`AppModel.lastOvernightRefresh`).
     public var guide: [Fact]
     public var refreshHeld: Bool
     /// Whether the demo is on, and what is said under its button.
@@ -74,8 +78,9 @@ public struct SettingsScreen: Sendable {
     public var version: String
     /// The row that opens the tutorial again (`Tutorial.reviewRow`).
     public var tutorialRow: String
-    /// The recorder's line while the app works on it, what went wrong with it, and what went wrong with the phone's
-    /// own cache.
+    /// The recorder's line while the app works on it, and what went wrong with the phone's own cache, at the screen's
+    /// foot; what went wrong with the recorder, as a body says it, under 状態 on the recorder's page
+    /// (`RecorderSettingsState.problem`).
     public var busy: String
     public var problem: String
     public var phoneProblem: String
@@ -87,6 +92,21 @@ public struct Fact: Sendable {
     public var value: String
 }
 
+/// What a device's row on the settings screen says (`DeviceSummary`): what comes before how its link stands -- the
+/// model it said it is, with the mark that joins them --, how its link stands, or that there is no device, and whether
+/// the standing is drawn as a problem, while something is said in red on the device's page.
+public struct Summary: Sendable {
+    public var lead: String
+    public var standing: String
+    public var troubled: Bool
+}
+
+extension Summary {
+    init(_ summary: DeviceSummary) {
+        self.init(lead: summary.lead, standing: summary.standing, troubled: summary.troubled)
+    }
+}
+
 /// The settings' labels and sentences that never change, as the model words them -- the recorder's part's
 /// (`RecorderSettingsState`), the rest of the screen's (`SettingsWords`), 番組表を更新's with the title of what it had
 /// to say (`AppModel.refreshGuideLabel`, `refreshFailedTitle`), and ご利用上の注意 (`Disclaimer.title`) -- for Kotlin
@@ -96,7 +116,15 @@ public struct Fact: Sendable {
 /// same words, and the guide's tab the title of what 番組表を更新 had to say.
 public struct SettingsWordsText: Sendable {
     public var title: String
+    /// The headings over the devices' rows and the search, and over the guide.
+    public var devicesHeading: String
+    public var guideHeading: String
+    /// The recorder's part: what it is called -- its row's label and its page's title --, the headings of its page's
+    /// sections, what is said under its MAC, and its labels and buttons.
     public var recorderHeading: String
+    public var factsHeading: String
+    public var linkHeading: String
+    public var reservingHeading: String
     public var recorderFooter: String
     public var standingLabel: String
     public var hostLabel: String
@@ -120,8 +148,6 @@ public struct SettingsWordsText: Sendable {
     /// What a found recorder's row says at its end while a tap connects to it.
     public var connectFoundLabel: String
     public var channelsLabel: String
-    public var channelsFooter: String
-    public var guideHeading: String
     public var guideSourceLabel: String
     public var refreshGuideLabel: String
     public var refreshFailedTitle: String
@@ -132,7 +158,10 @@ public struct SettingsWordsText: Sendable {
     public var versionLabel: String
 
     static let all = SettingsWordsText(
-        title: SettingsWords.title, recorderHeading: RecorderSettingsState.heading,
+        title: SettingsWords.title, devicesHeading: SettingsWords.devicesHeading,
+        guideHeading: SettingsWords.guideHeading, recorderHeading: RecorderSettingsState.heading,
+        factsHeading: RecorderSettingsState.factsHeading, linkHeading: RecorderSettingsState.linkHeading,
+        reservingHeading: RecorderSettingsState.reservingHeading,
         recorderFooter: RecorderSettingsState.footer, standingLabel: RecorderSettingsState.standingLabel,
         hostLabel: RecorderSettingsState.hostLabel, hostPlaceholder: RecorderSettingsState.hostPlaceholder,
         macLabel: RecorderSettingsState.macLabel, macPlaceholder: RecorderSettingsState.macPlaceholder,
@@ -144,8 +173,7 @@ public struct SettingsWordsText: Sendable {
         causesHeading: SettingsWords.causesHeading,
         foundTelevisionsHeading: SettingsWords.foundTelevisionsHeading, inUseLabel: SettingsWords.inUseLabel,
         registerFoundLabel: SettingsWords.registerFoundLabel, connectFoundLabel: SettingsWords.connectFoundLabel,
-        channelsLabel: SettingsWords.channelsLabel, channelsFooter: SettingsWords.channelsFooter,
-        guideHeading: SettingsWords.keptGuideHeading, guideSourceLabel: SettingsWords.guideSourceLabel,
+        channelsLabel: SettingsWords.channelsLabel, guideSourceLabel: SettingsWords.guideSourceLabel,
         refreshGuideLabel: AppModel.refreshGuideLabel, refreshFailedTitle: AppModel.refreshFailedTitle,
         enterDemoLabel: SettingsWords.enterDemoLabel, leaveDemoLabel: SettingsWords.leaveDemoLabel,
         appHeading: SettingsWords.appHeading, disclaimerLabel: Disclaimer.title,
@@ -369,7 +397,7 @@ public final class SettingsWindow: Sendable {
         let outcome = model.scanOutcome
         let scanning = model.searchProgress
         return SettingsScreen(
-            facts: facts, standing: recorder.standing ?? "",
+            recorderSummary: Summary(recorder.summary), facts: facts, standing: recorder.standing ?? "",
             typedHost: recorder.typedHost, hostSet: typing.hostSet, typedMac: recorder.typedMac, macSet: typing.macSet,
             wirelessMac: recorder.wirelessMacShown ?? "",
             addressNote: note?.text ?? "", addressWarning: note?.warning ?? false,
@@ -396,7 +424,7 @@ public final class SettingsWindow: Sendable {
             guide: guide, refreshHeld: !model.canRefreshGuideByHand, demo: model.demo,
             demoFooter: SettingsWords.demoFooter(inDemo: model.demo), version: version,
             tutorialRow: Tutorial.reviewRow,
-            busy: model.busy ?? "", problem: model.problem(for: .recorder)?.asABody ?? "",
+            busy: model.busy ?? "", problem: recorder.problem ?? "",
             phoneProblem: model.phoneProblem?.asABody ?? "")
     }
 }

@@ -247,7 +247,7 @@ public final class RecBridgeApp: Sendable {
         }
     }
 
-    /// The same sheet, registering with the television added again: the strip's 登録 and the settings' 登録する.
+    /// The same sheet, registering with the television added again: the strip's 登録 and its page's 登録する.
     public func registerTVAgain() async -> TVRegisterWindow {
         await MainActor.run {
             TVRegisterWindow(TVRegisterState(model: model, host: model.tv?.host ?? "", again: true))

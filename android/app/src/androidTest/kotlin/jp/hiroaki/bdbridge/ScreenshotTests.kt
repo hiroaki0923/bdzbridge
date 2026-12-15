@@ -2,7 +2,6 @@ package jp.hiroaki.bdbridge
 
 import android.graphics.Bitmap
 import android.view.KeyEvent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
@@ -18,8 +17,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -239,24 +236,22 @@ class ScreenshotTests {
     }
 
     /**
-     * 09. The settings scrolled to the television's part, with the demo's television registered. The demo's television
-     * is kept in memory only, so it is added here, as a reader adds it, and the demo's end takes it away.
+     * 09. The television's page in the settings, with the demo's television registered and connected: how its link
+     * stands, what it says of itself and its address. The demo's television is kept in memory only, so it is added
+     * here, as a reader adds it, and the demo's end takes it away. The page is gone back from afterwards: it lies over
+     * the navigation, which the next scene goes through.
      */
     private fun theTelevision() {
         screens.registerTheDemosTelevision()
-        // The settings are a lazy list, which makes a row only as it is scrolled to: the last row of the television's
-        // part is scrolled to first, so that the part is there to wait for, and then its model's row is brought to the
-        // top and the list drawn back a little, to show the heading above it.
-        val settings = compose.onNode(hasScrollToNodeAction())
-        settings.performScrollToNode(hasText("テレビを外す"))
-        waitFor(hasText("テレビを外す"), 10_000)
-        settings.performScrollToNode(hasText("KJ-SAMPLE"))
-        settings.performTouchInput {
-            swipe(Offset(centerX, height * 0.3f), Offset(centerX, height * 0.5f), 400)
-        }
-        compose.waitForIdle()
+        // Once it has connected, which its row says after its model, so that the page says so too. The settings are a
+        // lazy list, scrolled down to the television found: its row is scrolled back to, to be made again.
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(screens.deviceRow("tv"))
+        waitFor(screens.deviceRow("tv") and hasText("KJ-SAMPLE・接続済み"), 30_000)
+        screens.openThePageOf("tv")
         waitFor(hasText("KJ-SAMPLE"), 10_000)
+        waitFor(hasText("接続済み"), 10_000)
         shoot("09_television")
+        screens.leaveThePageOf("tv")
     }
 
     /**

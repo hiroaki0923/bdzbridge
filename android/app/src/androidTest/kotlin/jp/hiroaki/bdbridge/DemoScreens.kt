@@ -1,6 +1,7 @@
 package jp.hiroaki.bdbridge
 
 import android.content.Context
+import android.view.KeyEvent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToString
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 
 /**
@@ -101,12 +104,44 @@ internal class DemoScreens(private val compose: ComposeTestRule, private val sce
         }
     }
 
+    /**
+     * The settings, from their tab, once the demo's recorder is connected: its row, at the top, says so after its
+     * model. The list is scrolled back to the row, which a lazy list makes only as it is scrolled to.
+     */
+    fun openTheSettings() {
+        destination("設定").performClick()
+        compose.waitUntilAtLeastOneExists(hasScrollToNodeAction(), 30_000)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(deviceRow("recorder"))
+        withTheScreenOnFailure {
+            compose.waitUntilAtLeastOneExists(deviceRow("recorder") and hasText("・接続済み", substring = true), 30_000)
+        }
+    }
+
+    /** A device's row on the settings screen, which opens its page: `recorder` or `tv`. */
+    fun deviceRow(device: String) = hasTestTag("settings-$device")
+
+    /** A device's page, `recorder` or `tv`, while it is up and not under another. */
+    fun devicePage(device: String) = hasTestTag("settings-$device-page")
+
+    /** A device's page, opened from its row on the settings screen. */
+    fun openThePageOf(device: String) {
+        destination("設定").performClick()
+        compose.waitUntilAtLeastOneExists(hasScrollToNodeAction(), 30_000)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(deviceRow(device))
+        compose.onNode(deviceRow(device)).performClick()
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(devicePage(device), 10_000) }
+    }
+
+    /** A device's page gone back from by the back key, as a person goes back: the settings are under it. */
+    fun leaveThePageOf(device: String) {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.waitUntilDoesNotExist(devicePage(device), 10_000)
+    }
+
     /** The demo's television, found by the settings' search and tapped: its sheet is up, asking for the number. */
     fun openTheDemosTelevisionSheet() {
-        destination("設定").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("機種"), 30_000)
+        openTheSettings()
         val settings = compose.onNode(hasScrollToNodeAction())
-        settings.performScrollToNode(hasText("アドレスを入力して追加"))
         settings.performScrollToNode(hasText("レコーダーとテレビを探す"))
         compose.onNode(hasText("レコーダーとテレビを探す") and hasClickAction()).performClick()
         // Once the search has ended, which it says: before that a recorder found after the television puts its row
@@ -129,15 +164,19 @@ internal class DemoScreens(private val compose: ComposeTestRule, private val sce
         compose.waitUntilDoesNotExist(hasText("4 桁の番号"), 30_000)
     }
 
-    /** The television taken away again from the settings, after the question. */
+    /**
+     * The television taken away again from its page in the settings, after the question, and the page gone back from:
+     * the settings are left on screen, their tabs in reach.
+     */
     fun takeTheDemosTelevisionAway() {
-        destination("設定").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("機種"), 30_000)
+        openThePageOf("tv")
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("テレビを外す"))
         compose.onNode(hasText("テレビを外す") and hasClickAction()).performClick()
         compose.waitUntilAtLeastOneExists(hasText("テレビを外しますか？"), 10_000)
         compose.onNode(hasText("外す") and hasClickAction()).performClick()
         compose.waitUntilDoesNotExist(hasText("テレビを外す"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("アドレスを入力して追加"), 10_000)
+        leaveThePageOf("tv")
     }
 
     /** The window's width in dp, which decides whether a list has a pane beside it. */
