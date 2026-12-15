@@ -172,6 +172,36 @@ final class RecorderSettingsTests: XCTestCase {
         XCTAssertFalse(settings.offersReconnect)
     }
 
+    /// The recorder's row on the settings screen: 未設定 with no address; how the link stands alone before the recorder
+    /// has said its model; the model and how the link stands once it has. The standing is drawn as a problem while one
+    /// is said on the recorder's page: given up on, or not letting this device in.
+    func testTheRecordersRowSaysItsModelAndHowItsLinkStands() async throws {
+        let none = RecorderSettingsState(model: try aBench().modelWithNoRecorder())
+        XCTAssertEqual(none.summary, DeviceSummary(standing: "未設定", troubled: false))
+        XCTAssertEqual(none.summary.text, "未設定")
+
+        let silent = try aBench().model(recorders: [:])
+        let unheard = RecorderSettingsState(model: silent)
+        XCTAssertEqual(unheard.summary, DeviceSummary(standing: "接続していません", troubled: false))
+        XCTAssertEqual(unheard.summary.text, "接続していません")
+        await silent.start()
+        try await untilGivenUp(silent)
+        XCTAssertEqual(unheard.problem, try XCTUnwrap(silent.problem(for: .recorder), "giving up said nothing").asABody)
+        XCTAssertEqual(unheard.summary, DeviceSummary(standing: "応答がありません", troubled: true))
+
+        let (_, recorder, model) = try await connectedHome()
+        let settings = RecorderSettingsState(model: model)
+        let product = try XCTUnwrap(model.info?.product, "the recorder said nothing of itself")
+        XCTAssertNil(settings.problem)
+        XCTAssertEqual(settings.summary, DeviceSummary(product: product, standing: "接続済み", troubled: false))
+        XCTAssertEqual(settings.summary.text, "\(product)・接続済み")
+
+        await recorder.answer(Ask.firmware, with: .status(403))
+        await reconnect(model)
+        XCTAssertNotNil(settings.problem, "a recorder that did not let the device in said nothing")
+        XCTAssertEqual(settings.summary, DeviceSummary(product: product, standing: "登録が必要です", troubled: true))
+    }
+
     /// With the saved address in the field and nothing connected, 再接続 is offered; an address typed offers
     /// このアドレスに接続 in its place, said back with a port it will not use, and held for an address no URL can be
     /// built on.

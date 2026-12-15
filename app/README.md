@@ -545,11 +545,12 @@ the one address a tally keeps -- the first the system turned away, never one tha
 made, and in none of its counts; and `URLSessionTransportTests` that a silent address comes back through the real
 session as a request that was out: timed out, or cancelled when the search ends it first.
 
-No test here puts a screen up. Where the settings hang the sheet for adding a television -- on the form, and not
-on the television's section, where a sheet hung on each of the section's rows went by itself at the first press
-(`TVSection`'s comment says so) -- is held by the demo's UI test instead
+No test here puts a screen up. Where the settings hang the sheet for adding a television -- on the form of the
+screen that asks for it, the settings screen's for a television the search found and the television's page's for its
+own buttons, and not on a section, where a sheet hung on each of the section's rows went by itself at the first press
+(`TVSettingsScreen`'s comment says so) -- is held by the demo's UI test instead
 (`testTheDemosTelevisionIsFoundReservedAndGoesWithTheDemo`), which taps the demo's television in the search's list
-and finds the sheet still up two seconds later, as the section under it turns from one form to the other. A test
+and finds the sheet still up two seconds later, as the rows found under it stop being buttons. A test
 hosted by the app would have to find a row by its words, and SwiftUI tells UIKit nothing of a row's words until
 accessibility is on, for which the system has no public switch there; a UI test finds them in the supported
 way.
@@ -750,7 +751,7 @@ has not been tried.
 4. **The first connection needs the recorder awake.** Waking it takes its MAC address, and the recorder is
    the only place an iOS app can learn that from, so a phone that has never reached it has nothing to send
    a magic packet to. After the first connection the address is kept and the app wakes it by itself.
-   Somebody who knows the MAC can type it on the settings screen instead and skip the wait.
+   Somebody who knows the MAC can type it on the recorder's page in the settings instead and skip the wait.
 5. The phone has to be on the same Wi-Fi as the recorder. iOS asks for the local network the first time
    the app looks for it, and the search, turned away behind the question, asks again until it is let out.
    Refusing leaves the app with nothing to talk to; it says so, with a button to its own page in the
@@ -863,8 +864,19 @@ the number on its panel when it is on -- the search going on behind it, so that 
 is still listed; the tutorial stays up, its button 閉じる once the television is saved. With a television saved,
 the found ones are listed and cannot be tapped, the saved one 使用中, and the foot says another is added after
 テレビを外す. A choice of recorder leaves the televisions listed, so that one the tutorial found is still there
-to register in the settings after the tutorial closed. The テレビ section, with none saved, offers
-アドレスを入力して追加 for a television the search did not find.
+to register in the settings after the tutorial closed. The television's page in the settings, with none saved,
+offers アドレスを入力して追加 for a television the search did not find.
+
+The settings put the devices first, under 機器: a row for the recorder and one for the television, the same in
+shape, each saying the model the device said it is and how its link stands, `Sony-BDZ・接続済み` -- the standing
+alone until the device has said, 未設定 with no recorder's address, 未登録 with no television -- with the standing in
+red while the device's page says something in red, and each opening that page; レコーダーとテレビを探す is under
+them (`RecorderSettingsState.summary`, `TVSettingsState.summary`). The recorder's page has how its link stands and
+再接続, with what went wrong with the recorder under them; what it says of itself (機器の情報); its address and its
+MACs with このアドレスに接続 (つなぎ方); and 既定の録画モード (録画予約). The television's page has the same first
+three, its address alone under つなぎ方, then the helper's registration (番組表（ヘルパー）) and テレビを外す. The guide
+is one section, 番組表: where it comes from, the stations shown, what is kept and 番組表を更新. What the app is doing
+and what went wrong with the phone's own cache are at the screen's foot, where nothing a device said is.
 
 What the first tap did on one phone, on 2026-10-06, its log says in counts and codes. The search then waited
 for the permission first, on a connection to the subnet's first address, which is usually the router; that
@@ -1110,7 +1122,7 @@ answered for, and the task is completed as having stored a guide when either dev
 behind the night reads the cache again as it comes back to the front within the hour of the helper's last
 check, as a connect to the recorder reads it (`AppModel.refreshGuideFromTVIfBehind`); past the hour the check
 finds nothing behind. 番組表を更新 asks whichever device gives the guide.
-What the helper's last fetch had to say stays under the settings' 保存されている番組表 until the next fetch,
+What the helper's last fetch had to say stays under the settings' 番組表 until the next fetch,
 as a line of its own in red, as what any device said is shown there; where there is a source to choose, it is
 under the note that says what the choice changes (`SettingsWords.guideSourceFooter`), not part of it.
 
@@ -1180,9 +1192,9 @@ whoever asked for the read, are said on the phone's own line (`AppModel.phonePro
 answers takes away: a read of the cache that goes through does. Where a guide would be -- the screen that says
 the recorder is not connected, the guide's empty state -- it stands in front of the recorder's line while there
 is no cache, and behind it, shown when the recorder's is empty, while the cache is open (`whyNothingToShow`);
-Settings shows it under the recorder's. With no cache the app sets no connect going by itself, so that is where
-it is read. In the demo, whose connect goes through without the cache and whose empty guide explains the demo, it
-is in Settings alone.
+Settings shows it at the settings screen's foot, and the recorder's on the recorder's page. With no cache the app
+sets no connect going by itself, so that is where it is read. In the demo, whose connect goes through without the
+cache and whose empty guide explains the demo, it is in Settings alone.
 
 The cache is in `Application Support/Guide/`, a folder left out of the phone's backups: the guide is some
 28 MB that the recorder hands over again every night. The same file keeps the channel settings and the
@@ -2068,8 +2080,8 @@ the first use of this build is the measurement.
 
 Taking the television away in the settings takes what waits for it as well, unsent
 (`AppModel.takeTheTelevisionAway`). The question says how many reservations that is, counted on the phone,
-and when they cannot be deleted the television stays and the footer 外す was pressed under says why, above the
-television's own line when that stands (`whyTheTelevisionStays`): the answer of the button, which goes at the
+and when they cannot be deleted the television stays and its page says why under 状態, above the television's own
+line when that stands (`whyTheTelevisionStays`): the answer of the button, which goes at the
 next press, with the television or when the app is left, and not the television's line, since the television
 said nothing. It is not offered while the
 television works, when a sending may have one of those rows in hand. And 外す is held to the count its

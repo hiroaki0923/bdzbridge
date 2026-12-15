@@ -6,19 +6,22 @@ struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
-    /// The recorder's address and MAC as typed, and what connecting offers.
+    /// The recorder's part: its row here, and its page, which is handed the same, with the address and MAC as typed
+    /// and what connecting offers.
     @State private var recorder: RecorderSettingsState
+    /// The television's part: its row here, and its page, which is handed the same, with テレビを外す's question.
+    @State private var television: TVSettingsState
     @State private var showingGuide = false
     @State private var showingDisclaimer = false
-    /// The television's sheet: its section asks for it (`TVSection`), and so does a television the search
-    /// found, tapped (`FoundTelevisionsSection`); this screen puts it up.
+    /// The television's sheet for a television the search found, tapped (`FoundTelevisionsSection`); this screen puts
+    /// it up. The television's page puts up its own, for its own buttons.
     @State private var tvSheet: TVSheetRequest?
     /// What the last press of 番組表を更新 had to say (`AppModel.refreshGuideByHand`), until it is dismissed.
     @State private var guideFailure: String?
-    @AppStorage(DefaultsKey.defaultQuality) private var defaultQuality = DefaultQuality.fallback
 
     init(model: AppModel) {
         _recorder = State(initialValue: RecorderSettingsState(model: model))
+        _television = State(initialValue: TVSettingsState(model: model))
     }
 
     /// What the store calls the version, and the build behind it: `0.2 (12)`. The build number comes from
@@ -31,92 +34,9 @@ struct SettingsScreen: View {
     }
 
     var body: some View {
-        @Bindable var recorder = recorder
         NavigationStack {
             Form {
-                Section {
-                    // What the recorder says of itself once connected, then how the link stands and where it is,
-                    // in the order the television's section gives its own. By position: a disk the owner named HDD
-                    // on the recorder would share the internal one's label.
-                    ForEach(Array(recorder.facts.enumerated()), id: \.offset) { _, fact in
-                        LabeledContent(fact.label, value: fact.value)
-                    }
-                    if let standing = recorder.standing {
-                        LabeledContent(RecorderSettingsState.standingLabel, value: standing)
-                    }
-                    LabeledContent(RecorderSettingsState.hostLabel) {
-                        TextField(RecorderSettingsState.hostPlaceholder, text: $recorder.typedHost)
-                            .multilineTextAlignment(.trailing)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.numbersAndPunctuation)
-                    }
-                    AddressNote(typed: recorder.tidied)
-                    LabeledContent(RecorderSettingsState.macLabel) {
-                        TextField(RecorderSettingsState.macPlaceholder, text: $recorder.typedMac)
-                            .multilineTextAlignment(.trailing)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.asciiCapable)
-                    }
-                    .onChange(of: recorder.macShown, initial: true) { recorder.macMoved() }
-                    if let wireless = recorder.wirelessMacShown {
-                        LabeledContent(RecorderSettingsState.wirelessMacLabel, value: wireless)
-                    }
-                    if recorder.offersConnect {
-                        Button(RecorderSettingsState.connectLabel) { Task { await recorder.connect() } }
-                            .disabled(recorder.holdsConnect)
-                    } else if recorder.offersReconnect {
-                        Button(RecorderSettingsState.reconnectLabel) { Task { await recorder.reconnect() } }
-                            .disabled(recorder.holdsReconnect)
-                    }
-                } header: {
-                    Text(RecorderSettingsState.heading)
-                } footer: {
-                    Text(RecorderSettingsState.footer)
-                }
-
-                Section {
-                    Picker(SettingsWords.defaultQualityLabel, selection: $defaultQuality) {
-                        ForEach(RecorderDriver.recordsIn, id: \.self) { code in
-                            Text(SheetWords.qualityLabel(code)).tag(code)
-                        }
-                    }
-                } footer: {
-                    Text(SettingsWords.defaultQualityFooter)
-                }
-
-                TVSection(model: model, sheet: $tvSheet)
-
-                Section {
-                    Button(SettingsWords.searchLabel) {
-                        model.scanForDevices()
-                    }
-                    .disabled(model.holdsTheSearchButton)
-                    // This screen has no activity strip, so a connect held up by the permission is said here
-                    // as well as a scan.
-                    if model.lanBlocked {
-                        LocalNetworkNotice()
-                        OpenSettingsButton()
-                    }
-                    if let scanning = model.searchProgress {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
-                                Text(SettingsWords.searchingLine(scanning))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            ProgressView(value: Double(scanning.done),
-                                         total: Double(max(1, scanning.total)))
-                        }
-                    }
-                    if let outcome = model.scanOutcome {
-                        ScanOutcomeText(outcome: outcome)
-                    }
-                } footer: {
-                    Text(SettingsWords.searchFooter(inDemo: model.demo))
-                }
+                devicesSection
 
                 if !model.found.isEmpty {
                     Section(SettingsWords.foundRecordersHeading) {
@@ -132,14 +52,6 @@ struct SettingsScreen: View {
                     }
                 }
                 FoundTelevisionsSection(sheet: $tvSheet)
-
-                Section {
-                    NavigationLink(SettingsWords.channelsLabel) {
-                        ChannelsScreen(broadcasting: model.broadcasting, model: model)
-                    }
-                } footer: {
-                    Text(SettingsWords.channelsFooter)
-                }
 
                 guideSection
 
@@ -177,10 +89,7 @@ struct SettingsScreen: View {
                 if let busy = model.busy {
                     Section { HStack { ProgressView().controlSize(.small); Text(busy) } }
                 }
-                if let problem = model.problem(for: .recorder) {
-                    Section { Text(problem.asABody).foregroundStyle(.red).font(.callout) }
-                }
-                // The phone's own, under the recorder's: its cache, which no device said anything of.
+                // The phone's own: its cache, which no device said anything of. What a device said is on its page.
                 if let problem = model.phoneProblem {
                     Section { Text(problem.asABody).foregroundStyle(.red).font(.callout) }
                 }
@@ -197,8 +106,8 @@ struct SettingsScreen: View {
             }
             .sheet(isPresented: $showingGuide) { WelcomeView(model: model) }
             .sheet(isPresented: $showingDisclaimer) { DisclaimerView() }
-            // On the form and not on the television's section: one presenter, on a view that is still there
-            // when the section turns from one form to the other as a registration is made.
+            // On the form and not on the televisions found, whose rows stop being buttons as a registration is made:
+            // one presenter, on a view that is still there then (`TVSettingsScreen.sheet`).
             .sheet(item: $tvSheet) {
                 TVRegisterSheet(model: model, host: $0.host, connectAtOnce: $0.connectAtOnce, again: $0.again)
             }
@@ -211,10 +120,55 @@ struct SettingsScreen: View {
         }
     }
 
-    /// Whether the overnight run can say anything, and the way to change it. The provisional permission the
-    /// app takes after the first connect happens without a word, and somebody who only uses the app at home
-    /// never queues a reservation and never sees the dialog, so this is the one place it shows.
-    /// The guide held on the phone: where it is fetched from, what it holds, and 番組表を更新.
+    /// The devices: a row each for the recorder and the television, the same in shape, which opens the device's page,
+    /// and the search for both.
+    private var devicesSection: some View {
+        Section {
+            NavigationLink {
+                RecorderSettingsScreen(recorder: recorder)
+            } label: {
+                DeviceRow(name: RecorderSettingsState.heading, summary: recorder.summary)
+            }
+            .accessibilityIdentifier("settings-recorder")
+            NavigationLink {
+                TVSettingsScreen(television: television)
+            } label: {
+                DeviceRow(name: TVSettingsState.heading, summary: television.summary)
+            }
+            .accessibilityIdentifier("settings-tv")
+            Button(SettingsWords.searchLabel) {
+                model.scanForDevices()
+            }
+            .disabled(model.holdsTheSearchButton)
+            // This screen has no activity strip, so a connect held up by the permission is said here
+            // as well as a scan.
+            if model.lanBlocked {
+                LocalNetworkNotice()
+                OpenSettingsButton()
+            }
+            if let scanning = model.searchProgress {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(SettingsWords.searchingLine(scanning))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    ProgressView(value: Double(scanning.done),
+                                 total: Double(max(1, scanning.total)))
+                }
+            }
+            if let outcome = model.scanOutcome {
+                ScanOutcomeText(outcome: outcome)
+            }
+        } header: {
+            Text(SettingsWords.devicesHeading)
+        } footer: {
+            Text(SettingsWords.searchFooter(inDemo: model.demo))
+        }
+    }
+
+    /// The guide held on the phone: where it is fetched from, the stations it shows, what it holds, and 番組表を更新.
     private var guideSection: some View {
         Section {
             if model.guideSourceIsChoosable {
@@ -226,6 +180,9 @@ struct SettingsScreen: View {
                 }
             } else if let alone = model.guideSourceAlone {
                 LabeledContent(SettingsWords.guideSourceLabel, value: alone)
+            }
+            NavigationLink(SettingsWords.channelsLabel) {
+                ChannelsScreen(broadcasting: model.broadcasting, model: model)
             }
             ForEach(GuideRefresh.offeredTypes(model.counts), id: \.self) { broadcasting in
                 LabeledContent(Codes.broadcastingLabel[broadcasting] ?? broadcasting) {
@@ -244,7 +201,7 @@ struct SettingsScreen: View {
             }
             .disabled(!model.canRefreshGuideByHand)
         } header: {
-            Text(SettingsWords.keptGuideHeading)
+            Text(SettingsWords.guideHeading)
         } footer: {
             // What the helper's last fetch said is a line of its own, in red as what any device said, under the
             // note where there is a source to choose.
@@ -259,6 +216,9 @@ struct SettingsScreen: View {
         }
     }
 
+    /// Whether the overnight run can say anything, and the way to change it. The provisional permission the
+    /// app takes after the first connect happens without a word, and somebody who only uses the app at home
+    /// never queues a reservation and never sees the dialog, so this is the one place it shows.
     @ViewBuilder
     private var notificationsSection: some View {
         let status = model.notifications
@@ -326,5 +286,101 @@ struct SettingsScreen: View {
         case .notDetermined: "未設定"
         case .unknown: ""
         }
+    }
+}
+
+/// A device's row on the settings screen, which opens the device's page: what the device is, and what its part says
+/// of it (`DeviceSummary`), the standing in red while something is said in red on the page. One text, so that it is
+/// read out as the row says it.
+private struct DeviceRow: View {
+    let name: String
+    let summary: DeviceSummary
+
+    var body: some View {
+        let standing = Text(summary.standing)
+        LabeledContent(name) {
+            Text(summary.lead) + (summary.troubled ? standing.foregroundStyle(.red) : standing)
+        }
+    }
+}
+
+/// The recorder's page, pushed from its row on the settings screen (`RecorderSettingsState`, the settings screen's own,
+/// handed on): how its link stands and 再接続, with what went wrong with it under them; what it says of itself; how it
+/// is reached -- its address, its MAC as typed or kept, the wireless one and このアドレスに接続 --; and the mode a new
+/// reservation starts at. With no address, the fields to type one into.
+struct RecorderSettingsScreen: View {
+    @Bindable var recorder: RecorderSettingsState
+    @AppStorage(DefaultsKey.defaultQuality) private var defaultQuality = DefaultQuality.fallback
+
+    var body: some View {
+        Form {
+            if recorder.standing != nil || recorder.offersReconnect || recorder.problem != nil {
+                Section {
+                    if let standing = recorder.standing {
+                        LabeledContent(RecorderSettingsState.standingLabel, value: standing)
+                    }
+                    if recorder.offersReconnect {
+                        Button(RecorderSettingsState.reconnectLabel) { Task { await recorder.reconnect() } }
+                            .disabled(recorder.holdsReconnect)
+                    }
+                } footer: {
+                    if let problem = recorder.problem { Text(problem).foregroundStyle(.red).font(.callout) }
+                }
+            }
+
+            if !recorder.facts.isEmpty {
+                Section(RecorderSettingsState.factsHeading) {
+                    // By position: a disk the owner named HDD on the recorder would share the internal one's label.
+                    ForEach(Array(recorder.facts.enumerated()), id: \.offset) { _, fact in
+                        LabeledContent(fact.label, value: fact.value)
+                    }
+                }
+            }
+
+            Section {
+                LabeledContent(RecorderSettingsState.hostLabel) {
+                    TextField(RecorderSettingsState.hostPlaceholder, text: $recorder.typedHost)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.numbersAndPunctuation)
+                }
+                AddressNote(typed: recorder.tidied)
+                LabeledContent(RecorderSettingsState.macLabel) {
+                    TextField(RecorderSettingsState.macPlaceholder, text: $recorder.typedMac)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.asciiCapable)
+                }
+                .onChange(of: recorder.macShown, initial: true) { recorder.macMoved() }
+                if let wireless = recorder.wirelessMacShown {
+                    LabeledContent(RecorderSettingsState.wirelessMacLabel, value: wireless)
+                }
+                if recorder.offersConnect {
+                    Button(RecorderSettingsState.connectLabel) { Task { await recorder.connect() } }
+                        .disabled(recorder.holdsConnect)
+                }
+            } header: {
+                Text(RecorderSettingsState.linkHeading)
+            } footer: {
+                Text(RecorderSettingsState.footer)
+            }
+
+            Section {
+                Picker(SettingsWords.defaultQualityLabel, selection: $defaultQuality) {
+                    ForEach(RecorderDriver.recordsIn, id: \.self) { code in
+                        Text(SheetWords.qualityLabel(code)).tag(code)
+                    }
+                }
+            } header: {
+                Text(RecorderSettingsState.reservingHeading)
+            } footer: {
+                Text(SettingsWords.defaultQualityFooter)
+            }
+        }
+        .navigationTitle(RecorderSettingsState.heading)
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("settings-recorder-page")
     }
 }

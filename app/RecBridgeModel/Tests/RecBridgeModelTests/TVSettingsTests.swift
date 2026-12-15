@@ -207,6 +207,37 @@ final class TVSettingsTests: XCTestCase {
         XCTAssertEqual(asked.standing, "登録が必要です")
     }
 
+    /// The television's row on the settings screen: 未登録 with no television; how the link stands alone before the
+    /// television has said its model; the model and how the link stands once it has. The standing is drawn as a
+    /// problem while anything is said under 状態: the television fallen silent.
+    func testTheTelevisionsRowSaysItsModelAndHowItsLinkStands() async throws {
+        let none = TVSettingsState(model: try aBench().modelWithNoRecorder())
+        XCTAssertEqual(none.summary, DeviceSummary(standing: "未登録", troubled: false))
+        XCTAssertEqual(none.summary.text, "未登録")
+
+        let bench = try aBench()
+        let television = DemoTV(power: "active")
+        let credentials = await registered(with: television)
+        let model = bench.modelWithNoRecorder(television: television, credentials: credentials)
+        let settings = TVSettingsState(model: model)
+        XCTAssertEqual(settings.summary, DeviceSummary(standing: "接続していません", troubled: false))
+        XCTAssertEqual(settings.summary.text, "接続していません")
+
+        await model.start()
+        try await untilTheTelevisionIsConnected(model)
+        XCTAssertEqual(settings.summary, DeviceSummary(product: DemoTV.model, standing: "接続済み", troubled: false))
+        XCTAssertEqual(settings.summary.text, "KJ-SAMPLE・接続済み")
+
+        await television.goSilent()
+        await settings.reconnect()
+        try await until("the television's silence was never taken for its absence") {
+            model.tv?.session.connected == false && model.tv?.session.connecting == false
+        }
+        XCTAssertNotNil(settings.footer, "the television's silence said nothing")
+        XCTAssertEqual(settings.summary, DeviceSummary(product: DemoTV.model, standing: "応答がありません",
+                                                       troubled: true))
+    }
+
     /// テレビを外す counts what waits for the television into its question, and goes only with 外す: closed, the
     /// question leaves everything as it was. With nothing waiting it says nothing of what waits.
     func testTakingTheTelevisionAwayAsksWithWhatWaitsForIt() async throws {

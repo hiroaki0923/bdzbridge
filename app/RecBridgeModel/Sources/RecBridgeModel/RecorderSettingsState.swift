@@ -2,10 +2,10 @@ import Foundation
 import Observation
 import RecorderKit
 
-/// The recorder's part of the settings as the reader works it: its address and its MAC as typed, what connecting
-/// offers, and how the link stands. The screen lays it out and hands this what is typed and pressed, and tells it when
-/// it appears and when the model moves the address or the MAC by itself; what the fields follow and what the buttons
-/// offer are here, where a test can hold them.
+/// The recorder's part of the settings as the reader works it: its row on the settings screen, and on its own page its
+/// address and its MAC as typed, what connecting offers, and how the link stands. The screen lays it out and hands this
+/// what is typed and pressed, and tells it when it appears and when the model moves the address or the MAC by itself;
+/// what the fields follow, what the buttons offer and what the row says are here, where a test can hold them.
 @MainActor
 @Observable
 public final class RecorderSettingsState {
@@ -70,7 +70,7 @@ public final class RecorderSettingsState {
         public var value: String
     }
 
-    /// What the recorder says of itself once connected, one line each, in the order the television's section gives
+    /// What the recorder says of itself once connected, one line each, in the order the television's part gives
     /// its own: its model, its name, its firmware where it said, whether it gives a guide, and its free space.
     public var facts: [Fact] {
         guard let info = model.info else { return [] }
@@ -94,7 +94,7 @@ public final class RecorderSettingsState {
         return model.info == nil ? nil : Self.noWirelessMac
     }
 
-    /// 状態: how the link to the recorder stands, in the words the television's section uses for its own; once there
+    /// 状態: how the link to the recorder stands, in the words the television's part uses for its own; once there
     /// is an address. A recorder that has not let this device in says that first, as a television to be registered
     /// does (`RecorderFacts.needsPairing`).
     public var standing: String? {
@@ -102,6 +102,19 @@ public final class RecorderSettingsState {
     }
 
     private var needsPairing: Bool { model.recorderDriver?.facts.needsPairing == true }
+
+    /// What went wrong with the recorder, as a body says it: in red under 状態, as what any device said is shown in the
+    /// settings.
+    public var problem: String? { model.problem(for: .recorder)?.asABody }
+
+    /// What the recorder's row on the settings screen says: the model it said it is and how the link stands; how the
+    /// link stands alone until it has said; 未設定 with no address. Drawn as a problem while there is one, whose
+    /// sentence is on the recorder's page (`problem`).
+    public var summary: DeviceSummary {
+        guard let standing else { return DeviceSummary(standing: Self.notSetUp, troubled: problem != nil) }
+        let product = model.info?.product ?? ""
+        return DeviceSummary(product: product.isEmpty ? nil : product, standing: standing, troubled: problem != nil)
+    }
 
     /// The address field, tidied: what connecting would use, and what is said under the field (`note`).
     public var tidied: RecorderAddress.Typed { RecorderAddress.tidy(typedHost) }
@@ -126,14 +139,22 @@ public final class RecorderSettingsState {
 
     // MARK: - the part's words
 
-    /// The section's heading and what is said under it, the labels of what the recorder says of itself and of how the
-    /// link stands, the two fields with what each shows while empty, and the two buttons. The tutorial's address field
-    /// shows the same while empty, and its button says このアドレスに接続 too.
+    /// What the part is called -- its row's label and its page's title, or its section's heading -- and what is said
+    /// under the MAC, the labels of what the recorder says of itself and of how the link stands, the two fields with
+    /// what each shows while empty, and the two buttons. The tutorial's address field shows the same while empty, and
+    /// its button says このアドレスに接続 too.
     /// The television's part says 機種, IP アドレス, 状態 and 再接続 in the same words, and its sheet the address
     /// field's label (`TVSettingsState`, `TVRegisterState`).
     public static let heading = "レコーダー"
     public static let footer = "MAC アドレスは、スリープ中のレコーダーを起動するために使います。接続時に自動で記録されるので、通常は入力不要です。"
         + "入力した MAC アドレスは、接続しても置き換わらず、自動で記録したものと一緒に使います。"
+    /// The headings of the page's sections: what the recorder says of itself, how it is reached, and the mode a new
+    /// reservation starts at. The television's page heads its own first two with the same words.
+    public static let factsHeading = "機器の情報"
+    public static let linkHeading = "つなぎ方"
+    public static let reservingHeading = "録画予約"
+    /// What the row says with no address.
+    public static let notSetUp = "未設定"
     public static let productLabel = "機種"
     public static let nameLabel = "名前"
     public static let firmwareLabel = "ファームウェア"
