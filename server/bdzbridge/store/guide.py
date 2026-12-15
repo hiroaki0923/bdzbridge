@@ -136,8 +136,9 @@ class GuideMixin:
     def guide_blurbs(self) -> list[tuple[str, str, datetime]]:
         """Title, short description and start of every programme with a description, for telling a programme text
         that is the same every time (services.titles.fixed_blurbs). References carry no text of their own."""
-        rows = self.db.execute("SELECT title, description, start FROM programs"
-                               " WHERE ref_event_id IS NULL AND description<>''")
+        with self._lock:
+            rows = self.db.execute("SELECT title, description, start FROM programs"
+                                   " WHERE ref_event_id IS NULL AND description<>''").fetchall()
         return [(r["title"] or "", r["description"], datetime.fromtimestamp(r["start"], JST)) for r in rows]
 
     def day_range(self, day: datetime) -> tuple[datetime, datetime]:
@@ -146,9 +147,12 @@ class GuideMixin:
         return start, start + timedelta(days=1)
 
     def summary(self) -> dict:
+        """Channel and programme counts and the refresh time of each broadcasting type, read under the lock so that a
+        refresh in another thread is not seen half done."""
         out = {}
-        for bt in codes.EPG_FILES:
-            n = self.db.execute("SELECT COUNT(*) FROM programs WHERE bt=? AND ref_event_id IS NULL", (bt,)).fetchone()[0]
-            c = self.db.execute("SELECT COUNT(*) FROM channels WHERE bt=?", (bt,)).fetchone()[0]
-            out[bt] = {"channels": c, "programs": n, "refreshed": self.get_meta(f"epg_refreshed:{bt}")}
+        with self._lock:
+            for bt in codes.EPG_FILES:
+                n = self.db.execute("SELECT COUNT(*) FROM programs WHERE bt=? AND ref_event_id IS NULL", (bt,)).fetchone()[0]
+                c = self.db.execute("SELECT COUNT(*) FROM channels WHERE bt=?", (bt,)).fetchone()[0]
+                out[bt] = {"channels": c, "programs": n, "refreshed": self.get_meta(f"epg_refreshed:{bt}")}
         return out
