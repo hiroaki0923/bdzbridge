@@ -1876,9 +1876,9 @@ public final class RecorderDriver: LinkDriver {
     /// Said of one kept because the recorder has not let this device in, as a television's is
     /// (`TVDriver.waitsForTheRegistration`): where to let it in is on the line (`RecorderError.notRegistered`). A row
     /// sent again is said to be left on the phone (`stillWaitsForTheRegistration`).
-    public static let waitsForTheRegistration = "レコーダーへのこの端末の登録が必要なため、予約をこの端末に保存しました。"
+    public static let waitsForTheRegistration = "この端末がレコーダーに登録されていないため、予約をこの端末に保存しました。"
         + "登録が済むと、次にレコーダーにつながったときに送ります。予約タブで削除できます。"
-    public static let stillWaitsForTheRegistration = "レコーダーへのこの端末の登録が必要なため、予約はこの端末に残しています。"
+    public static let stillWaitsForTheRegistration = "この端末がレコーダーに登録されていないため、予約はこの端末に残しています。"
         + "登録が済むと、次にレコーダーにつながったときに送ります。予約タブで削除できます。"
 
     /// What a screen says a reservation on the recorder will do, before the reader confirms it: sent, or, with

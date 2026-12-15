@@ -136,13 +136,13 @@ public enum SettingsWords {
 }
 
 /// What a device's row on the settings screen says, the row that opens the device's own page: the model the device
-/// said it is and how its link stands, `Sony-BDZ・接続済み`, or how the link stands alone, or that there is no device.
+/// said it is and how its link stands, `Sony-BDZ · 接続済み`, or how the link stands alone, or that there is no device.
 /// The recorder's part and the television's part each say their own (`RecorderSettingsState.summary`,
 /// `TVSettingsState.summary`).
 public struct DeviceSummary: Equatable, Sendable {
     /// The model the device said it is; nil until it has said, and with no device.
     public var product: String?
-    /// How the link stands, or that there is no device: 未設定, 未登録.
+    /// How the link stands, or that there is no device: 未設定.
     public var standing: String
     /// Whether something is said in red on the device's page: the row draws the standing as a problem.
     public var troubled: Bool
@@ -153,9 +153,9 @@ public struct DeviceSummary: Equatable, Sendable {
         self.troubled = troubled
     }
 
-    /// What comes before the standing: the model and the mark that joins them, `Sony-BDZ・`; nothing where there is
+    /// What comes before the standing: the model and the mark that joins them, `Sony-BDZ · `; nothing where there is
     /// no model. Apart from the standing, for a row that draws the standing as a problem and what is before it not.
-    public var lead: String { product.map { $0 + "・" } ?? "" }
+    public var lead: String { product.map { $0 + " · " } ?? "" }
 
     /// The two together, as the row says them.
     public var text: String { lead + standing }

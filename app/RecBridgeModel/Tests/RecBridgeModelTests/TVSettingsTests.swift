@@ -207,13 +207,13 @@ final class TVSettingsTests: XCTestCase {
         XCTAssertEqual(asked.standing, "登録が必要です")
     }
 
-    /// The television's row on the settings screen: 未登録 with no television; how the link stands alone before the
+    /// The television's row on the settings screen: 未設定 with no television; how the link stands alone before the
     /// television has said its model; the model and how the link stands once it has. The standing is drawn as a
     /// problem while anything is said under 状態: the television fallen silent.
     func testTheTelevisionsRowSaysItsModelAndHowItsLinkStands() async throws {
         let none = TVSettingsState(model: try aBench().modelWithNoRecorder())
-        XCTAssertEqual(none.summary, DeviceSummary(standing: "未登録", troubled: false))
-        XCTAssertEqual(none.summary.text, "未登録")
+        XCTAssertEqual(none.summary, DeviceSummary(standing: "未設定", troubled: false))
+        XCTAssertEqual(none.summary.text, "未設定")
 
         let bench = try aBench()
         let television = DemoTV(power: "active")
@@ -226,7 +226,7 @@ final class TVSettingsTests: XCTestCase {
         await model.start()
         try await untilTheTelevisionIsConnected(model)
         XCTAssertEqual(settings.summary, DeviceSummary(product: DemoTV.model, standing: "接続済み", troubled: false))
-        XCTAssertEqual(settings.summary.text, "KJ-SAMPLE・接続済み")
+        XCTAssertEqual(settings.summary.text, "KJ-SAMPLE · 接続済み")
 
         await television.goSilent()
         await settings.reconnect()

@@ -217,7 +217,7 @@ private fun DeviceRow(name: String, summary: Summary, tag: String, open: () -> U
 /**
  * The recorder's page, over the screens from its row in the settings, with the way back: how its link stands and
  * 再接続, with what went wrong with it under them; what it says of itself (機器の情報); how it is reached -- its
- * address, its MAC as typed or kept, the wireless one and このアドレスに接続 -- (つなぎ方); and the mode a new
+ * address, its MAC as typed or kept, the wireless one and このアドレスに接続 -- (アドレス); and the mode a new
  * reservation starts at (録画予約). With no address, the fields to type one into. Over the settings' window, which the
  * settings screen reads too.
  */

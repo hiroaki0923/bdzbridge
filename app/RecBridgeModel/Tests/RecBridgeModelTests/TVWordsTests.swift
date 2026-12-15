@@ -32,7 +32,7 @@ final class TVWordsTests: XCTestCase {
     /// settings screen says with no television.
     func testTheHelpersRowAndTheRowWithNoTelevisionSayWhatTheyDo() {
         XCTAssertEqual(TVSettingsState.helperRegistrationLabel, "登録")
-        XCTAssertEqual(TVSettingsState.noTelevision, "未登録")
+        XCTAssertEqual(TVSettingsState.noTelevision, "未設定")
     }
 
     /// What is said under the part with no television: in the demo, that the invented one can be added and goes with

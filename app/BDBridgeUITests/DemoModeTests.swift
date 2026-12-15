@@ -559,7 +559,7 @@ final class DemoModeTests: XCTestCase {
         openTheSettings(app)
         let televisionsRow = deviceRow(app, "tv")
         scrollBack(app, to: televisionsRow)
-        XCTAssertTrue(televisionsRow.label.contains("未登録"), "the television's row was \(televisionsRow.label)")
+        XCTAssertTrue(televisionsRow.label.contains("未設定"), "the television's row was \(televisionsRow.label)")
         // Held back while anything is under way with the recorder in play, as entering the demo is.
         let tryAgain = app.buttons["サンプルデータで試す"]
         scroll(app, to: tryAgain)
@@ -579,7 +579,7 @@ final class DemoModeTests: XCTestCase {
 
     /// The settings screen has a row for each device, the same in shape, which says what the device said it is and how
     /// its link stands, and opens the device's page: the demo's recorder's, connected, its page with its address and
-    /// the mode a reservation starts at; the television's, 未登録 until the demo's television is added and opening the
+    /// the mode a reservation starts at; the television's, 未設定 until the demo's television is added and opening the
     /// way to add one, and once it is added saying so, its page saying what it is.
     func testEachDevicesRowSaysHowItStandsAndOpensItsPage() {
         let app = launchWithoutARecorder()
@@ -591,10 +591,10 @@ final class DemoModeTests: XCTestCase {
         XCTAssertTrue(recorder.waitForExistence(timeout: 10), "the settings had no recorder's row")
         XCTAssertTrue(television.exists, "the settings had no television's row")
         // Once the demo's own connect is over.
-        let connected = expectation(for: NSPredicate(format: "label CONTAINS %@", "Sony-BDZ・接続済み"),
+        let connected = expectation(for: NSPredicate(format: "label CONTAINS %@", "Sony-BDZ · 接続済み"),
                                     evaluatedWith: recorder)
         wait(for: [connected], timeout: 30)
-        XCTAssertTrue(television.label.contains("未登録"), "the television's row was \(television.label)")
+        XCTAssertTrue(television.label.contains("未設定"), "the television's row was \(television.label)")
 
         recorder.tap()
         XCTAssertTrue(page(app, "recorder").waitForExistence(timeout: 10), "the recorder's row opened no page")
@@ -620,7 +620,7 @@ final class DemoModeTests: XCTestCase {
         app.type("1234", into: number, thenPress: app.buttons["登録する"])
         XCTAssertTrue(app.navigationBars["テレビを追加"].waitForNonExistence(timeout: 20), "the sheet did not close")
         scrollBack(app, to: television)
-        let added = expectation(for: NSPredicate(format: "label CONTAINS %@", "KJ-SAMPLE・接続済み"),
+        let added = expectation(for: NSPredicate(format: "label CONTAINS %@", "KJ-SAMPLE · 接続済み"),
                                 evaluatedWith: television)
         wait(for: [added], timeout: 20)
 

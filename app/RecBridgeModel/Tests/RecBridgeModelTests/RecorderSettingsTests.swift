@@ -194,7 +194,7 @@ final class RecorderSettingsTests: XCTestCase {
         let product = try XCTUnwrap(model.info?.product, "the recorder said nothing of itself")
         XCTAssertNil(settings.problem)
         XCTAssertEqual(settings.summary, DeviceSummary(product: product, standing: "接続済み", troubled: false))
-        XCTAssertEqual(settings.summary.text, "\(product)・接続済み")
+        XCTAssertEqual(settings.summary.text, "\(product) · 接続済み")
 
         await recorder.answer(Ask.firmware, with: .status(403))
         await reconnect(model)

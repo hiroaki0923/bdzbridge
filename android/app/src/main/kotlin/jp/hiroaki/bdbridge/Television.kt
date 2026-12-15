@@ -224,7 +224,7 @@ fun FoundTelevisionsCard(televisions: List<FoundTelevision>, footer: String, ena
 /**
  * The television's page, over the screens from its row in the settings, with the way back (`TVSettingsScreen` on iOS):
  * once one is added, how its link stands and what brings it back -- 登録する or 再接続 --, with what went wrong under
- * them; what it says of itself and 対応状況を調べる (機器の情報); its address (つなぎ方); the helper's registration,
+ * them; what it says of itself and 対応状況を調べる (機器の情報); its address (アドレス); the helper's registration,
  * where there is a helper to register with (番組表（ヘルパー）); and テレビを外す, which asks first. With none, the way to
  * add one by its address: a television is found by the search on the settings screen, and this is the way in for one
  * the search did not find. The sheet that adds a television or registers with it again, the helper's sheet and

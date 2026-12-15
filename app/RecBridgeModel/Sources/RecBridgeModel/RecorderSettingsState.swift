@@ -151,7 +151,7 @@ public final class RecorderSettingsState {
     /// The headings of the page's sections: what the recorder says of itself, how it is reached, and the mode a new
     /// reservation starts at. The television's page heads its own first two with the same words.
     public static let factsHeading = "機器の情報"
-    public static let linkHeading = "つなぎ方"
+    public static let linkHeading = "アドレス"
     public static let reservingHeading = "録画予約"
     /// What the row says with no address.
     public static let notSetUp = "未設定"

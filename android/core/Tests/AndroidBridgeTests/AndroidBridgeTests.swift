@@ -1367,9 +1367,9 @@ extension AndroidBridgeTests {
         XCTAssertEqual(before.television.standing, "")
         XCTAssertEqual(before.television.host, "")
         // Each row as the model has it: the demo's recorder by its model and how its link stands, and no television.
-        XCTAssertEqual([before.recorderSummary.lead, before.recorderSummary.standing], ["Sony-BDZ・", "接続済み"])
+        XCTAssertEqual([before.recorderSummary.lead, before.recorderSummary.standing], ["Sony-BDZ · ", "接続済み"])
         XCTAssertFalse(before.recorderSummary.troubled)
-        XCTAssertEqual([before.television.summary.lead, before.television.summary.standing], ["", "未登録"])
+        XCTAssertEqual([before.television.summary.lead, before.television.summary.standing], ["", "未設定"])
         XCTAssertFalse(before.television.summary.troubled)
 
         await devices.search()
@@ -1413,7 +1413,7 @@ extension AndroidBridgeTests {
         await sheet.closed()
 
         let added = await until(settings.read) {
-            $0.television.standing == "接続済み" && $0.television.summary.lead == DemoTV.model + "・"
+            $0.television.standing == "接続済み" && $0.television.summary.lead == DemoTV.model + " · "
         }
         XCTAssertTrue(added.television.added)
         XCTAssertTrue(added.television.facts.contains { $0.label == "機種" && $0.value == DemoTV.model })
@@ -1465,7 +1465,7 @@ extension AndroidBridgeTests {
         let removed = await until(settings.read) { !$0.television.added }
         XCTAssertFalse(removed.television.asksToRemove)
         XCTAssertTrue(removed.demo)
-        XCTAssertEqual([removed.television.summary.lead, removed.television.summary.standing], ["", "未登録"])
+        XCTAssertEqual([removed.television.summary.lead, removed.television.summary.standing], ["", "未設定"])
         XCTAssertEqual(removed.television.host, "")
     }
 

@@ -450,7 +450,7 @@ class DemoTests {
     @Test fun theSettingsSayTheRecorderAndOpenTheStations() {
         openTheDemo()
         screens.openTheSettings()
-        compose.onNode(screens.deviceRow("recorder") and hasText("Sony-BDZ・接続済み")).assertExists()
+        compose.onNode(screens.deviceRow("recorder") and hasText("Sony-BDZ · 接続済み")).assertExists()
         // The settings are a lazy list: a row past the screen's foot is made only as it is scrolled to.
         val settings = compose.onNode(hasScrollToNodeAction())
         settings.performScrollToNode(hasText("チャンネルの表示と並び順"))
@@ -471,7 +471,7 @@ class DemoTests {
     @Test fun theDemosTelevisionIsFoundRegisteredAndTakenAwayInTheSettings() {
         openTheDemo()
         registerTheDemosTelevision()
-        theTelevisionsRowSays("KJ-SAMPLE・接続済み")
+        theTelevisionsRowSays("KJ-SAMPLE · 接続済み")
 
         screens.openThePageOf("tv")
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("テレビを外す"))
@@ -481,7 +481,7 @@ class DemoTests {
         compose.waitUntilDoesNotExist(hasText("テレビを外す"), 10_000)
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("アドレスを入力して追加"))
         screens.leaveThePageOf("tv")
-        theTelevisionsRowSays("未登録")
+        theTelevisionsRowSays("未設定")
     }
 
     /**
@@ -495,7 +495,7 @@ class DemoTests {
         pin.performTextInput("1234")
         pin.performImeAction()
         compose.waitUntilDoesNotExist(hasText("4 桁の番号"), 30_000)
-        theTelevisionsRowSays("KJ-SAMPLE・接続済み")
+        theTelevisionsRowSays("KJ-SAMPLE · 接続済み")
     }
 
     /** The television's row on the settings screen, scrolled back to, says `text`: its model and its link, or none. */
@@ -517,9 +517,9 @@ class DemoTests {
         screens.openTheSettings()
         val recorder = screens.deviceRow("recorder")
         val television = screens.deviceRow("tv")
-        compose.onNode(recorder and hasText("レコーダー") and hasText("Sony-BDZ・接続済み")).assertExists()
+        compose.onNode(recorder and hasText("レコーダー") and hasText("Sony-BDZ · 接続済み")).assertExists()
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(television)
-        compose.onNode(television and hasText("テレビ") and hasText("未登録")).assertExists()
+        compose.onNode(television and hasText("テレビ") and hasText("未設定")).assertExists()
         assertTrue("the recorder's row is not above the television's",
                    compose.onNode(recorder).fetchSemanticsNode().boundsInRoot.top <
                        compose.onNode(television).fetchSemanticsNode().boundsInRoot.top)
@@ -527,7 +527,7 @@ class DemoTests {
         screens.openThePageOf("recorder")
         compose.onNode(screens.devicePage("recorder") and hasAnyDescendant(hasText("レコーダー"))).assertExists()
         val recorderPage = compose.onNode(hasScrollToNodeAction())
-        for (heading in listOf("状態", "機器の情報", "つなぎ方", "録画予約")) recorderPage.performScrollToNode(hasText(heading))
+        for (heading in listOf("状態", "機器の情報", "アドレス", "録画予約")) recorderPage.performScrollToNode(hasText(heading))
         screens.leaveThePageOf("recorder")
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(recorder)
         compose.onNode(recorder).assertExists()
@@ -539,7 +539,7 @@ class DemoTests {
         compose.onNode(television).assertExists()
 
         registerTheDemosTelevision()
-        theTelevisionsRowSays("KJ-SAMPLE・接続済み")
+        theTelevisionsRowSays("KJ-SAMPLE · 接続済み")
         screens.openThePageOf("tv")
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("対応状況を調べる"))
         compose.onNode(hasText("対応状況を調べる") and hasClickAction()).performClick()
