@@ -961,24 +961,27 @@ extension AndroidBridgeTests {
                        [SettingsWords.foundTelevisionsHeading, SettingsWords.inUseLabel,
                         SettingsWords.registerFoundLabel, SettingsWords.connectFoundLabel,
                         SettingsWords.causesHeading])
-        XCTAssertEqual([words.recorderHeading, words.recorderFooter, words.standingLabel, words.hostLabel,
+        XCTAssertEqual([words.recorderHeading, words.factsHeading, words.linkHeading, words.reservingHeading,
+                        words.recorderFooter, words.standingLabel, words.hostLabel,
                         words.hostPlaceholder, words.macLabel, words.macPlaceholder, words.wirelessMacLabel,
                         words.connectLabel, words.reconnectLabel],
-                       [RecorderSettingsState.heading, RecorderSettingsState.footer,
+                       [RecorderSettingsState.heading, RecorderSettingsState.factsHeading,
+                        RecorderSettingsState.linkHeading, RecorderSettingsState.reservingHeading,
+                        RecorderSettingsState.footer,
                         RecorderSettingsState.standingLabel, RecorderSettingsState.hostLabel, RecorderSettingsState.hostPlaceholder,
                         RecorderSettingsState.macLabel, RecorderSettingsState.macPlaceholder,
                         RecorderSettingsState.wirelessMacLabel,
                         RecorderSettingsState.connectLabel, RecorderSettingsState.reconnectLabel])
-        XCTAssertEqual([words.title, words.defaultQualityLabel, words.defaultQualityFooter, words.searchLabel,
-                        words.foundRecordersHeading, words.channelsLabel, words.channelsFooter, words.guideHeading,
+        XCTAssertEqual([words.title, words.devicesHeading, words.defaultQualityLabel, words.defaultQualityFooter,
+                        words.searchLabel, words.foundRecordersHeading, words.guideHeading, words.channelsLabel,
                         words.guideSourceLabel, words.refreshGuideLabel, words.refreshFailedTitle, words.enterDemoLabel,
                         words.leaveDemoLabel, words.appHeading, words.disclaimerLabel, words.versionLabel],
-                       [SettingsWords.title, SettingsWords.defaultQualityLabel, SettingsWords.defaultQualityFooter,
-                        SettingsWords.searchLabel, SettingsWords.foundRecordersHeading, SettingsWords.channelsLabel,
-                        SettingsWords.channelsFooter, SettingsWords.keptGuideHeading, SettingsWords.guideSourceLabel,
-                        AppModel.refreshGuideLabel, AppModel.refreshFailedTitle, SettingsWords.enterDemoLabel,
-                        SettingsWords.leaveDemoLabel, SettingsWords.appHeading, Disclaimer.title,
-                        SettingsWords.versionLabel])
+                       [SettingsWords.title, SettingsWords.devicesHeading, SettingsWords.defaultQualityLabel,
+                        SettingsWords.defaultQualityFooter, SettingsWords.searchLabel,
+                        SettingsWords.foundRecordersHeading, SettingsWords.guideHeading, SettingsWords.channelsLabel,
+                        SettingsWords.guideSourceLabel, AppModel.refreshGuideLabel, AppModel.refreshFailedTitle,
+                        SettingsWords.enterDemoLabel, SettingsWords.leaveDemoLabel, SettingsWords.appHeading,
+                        Disclaimer.title, SettingsWords.versionLabel])
     }
 
     /// What the settings say by what the model holds is the model's too: the recorder's facts, its wireless MAC under
@@ -1285,7 +1288,8 @@ final class Counting: ScreenListener, @unchecked Sendable {
 
 extension AndroidBridgeTests {
     /// The settings say the demo's recorder and the guide kept, take what is typed as the reader's and what the model
-    /// sets as its own, keep the mode chosen, and end the demo, the fields following.
+    /// sets as its own, keep the mode chosen, and end the demo, the fields following and the recorder's row saying
+    /// that there is none.
     @MainActor
     func testTheSettingsSayTheRecorderAndFollowTheFields() async throws {
         let app = await demo()
@@ -1295,6 +1299,7 @@ extension AndroidBridgeTests {
         XCTAssertTrue(shown.demo)
         XCTAssertEqual(shown.facts.first?.label, "機種")
         XCTAssertFalse(shown.standing.isEmpty)
+        XCTAssertEqual(shown.problem, "", "the demo's recorder was said to have a problem")
         XCTAssertFalse(shown.offersConnect)
         XCTAssertFalse(shown.offersReconnect)
         XCTAssertEqual(shown.version, "0.1 (1)")
@@ -1343,19 +1348,29 @@ extension AndroidBridgeTests {
         XCTAssertGreaterThan(after.hostSet, typed.hostSet, "the model's moving the address was not said")
         XCTAssertTrue(after.facts.isEmpty)
         XCTAssertEqual(after.standing, "")
+        XCTAssertEqual([after.recorderSummary.lead, after.recorderSummary.standing], ["", RecorderSettingsState.notSetUp])
+        XCTAssertFalse(after.recorderSummary.troubled)
     }
 
     /// The demo's television, found by the search, registered from its sheet by the number the sheet says -- a wrong
     /// one turned down, the field emptied, and a keystroke typed over the number before it dropped -- and then in the
-    /// settings: what it says of itself, and テレビを外す, which asks with what waits for it and takes it away.
+    /// settings: what its row says, beside the recorder's, before it is added and after; what its page says of it;
+    /// and テレビを外す, which asks with what waits for it and takes it away.
     @MainActor
     func testTheDemosTelevisionIsRegisteredFromItsSheetAndTakenAwayFromTheSettings() async throws {
         let app = await demo()
         let devices = await app.devices()
         let settings = await app.settings()
-        let before = await until(settings.read) { $0.canChoose }
+        let before = await until(settings.read) { $0.canChoose && $0.recorderSummary.standing == "接続済み" }
         XCTAssertFalse(before.television.added)
         XCTAssertTrue(before.television.facts.isEmpty)
+        XCTAssertEqual(before.television.standing, "")
+        XCTAssertEqual(before.television.host, "")
+        // Each row as the model has it: the demo's recorder by its model and how its link stands, and no television.
+        XCTAssertEqual([before.recorderSummary.lead, before.recorderSummary.standing], ["Sony-BDZ・", "接続済み"])
+        XCTAssertFalse(before.recorderSummary.troubled)
+        XCTAssertEqual([before.television.summary.lead, before.television.summary.standing], ["", "未登録"])
+        XCTAssertFalse(before.television.summary.troubled)
 
         await devices.search()
         let found = await until(devices.read, tries: 800) { !$0.televisions.isEmpty && !$0.searching }
@@ -1397,10 +1412,15 @@ extension AndroidBridgeTests {
         _ = await until(sheet.read) { $0.done }
         await sheet.closed()
 
-        let added = await until(settings.read) { $0.television.facts.contains { $0.label == "状態" && $0.value == "接続済み" } }
+        let added = await until(settings.read) {
+            $0.television.standing == "接続済み" && $0.television.summary.lead == DemoTV.model + "・"
+        }
         XCTAssertTrue(added.television.added)
         XCTAssertTrue(added.television.facts.contains { $0.label == "機種" && $0.value == DemoTV.model })
-        XCTAssertTrue(added.television.facts.contains { $0.label == "IP アドレス" && $0.value == DemoTV.host })
+        XCTAssertEqual(added.television.host, DemoTV.host)
+        XCTAssertEqual(added.television.summary.standing, "接続済み")
+        XCTAssertFalse(added.television.summary.troubled)
+        XCTAssertFalse(added.recorderSummary.troubled)
         XCTAssertFalse(added.television.offersRegistering)
         XCTAssertFalse(added.television.offersReconnect)
         XCTAssertFalse(added.television.offersTheHelper, "the demo's television was offered a helper")
@@ -1415,13 +1435,20 @@ extension AndroidBridgeTests {
             $0.television.facts.contains { $0.label == TVSettingsState.storageLabel }
         }
         let part = TVSettingsState(model: app.model)
-        XCTAssertEqual(said.television.facts.map(\.label),
-                       [TVSettingsState.productLabel, TVSettingsState.hostLabel, TVSettingsState.standingLabel,
-                        TVSettingsState.storageLabel])
-        XCTAssertEqual(said.television.facts.map(\.value),
-                       [part.productName, DemoTV.host, part.standing, part.storageLine].compactMap { $0 })
+        XCTAssertEqual(said.television.facts.map(\.label), [TVSettingsState.productLabel, TVSettingsState.storageLabel])
+        XCTAssertEqual(said.television.facts.map(\.value), [part.productName, part.storageLine].compactMap { $0 })
+        XCTAssertEqual(said.television.standing, part.standing)
         XCTAssertEqual(said.television.helperShown, part.helperShown)
         XCTAssertEqual(said.television.noTelevisionFooter, TVSettingsState.noTelevisionFooter(inDemo: true))
+
+        // Something said in red on its page -- here why 外す left it in place -- draws its row's standing as a problem.
+        app.model.whyTheTelevisionStays = "外せませんでした"
+        let troubled = await until(settings.read) { $0.television.summary.troubled }
+        XCTAssertEqual(troubled.television.footer, part.footer)
+        XCTAssertEqual(troubled.television.summary.standing, "接続済み")
+        XCTAssertFalse(troubled.recorderSummary.troubled, "the television's problem was drawn on the recorder's row")
+        app.model.whyTheTelevisionStays = nil
+        _ = await until(settings.read) { !$0.television.summary.troubled && $0.television.footer.isEmpty }
 
         await settings.removeTV()
         let asked = await until(settings.read) { $0.television.asksToRemove }
@@ -1438,6 +1465,8 @@ extension AndroidBridgeTests {
         let removed = await until(settings.read) { !$0.television.added }
         XCTAssertFalse(removed.television.asksToRemove)
         XCTAssertTrue(removed.demo)
+        XCTAssertEqual([removed.television.summary.lead, removed.television.summary.standing], ["", "未登録"])
+        XCTAssertEqual(removed.television.host, "")
     }
 
     /// The television's part says what depends on what the model holds, with none added -- what it says of a television
@@ -1458,17 +1487,23 @@ extension AndroidBridgeTests {
     func testTheTelevisionsWordsAreTheModels() {
         let app = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path, version: "0.1 (1)")
         let words = app.televisionWords()
-        XCTAssertEqual([words.heading, words.capabilitiesLabel, words.registerLabel, words.reconnectLabel,
-                        words.helperLabel, words.forgetHelperLabel, words.registerHelperLabel, words.removeLabel,
+        XCTAssertEqual([words.heading, words.standingLabel, words.factsHeading, words.linkHeading,
+                        words.capabilitiesLabel, words.registerLabel, words.reconnectLabel,
+                        words.helperLabel, words.helperRegistrationLabel, words.forgetHelperLabel,
+                        words.registerHelperLabel, words.removeLabel,
                         words.removalQuestion, words.confirmRemovingLabel, words.cancelRemovingLabel, words.addLabel],
-                       [TVSettingsState.heading, TVSettingsState.capabilitiesLabel, TVSettingsState.registerLabel,
-                        TVSettingsState.reconnectLabel, TVSettingsState.helperLabel, TVSettingsState.forgetHelperLabel,
+                       [TVSettingsState.heading, TVSettingsState.standingLabel, TVSettingsState.factsHeading,
+                        TVSettingsState.linkHeading, TVSettingsState.capabilitiesLabel, TVSettingsState.registerLabel,
+                        TVSettingsState.reconnectLabel, TVSettingsState.helperLabel,
+                        TVSettingsState.helperRegistrationLabel, TVSettingsState.forgetHelperLabel,
                         TVSettingsState.registerHelperLabel, TVSettingsState.removeLabel,
                         TVSettingsState.removalQuestion, TVSettingsState.confirmRemovingLabel, SheetWords.cancelLabel,
                         TVSettingsState.addLabel])
+        // The address's label on the television's page is the sheet's field's, the same word.
         XCTAssertEqual([words.hostLabel, words.hostPlaceholder, words.hostNote, words.pinPlaceholder],
                        [TVRegisterState.hostLabel, TVRegisterState.hostPlaceholder, TVRegisterState.hostNote,
                         TVRegisterState.pinPlaceholder])
+        XCTAssertEqual(words.hostLabel, TVSettingsState.hostLabel)
         XCTAssertEqual([words.helperSheetTitle, words.codePlaceholder, words.codeNote, words.instructionsNote,
                         words.instructionsLink, words.instructionsURL, words.helperPressLabel],
                        [HelperRegisterState.sheetTitle, HelperRegisterState.codePlaceholder,

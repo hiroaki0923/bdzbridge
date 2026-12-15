@@ -79,10 +79,11 @@ enum class Destination(private val named: (TabWords) -> String, val icon: ImageV
 }
 
 /**
- * A page over the destinations, with the way back: the stations' settings, ご利用上の注意, the television's 対応状況,
- * the recorder's own keyword conditions, and the tutorial's steps again.
+ * A page over the destinations, with the way back: the stations' settings, ご利用上の注意, the recorder's page and the
+ * television's in the settings, the television's 対応状況 from its page, the recorder's own keyword conditions, and the
+ * tutorial's steps again.
  */
-enum class Page { Channels, Disclaimer, Capabilities, Conditions, Setup }
+enum class Page { Channels, Disclaimer, Recorder, Television, Capabilities, Conditions, Setup }
 
 /**
  * The destinations, with Material's navigation for the width: a bar along the foot of a phone, a rail down the side
@@ -104,7 +105,15 @@ fun RecorderScreen(search: () -> Unit) {
         when (page) {
             Page.Channels -> ChannelsPage { page = null }
             Page.Disclaimer -> DisclaimerPage { page = null }
-            Page.Capabilities -> CapabilitiesPage { page = null }
+            Page.Recorder -> RecorderPage { page = null }
+            // 対応状況 goes over the television's page, which stays as the reader left it, out of reach until it is
+            // gone back to.
+            Page.Television, Page.Capabilities -> {
+                Box(if (page == Page.Capabilities) Modifier.clearAndSetSemantics {} else Modifier) {
+                    TelevisionPage(check = { page = Page.Capabilities }) { page = null }
+                }
+                if (page == Page.Capabilities) CapabilitiesPage { page = Page.Television }
+            }
             Page.Conditions -> ConditionsPage { page = null }
             Page.Setup -> SetupPage { page = null }
             null -> {}
@@ -144,8 +153,8 @@ private fun Destinations(search: () -> Unit, open: (Page) -> Unit, openGroup: (G
             Destination.Reservations -> ReservationsScreen(latestSearch) { latestOpen(Page.Conditions) }
             Destination.Recordings -> RecordingsScreen(latestSearch, latestOpenGroup)
             Destination.Settings -> SettingsScreen(
-                { latestOpen(Page.Channels) }, { latestOpen(Page.Disclaimer) }, { latestOpen(Page.Setup) },
-                { latestOpen(Page.Capabilities) },
+                { latestOpen(Page.Recorder) }, { latestOpen(Page.Television) }, { latestOpen(Page.Channels) },
+                { latestOpen(Page.Disclaimer) }, { latestOpen(Page.Setup) },
             )
         }
     } }

@@ -4,10 +4,11 @@ import RecBridgeModel
 import RecorderKit
 
 // The television's screens, as the iOS app has them: the sheet that adds a television or registers with it again, the
-// helper's sheet, the television's part of the settings, and the televisions a search found. What each offers, holds
-// back and says is the model's (`TVRegisterState`, `HelperRegisterState`, `TVSettingsState`, and `SettingsWords` for
-// the televisions found). The words that never change are handed over once, at the model's start
-// (`TelevisionWordsText`); each window hands over what it reads, and the words that go with what it holds.
+// helper's sheet, the television's part of the settings -- its row on the settings screen and its page --, and the
+// televisions a search found. What each offers, holds back and says is the model's (`TVRegisterState`,
+// `HelperRegisterState`, `TVSettingsState`, and `SettingsWords` for the televisions found). The words that never
+// change are handed over once, at the model's start (`TelevisionWordsText`); each window hands over what it reads, and
+// the words that go with what it holds.
 
 /// The television's words that never change, as the model words them -- its part of the settings (`TVSettingsState`),
 /// its two sheets (`TVRegisterState`, `HelperRegisterState`) and the page that says what it speaks
@@ -15,13 +16,20 @@ import RecorderKit
 /// What depends on what the model holds -- the facts, the sheet's title and button, what the question says and the
 /// footers -- comes with the read of its screen.
 public struct TelevisionWordsText: Sendable {
-    /// The part of the settings: its heading, 対応状況を調べる, 登録する, 再接続, the helper's label and its two
-    /// buttons, テレビを外す with its question and the question's two buttons, and the way to add one with none.
+    /// The part of the settings: what it is called -- its row's label and its page's title --, the label of how its
+    /// link stands, the headings of what it says of itself and of how it is reached, 対応状況を調べる, 登録する,
+    /// 再接続, the helper's heading with the label of its one row and its two buttons, テレビを外す with its question
+    /// and the question's two buttons, and the way to add one with none. The address's label is the sheet's field's
+    /// (`hostLabel`), the same word.
     public var heading: String
+    public var standingLabel: String
+    public var factsHeading: String
+    public var linkHeading: String
     public var capabilitiesLabel: String
     public var registerLabel: String
     public var reconnectLabel: String
     public var helperLabel: String
+    public var helperRegistrationLabel: String
     public var forgetHelperLabel: String
     public var registerHelperLabel: String
     public var removeLabel: String
@@ -52,9 +60,12 @@ public struct TelevisionWordsText: Sendable {
     public var capabilitiesCopyLabel: String
 
     static let all = TelevisionWordsText(
-        heading: TVSettingsState.heading, capabilitiesLabel: TVSettingsState.capabilitiesLabel,
+        heading: TVSettingsState.heading, standingLabel: TVSettingsState.standingLabel,
+        factsHeading: TVSettingsState.factsHeading, linkHeading: TVSettingsState.linkHeading,
+        capabilitiesLabel: TVSettingsState.capabilitiesLabel,
         registerLabel: TVSettingsState.registerLabel, reconnectLabel: TVSettingsState.reconnectLabel,
-        helperLabel: TVSettingsState.helperLabel, forgetHelperLabel: TVSettingsState.forgetHelperLabel,
+        helperLabel: TVSettingsState.helperLabel, helperRegistrationLabel: TVSettingsState.helperRegistrationLabel,
+        forgetHelperLabel: TVSettingsState.forgetHelperLabel,
         registerHelperLabel: TVSettingsState.registerHelperLabel, removeLabel: TVSettingsState.removeLabel,
         removalQuestion: TVSettingsState.removalQuestion,
         confirmRemovingLabel: TVSettingsState.confirmRemovingLabel, cancelRemovingLabel: SheetWords.cancelLabel,
@@ -223,14 +234,20 @@ public final class HelperRegisterWindow: Sendable {
     }
 }
 
-/// The television's part of the settings (`TVSection` on iOS): with one added, what it says of itself, how its link
-/// stands, what brings it back, the helper, and テレビを外す with its question; with none, the way to add one. The
-/// labels and buttons that never change are the model's start's (`TelevisionWordsText`); this holds what depends on
-/// what the model holds.
+/// The television's part of the settings: its row on the settings screen, and its page (`TVSettingsScreen` on iOS),
+/// with one added how its link stands and what brings it back, what it says of itself, its address, the helper, and
+/// テレビを外す with its question; with none, the way to add one. The labels and buttons that never change are the
+/// model's start's (`TelevisionWordsText`); this holds what depends on what the model holds.
 public struct TelevisionPart: Sendable {
+    /// What the television's row on the screen says (`TVSettingsState.summary`).
+    public var summary: Summary
     public var added: Bool
-    /// 機種, IP アドレス, 状態 and the USB disk, as far as the television has said them.
+    /// 状態, with one added.
+    public var standing: String
+    /// 機種 and the USB disk, as far as the television has said them, under 機器の情報.
     public var facts: [Fact]
+    /// Its address, under つなぎ方; empty with none added.
+    public var host: String
     /// Whether 登録する is offered, or 再接続 in its place, and whether that is held.
     public var offersRegistering: Bool
     public var offersReconnect: Bool
@@ -244,7 +261,7 @@ public struct TelevisionPart: Sendable {
     public var removeHeld: Bool
     public var asksToRemove: Bool
     public var removalMessage: String
-    /// Why 外す left the television in place, and what went wrong with it, in red under the part.
+    /// Why 外す left the television in place, and what went wrong with it, in red under 状態 and what brings it back.
     public var footer: String
     /// With none added, what is said under the way to add one, in the demo or out of it.
     public var noTelevisionFooter: String
@@ -253,17 +270,14 @@ public struct TelevisionPart: Sendable {
 extension TelevisionPart {
     @MainActor init(_ model: AppModel, _ television: TVSettingsState) {
         var facts: [Fact] = []
-        if let tv = model.tv {
+        if model.tv != nil {
             if let name = television.productName { facts.append(Fact(label: TVSettingsState.productLabel, value: name)) }
-            facts.append(Fact(label: TVSettingsState.hostLabel, value: tv.host))
-            if let standing = television.standing {
-                facts.append(Fact(label: TVSettingsState.standingLabel, value: standing))
-            }
             if let storage = television.storageLine {
                 facts.append(Fact(label: TVSettingsState.storageLabel, value: storage))
             }
         }
-        self.init(added: model.tv != nil, facts: facts, offersRegistering: television.offersRegistering,
+        self.init(summary: Summary(television.summary), added: model.tv != nil, standing: television.standing ?? "",
+                  facts: facts, host: model.tv?.host ?? "", offersRegistering: television.offersRegistering,
                   offersReconnect: television.offersReconnect, reconnectHeld: television.holdsReconnect,
                   offersTheHelper: television.offersTheHelper, helperShown: television.helperShown,
                   helperRegistered: television.helperRegistered, removeHeld: television.holdsRemoving,

@@ -46,10 +46,6 @@ final class SettingsWordsTests: XCTestCase {
         XCTAssertEqual(SettingsWords.searchLabel, "レコーダーとテレビを探す")
         XCTAssertEqual(SettingsWords.foundRecordersHeading, "見つかったレコーダー")
         XCTAssertEqual(SettingsWords.channelsLabel, "チャンネルの表示と並び順")
-        XCTAssertEqual(SettingsWords.channelsFooter,
-                       "番組表に出す局と、その並び順を放送ごとに選べます。この端末の番組表だけが変わり、"
-                       + "レコーダーの録画には影響しません。")
-        XCTAssertEqual(SettingsWords.keptGuideHeading, "保存されている番組表")
         XCTAssertEqual(SettingsWords.guideSourceLabel, "番組表の取得元")
         XCTAssertEqual(SettingsWords.guideSourceName(.recorder), "レコーダー")
         XCTAssertEqual(SettingsWords.guideSourceName(.tv), "テレビ")

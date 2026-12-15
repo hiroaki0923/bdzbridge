@@ -27,6 +27,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -443,16 +444,15 @@ class DemoTests {
     }
 
     /**
-     * The settings say the demo's recorder, and the stations' page opens from them: a station turned off, and the back
-     * key going back to the settings. Writes only to the demo's guide, which leaving the demo deletes.
+     * The settings say the demo's recorder on its row, and the stations' page opens from them: a station turned off,
+     * and the back key going back to the settings. Writes only to the demo's guide, which leaving the demo deletes.
      */
     @Test fun theSettingsSayTheRecorderAndOpenTheStations() {
         openTheDemo()
-        destination("設定").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("機種"), 30_000)
+        screens.openTheSettings()
+        compose.onNode(screens.deviceRow("recorder") and hasText("Sony-BDZ・接続済み")).assertExists()
         // The settings are a lazy list: a row past the screen's foot is made only as it is scrolled to.
         val settings = compose.onNode(hasScrollToNodeAction())
-        settings.performScrollToNode(hasText("状態"))
         settings.performScrollToNode(hasText("チャンネルの表示と並び順"))
         compose.onNodeWithText("チャンネルの表示と並び順").performClick()
         compose.waitUntilAtLeastOneExists(isToggleable() and isOn(), 10_000)
@@ -465,24 +465,28 @@ class DemoTests {
 
     /**
      * The demo's television, found by the settings' search, tapped, and registered by the number its sheet says; then
-     * listed in the settings' part for it, and taken away again after the question.
+     * said on its row in the settings, and taken away again from its page after the question, which then offers the
+     * way to add one, and its row says none.
      */
     @Test fun theDemosTelevisionIsFoundRegisteredAndTakenAwayInTheSettings() {
         openTheDemo()
         registerTheDemosTelevision()
+        theTelevisionsRowSays("KJ-SAMPLE・接続済み")
 
-        val settings = compose.onNode(hasScrollToNodeAction())
-        settings.performScrollToNode(hasText("テレビを外す"))
+        screens.openThePageOf("tv")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("テレビを外す"))
         compose.onNode(hasText("テレビを外す") and hasClickAction()).performClick()
         compose.waitUntilAtLeastOneExists(hasText("テレビを外しますか？"), 10_000)
         compose.onNode(hasText("外す") and hasClickAction()).performClick()
         compose.waitUntilDoesNotExist(hasText("テレビを外す"), 10_000)
-        settings.performScrollToNode(hasText("アドレスを入力して追加"))
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("アドレスを入力して追加"))
+        screens.leaveThePageOf("tv")
+        theTelevisionsRowSays("未登録")
     }
 
     /**
      * The number typed and the keyboard's action key pressed registers the television, as the sheet's button does: the
-     * sheet goes away and the settings list the television.
+     * sheet goes away and the settings say the television on its row.
      */
     @Test fun theKeyboardsActionKeyRegistersTheDemosTelevision() {
         openTheDemo()
@@ -491,8 +495,63 @@ class DemoTests {
         pin.performTextInput("1234")
         pin.performImeAction()
         compose.waitUntilDoesNotExist(hasText("4 桁の番号"), 30_000)
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("テレビを外す"))
-        compose.onNodeWithText("テレビを外す").assertExists()
+        theTelevisionsRowSays("KJ-SAMPLE・接続済み")
+    }
+
+    /** The television's row on the settings screen, scrolled back to, says `text`: its model and its link, or none. */
+    private fun theTelevisionsRowSays(text: String) {
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(screens.deviceRow("tv"))
+        withTheScreenOnFailure {
+            compose.waitUntilAtLeastOneExists(screens.deviceRow("tv") and hasText(text), 30_000)
+        }
+    }
+
+    /**
+     * The settings' two rows, one for each device, say the demo's recorder and that no television is added, each above
+     * the other, and each opens its page: the recorder's with its sections, the television's with the way to add one.
+     * The back key goes back from either page to the settings, and from 対応状況 to the television's page, once the
+     * demo's television is added.
+     */
+    @Test fun theSettingsRowsOpenEachDevicesPageAndTheBackKeyComesBack() {
+        openTheDemo()
+        screens.openTheSettings()
+        val recorder = screens.deviceRow("recorder")
+        val television = screens.deviceRow("tv")
+        compose.onNode(recorder and hasText("レコーダー") and hasText("Sony-BDZ・接続済み")).assertExists()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(television)
+        compose.onNode(television and hasText("テレビ") and hasText("未登録")).assertExists()
+        assertTrue("the recorder's row is not above the television's",
+                   compose.onNode(recorder).fetchSemanticsNode().boundsInRoot.top <
+                       compose.onNode(television).fetchSemanticsNode().boundsInRoot.top)
+
+        screens.openThePageOf("recorder")
+        compose.onNode(screens.devicePage("recorder") and hasAnyDescendant(hasText("レコーダー"))).assertExists()
+        val recorderPage = compose.onNode(hasScrollToNodeAction())
+        for (heading in listOf("状態", "機器の情報", "つなぎ方", "録画予約")) recorderPage.performScrollToNode(hasText(heading))
+        screens.leaveThePageOf("recorder")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(recorder)
+        compose.onNode(recorder).assertExists()
+
+        screens.openThePageOf("tv")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("アドレスを入力して追加"))
+        screens.leaveThePageOf("tv")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(television)
+        compose.onNode(television).assertExists()
+
+        registerTheDemosTelevision()
+        theTelevisionsRowSays("KJ-SAMPLE・接続済み")
+        screens.openThePageOf("tv")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("対応状況を調べる"))
+        compose.onNode(hasText("対応状況を調べる") and hasClickAction()).performClick()
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(hasText("テレビの対応状況"), 10_000) }
+        // Under 対応状況 the television's page is out of reach.
+        compose.onAllNodes(screens.devicePage("tv")).assertCountEquals(0)
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(screens.devicePage("tv"), 10_000) }
+        compose.onAllNodes(hasText("テレビの対応状況")).assertCountEquals(0)
+        screens.leaveThePageOf("tv")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(television)
+        compose.onNode(television).assertExists()
     }
 
     /**
@@ -544,8 +603,7 @@ class DemoTests {
      */
     @Test fun theSettingsOpenTheStepsAgainAndTheBackKeyComesBackToThem() {
         openTheDemo()
-        destination("設定").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("機種"), 30_000)
+        screens.openTheSettings()
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("セットアップ手順を見る"))
         compose.onNode(hasText("セットアップ手順を見る") and hasClickAction()).performClick()
         compose.waitUntilAtLeastOneExists(hasText("セットアップ"), 10_000)
