@@ -1,13 +1,18 @@
 import Foundation
 import RecorderKit
 
-/// The settings' words, for the screen to lay out: its title, the mode a new reservation starts at, the search, the
-/// stations shown, the guide kept on the phone, the demo and the app. The recorder's part says its own
-/// (`RecorderSettingsState`), the television's part its own (`TVSettingsState`), and 番組表を更新 is the press's
-/// (`AppModel.refreshGuideLabel`). The tutorial says the search's button, its progress, the causes it lists, the
-/// recorders and the televisions it found and the demo's button in the same words.
+/// The settings' words, for the screen to lay out: its title, the headings of the devices and of the guide, the mode a
+/// new reservation starts at, the search, the stations shown, the guide kept on the phone, the demo and the app. The
+/// recorder's part says its own (`RecorderSettingsState`), the television's part its own (`TVSettingsState`), and
+/// 番組表を更新 is the press's (`AppModel.refreshGuideLabel`). The tutorial says the search's button, its progress, the
+/// causes it lists, the recorders and the televisions it found and the demo's button in the same words.
 public enum SettingsWords {
     public static let title = "設定"
+
+    /// The heading over the recorder's and the television's rows and the search, and the one over the guide: where
+    /// it comes from, the stations shown, what is kept of it and 番組表を更新.
+    public static let devicesHeading = "機器"
+    public static let guideHeading = "番組表"
 
     /// 既定の録画モード, and what is said under it.
     public static let defaultQualityLabel = "既定の録画モード"
@@ -131,4 +136,30 @@ public enum SettingsWords {
 
     /// The version as the settings say it: what the store calls it, and the build behind it, `0.2 (12)`.
     public static func version(release: String, build: String) -> String { "\(release) (\(build))" }
+}
+
+/// What a device's row on the settings screen says, the row that opens the device's own page: the model the device
+/// said it is and how its link stands, `Sony-BDZ・接続済み`, or how the link stands alone, or that there is no device.
+/// The recorder's part and the television's part each say their own (`RecorderSettingsState.summary`,
+/// `TVSettingsState.summary`).
+public struct DeviceSummary: Equatable, Sendable {
+    /// The model the device said it is; nil until it has said, and with no device.
+    public var product: String?
+    /// How the link stands, or that there is no device: 未設定, 未登録.
+    public var standing: String
+    /// Whether something is said in red on the device's page: the row draws the standing as a problem.
+    public var troubled: Bool
+
+    public init(product: String? = nil, standing: String, troubled: Bool) {
+        self.product = product
+        self.standing = standing
+        self.troubled = troubled
+    }
+
+    /// What comes before the standing: the model and the mark that joins them, `Sony-BDZ・`; nothing where there is
+    /// no model. Apart from the standing, for a row that draws the standing as a problem and what is before it not.
+    public var lead: String { product.map { $0 + "・" } ?? "" }
+
+    /// The two together, as the row says them.
+    public var text: String { lead + standing }
 }

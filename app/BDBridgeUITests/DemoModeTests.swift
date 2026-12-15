@@ -32,10 +32,10 @@ final class DemoModeTests: XCTestCase {
         let app = launchWithoutARecorder()
         startTheDemo(app)
 
-        // The settings, once seen in the demo, show its address and its MAC, which have to go with it.
-        app.tab(.settings).tap()
+        // The recorder's page, once seen in the demo, shows its address and its MAC, which have to go with it.
+        openThePage(app, of: "recorder")
         let address = addressField(app)
-        XCTAssertTrue(address.waitForExistence(timeout: 10), "the settings had no address field")
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "the recorder's page had no address field")
         XCTAssertEqual(address.value as? String, Self.demoHost)
         app.tab(.guide).tap()
 
@@ -46,8 +46,8 @@ final class DemoModeTests: XCTestCase {
                       "ending the demo did not put the app back")
         XCTAssertFalse(demoStrip(app).exists, "the demo strip stayed after the demo ended")
 
-        app.tab(.settings).tap()
-        XCTAssertTrue(address.waitForExistence(timeout: 10), "the settings had no address field")
+        openThePage(app, of: "recorder")
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "the recorder's page had no address field")
         XCTAssertNotEqual(address.value as? String, Self.demoHost, "the settings kept the demo's address")
         XCTAssertNotEqual(macField(app).value as? String, Self.demoMac, "the settings kept the demo's MAC")
     }
@@ -63,9 +63,9 @@ final class DemoModeTests: XCTestCase {
         let app = launchWithoutARecorder()
         startTheDemo(app)
 
-        app.tab(.settings).tap()
+        openThePage(app, of: "recorder")
         let address = addressField(app)
-        XCTAssertTrue(address.waitForExistence(timeout: 10), "the settings had no address field")
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "the recorder's page had no address field")
         // At the far end, where a right-aligned field puts the cursor after the text.
         address.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         let typed = address.value as? String ?? ""
@@ -74,15 +74,17 @@ final class DemoModeTests: XCTestCase {
         address.typeText("127.0.0.1\n")
 
         let connect = app.buttons["このアドレスに接続"]
-        XCTAssertTrue(connect.waitForExistence(timeout: 10), "the settings did not offer to connect")
+        XCTAssertTrue(connect.waitForExistence(timeout: 10), "the recorder's page did not offer to connect")
         connect.tap()
 
-        // Over as soon as the recorder is chosen, and the address chosen is the one kept. The demo's button is
-        // further down the form than the screen reaches.
+        // Over as soon as the recorder is chosen, and the address chosen is the one kept. The demo's button is on the
+        // settings screen, further down its form than the screen reaches.
+        openTheSettings(app)
         let tryDemo = app.buttons["サンプルデータで試す"]
         scroll(app, to: tryDemo)
         XCTAssertTrue(tryDemo.exists, "choosing a recorder did not end the demo")
-        scrollBack(app, to: address)
+        openThePage(app, of: "recorder")
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "the recorder's page had no address field")
         XCTAssertEqual(address.value as? String, "127.0.0.1", "the address chosen was not kept")
 
         // Nothing answers there, and the app says so rather than showing the demo as connected.
@@ -407,16 +409,16 @@ final class DemoModeTests: XCTestCase {
         endTheDemo(app)
     }
 
-    /// The mode a new reservation starts at is the one in the settings, and choosing another on a programme
+    /// The mode a new reservation starts at is the one on the recorder's page, and choosing another on a programme
     /// is for that reservation only. The sheet used to be bound to the setting, so trying a mode changed it.
     func testChoosingAModeOnAProgrammeLeavesTheDefaultAlone() {
         let app = launchWithoutARecorder()
         startTheDemo(app)
 
-        app.tab(.settings).tap()
+        openThePage(app, of: "recorder")
         let setting = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "既定の録画モード")).firstMatch
         scroll(app, to: setting)
-        XCTAssertTrue(setting.exists, "the settings had no default recording mode")
+        XCTAssertTrue(setting.exists, "the recorder's page had no default recording mode")
         setting.tap()
         let dr = app.buttons["DR(高画質)"]
         XCTAssertTrue(dr.waitForExistence(timeout: 10), "the default mode offered no DR")
@@ -454,7 +456,7 @@ final class DemoModeTests: XCTestCase {
     /// The demo's television, added and used as a reader would, and gone with the demo. The demo's search lists
     /// it beside the demo's recorder; tapped, its sheet goes straight to the number, says the number, and stays
     /// up -- a sheet hung on the television's section went by itself at the first press, as the section turned
-    /// from one form to the other under it; registered with that number, the section says it is connected. Its
+    /// from one form to the other under it; registered with that number, its page says it is connected. Its
     /// own recording is on the reservations tab as the television's. A programme reserved on it from its sheet
     /// is marked in the search and listed as the television's, its repeat changed, and deleted. Ended, the demo
     /// takes the television with it, and started again it has none.
@@ -462,13 +464,13 @@ final class DemoModeTests: XCTestCase {
         let app = launchWithoutARecorder()
         startTheDemo(app)
 
-        // The television's section is there in the demo, saying that a television can be tried there.
-        app.tab(.settings).tap()
+        // The television's page is there in the demo, saying that a television can be tried there.
+        openThePage(app, of: "tv")
         let add = app.buttons["アドレスを入力して追加"]
-        scroll(app, to: add)
-        XCTAssertTrue(add.exists, "the demo had no television's section")
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "the demo had no way to add a television")
         XCTAssertTrue(app.staticTexts.matching(labelContains("架空のテレビを追加して試せます")).firstMatch.exists,
-                      "the television's section did not say what the demo has")
+                      "the television's page did not say what the demo has")
+        openTheSettings(app)
         let found = searchForTheDemosTelevision(app)
         let recorder = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.demoHost)).firstMatch
         XCTAssertTrue(recorder.label.contains("使用中"), "the demo's recorder was \(recorder.label)")
@@ -481,11 +483,11 @@ final class DemoModeTests: XCTestCase {
         number.tap()
         app.type("1234", into: number, thenPress: app.buttons["登録する"])
         XCTAssertTrue(app.navigationBars["テレビを追加"].waitForNonExistence(timeout: 20), "the sheet did not close")
+        openThePage(app, of: "tv")
         let connected = formRow(app, "状態", "接続済み")
-        scroll(app, to: connected)
-        XCTAssertTrue(connected.exists, "the demo's television was not said to be connected")
-        XCTAssertTrue(formRow(app, "機種", "KJ-SAMPLE").exists, "the section did not say which television")
-        XCTAssertFalse(app.buttons["アドレスを入力して追加"].exists, "the section still offered to add one")
+        XCTAssertTrue(connected.waitForExistence(timeout: 10), "the demo's television was not said to be connected")
+        XCTAssertTrue(formRow(app, "機種", "KJ-SAMPLE").exists, "the page did not say which television")
+        XCTAssertFalse(app.buttons["アドレスを入力して追加"].exists, "the page still offered to add one")
 
         // What it holds from the start, as the television's.
         app.tab(.reservations).tap()
@@ -551,23 +553,86 @@ final class DemoModeTests: XCTestCase {
 
         // Gone with the demo, and not there when it starts again.
         endTheDemo(app)
-        app.tab(.settings).tap()
-        find(app, add)
-        XCTAssertTrue(add.exists, "the television's section did not go back to adding one")
+        openThePage(app, of: "tv")
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "the television's page did not go back to adding one")
         XCTAssertFalse(formRow(app, "機種", "KJ-SAMPLE").exists, "the demo's television stayed after the demo")
+        openTheSettings(app)
+        let televisionsRow = deviceRow(app, "tv")
+        scrollBack(app, to: televisionsRow)
+        XCTAssertTrue(televisionsRow.label.contains("未登録"), "the television's row was \(televisionsRow.label)")
         // Held back while anything is under way with the recorder in play, as entering the demo is.
         let tryAgain = app.buttons["サンプルデータで試す"]
         scroll(app, to: tryAgain)
         let enabled = expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: tryAgain)
         wait(for: [enabled], timeout: 30)
         tryAgain.tap()
-        // The settings have no strip of their own: the button says the demo is on. An iPad's form reaches it without
-        // a scroll, and the demo's recorder's rows coming in above it then push it out of view.
+        // The settings have no strip of their own: the button says the demo is on. The demo's guide's rows coming in
+        // above it can push it out of view.
         let endDemo = app.buttons["サンプルデータを終了する"]
-        if onAnIPad { scroll(app, to: endDemo) }
+        scroll(app, to: endDemo)
         XCTAssertTrue(endDemo.waitForExistence(timeout: 30), "the demo did not start again: \(tryAgain.debugDescription)")
         let again = searchForTheDemosTelevision(app)
         XCTAssertFalse(again.label.contains("使用中"), "the demo's television was kept for the next demo")
+        app.tab(.guide).tap()
+        endTheDemo(app)
+    }
+
+    /// The settings screen has a row for each device, the same in shape, which says what the device said it is and how
+    /// its link stands, and opens the device's page: the demo's recorder's, connected, its page with its address and
+    /// the mode a reservation starts at; the television's, 未登録 until the demo's television is added and opening the
+    /// way to add one, and once it is added saying so, its page saying what it is.
+    func testEachDevicesRowSaysHowItStandsAndOpensItsPage() {
+        let app = launchWithoutARecorder()
+        startTheDemo(app)
+
+        openTheSettings(app)
+        let recorder = deviceRow(app, "recorder")
+        let television = deviceRow(app, "tv")
+        XCTAssertTrue(recorder.waitForExistence(timeout: 10), "the settings had no recorder's row")
+        XCTAssertTrue(television.exists, "the settings had no television's row")
+        // Once the demo's own connect is over.
+        let connected = expectation(for: NSPredicate(format: "label CONTAINS %@", "Sony-BDZ・接続済み"),
+                                    evaluatedWith: recorder)
+        wait(for: [connected], timeout: 30)
+        XCTAssertTrue(television.label.contains("未登録"), "the television's row was \(television.label)")
+
+        recorder.tap()
+        XCTAssertTrue(page(app, "recorder").waitForExistence(timeout: 10), "the recorder's row opened no page")
+        XCTAssertTrue(app.navigationBars["レコーダー"].exists, "the recorder's page was not called レコーダー")
+        XCTAssertTrue(formRow(app, "状態", "接続済み").waitForExistence(timeout: 10), "the page did not say it was connected")
+        XCTAssertEqual(addressField(app).value as? String, Self.demoHost, "the page did not show the demo's address")
+        let mode = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "既定の録画モード")).firstMatch
+        scroll(app, to: mode)
+        XCTAssertTrue(mode.exists, "the recorder's page had no default recording mode")
+
+        openTheSettings(app)
+        scrollBack(app, to: television)
+        television.tap()
+        XCTAssertTrue(page(app, "tv").waitForExistence(timeout: 10), "the television's row opened no page")
+        XCTAssertTrue(app.navigationBars["テレビ"].exists, "the television's page was not called テレビ")
+        XCTAssertTrue(app.buttons["アドレスを入力して追加"].exists, "the page offered no way to add a television")
+
+        openTheSettings(app)
+        searchForTheDemosTelevision(app).tap()
+        let number = app.textFields["4 桁の番号"]
+        XCTAssertTrue(number.waitForExistence(timeout: 20), "the sheet did not go straight to the number")
+        number.tap()
+        app.type("1234", into: number, thenPress: app.buttons["登録する"])
+        XCTAssertTrue(app.navigationBars["テレビを追加"].waitForNonExistence(timeout: 20), "the sheet did not close")
+        scrollBack(app, to: television)
+        let added = expectation(for: NSPredicate(format: "label CONTAINS %@", "KJ-SAMPLE・接続済み"),
+                                evaluatedWith: television)
+        wait(for: [added], timeout: 20)
+
+        television.tap()
+        XCTAssertTrue(page(app, "tv").waitForExistence(timeout: 10), "the television's row opened no page")
+        XCTAssertTrue(formRow(app, "状態", "接続済み").waitForExistence(timeout: 10), "the page did not say it was connected")
+        XCTAssertTrue(formRow(app, "機種", "KJ-SAMPLE").exists, "the page did not say which television")
+        XCTAssertTrue(formRow(app, "IP アドレス", Self.demoTVHost).exists, "the page did not say the television's address")
+        let remove = app.buttons["テレビを外す"]
+        scroll(app, to: remove)
+        XCTAssertTrue(remove.exists, "the television's page did not offer テレビを外す")
+
         app.tab(.guide).tap()
         endTheDemo(app)
     }
@@ -1051,6 +1116,37 @@ final class DemoModeTests: XCTestCase {
         scroll(app, to: element)
     }
 
+    /// A device's row on the settings screen, which opens its page: `recorder` or `tv`.
+    private func deviceRow(_ app: XCUIApplication, _ device: String) -> XCUIElement {
+        app.buttons["settings-" + device]
+    }
+
+    /// A device's page, `recorder` or `tv`, while it is up.
+    private func page(_ app: XCUIApplication, _ device: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "settings-\(device)-page").firstMatch
+    }
+
+    /// The settings screen itself, from its tab. The tab keeps up a device's page it was left on, which is gone back
+    /// from by its bar's one button.
+    private func openTheSettings(_ app: XCUIApplication) {
+        app.tab(.settings).tap()
+        for title in ["レコーダー", "テレビ"] {
+            let bar = app.navigationBars[title]
+            if bar.waitForExistence(timeout: 1) { bar.buttons.firstMatch.tap() }
+        }
+        XCTAssertTrue(app.navigationBars["設定"].waitForExistence(timeout: 10), "the settings screen did not come up")
+    }
+
+    /// A device's page, `recorder` or `tv`, opened from its row at the top of the settings screen.
+    private func openThePage(_ app: XCUIApplication, of device: String) {
+        openTheSettings(app)
+        let row = deviceRow(app, device)
+        scrollBack(app, to: row)
+        XCTAssertTrue(row.exists, "the settings had no row for the \(device)")
+        row.tap()
+        XCTAssertTrue(page(app, device).waitForExistence(timeout: 10), "the \(device)'s row opened no page")
+    }
+
     /// Presses レコーダーとテレビを探す in the settings, once it can be pressed -- the demo's own connect holds it
     /// back -- and hands back the demo's television's row, which says its model and its address.
     private func searchForTheDemosTelevision(_ app: XCUIApplication) -> XCUIElement {
@@ -1060,8 +1156,8 @@ final class DemoModeTests: XCTestCase {
         let enabled = expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: search)
         wait(for: [enabled], timeout: 30)
         search.tap()
-        // The rows found come under the search's own, which on a short screen -- any iPad's in landscape, a small one's
-        // in portrait -- is below the form's end, where they are not there to find until they have been scrolled to.
+        // The rows found come under the search's own section, which on a short screen can be below the screen's end,
+        // where they are not there to find until they have been scrolled to.
         let found = app.buttons.matching(labelContains(Self.demoTVHost)).firstMatch
         scroll(app, to: found)
         XCTAssertTrue(found.waitForExistence(timeout: 20), "the demo's search did not list its television")

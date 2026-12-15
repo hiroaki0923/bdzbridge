@@ -28,6 +28,13 @@ final class TVWordsTests: XCTestCase {
         XCTAssertEqual(TVSettingsState.addLabel, "アドレスを入力して追加")
     }
 
+    /// The label of the helper's one row in its own section, under its heading, and what the television's row on the
+    /// settings screen says with no television.
+    func testTheHelpersRowAndTheRowWithNoTelevisionSayWhatTheyDo() {
+        XCTAssertEqual(TVSettingsState.helperRegistrationLabel, "登録")
+        XCTAssertEqual(TVSettingsState.noTelevision, "未登録")
+    }
+
     /// What is said under the part with no television: in the demo, that the invented one can be added and goes with
     /// the demo; out of it, the two ways to add one and the number its screen shows.
     func testWhatIsSaidWithNoTelevisionFollowsTheDemo() {

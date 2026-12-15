@@ -13,43 +13,31 @@ struct TVSheetRequest: Identifiable {
     var again = false
 }
 
-/// The television in the settings: a way to add one by its address, and once added, what is known of it and
-/// the ways to reconnect, register again or take it away. A television is found by the search above it; this
-/// is the way in for one the search did not find. In the demo it is the demo's television, which the demo's
+/// The television's page, pushed from its row on the settings screen (`TVSettingsState`, the settings screen's own,
+/// handed on): once one is added, how its link stands and what brings it back, with what went wrong under them; what it
+/// says of itself and the way to what it speaks; its address; the helper's registration; and テレビを外す with its
+/// question. With none, a way to add one by its address: a television is found by the search on the settings screen,
+/// and this is the way in for one the search did not find. In the demo it is the demo's television, which the demo's
 /// search finds and which goes with the demo.
-struct TVSection: View {
+struct TVSettingsScreen: View {
     @Environment(AppModel.self) private var model
-    /// The sheet that adds a television, or registers with it again, asked for. Only set here: the sheet is
-    /// the settings screen's, hung on its form. Hung on this section it was hung on each of the section's rows
-    /// -- a modifier on a group goes to each of its children, and a section in a form hands it on to each of
-    /// its rows -- and with several presenters on the one state the sheet went by itself at the first press,
-    /// and again as a registration turned the section from one form to the other under it.
-    @Binding var sheet: TVSheetRequest?
-    /// What the television says of itself, how the link stands, the helper, and テレビを外す with its question, in
-    /// the part's words.
-    @State private var television: TVSettingsState
+    let television: TVSettingsState
+    /// The sheet that adds a television, or registers with it again, asked for by this page's buttons. Hung on the
+    /// page's form, which stays as the page turns from one form to the other under it as a registration is made or
+    /// the television is taken away. Hung on a section it was hung on each of the section's rows -- a modifier on a
+    /// group goes to each of its children, and a section in a form hands it on to each of its rows -- and with several
+    /// presenters on the one state the sheet went by itself at the first press, and again as a registration turned
+    /// the section from one form to the other under it.
+    @State private var sheet: TVSheetRequest?
     /// Whether the sheet that registers with the helper on the television is up, hung on its own button.
     @State private var registeringHelper = false
 
-    init(model: AppModel, sheet: Binding<TVSheetRequest?>) {
-        _sheet = sheet
-        _television = State(initialValue: TVSettingsState(model: model))
-    }
-
     var body: some View {
-        Group {
+        Form {
             if let tv = model.tv {
                 Section {
-                    if let name = television.productName {
-                        LabeledContent(TVSettingsState.productLabel, value: name)
-                    }
-                    LabeledContent(TVSettingsState.hostLabel, value: tv.host)
                     if let standing = television.standing {
                         LabeledContent(TVSettingsState.standingLabel, value: standing)
-                    }
-                    NavigationLink(TVSettingsState.capabilitiesLabel) { TVCapabilitiesScreen(host: tv.host) }
-                    if let storage = television.storageLine {
-                        LabeledContent(TVSettingsState.storageLabel, value: storage)
                     }
                     if television.offersRegistering {
                         Button(TVSettingsState.registerLabel) {
@@ -59,8 +47,27 @@ struct TVSection: View {
                         Button(TVSettingsState.reconnectLabel) { Task { await television.reconnect() } }
                             .disabled(television.holdsReconnect)
                     }
-                    if television.offersTheHelper {
-                        LabeledContent(TVSettingsState.helperLabel, value: television.helperShown)
+                } footer: {
+                    if let footer = television.footer { Text(footer).foregroundStyle(.red).font(.callout) }
+                }
+
+                Section(TVSettingsState.factsHeading) {
+                    if let name = television.productName {
+                        LabeledContent(TVSettingsState.productLabel, value: name)
+                    }
+                    if let storage = television.storageLine {
+                        LabeledContent(TVSettingsState.storageLabel, value: storage)
+                    }
+                    NavigationLink(TVSettingsState.capabilitiesLabel) { TVCapabilitiesScreen(host: tv.host) }
+                }
+
+                Section(TVSettingsState.linkHeading) {
+                    LabeledContent(TVSettingsState.hostLabel, value: tv.host)
+                }
+
+                if television.offersTheHelper {
+                    Section(TVSettingsState.helperLabel) {
+                        LabeledContent(TVSettingsState.helperRegistrationLabel, value: television.helperShown)
                         if television.helperRegistered {
                             Button(TVSettingsState.forgetHelperLabel, role: .destructive) { television.forgetHelper() }
                         } else {
@@ -68,6 +75,9 @@ struct TVSection: View {
                                 .sheet(isPresented: $registeringHelper) { HelperRegisterSheet(model: model) }
                         }
                     }
+                }
+
+                Section {
                     Button(TVSettingsState.removeLabel, role: .destructive) { Task { await television.remove() } }
                         .disabled(television.holdsRemoving)
                         // On the button, which is where the question then points from on an iPad. Hung on the
@@ -82,20 +92,20 @@ struct TVSection: View {
                         } message: {
                             Text(television.removalMessage)
                         }
-                } header: {
-                    Text(TVSettingsState.heading)
-                } footer: {
-                    if let footer = television.footer { Text(footer).foregroundStyle(.red).font(.callout) }
                 }
             } else {
                 Section {
                     Button(TVSettingsState.addLabel) { sheet = TVSheetRequest(host: "", connectAtOnce: false) }
-                } header: {
-                    Text(TVSettingsState.heading)
                 } footer: {
                     Text(TVSettingsState.noTelevisionFooter(inDemo: model.demo))
                 }
             }
+        }
+        .navigationTitle(TVSettingsState.heading)
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("settings-tv-page")
+        .sheet(item: $sheet) {
+            TVRegisterSheet(model: model, host: $0.host, connectAtOnce: $0.connectAtOnce, again: $0.again)
         }
     }
 }

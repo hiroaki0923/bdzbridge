@@ -69,6 +69,27 @@ final class SettingsWordsTests: XCTestCase {
         XCTAssertEqual(SettingsWords.version(release: "0.2", build: "12"), "0.2 (12)")
     }
 
+    /// The headings of the screen's devices and of its guide, and those of the device pages' sections, which the
+    /// television's page shares with the recorder's; what the recorder's row says with no address; and how a device's
+    /// row joins the model to how the link stands, by a middle dot, with the standing alone where there is no model.
+    func testTheHeadingsAndTheDevicesRowsSayWhatTheyDo() {
+        XCTAssertEqual(SettingsWords.devicesHeading, "機器")
+        XCTAssertEqual(SettingsWords.guideHeading, "番組表")
+        XCTAssertEqual(RecorderSettingsState.factsHeading, "機器の情報")
+        XCTAssertEqual(RecorderSettingsState.linkHeading, "つなぎ方")
+        XCTAssertEqual(RecorderSettingsState.reservingHeading, "録画予約")
+        XCTAssertEqual(TVSettingsState.factsHeading, RecorderSettingsState.factsHeading)
+        XCTAssertEqual(TVSettingsState.linkHeading, RecorderSettingsState.linkHeading)
+        XCTAssertEqual(RecorderSettingsState.notSetUp, "未設定")
+
+        let said = DeviceSummary(product: "Sony-BDZ", standing: "接続済み", troubled: false)
+        XCTAssertEqual(said.lead, "Sony-BDZ・")
+        XCTAssertEqual(said.text, "Sony-BDZ・接続済み")
+        let unsaid = DeviceSummary(standing: "接続していません", troubled: false)
+        XCTAssertEqual(unsaid.lead, "")
+        XCTAssertEqual(unsaid.text, "接続していません")
+    }
+
     /// A found recorder's second line, as its row has always built it: the address, the name it gave and whether it
     /// serves a guide, with the middle dot between.
     func testAFoundRecordersDetailsAreSaidAsTheRowSaidThem() throws {

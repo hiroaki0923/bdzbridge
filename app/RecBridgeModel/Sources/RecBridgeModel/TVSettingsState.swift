@@ -2,10 +2,10 @@ import Foundation
 import Observation
 import RecorderKit
 
-/// The television's part of the settings as the reader works it, once one is added: what the television says of
-/// itself, how its link stands and what is offered to bring it back, the helper's registration, and テレビを外す with
-/// its question; with none, the way to add one. The screen lays it out in the part's words, and hands this what is
-/// pressed.
+/// The television's part of the settings as the reader works it: its row on the settings screen, and on its own page,
+/// once one is added, what the television says of itself, how its link stands and what is offered to bring it back,
+/// the helper's registration, and テレビを外す with its question; with none, the way to add one. The screen lays it out
+/// in the part's words, and hands this what is pressed.
 @MainActor
 @Observable
 public final class TVSettingsState {
@@ -23,10 +23,13 @@ public final class TVSettingsState {
 
     // MARK: - the part's words
 
-    /// The section's heading, the labels of what the television says of itself and of how its link stands, the way to
-    /// what it speaks, and the buttons. Where the recorder's part has the same label or button in the same place, the
-    /// word is the recorder's part's.
+    /// What the part is called -- its row's label and its page's title, or its section's heading --, the headings of
+    /// what the television says of itself and of how it is reached, the labels of those and of how its link stands,
+    /// the way to what it speaks, and the buttons. Where the recorder's part has the same heading, label or button in
+    /// the same place, the word is the recorder's part's.
     public static let heading = "テレビ"
+    public static let factsHeading = RecorderSettingsState.factsHeading
+    public static let linkHeading = RecorderSettingsState.linkHeading
     public static let productLabel = RecorderSettingsState.productLabel
     public static let hostLabel = RecorderSettingsState.hostLabel
     public static let standingLabel = RecorderSettingsState.standingLabel
@@ -34,13 +37,19 @@ public final class TVSettingsState {
     public static let storageLabel = "USB ハードディスク"
     public static let registerLabel = "登録する"
     public static let reconnectLabel = RecorderSettingsState.reconnectLabel
-    public static let helperLabel = "番組表（ヘルパー）"
     public static let forgetHelperLabel = "ヘルパーの登録を解除"
     public static let registerHelperLabel = "ヘルパーに登録"
     public static let removeLabel = "テレビを外す"
 
-    /// With no television, the way to add one by its address.
+    /// The helper's part: what it is called, the heading of its section or the label of its one row among the
+    /// television's others, and the label of that row in its own section, which says whether the app holds a
+    /// registration with it (`helperShown`).
+    public static let helperLabel = "番組表（ヘルパー）"
+    public static let helperRegistrationLabel = "登録"
+
+    /// With no television, the way to add one by its address, and what its row says.
     public static let addLabel = "アドレスを入力して追加"
+    public static let noTelevision = "未登録"
 
     /// What is said under the part with no television: in the demo, that the invented one can be added and goes with
     /// the demo.
@@ -70,6 +79,14 @@ public final class TVSettingsState {
     /// 状態: how the link to the television stands, in the words the recorder's part uses for its own.
     public var standing: String? {
         model.tv.map { $0.session.standing(needsPairing: needsPairing) }
+    }
+
+    /// What the television's row on the settings screen says, as the recorder's says its own: the model it said it is
+    /// and how the link stands; how the link stands alone until it has said; 未登録 with no television. Drawn as a
+    /// problem while anything is said under 状態 (`footer`).
+    public var summary: DeviceSummary {
+        guard let standing else { return DeviceSummary(standing: Self.noTelevision, troubled: footer != nil) }
+        return DeviceSummary(product: productName, standing: standing, troubled: footer != nil)
     }
 
     /// 登録する, for a television that answers but wants the app registered with it again: nothing can be asked of it
@@ -137,7 +154,7 @@ public final class TVSettingsState {
     }
 
     /// 外す, under the question: handed the count the question gave, so that nothing is taken away over another. Why
-    /// it could not be taken away is said under the section (`footer`).
+    /// it could not be taken away is said with what went wrong with the television (`footer`).
     public func confirmRemoving() async {
         asksToRemove = false
         _ = await model.takeTheTelevisionAway(counted: waiting)
