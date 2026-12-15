@@ -71,7 +71,6 @@
 		140BAB2703B93797DA4E1F5A /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreen.swift; sourceTree = "<group>"; };
 		18D1A2BAF39645C71E580656 /* RecorderRulesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderRulesScreen.swift; sourceTree = "<group>"; };
 		259E325C2D165A03538F3DC2 /* ReservationsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationsScreen.swift; sourceTree = "<group>"; };
-		2D4AEFAFFC54143AC68C842F /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		320A5AF47092867E2DBFE5F0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		386A018603072D6E7B4D2AB0 /* BackgroundWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundWork.swift; sourceTree = "<group>"; };
 		3E2B3A524A5DCB6F5D6D7972 /* KeychainTVHelperToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainTVHelperToken.swift; sourceTree = "<group>"; };
@@ -110,6 +109,7 @@
 		FB445B0514CC4F3C6F6EAA8C /* SealedKeychainItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SealedKeychainItem.swift; sourceTree = "<group>"; };
 		FDC3378573C0E6786524BF24 /* TVCredentialStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVCredentialStoreTests.swift; sourceTree = "<group>"; };
 		FFEDC7D113B8848892DE42BF /* GuideGridColumnsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideGridColumnsTests.swift; sourceTree = "<group>"; };
+		"TEMP_80378268-C9D7-45E5-88B6-64BE518FF3D1" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -210,15 +210,14 @@
 				69201C23D2B95EE0694B2806 /* BDBridgeTests */,
 				476E5E9AC547F92EA5FCBE5F /* BDBridgeUITests */,
 				778AC710C9354BC4AAFA7639 /* Packages */,
-				2D4AEFAFFC54143AC68C842F /* Signing.xcconfig */,
 				9963B533BD40C8FC50258665 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		"TEMP_B05D29CD-00D0-4AFC-AD3B-221777C254A0" /* app */ = {
+		"TEMP_282D326E-919D-4991-B36E-6ADCE929602F" /* app */ = {
 			isa = PBXGroup;
 			children = (
-				2D4AEFAFFC54143AC68C842F /* Signing.xcconfig */,
+				"TEMP_80378268-C9D7-45E5-88B6-64BE518FF3D1" /* Signing.xcconfig */,
 			);
 			path = app;
 			sourceTree = "<group>";
@@ -290,7 +289,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					6D9214599971A0A668FA877A = {
 						TestTargetID = D8A9962A19B4D1E87D4A6025;
@@ -412,7 +411,7 @@
 /* Begin XCBuildConfiguration section */
 		3302A777A8E9B78D96BE3B34 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 2D4AEFAFFC54143AC68C842F /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_80378268-C9D7-45E5-88B6-64BE518FF3D1" /* Signing.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -431,7 +430,7 @@
 		};
 		4F49730056773410B5EA4D11 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 2D4AEFAFFC54143AC68C842F /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_80378268-C9D7-45E5-88B6-64BE518FF3D1" /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -516,7 +515,7 @@
 		};
 		8491E96C8EB2CD294FBC1CE5 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 2D4AEFAFFC54143AC68C842F /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_80378268-C9D7-45E5-88B6-64BE518FF3D1" /* Signing.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -535,7 +534,7 @@
 		};
 		A9F2CEDF28D90673C3FB8AF6 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 2D4AEFAFFC54143AC68C842F /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_80378268-C9D7-45E5-88B6-64BE518FF3D1" /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -613,7 +612,7 @@
 		};
 		C2DBC62B54C20EF95977DE6B /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 2D4AEFAFFC54143AC68C842F /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_80378268-C9D7-45E5-88B6-64BE518FF3D1" /* Signing.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -632,7 +631,7 @@
 		};
 		F01ACEB24B7E4EF25DEBE7D5 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 2D4AEFAFFC54143AC68C842F /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_80378268-C9D7-45E5-88B6-64BE518FF3D1" /* Signing.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
