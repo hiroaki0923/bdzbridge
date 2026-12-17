@@ -3042,6 +3042,23 @@ extension TVDriverTests {
         XCTAssertTrue(forbidden.driver.facts.needsPairing, "a key refused for the cookie did not ask for the registration")
     }
 
+    /// A television that takes a key at neither place it may (`ScalarClient.keyPaths`) is sent the key at both, and
+    /// the result says that it cannot take a key so, in a sentence of its own: on the line too, with no
+    /// registration asked for and the television not lost.
+    func testATelevisionThatTakesAKeyAtNeitherPlaceIsSaidToBeUnableTo() async throws {
+        let bench = await attached()
+        await bench.television.turn("active")
+        await bench.television.takesNoKeys()
+        let before = await bench.gate.asked.count
+
+        let cannot = "このテレビは、RecBridge が使う方式でのリモコンの操作に対応していません"
+        expectEqual(await bench.driver.press(try Self.remoteKey("Home")), .notDone(cannot))
+        expectEqual(Array(await bench.gate.asked.dropFirst(before)), ["getPowerStatus", "X_SendIRCC", "X_SendIRCC"])
+        XCTAssertEqual(bench.world.problem, cannot)
+        XCTAssertFalse(bench.driver.facts.needsPairing, "a key at no place asked for the registration")
+        XCTAssertFalse(bench.link.session.unreachable, "a key at no place lost the television")
+    }
+
     // MARK: the power, read quietly
 
     /// The power read for a screen, by what `getPowerStatus` says, with no cookie: on for `active`, standby for
@@ -3131,7 +3148,7 @@ extension TVDriverTests {
 /// Stands between a link and an invented television, for a test that needs something to happen at one method:
 /// no answer to it from then on, or something done first -- a row taken off the television between the read and
 /// the delete. What was asked is put down by its method, in order, whether or not it was passed on; a key of the
-/// remote, which is no JSON-RPC, by its action, `X_SendIRCC`.
+/// remote, which is no JSON-RPC, by its action, `X_SendIRCC`, at whichever place it was sent to.
 actor TVGate: HTTPTransport {
     private let television: DemoTV
     private(set) var asked: [String] = []
@@ -3159,7 +3176,7 @@ actor TVGate: HTTPTransport {
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let object = (try? JSONSerialization.jsonObject(with: request.body ?? Data())) as? [String: Any]
-        let method = request.url.path == "/sony/ircc" ? "X_SendIRCC" : object?["method"] as? String ?? ""
+        let method = request.url.path.lowercased() == "/sony/ircc" ? "X_SendIRCC" : object?["method"] as? String ?? ""
         asked.append(method)
         versions.append("\(method) \(object?["version"] as? String ?? "")")
         await first[method]?()

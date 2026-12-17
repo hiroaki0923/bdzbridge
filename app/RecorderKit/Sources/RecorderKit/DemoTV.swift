@@ -40,6 +40,8 @@ public actor DemoTV: HTTPTransport {
     private var made: Set<String> = []
     /// The stations it receives, in the order they were put: none until a test puts some.
     public private(set) var stations: [Station] = []
+    /// Where it takes a key of its remote, nil where it takes none (`init(older:)`, `takesNoKeys`).
+    private var keyPath: String?
     /// The highest number anything it has held was listed under, a reminder included. What it makes is
     /// numbered one above, so a number is never given twice, whatever was deleted in between: a real one's
     /// ids were seen only to grow.
@@ -69,11 +71,14 @@ public actor DemoTV: HTTPTransport {
     ///
     /// `older` makes it a television of the 2014 sets' kind: it has the methods those list, in their versions -- no
     /// `getStorageList` at all, the recording service in 1.0 alone -- and answers any other as a 2015 set was seen
-    /// to: error 12 to a method it has in no version, and 14 to one it has in another version (`unknown`).
+    /// to: error 12 to a method it has in no version, and 14 to one it has in another version (`unknown`). It takes
+    /// the keys of its remote at `/sony/IRCC`, and answers 404 at `/sony/ircc`, as a 2014 set was reported to; a
+    /// newer one takes them at `/sony/ircc`, and answers 404 at the other (`keyPath`).
     public init(power: String = "standby", mac: String = DemoTV.mac, stations: [Station] = [],
                 holding: [Schedule] = [], titles: [Programme: String] = [:], recordings: [Recording] = [],
                 diskMB: Int = 1000, older: Bool = false) {
         self.older = older
+        keyPath = older ? "/sony/IRCC" : "/sony/ircc"
         self.power = power
         self.mac = mac
         self.stations = stations
@@ -102,6 +107,8 @@ public actor DemoTV: HTTPTransport {
     public func becomeAnother(mac: String) { self.mac = mac }
     /// Is switched on with its remote, or off: `active` or `standby` from now on.
     public func turn(_ power: String) { self.power = power }
+    /// Takes no key of its remote from now on: 404 at either place a key is sent to, as at the one it has not.
+    public func takesNoKeys() { keyPath = nil }
     /// Has the disk it records to taken away from now on, or put back. Without it the disk is said as a real
     /// one was seen to say it, and a create is answered with the invented error and makes nothing: no real
     /// one has been sent a create with its disk away -- the official app does not send one -- so a client
@@ -461,7 +468,14 @@ public actor DemoTV: HTTPTransport {
     }
 
     public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
-        if request.url.path == "/sony/ircc" { return try ircc(request) }
+        if request.url.path.lowercased() == "/sony/ircc" {
+            // At a place it does not take keys at, nothing is pressed and nothing is put down.
+            guard request.url.path == keyPath else {
+                if silent { throw RecorderError.transport("The request timed out.") }
+                return HTTPResponse(statusCode: 404)
+            }
+            return try ircc(request)
+        }
         let object = (try? JSONSerialization.jsonObject(with: request.body ?? Data())) as? [String: Any] ?? [:]
         let method = object["method"] as? String ?? ""
         let id = object["id"] as? Int ?? 0
@@ -998,13 +1012,13 @@ public actor DemoTV: HTTPTransport {
             .base64EncodedString())
     }
 
-    /// A key pressed, `X_SendIRCC` posted to `/sony/ircc`, as a real one was seen to answer one: refused with a
-    /// bare 403 with no cookie, or one it did not give, and taken with an empty `X_SendIRCCResponse` with its own.
-    /// It is put down in `calls` by the name its list gives the code, `?` for a code it does not list, beside
-    /// whether a cookie or a PIN came. The power key turns its power over, from standby to active and back; every
-    /// other key it takes changes nothing, in standby as well, as a real one took `VolumeUp` and `Home` there.
-    /// A request that is not the action, or a code it does not list, is turned down with a fault carrying the
-    /// invented error: what a real one answers either has not been seen.
+    /// A key pressed, `X_SendIRCC` posted where it takes keys (`keyPath`), as a real one was seen to answer one:
+    /// refused with a bare 403 with no cookie, or one it did not give, and taken with an empty `X_SendIRCCResponse`
+    /// with its own. It is put down in `calls` by the name its list gives the code, `?` for a code it does not
+    /// list, beside whether a cookie or a PIN came. The power key turns its power over, from standby to active and
+    /// back; every other key it takes changes nothing, in standby as well, as a real one took `VolumeUp` and `Home`
+    /// there. A request that is not the action, or a code it does not list, is turned down with a fault carrying
+    /// the invented error: what a real one answers either has not been seen.
     private func ircc(_ request: HTTPRequest) throws -> HTTPResponse {
         let sent = try? XmlNode.parse(request.body ?? Data())
         let code = sent?.firstDescendantText("IRCCCode")

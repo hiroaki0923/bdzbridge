@@ -57,7 +57,8 @@ public enum ScalarError: Error, Equatable, Sendable {
     /// The saved address is not one a URL can be built on, so nothing was sent.
     case badAddress(host: String)
     /// An HTTP status other than the 200 every answer comes with, errors included. 401 is the registration's
-    /// call for a PIN, 403 a request that needs a registration and carried none that works.
+    /// call for a PIN, 403 a request that needs a registration and carried none that works. A 404 to a key, at
+    /// both places a television takes one (`ScalarClient.keyPaths`), is a television that has no such place.
     case http(status: Int, method: String)
     /// The method's own error, `{"error": [code, message]}`, with the method and the version it came from:
     /// the same code means different things in different methods.
@@ -88,6 +89,8 @@ public enum ScalarError: Error, Equatable, Sendable {
         case .badAddress: .badAddress
         case .http(401, _), .http(403, _), .notRegistered: .needsPairing
         case .http(503, _): .busy
+        // No place to take a key at, as error 12 is no method: every key would get the same answer.
+        case .http(404, "X_SendIRCC"): .deviceCannot(reason: explanation)
         case .rpc(_, _, 40005, _): .needsPower
         case .rpc(_, _, 41222, _): .alreadyThere
         case .rpc(_, _, 41200, _), .rpc(_, _, 41001, _): .unknownItem
@@ -105,6 +108,8 @@ public enum ScalarError: Error, Equatable, Sendable {
         case .badAddress(let host): "「\(host)」はテレビのアドレスとして使えません"
         case .http(401, _), .http(403, _), .notRegistered:
             "テレビへの登録が必要です。設定の「テレビ」から登録してください"
+        case .http(404, "X_SendIRCC"):
+            "このテレビは、RecBridge が使う方式での\(Self.feature(of: "X_SendIRCC", version: "1"))に対応していません"
         case .http(let status, let method): "テレビが HTTP \(status) を返しました (\(method))"
         case .rpc(_, _, 40005, _): "テレビの電源が入っていないため、操作できませんでした"
         case .rpc(_, _, 41020, _): "録画用の USB HDD が見つかりません"
@@ -133,8 +138,9 @@ extension ScalarError {
 }
 
 extension ScalarError {
-    /// What a method does, in words for a sentence about a television that does not have it. One with no words
-    /// of its own is named in brackets, with the space that goes between its letters and the kana after them.
+    /// What a method does, or the action that presses a key, in words for a sentence about a television that does
+    /// not have it. One with no words of its own is named in brackets, with the space that goes between its letters
+    /// and the kana after them.
     static func feature(of method: String, version: String) -> String {
         switch method {
         case "getScheduleList": "予約一覧の読み取り"
@@ -147,6 +153,7 @@ extension ScalarError {
         case "setDeleteProtection": "録画の保護"
         case "getRecordingStatus": "録画中かどうかの確認"
         case "getStorageList": "USB HDD の確認"
+        case "X_SendIRCC": "リモコンの操作"
         default: "操作 (\(method)) "
         }
     }
@@ -918,16 +925,31 @@ public actor ScalarClient {
     /// The service a key is sent to: Sony's IRCC, on the same port as the control API.
     static let irccService = "urn:schemas-sony-com:service:IRCC:1"
 
+    /// The two places a television has been seen to take a key at, in the order they are tried: `/sony/ircc`,
+    /// the one Sony documents, where a 2022 set's description puts its IRCC service and where it takes keys; and
+    /// `/sony/IRCC`, where a 2014 set was reported to take them, answering 404 at the other. Another set was
+    /// reported the other way round, 404 at `/sony/IRCC`. Neither is right for every set, so which one a
+    /// television has is learned (`keyPath`).
+    static let keyPaths = ["/sony/ircc", "/sony/IRCC"]
+
+    /// Which of `keyPaths` this television takes a key at, once known: the one that answered a key with anything
+    /// but 404 -- a 403, a 401, a fault and a 200 alike, for the place is there. Kept for this client, as the
+    /// versions it speaks are (`speaks`), so that every key after it goes there alone, whatever it is answered.
+    private var keyPath: String?
+
     /// Presses one key of the remote, by its code as the list gave it (`TVRemoteKey.code`): a SOAP `X_SendIRCC`
-    /// with the code as its one argument, `IRCCCode`, posted to `/sony/ircc` with the registration's cookie,
-    /// through the same queue as every other request. Sony's own app sent a key so and was answered with an
-    /// empty `X_SendIRCCResponse`, which is the one answer taken for a key pressed. Nothing is sent a second time
-    /// for silence: the first may have arrived, and a key pressed twice is pressed twice.
+    /// with the code as its one argument, `IRCCCode`, posted with the registration's cookie to the place this
+    /// television takes a key at (`ircc`), through the same queue as every other request. Sony's own app sent a
+    /// key so and was answered with an empty `X_SendIRCCResponse`, which is the one answer taken for a key
+    /// pressed. Nothing is sent a second time for silence: the first may have arrived, and a key pressed twice is
+    /// pressed twice.
     ///
     /// What else comes back is read as every request's is: silence as silence; 401, and a 403 after the one
     /// sending again that a newer cookie gets (`sendingTheCookie`), as the registration wanted; a 503 as busy.
-    /// Then a UPnP fault with its code, at whatever status, as the key turned down (`ScalarError.fault`); any
-    /// other status as that status; and a 200 that is not the action's answer as an answer that cannot be read.
+    /// Then a UPnP fault with its code, at whatever status, as the key turned down (`ScalarError.fault`); a 404,
+    /// which comes back only from both places or from the one kept, as a television that has no such place
+    /// (`ScalarError.failure`); any other status as that status; and a 200 that is not the action's answer as an
+    /// answer that cannot be read.
     public func sendKey(_ code: String) async throws {
         try await sendKey(code, withTheCookie: true)
     }
@@ -941,9 +963,28 @@ public actor ScalarClient {
         try Self.keyPressed(response)
     }
 
-    /// The request that presses a key: the envelope Sony's example gives, with the headers its own app sent.
+    /// The request that presses a key, at the place this television takes it (`keyPath`). While that is not known,
+    /// it goes to the first of `keyPaths`, and only where that answers 404 the same request goes once to the other:
+    /// a 404 pressed nothing, so no key is pressed twice. Silence at the first sends nothing to the second. The
+    /// place that answered anything but 404 is kept. Where both answered 404 nothing is kept, the second's answer
+    /// is handed back, and the next key tries both again.
     private func ircc(_ code: String, cookie: String?) async throws -> HTTPResponse {
-        guard let url = RecorderAddress.url(host: host, port: 80, path: "/sony/ircc") else {
+        if let keyPath { return try await ircc(code, cookie: cookie, at: keyPath) }
+        var response = HTTPResponse(statusCode: 404)
+        for path in Self.keyPaths {
+            response = try await ircc(code, cookie: cookie, at: path)
+            if response.statusCode != 404 {
+                keyPath = path
+                break
+            }
+        }
+        return response
+    }
+
+    /// The request that presses a key at `path`: the envelope Sony's example gives, with the headers its own app
+    /// sent.
+    private func ircc(_ code: String, cookie: String?, at path: String) async throws -> HTTPResponse {
+        guard let url = RecorderAddress.url(host: host, port: 80, path: path) else {
             throw ScalarError.badAddress(host: host)
         }
         var headers = ["Content-Type": "text/xml; charset=UTF-8",
