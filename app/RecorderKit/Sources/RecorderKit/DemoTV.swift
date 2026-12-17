@@ -592,10 +592,12 @@ public actor DemoTV: HTTPTransport {
     ]
 
     /// What an older one speaks, as a 2014 set lists it: no `getStorageList`, the recording service in 1.0 alone,
-    /// and the recordings' list in 1.0 and 1.2. No `getRemoteControllerInfo` either, so that it lists no keys:
-    /// whether a set of that kind lists them has not been seen.
+    /// and the recordings' list in 1.0 and 1.2. It lists its remote's keys with `getRemoteControllerInfo` 1.0, as a
+    /// newer one does: a 2014 set was reported to have keys to press on the app's remote, which offers only the
+    /// keys a television lists.
     private static let olderSpeaks: [String: [(method: String, version: String)]] = [
-        "system": [("getPowerStatus", "1.0"), ("getInterfaceInformation", "1.0"), ("getSystemSupportedFunction", "1.0")],
+        "system": [("getPowerStatus", "1.0"), ("getInterfaceInformation", "1.0"), ("getSystemSupportedFunction", "1.0"),
+                   ("getRemoteControllerInfo", "1.0")],
         "recording": [("getRecordingStatus", "1.0"), ("getConflictScheduleList", "1.0"), ("getScheduleList", "1.0"),
                       ("deleteSchedule", "1.0"), ("addSchedule", "1.0")],
         "avContent": [("deleteContent", "1.0"), ("setDeleteProtection", "1.0"), ("getContentCount", "1.0"),

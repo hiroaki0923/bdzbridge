@@ -3059,6 +3059,33 @@ extension TVDriverTests {
         XCTAssertFalse(bench.link.session.unreachable, "a key at no place lost the television")
     }
 
+    /// The case of a 2014 set's report, end to end: an older set, which lists its keys and takes them at
+    /// `/sony/IRCC`, answering 404 at `/sony/ircc`. Attached, its keys are read; switched on, a key pressed is taken
+    /// by two requests -- the 404, then the same at the other place -- after the read of the power, and the next key
+    /// by one, there alone.
+    func testAnOlderSetTakesAKeyAtTheOtherPlaceAndTheNextGoesStraightThere() async throws {
+        let television = DemoTV(older: true)
+        let (link, driver, world) = makeLink(television, await registered(with: television))
+        let line = StubTransport { request, _ in try await television.send(request) }
+        world.devices[Stub.host] = line
+        await link.connect()
+        XCTAssertTrue(link.session.connected, world.problem ?? "no reason given")
+        XCTAssertEqual(driver.facts.remoteKeys, DemoTV.remoteKeys, "the older set's keys were not read at its attach")
+        await television.turn("active")
+        let before = await line.requests.count
+        let pressedBefore = await television.calls.count
+
+        expectEqual(await driver.press(try Self.remoteKey("Home")), .pressed)
+        expectEqual(await driver.press(try Self.remoteKey("VolumeUp")), .pressed)
+
+        expectEqual(await line.requests.dropFirst(before).map(\.url.path),
+                    ["/sony/system", "/sony/ircc", "/sony/IRCC", "/sony/IRCC"])
+        expectEqual(Array(await television.calls.dropFirst(pressedBefore)), [
+            "getPowerStatus cookie=no pin=no", "X_SendIRCC Home cookie=yes pin=no", "X_SendIRCC VolumeUp cookie=yes pin=no",
+        ], "the 404 pressed a key, or a key was pressed twice")
+        XCTAssertNil(world.problem)
+    }
+
     // MARK: the power, read quietly
 
     /// The power read for a screen, by what `getPowerStatus` says, with no cookie: on for `active`, standby for

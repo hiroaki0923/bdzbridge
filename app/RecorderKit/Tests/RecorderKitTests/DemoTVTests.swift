@@ -585,7 +585,8 @@ extension DemoTVTests {
     ]
 
     /// It lists the 53 keys of Sony's own app's remote and the power key, with no cookie and with one alike, each
-    /// with a code of its own in the shape of Sony's: thirteen bytes, the last of them 3. An older one lists none.
+    /// with a code of its own in the shape of Sony's: thirteen bytes, the last of them 3. An older one lists the
+    /// same.
     func testItListsTheKeysOfSonysAppsRemoteAndItsPowerKey() async throws {
         let (_, tv) = await television()
         let bare = try await tv.remoteKeys()
@@ -603,8 +604,10 @@ extension DemoTVTests {
         }
 
         let (_, older) = await television(DemoTV(older: true))
-        let refused = await failure { _ = try await older.remoteKeys() }
-        guard case .deviceCannot? = refused else { return XCTFail("an older one listed keys: \(String(describing: refused))") }
+        let olderBare = try await older.remoteKeys()
+        let olderWithTheCookie = try await older.remoteKeys(withTheCookie: true)
+        XCTAssertEqual(olderBare, DemoTV.remoteKeys, "an older one did not list its keys")
+        XCTAssertEqual(olderWithTheCookie, olderBare)
     }
 
     /// A key is taken with the cookie it gave and refused with a bare 403 with none, or with one it did not give.
