@@ -5,10 +5,12 @@ import XCTest
 final class TVCapabilitiesTests: XCTestCase {
 
     /// An older television: the recording service in version 1.0 alone, an avContent it does not have, and an
-    /// accessControl that answers an error. Nothing it is asked needs a registration.
+    /// accessControl that answers an error. It serves no description, and answers a GET with 405 where it takes keys
+    /// and 404 elsewhere. Nothing it is asked needs a registration.
     private func anOlderTelevision() -> StubTransport {
         StubTransport { request, _ in
             XCTAssertNil(request.headers["Cookie"], "a registration was sent")
+            if request.method == "GET" { return HTTPResponse(statusCode: request.url.path == "/sony/IRCC" ? 405 : 404) }
             let object = try JSONSerialization.jsonObject(with: request.body ?? Data()) as? [String: Any] ?? [:]
             let service = String(request.url.path.dropFirst("/sony/".count))
             switch (service, object["method"] as? String ?? "") {
@@ -54,6 +56,8 @@ final class TVCapabilitiesTests: XCTestCase {
             電源: 読めませんでした（エラー 12）
             録画の状態: 読めませんでした（エラー 12）
             Wake-on-LAN の MAC: 読めませんでした（エラー 12）
+            リモコンの送り先（機器の説明）: 読めませんでした（HTTP 404）
+            リモコンの送り先の応答: /sony/ircc → 404、/sony/IRCC → 405
 
             system 1.0
               getPowerStatus 1.0 () → ({"status":"string"})
@@ -77,6 +81,7 @@ final class TVCapabilitiesTests: XCTestCase {
         XCTAssertNil(capabilities.model)
         XCTAssertTrue(capabilities.services.allSatisfy { $0.failure != nil })
         XCTAssertTrue(capabilities.report(app: "x").contains("機種: 読めませんでした"))
+        XCTAssertEqual(capabilities.keyPlaces, ["/sony/ircc → 応答なし", "/sony/IRCC → 応答なし"])
     }
 
     func testTheDemosTelevisionSaysWhatTheAppSpeaksToIt() async throws {
@@ -88,6 +93,70 @@ final class TVCapabilitiesTests: XCTestCase {
         XCTAssertEqual(recording.versions, ["1.0", "1.1", "1.2"])
         let sent = Set(capabilities.services.flatMap(\.methods).map(\.name))
         XCTAssertEqual(sent, TVCapabilities.methodsSent, "the demo says it speaks every method the app sends")
+    }
+
+    /// Where the keys go, read with no cookie where the app holds a registration as well: the description, and a
+    /// GET of each place a key is sent to. A newer set names `/sony/ircc` and answers a GET there with 405; an older
+    /// one names `/sony/IRCC`, and answers so there; one that takes no keys lists no IRCC service and answers 404 at
+    /// both. Nothing else of the description is in the report, and no key is pressed.
+    func testWhereTheKeysGoIsReadWithNoCookieByTheDescriptionAndAGetOfEachPlace() async throws {
+        let none = DemoTV()
+        await none.takesNoKeys()
+        let cases: [(String, DemoTV, String, [String])] = [
+            ("newer", DemoTV(), "/sony/ircc", ["/sony/ircc → 405", "/sony/IRCC → 404"]),
+            ("older", DemoTV(older: true), "/sony/IRCC", ["/sony/ircc → 404", "/sony/IRCC → 405"]),
+            ("none", none, "IRCC のサービスが載っていません", ["/sony/ircc → 404", "/sony/IRCC → 404"]),
+        ]
+        for (name, television, described, answered) in cases {
+            await television.knows("BDBridge:test", cookie: "kept")
+            let transport = StubTransport { request, _ in try await television.send(request) }
+            let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept",
+                                                                cookieReceived: Date(), cookieMaxAge: 1_209_600))
+            let capabilities = await ScalarClient(host: Stub.host, transport: transport, credentials: credentials)
+                .capabilities()
+            XCTAssertEqual(capabilities.keysGo, described, name)
+            XCTAssertEqual(capabilities.keyPlaces, answered, name)
+            let report = capabilities.report(app: "x")
+            XCTAssertTrue(report.contains("リモコンの送り先（機器の説明）: \(described)\n"), report)
+            XCTAssertTrue(report.contains("リモコンの送り先の応答: \(answered.joined(separator: "、"))\n"), report)
+            for secret in ["uuid:", "f84e1700000a", "BRAVIA", "IRCCSCPD", Stub.host] {
+                XCTAssertFalse(report.contains(secret), "\(name): \(secret) is in the report")
+            }
+            let gets = await transport.requests.filter { $0.method == "GET" }
+            XCTAssertEqual(gets.map(\.url.path), [TVCapabilities.descriptionPath] + ScalarClient.keyPaths, name)
+            XCTAssertEqual(gets.compactMap { $0.headers["Cookie"] }, [], "\(name): a GET carried the cookie")
+            let calls = await television.calls
+            XCTAssertFalse(calls.contains { $0.hasPrefix("X_SendIRCC") }, "\(name): a key was pressed")
+        }
+    }
+
+    /// What a description says of where a key goes: the path of its IRCC service's `controlURL` alone, found among
+    /// other services and with no host, whatever the description names; or why it says none.
+    func testADescriptionIsReadForThePathOfItsIRCCServiceAlone() {
+        func described(_ services: String) -> HTTPResponse {
+            HTTPResponse(statusCode: 200, body: Data((
+                #"<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device>"#
+                    + "<friendlyName>見せてはならない名前</friendlyName>"
+                    + "<UDN>uuid:00000000-0000-1010-8000-f84e17000000</UDN>"
+                    + "<serviceList>\(services)</serviceList></device></root>").utf8))
+        }
+        let other = "<service><serviceType>urn:schemas-sony-com:service:ScalarWebAPI:1</serviceType>"
+            + "<controlURL>/sony/other</controlURL></service>"
+        let ircc = { (control: String) in
+            "<service><serviceType> urn:schemas-sony-com:service:IRCC:1 </serviceType>"
+                + "<controlURL>\(control)</controlURL></service>"
+        }
+        XCTAssertEqual(TVCapabilities.keyPlace(in: described(other + ircc("/sony/IRCC"))), "/sony/IRCC")
+        XCTAssertEqual(TVCapabilities.keyPlace(in: described(ircc("http://\(Stub.host):80/sony/ircc"))), "/sony/ircc",
+                       "the host was kept")
+        XCTAssertEqual(TVCapabilities.keyPlace(in: described(ircc("/sony/番組"))), "/sony/…")
+        XCTAssertEqual(TVCapabilities.keyPlace(in: described(ircc("/sony/ircc?id=見せない"))), "/sony/ircc")
+        XCTAssertEqual(TVCapabilities.keyPlace(in: described(ircc(""))), "(空)")
+        XCTAssertEqual(TVCapabilities.keyPlace(in: described(ircc("http://\(Stub.host):80"))), "(空)")
+        XCTAssertEqual(TVCapabilities.keyPlace(in: described(other)), "IRCC のサービスが載っていません")
+        XCTAssertEqual(TVCapabilities.keyPlace(in: HTTPResponse(statusCode: 200, body: Data("OK".utf8))),
+                       "読めませんでした（XML ではありません）")
+        XCTAssertEqual(TVCapabilities.keyPlace(in: HTTPResponse(statusCode: 404)), "読めませんでした（HTTP 404）")
     }
 }
 

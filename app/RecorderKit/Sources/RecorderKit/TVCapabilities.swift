@@ -11,6 +11,10 @@ import Foundation
 /// the app holds a registration for the television, the reads the app makes are tried with it too, in each version
 /// the app may send them in (`Trial`). Reads alone: nothing is made, changed or lit, and nothing of what the rows
 /// say is in the report, only what they are made of.
+///
+/// Where its keys go is read as well, with no registration: what its description names, and what a GET of each
+/// place a key is sent to is answered with (`keysGo`, `keyPlaces`). A television takes them at one of two
+/// spellings, and which one is learned only by pressing a key (`ScalarClient.keyPaths`).
 public struct TVCapabilities: Sendable, Equatable {
     public struct Method: Sendable, Equatable {
         public var name: String
@@ -51,9 +55,18 @@ public struct TVCapabilities: Sendable, Equatable {
     /// Whether `getSystemSupportedFunction` gives a MAC to wake it by, which the app also knows it again by: said
     /// as there or not, never the MAC.
     public var wakeOnLAN: String?
+    /// Where the television's description (`descriptionPath`) says a key of its remote goes: the path of its IRCC
+    /// service's `controlURL`, and nothing else of the description; or why that could not be read.
+    public var keysGo: String?
+    /// What a GET of each place a key is sent to (`ScalarClient.keyPaths`) was answered with, by its status alone,
+    /// as `/sony/ircc → 405`.
+    public var keyPlaces: [String] = []
     public var services: [Service]
     /// The reads tried with the registration, nil where the app holds none for the television.
     public var trials: [Trial]?
+
+    /// Where a television serves its description, which lists its IRCC service among others.
+    public static let descriptionPath = "/sony/webapi/ssdp/dd.xml"
 
     /// The services asked of: those the app sends to.
     public static let servicesAsked = ["system", "recording", "avContent", "accessControl"]
@@ -70,12 +83,14 @@ public struct TVCapabilities: Sendable, Equatable {
     static let fieldsOfFewValues = ["type", "repeatType", "overlapStatus", "recordingStatus", "quality", "mounted"]
 
     /// The whole of it as text, to be read and copied: the app's version first (`app`), then the model, the power
-    /// and the recording status, then each service with its versions, the methods the app sends with their types,
-    /// and the rest by name and version, and last the reads tried.
+    /// and the recording status, and where the keys go; then each service with its versions, the methods the app
+    /// sends with their types, and the rest by name and version, and last the reads tried.
     public func report(app: String) -> String {
         var lines = ["RecBridge \(app)", "機種: \(model ?? "読めませんでした")" + (interfaceVersion.map { "（\($0)）" } ?? ""),
                      "電源: \(power ?? "読めませんでした")", "録画の状態: \(recordingStatus ?? "読めませんでした")",
-                     "Wake-on-LAN の MAC: \(wakeOnLAN ?? "読めませんでした")"]
+                     "Wake-on-LAN の MAC: \(wakeOnLAN ?? "読めませんでした")",
+                     "リモコンの送り先（機器の説明）: \(keysGo ?? "読めませんでした")",
+                     "リモコンの送り先の応答: " + (keyPlaces.isEmpty ? "読めませんでした" : keyPlaces.joined(separator: "、"))]
         for service in services {
             lines.append("")
             if let failure = service.failure {
@@ -238,6 +253,37 @@ extension TVCapabilities {
         }
     }
 
+    /// What a description says of where a key goes (`keysGo`): the path of the `controlURL` of its IRCC service
+    /// (`ScalarClient.irccService`), and nothing else of it -- no host, no id, no name. Or why it says none: the
+    /// status it came with, an answer that is no XML, or a description that lists no such service.
+    static func keyPlace(in response: HTTPResponse) -> String {
+        guard response.statusCode == 200 else { return "読めませんでした（HTTP \(response.statusCode)）" }
+        guard let root = try? XmlNode.parse(response.body) else { return "読めませんでした（XML ではありません）" }
+        let ircc = root.descendants("service").first {
+            $0.childText("serviceType").trimmingCharacters(in: .whitespacesAndNewlines) == ScalarClient.irccService
+        }
+        guard let ircc else { return "IRCC のサービスが載っていません" }
+        return path(of: ircc.childText("controlURL"))
+    }
+
+    /// The path of a URL as a description writes one, with nothing of a host and no query:
+    /// `http://<host>:80/sony/ircc` and `/sony/ircc` are both `/sony/ircc`. Taken apart by hand, not by `URL`, so
+    /// that what it makes of letters a URL does not take is the same on every platform. What is not a plain letter,
+    /// a digit or one of `/._-` is `…`, as in a uri's form (`uriForm`).
+    static func path(of url: String) -> String {
+        var text = Substring(url.trimmingCharacters(in: .whitespacesAndNewlines))
+        if let scheme = text.range(of: "://") {
+            let rest = text[scheme.upperBound...]
+            text = rest.firstIndex(of: "/").map { rest[$0...] } ?? ""
+        }
+        let path = text.prefix { $0 != "?" && $0 != "#" }.prefix(60)
+        guard !path.isEmpty else { return "(空)" }
+        return hidden(String(path.map { character -> Character in
+            let plain = character.isASCII && (character.isLetter || character.isNumber || "/._-".contains(character))
+            return plain ? character : "…"
+        }))
+    }
+
     /// The shape of an answer that is not a list of rows, by types and names alone.
     static func shape(of value: ScalarValue) -> String {
         switch value {
@@ -250,8 +296,8 @@ extension TVCapabilities {
 
 extension ScalarClient {
     /// What the television says it speaks (`TVCapabilities`), each service read on its own: one that cannot be
-    /// read says why, and the rest are still read. Where the app holds a registration for it, the reads the app
-    /// makes are tried as well (`trials`).
+    /// read says why, and the rest are still read. Then where its keys go (`whereTheKeysGo`). Where the app holds a
+    /// registration for it, the reads the app makes are tried as well (`trials`).
     public func capabilities() async -> TVCapabilities {
         let interface = try? await interface()
         let power: String
@@ -280,9 +326,33 @@ extension ScalarClient {
                                                        failure: Self.said(error)))
             }
         }
+        let keys = await whereTheKeysGo()
         return TVCapabilities(model: interface?.modelName, interfaceVersion: interface?.interfaceVersion,
-                              power: power, recordingStatus: recording, wakeOnLAN: wake, services: services,
+                              power: power, recordingStatus: recording, wakeOnLAN: wake, keysGo: keys.described,
+                              keyPlaces: keys.answered, services: services,
                               trials: holdsARegistration ? await trials() : nil)
+    }
+
+    /// Where the television's keys go, by reads alone, with no cookie: what its description says
+    /// (`TVCapabilities.keyPlace`), and what a GET of each place a key is sent to is answered with, by its status
+    /// alone, or `応答なし` for silence. Nothing is posted, so no key is pressed.
+    func whereTheKeysGo() async -> (described: String, answered: [String]) {
+        let described: String
+        do {
+            described = TVCapabilities.keyPlace(in: try await get(TVCapabilities.descriptionPath))
+        } catch {
+            described = Self.said(error)
+        }
+        var answered: [String] = []
+        for path in Self.keyPaths {
+            do {
+                answered.append("\(path) → \(try await get(path).statusCode)")
+            } catch {
+                let silent = (error as? any DeviceError)?.failure == .silent
+                answered.append("\(path) → " + (silent ? "応答なし" : TVCapabilities.failure(error)))
+            }
+        }
+        return (described, answered)
     }
 
     /// The reads the app makes, each in every version it may send it in, with the registration, the first page of
