@@ -54,6 +54,19 @@ final class TVCapabilitiesTests: XCTestCase {
             RecBridge 0.5 (1)
             機種: KDL-SAMPLE（2.4.0）
             電源: 読めませんでした（エラー 12）
+
+            予約の一覧: 調べていません（テレビの登録がないため）
+            予約の追加: 機能が見当たりません（addSchedule 1.0）
+            予約の変更: 機能が見当たりません（addSchedule 1.2）
+            予約の削除: 機能が見当たりません（deleteSchedule 1.1、1.0）
+            局の一覧: 調べていません（テレビの登録がないため）
+            USB ハードディスク: 調べていません（テレビの登録がないため）
+            録画の一覧: 調べていません（テレビの登録がないため）
+            録画の保護: 分かりません（avContent を読めなかったため）
+            録画の削除: 分かりません（avContent を読めなかったため）
+            リモコン: 機能が見当たりません（getRemoteControllerInfo 1.0）
+
+            ―― 以下は、お問い合わせ用の詳細です ――
             録画の状態: 読めませんでした（エラー 12）
             Wake-on-LAN の MAC: 読めませんでした（エラー 12）
             リモコンの送り先（機器の説明）: 読めませんでした（HTTP 404）
@@ -81,7 +94,8 @@ final class TVCapabilitiesTests: XCTestCase {
         XCTAssertNil(capabilities.model)
         XCTAssertTrue(capabilities.services.allSatisfy { $0.failure != nil })
         XCTAssertTrue(capabilities.report(app: "x").contains("機種: 読めませんでした"))
-        XCTAssertEqual(capabilities.keyPlaces, ["/sony/ircc → 応答なし", "/sony/IRCC → 応答なし"])
+        XCTAssertEqual(capabilities.keyPlaces.map(\.said), ["/sony/ircc → 応答なし", "/sony/IRCC → 応答なし"])
+        XCTAssertEqual(capabilities.keyPlaces.map(\.status), [nil, nil])
     }
 
     func testTheDemosTelevisionSaysWhatTheAppSpeaksToIt() async throws {
@@ -115,7 +129,7 @@ final class TVCapabilitiesTests: XCTestCase {
             let capabilities = await ScalarClient(host: Stub.host, transport: transport, credentials: credentials)
                 .capabilities()
             XCTAssertEqual(capabilities.keysGo, described, name)
-            XCTAssertEqual(capabilities.keyPlaces, answered, name)
+            XCTAssertEqual(capabilities.keyPlaces.map(\.said), answered, name)
             let report = capabilities.report(app: "x")
             XCTAssertTrue(report.contains("リモコンの送り先（機器の説明）: \(described)\n"), report)
             XCTAssertTrue(report.contains("リモコンの送り先の応答: \(answered.joined(separator: "、"))\n"), report)
@@ -230,8 +244,13 @@ final class TVCapabilityTrialsTests: XCTestCase {
     /// As a 2015 set answered: 12 for a method it has in no version, 14 for one it has in another.
     func testAnOlderTelevisionSaysWhichVersionsAnswer() async throws {
         let capabilities = await registered(await television(older: true)).capabilities()
-        XCTAssertEqual(try trial("getStorageList 1.1", in: capabilities).failure, "エラー 12（getStorageList）")
+        let disk = try trial("getStorageList 1.1", in: capabilities)
+        XCTAssertEqual(disk.failure, "エラー 12（getStorageList）")
+        XCTAssertEqual([disk.cause, disk.code.map(String.init)], ["エラー 12", "12"])
+        XCTAssertEqual(disk.read, .disk)
+        XCTAssertEqual(disk.version, "1.1")
         XCTAssertEqual(try trial("getScheduleList 1.1", in: capabilities).failure, "エラー 14（getScheduleList）")
+        XCTAssertEqual(try trial("getScheduleList 1.1", in: capabilities).code, 14)
         let schedules = try trial("getScheduleList 1.0", in: capabilities)
         XCTAssertNil(schedules.failure)
         XCTAssertEqual([schedules.rows, schedules.taken], [1, 1])
@@ -241,12 +260,18 @@ final class TVCapabilityTrialsTests: XCTestCase {
         XCTAssertEqual([recordings.rows, recordings.taken], [1, 1])
     }
 
+    /// Nor in the summary, which the report begins with and the screens show: the newer television's and the
+    /// older's.
     func testNothingTheRowsSayIsInTheReport() async throws {
-        let report = await registered(await television(older: false)).capabilities().report(app: "x")
-        XCTAssertTrue(report.contains("読み取りの試し（"), report)
-        for secret in [Self.title, Self.station.name, "trip=", "srvName=", "2026-", "recording.3", "contentId=",
-                       DemoTV.mac] {
-            XCTAssertFalse(report.contains(secret), "\(secret) is in the report:\n\(report)")
+        for older in [false, true] {
+            let capabilities = await registered(await television(older: older)).capabilities()
+            let report = capabilities.report(app: "x")
+            XCTAssertTrue(report.contains("読み取りの試し（"), report)
+            XCTAssertTrue(report.contains(capabilities.summary.map(\.said).joined(separator: "\n")), report)
+            for secret in [Self.title, Self.station.name, "trip=", "srvName=", "2026-", "recording.3", "contentId=",
+                           DemoTV.mac, Stub.host] {
+                XCTAssertFalse(report.contains(secret), "\(secret) is in the report:\n\(report)")
+            }
         }
     }
 
@@ -268,6 +293,8 @@ final class TVCapabilityTrialsTests: XCTestCase {
                                                             cookieReceived: Date(), cookieMaxAge: 1_209_600))
         let capabilities = await ScalarClient(host: Stub.host, transport: stops, credentials: credentials).capabilities()
         XCTAssertEqual(capabilities.trials?.map(\.label), ["getStorageList 1.1", "ここで止めました"])
+        XCTAssertEqual(capabilities.trials?.map(\.cause), ["応答なし", nil])
+        XCTAssertEqual(capabilities.trials?.map(\.read), [.disk, nil])
     }
 
     func testTheFormsSayNothingOfWhatIsNamed() {

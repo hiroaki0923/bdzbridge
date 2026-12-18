@@ -3,6 +3,7 @@ package jp.hiroaki.bdbridge
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,12 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -58,7 +56,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -328,8 +325,9 @@ fun TelevisionPage(check: () -> Unit, close: () -> Unit) {
 
 /**
  * What the television says it speaks, for the reader to copy and send on when the app does not work with it. Nothing
- * on the television changes. In the page's words as the model words them, kept from its start. Opened from the
- * television's page, which is gone back to.
+ * on the television changes. What it is and what it can do are rows, as the device words them, what it can do with
+ * what that goes by under it; the copy takes the whole text, the detail the rows leave out with it. In the page's words as the model words them, kept from its start. Opened
+ * from the television's page, which is gone back to.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -339,30 +337,44 @@ fun CapabilitiesPage(close: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val words = RecBridge.televisionWords
     var reading by remember { mutableStateOf(false) }
-    var report by remember { mutableStateOf<String?>(null) }
+    var report by remember { mutableStateOf<Capabilities?>(null) }
     Scaffold(topBar = {
         TopAppBar(title = { Text(words.capabilitiesTitle) },
                   navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") } })
     }) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-               verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = {
-                reading = true
-                scope.launch {
-                    report = RecBridge.tvCapabilities()
-                    reading = false
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = {
+                        reading = true
+                        scope.launch {
+                            report = RecBridge.tvCapabilities()
+                            reading = false
+                        }
+                    }, enabled = !reading) { Text(words.capabilitiesCheckLabel) }
+                    Footnote(words.capabilitiesFooter)
                 }
-            }, enabled = !reading) { Text(words.capabilitiesCheckLabel) }
-            Footnote(words.capabilitiesFooter)
+            }
             if (reading) {
-                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-            } else report?.let { said ->
-                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(said)) }) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, Modifier.size(18.dp))
-                    Text("  " + words.capabilitiesCopyLabel)
+                item {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
                 }
-                SelectionContainer {
-                    Text(said, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+            } else report?.let { said ->
+                item {
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(said.text)) },
+                                   modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, Modifier.size(18.dp))
+                        Text("  " + words.capabilitiesCopyLabel)
+                    }
+                }
+                items(said.about) { FactItem(it) }
+                item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+                items(said.summary) { line ->
+                    ListItem(headlineContent = { Text(line.label) },
+                             supportingContent = if (line.note.isNotEmpty()) ({ Text(line.note) }) else null,
+                             trailingContent = { Text(line.value) })
                 }
             }
         }

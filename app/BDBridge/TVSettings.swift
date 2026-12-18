@@ -227,11 +227,13 @@ struct TVRegisterSheet: View {
 /// What the television says it speaks, for the reader to copy and send on when the app does not work with it: an
 /// older television answers an error to a version the app speaks (`TVCapabilities`). With the registration, the
 /// app's reads are tried too, and what their rows are made of said, never what they say. Nothing on the
-/// television changes.
+/// television changes. The screen shows what the television is and what it can do, a row for each as the device
+/// words them, what each can do going by its note; the copy takes the whole text, the detail under those lines with
+/// it.
 struct TVCapabilitiesScreen: View {
     @Environment(AppModel.self) private var model
     let host: String
-    @State private var report: String?
+    @State private var report: TVCapabilitiesReport?
     @State private var reading = false
 
     var body: some View {
@@ -253,15 +255,38 @@ struct TVCapabilitiesScreen: View {
             } else if let report {
                 Section {
                     Button(TVCapabilitiesWords.copyLabel, systemImage: "doc.on.doc") {
-                        UIPasteboard.general.string = report
+                        UIPasteboard.general.string = report.text
                     }
-                    Text(report)
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
+                }
+                Section {
+                    ForEach(report.about, id: \.label) { LabeledContent($0.label, value: $0.value) }
+                }
+                Section {
+                    ForEach(report.summary, id: \.label) { CapabilityRow(line: $0) }
                 }
             }
         }
         .navigationTitle(TVCapabilitiesWords.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// One thing the app does with the television: what it is, with what that goes by under it, and the verdict at the
+/// trailing side.
+private struct CapabilityRow: View {
+    let line: TVCapabilities.Line
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(line.label)
+                if let note = line.note {
+                    Text(note).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            Text(line.value).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
