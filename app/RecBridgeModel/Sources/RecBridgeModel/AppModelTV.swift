@@ -217,13 +217,16 @@ extension AppModel {
         return access == .allowed ? await client.presence() : .nothing
     }
 
-    /// What the television at `host` says it speaks (`ScalarClient.capabilities`), as text for the reader to copy:
-    /// read through the television's transport, as finding it is, and nothing changed; with the registration the
-    /// app holds for the television, the app's reads are tried as well. In the demo, the demo's television. The
-    /// screen that shows it says what it does in `TVCapabilitiesWords`.
-    public func tvCapabilities(at host: String) async -> String {
+    /// What the television at `host` says it speaks (`ScalarClient.capabilities`): what it is and what it can do, for
+    /// the screen to show, and the whole as text for the reader to copy, under the app's version. Read through the
+    /// television's transport, as finding it is, and nothing changed; with the registration the app holds for the
+    /// television, the app's reads are tried as well. In the demo, the demo's television. The screen that shows it
+    /// says what it does in `TVCapabilitiesWords`.
+    public func tvCapabilities(at host: String) async -> TVCapabilitiesReport {
         let client = ScalarClient(host: host, transport: televisionTransport(host), credentials: televisionCredentials())
-        return await client.capabilities().report(app: surroundings.appVersion())
+        let capabilities = await client.capabilities()
+        return TVCapabilitiesReport(about: capabilities.about, summary: capabilities.summary,
+                                    text: capabilities.report(app: surroundings.appVersion()))
     }
 
     /// The sheet that adds a television has closed: a wait for the permission at the address it was given ends
@@ -424,4 +427,14 @@ extension AppModel {
     /// deleted (`whyTheTelevisionStays`).
     static let rowsNotTakenAway = "送信待ちの予約を削除できなかったため、テレビを外していません。"
         + "少し待ってから、もう一度お試しください。"
+}
+
+/// What the screen that says what the television speaks has to show and to copy (`AppModel.tvCapabilities(at:)`):
+/// what the television is (`TVCapabilities.about`) and what it can do (`TVCapabilities.summary`), in the device's
+/// labels and values, each a row of the screen; and the whole as text, which the copy takes -- those lines, and the
+/// detail under them that the screen does not show (`TVCapabilities.report`).
+public struct TVCapabilitiesReport: Sendable, Equatable {
+    public var about: [TVCapabilities.Line]
+    public var summary: [TVCapabilities.Line]
+    public var text: String
 }

@@ -20,15 +20,26 @@ final class DemoTelevisionTests: XCTestCase {
     /// address of the real television's, typed in the demo, says nothing at once, with nothing asked of the
     /// permission and nothing sent to the television there.
     /// What the settings report a television speaks, asked of the demo's in the demo: read from the demo's
-    /// television with no registration, under the app's version, and nothing real reached.
+    /// television with no registration, under the app's version, and nothing real reached. The screen is handed
+    /// what the television is and what it can do as the device says them, and the text to copy holds those lines
+    /// and the detail under them.
     func testTheDemosTelevisionSaysWhatItSpeaksAndNothingRealIsReached() async throws {
         let home = try await atHome()
         let before = kept(home)
         let then = try await intoTheDemo(home)
         let report = await home.model.tvCapabilities(at: DemoTV.host)
-        XCTAssertTrue(report.hasPrefix("RecBridge \(home.model.surroundings.appVersion())\n機種: \(DemoTV.model)"), report)
-        XCTAssertTrue(report.contains("recording 1.0 1.1 1.2"), report)
-        XCTAssertFalse(report.contains("読めませんでした"), report)
+        let read = await ScalarClient(host: DemoTV.host, transport: DemoLineUp.television(),
+                                      credentials: MemoryTVCredentials()).capabilities()
+        XCTAssertEqual(report.about, read.about)
+        XCTAssertEqual(report.about.first, TVCapabilities.Line(label: "機種", value: DemoTV.model + "（5.7.0）"))
+        XCTAssertEqual(report.summary, read.summary)
+        XCTAssertEqual(report.summary.first, TVCapabilities.Line(label: "予約の一覧",
+                                                                 value: "調べていません（テレビの登録がないため）"))
+        let text = report.text
+        XCTAssertTrue(text.hasPrefix("RecBridge \(home.model.surroundings.appVersion())\n機種: \(DemoTV.model)"), text)
+        XCTAssertTrue(text.contains(report.summary.map(\.said).joined(separator: "\n")), text)
+        XCTAssertTrue(text.contains("recording 1.0 1.1 1.2"), text)
+        XCTAssertFalse(text.contains("読めませんでした"), text)
         XCTAssertNil(home.model.tv, "asking what it speaks registered the demo's television")
         await expectNothingReal(home, since: then, keeping: before)
     }
@@ -59,8 +70,10 @@ final class DemoTelevisionTests: XCTestCase {
         XCTAssertTrue(model.inUse(TVSighting(host: DemoTV.host, model: DemoTV.model)))
         XCTAssertEqual(model.destinations, [.recorder, .tv])
         let report = await model.tvCapabilities(at: DemoTV.host)
-        XCTAssertTrue(report.contains("読み取りの試し（"), "the demo's registration was not tried with:\n\(report)")
-        XCTAssertFalse(report.contains(DemoTV.mac), report)
+        XCTAssertTrue(report.text.contains("読み取りの試し（"), "the demo's registration was not tried with:\n\(report.text)")
+        XCTAssertFalse(report.text.contains(DemoTV.mac), report.text)
+        XCTAssertEqual(report.summary.first?.value, "読めます（getScheduleList 1.1）",
+                       "the demo's registration was not tried with")
         await expectNothingReal(home, since: then, keeping: before)
     }
 

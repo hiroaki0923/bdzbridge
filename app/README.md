@@ -611,8 +611,7 @@ A television the app does not work with can be read from the app itself: the tel
 対応状況を調べる, which asks it, changing nothing, for its model, its power and recording status, whether it
 gives a MAC to wake it by, where its remote's keys go (the path its description gives its IRCC service, and the
 HTTP status a GET of each spelling, `/sony/ircc` and `/sony/IRCC`, is answered with), and the versions and methods
-of each service the app sends to (`TVCapabilities`, `ScalarClient.capabilities`), and shows them as text to copy
-and send on. An older television answers error 12 or 14 to
+of each service the app sends to (`TVCapabilities`, `ScalarClient.capabilities`). An older television answers error 12 or 14 to
 a version it does not have -- a 2014 set 12 to version 1.1 of `getStorageList`, a 2015 set 14 to version 1.5 of
 `getContentList` -- and this says what it has in place of it. A method listed may still not answer (a television lists `getScheduleList` 1.0 and answers it with error
 7), so with the registration the app holds, the app's reads are tried as well, in every version the app may send
@@ -620,7 +619,10 @@ them in: the disk, the reservations, the recordings, the stations of each kind o
 reservation is checked with, asked of one as the app writes it, which makes nothing. For each it says whether it
 answered, how many rows came and how many the app's reader takes, each field with its type, and the forms of the
 start and the uri: what the rows are made of, never a title, a station, a time or a MAC. That is what support for
-a model is built on; whether its writes go through is not tried there. `LiveTVTests/testWhatTheTelevisionSpeaks`
+a model is built on; whether its writes go through is not tried there. The screen shows what all of it comes to, a
+row for each thing the app does with a television, decided from these reads alone by the versions the app sends
+(`TVCapabilities.summary`): read or not where the read was tried, listed or not where the app only sends. Its copy
+takes those rows and, under them, all that was read, to send on. `LiveTVTests/testWhatTheTelevisionSpeaks`
 reads the same from a television on the LAN, with `TV_JAR` for the reads.
 
 What the app relies on of a real television is tried from RecorderKit, by the client and the transport the

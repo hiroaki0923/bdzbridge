@@ -61,7 +61,7 @@ implementations. See [`docs/porting.md`](../../docs/porting.md) for the plan and
 | `ScalarClient.swift` | A Sony BRAVIA's own control API: the JSON-RPC envelope, its errors, the registration by PIN and the cookie it hands out |
 | `TVDriver.swift` | What is particular to a television in a link: asked whether it is on and never woken, told apart by the MAC it wakes on, renewed while registered; and its reservations -- read, made, changed and deleted, what waits for it sent, sent again and deleted |
 | `TVRegistration.swift` | What became of a registration with a television, and what the form that adds one does after each press |
-| `TVCapabilities.swift` | What a television says it speaks, for the services the app sends to, read without a registration and changing nothing |
+| `TVCapabilities.swift` | What a television says it speaks, for the services the app sends to, changing nothing, and what that comes to for each thing the app does with it (`summary`) |
 | `TVRecordings.swift` | A television's recordings: the list, the rule that finds a recording again before a write, and what a write goes by |
 | `TVSchedule.swift` | One row of a television's schedule list as read, kept in the television's own spellings, and the rule that finds it again before a change or a delete |
 | `TVReservation.swift` | A station as a television lists it, and what the two reservation requests send for one reservation on it |
