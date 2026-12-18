@@ -479,7 +479,8 @@ object RecBridge {
 
     /** 対応状況を調べる: what the television added says it speaks, as rows to show and the whole as text to copy. */
     suspend fun tvCapabilities(): Capabilities = ask { it.settings.tvCapabilities(arena) }.let {
-        Capabilities(facts(it.getAbout(arena)), facts(it.getSummary(arena)), it.text)
+        val summary = it.getSummary(arena).map { line -> CapabilityLine(line.label, line.value, line.note) }
+        Capabilities(facts(it.getAbout(arena)), summary, it.text)
     }
 
     /** ご利用上の注意, as the model words it. */
@@ -1487,7 +1488,10 @@ data class Disclaimer(val title: String, val opening: String, val sections: List
  * What the television says it speaks (`CapabilitiesText`): what it is and what it can do, each a row, and the whole as
  * text, which the copy takes, the detail the rows leave out with it.
  */
-data class Capabilities(val about: List<Fact>, val summary: List<Fact>, val text: String)
+data class Capabilities(val about: List<Fact>, val summary: List<CapabilityLine>, val text: String)
+
+/** One thing the app does with the television: what it is, the verdict, and what that goes by, empty where none. */
+data class CapabilityLine(val label: String, val value: String, val note: String)
 
 /** Which stations the guide shows and in what order (`ChannelsWindow`). */
 data class Channels(

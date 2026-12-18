@@ -432,18 +432,27 @@ public final class SettingsWindow: Sendable {
     }
 }
 
-/// What the television says it speaks, for its page (`TVCapabilitiesReport`): what it is and what it can do, each a
-/// label and its value, and the whole as text, which the page's copy takes.
+/// What the television says it speaks, for its page (`TVCapabilitiesReport`): what it is, each a label and its value,
+/// and what it can do, each with what that goes by as well; and the whole as text, which the page's copy takes.
 public struct CapabilitiesText: Sendable {
     public var about: [Fact]
-    public var summary: [Fact]
+    public var summary: [CapabilityLine]
     public var text: String
+}
+
+/// One thing the app does with the television (`TVCapabilities.Line`): what it is, the verdict, and what that goes
+/// by, empty where nothing is said of it.
+public struct CapabilityLine: Sendable {
+    public var label: String
+    public var value: String
+    public var note: String
 }
 
 extension CapabilitiesText {
     init(_ report: TVCapabilitiesReport) {
         self.init(about: report.about.map { Fact(label: $0.label, value: $0.value) },
-                  summary: report.summary.map { Fact(label: $0.label, value: $0.value) }, text: report.text)
+                  summary: report.summary.map { CapabilityLine(label: $0.label, value: $0.value, note: $0.note ?? "") },
+                  text: report.text)
     }
 }
 

@@ -33,8 +33,8 @@ final class DemoTelevisionTests: XCTestCase {
         XCTAssertEqual(report.about, read.about)
         XCTAssertEqual(report.about.first, TVCapabilities.Line(label: "機種", value: DemoTV.model + "（5.7.0）"))
         XCTAssertEqual(report.summary, read.summary)
-        XCTAssertEqual(report.summary.first, TVCapabilities.Line(label: "予約の一覧",
-                                                                 value: "調べていません（テレビの登録がないため）"))
+        XCTAssertEqual(report.summary.first, TVCapabilities.Line(label: "予約の一覧", value: "調べていません",
+                                                                 note: "テレビの登録がないため"))
         let text = report.text
         XCTAssertTrue(text.hasPrefix("RecBridge \(home.model.surroundings.appVersion())\n機種: \(DemoTV.model)"), text)
         XCTAssertTrue(text.contains(report.summary.map(\.said).joined(separator: "\n")), text)
@@ -72,7 +72,8 @@ final class DemoTelevisionTests: XCTestCase {
         let report = await model.tvCapabilities(at: DemoTV.host)
         XCTAssertTrue(report.text.contains("読み取りの試し（"), "the demo's registration was not tried with:\n\(report.text)")
         XCTAssertFalse(report.text.contains(DemoTV.mac), report.text)
-        XCTAssertEqual(report.summary.first?.value, "読めます（getScheduleList 1.1）",
+        XCTAssertEqual(report.summary.first, TVCapabilities.Line(label: "予約の一覧", value: "読めます",
+                                                                 note: "getScheduleList 1.1"),
                        "the demo's registration was not tried with")
         await expectNothingReal(home, since: then, keeping: before)
     }

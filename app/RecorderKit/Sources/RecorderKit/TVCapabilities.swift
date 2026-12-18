@@ -201,18 +201,21 @@ public struct TVCapabilities: Sendable, Equatable {
 // MARK: - the summary: what the television can do, by what was read
 
 extension TVCapabilities {
-    /// One line of the summary: what it is about, and what is said of it.
+    /// One line of the summary: what it is about, what is said of it, and what that goes by (`note`): the method and
+    /// the version, the cause, or the reason.
     public struct Line: Sendable, Equatable, Hashable {
         public var label: String
         public var value: String
+        public var note: String?
 
-        public init(label: String, value: String) {
+        public init(label: String, value: String, note: String? = nil) {
             self.label = label
             self.value = value
+            self.note = note
         }
 
-        /// As the copied text has it: `label: value`.
-        public var said: String { "\(label): \(value)" }
+        /// As the copied text has it: `label: value（note）`, or `label: value` with no note.
+        public var said: String { "\(label): \(value)" + (note.map { "（\($0)）" } ?? "") }
     }
 
     /// What the television is: its model, with the version of its interface, and its power, as it said them.
@@ -222,7 +225,8 @@ extension TVCapabilities {
     }
 
     /// Each thing the app does with a television, and whether it does it with this one, decided from what was read
-    /// and nothing else, by the rules the app sends by: the method and the version are said in brackets.
+    /// and nothing else, by the rules the app sends by. The value is one of a few words, and the note says what it
+    /// goes by: the method and the version, and why where it is not done.
     ///
     /// A read tried with the registration (`trials`) is said as read or not (`読めます`, `一部だけ読めます` where
     /// the app's reader took only some of the rows, `読めません`), in the version the app would end on: it asks in
@@ -232,21 +236,27 @@ extension TVCapabilities {
     /// a reservation made, changed or deleted, a recording protected or deleted -- is said by whether the
     /// television lists the method in the version the app sends (`機能があります`, `機能が見当たりません`): a
     /// television was seen to list a method and answer it with an error, so that is not proof, and is worded so.
-    /// A service whose methods could not be read leaves that `分かりません`. The question a reservation is checked
-    /// with is tried, and said as `できます` or `できません`; and a write the app makes only after a read or a
-    /// question that cannot be made cannot be made either (`できません`).
+    /// A service whose methods could not be read leaves that `分かりません`. A write the app makes only after a read
+    /// or a question that cannot be made cannot be made either (`できません`): the question a reservation is checked
+    /// with is no line of its own, and is said only where it stops a reservation.
     public var summary: [Line] {
-        [Line(label: "予約の一覧", value: reservationsSaid),
-         Line(label: "予約の追加", value: reservingSaid),
-         Line(label: "予約の重なりの確認", value: clashSaid),
-         Line(label: "予約の変更", value: changingSaid),
-         Line(label: "予約の削除", value: deletingSaid),
-         Line(label: "局の一覧", value: stationsSaid),
-         Line(label: "USB ハードディスク", value: diskSaid),
-         Line(label: "録画の一覧", value: recordingsSaid),
-         Line(label: "録画の保護", value: recordingsWrite("setDeleteProtection")),
-         Line(label: "録画の削除", value: recordingsWrite("deleteContent")),
-         Line(label: "リモコン", value: remoteSaid)]
+        [Self.line("予約の一覧", reservationsSaid),
+         Self.line("予約の追加", reservingSaid),
+         Self.line("予約の変更", changingSaid),
+         Self.line("予約の削除", deletingSaid),
+         Self.line("局の一覧", stationsSaid),
+         Self.line("USB HDD の状態", diskSaid),
+         Self.line("録画の一覧", recordingsSaid),
+         Self.line("録画の保護", recordingsWrite("setDeleteProtection")),
+         Self.line("録画の削除", recordingsWrite("deleteContent")),
+         Self.line("リモコン", remoteSaid)]
+    }
+
+    /// What the summary says of one thing: the value, and what it goes by.
+    typealias Verdict = (value: String, note: String?)
+
+    static func line(_ label: String, _ verdict: Verdict) -> Line {
+        Line(label: label, value: verdict.value, note: verdict.note)
     }
 
     /// What one of the app's reads came to, in the version the app would end on.
@@ -254,7 +264,7 @@ extension TVCapabilities {
         /// Answered, with the rows it held and how many the app's reader takes.
         case answered(Trial)
         case failed(Trial)
-        /// Not tried, and why: the words in the brackets of `調べていません`.
+        /// Not tried, and why: the note of `調べていません`.
         case notTried(String)
     }
 
@@ -292,20 +302,20 @@ extension TVCapabilities {
         }
     }
 
-    /// A read as the summary says it: whether it was read, with the method and the version in brackets, and the
+    /// A read as the summary says it: whether it was read, with the method and the version in the note, and the
     /// rows where not all of them were taken.
-    static func said(_ outcome: Outcome, needsARow: Bool = false) -> String {
+    static func said(_ outcome: Outcome, needsARow: Bool = false) -> Verdict {
         switch outcome {
         case .notTried(let why):
-            return "調べていません（\(why)）"
+            return ("調べていません", why)
         case .failed(let trial):
-            return "読めません（\(trial.evidence)、\(trial.cause ?? trial.failure ?? "")）"
+            return ("読めません", "\(trial.evidence)、\(trial.cause ?? trial.failure ?? "")")
         case .answered(let trial) where unreadable(outcome, needsARow: needsARow):
-            return "読めません（\(trial.evidence)、" + (trial.rows == 0 ? "0 件）" : "\(trial.rows) 件中 0 件）")
+            return ("読めません", "\(trial.evidence)、" + (trial.rows == 0 ? "0 件" : "\(trial.rows) 件中 0 件"))
         case .answered(let trial) where trial.taken < trial.rows:
-            return "一部だけ読めます（\(trial.evidence)、\(trial.rows) 件中 \(trial.taken) 件）"
+            return ("一部だけ読めます", "\(trial.evidence)、\(trial.rows) 件中 \(trial.taken) 件")
         case .answered(let trial):
-            return "読めます（\(trial.evidence)）"
+            return ("読めます", trial.evidence)
         }
     }
 
@@ -328,11 +338,11 @@ extension TVCapabilities {
     }
 
     /// The same as the summary says it, with the method and the version, or the versions looked for.
-    func listing(_ service: String, _ method: String, in versions: [String]) -> String {
+    func listing(_ service: String, _ method: String, in versions: [String]) -> Verdict {
         switch listed(service, method, in: versions) {
-        case .listed(let version): "機能があります（\(method) \(version)）"
-        case .notListed: "機能が見当たりません（\(method) \(versions.joined(separator: "、"))）"
-        case .unread: "分かりません（\(service) を読めなかったため）"
+        case .listed(let version): ("機能があります", "\(method) \(version)")
+        case .notListed: ("機能が見当たりません", "\(method) \(versions.joined(separator: "、"))")
+        case .unread: ("分かりません", "\(service) を読めなかったため")
         }
     }
 
@@ -357,90 +367,89 @@ extension TVCapabilities {
         return Self.unreadable(disk, needsARow: true)
     }
 
+    static let diskUnreadable = "USB HDD を読めないため"
+    static let listUnreadable = "予約の一覧を読めないため"
+
     /// The reservations, read in 1.1 and in 1.0 where 1.1 is not there (`ScalarClient.schedules()`).
-    var reservationsSaid: String { Self.said(outcome(of: .reservations, in: Self.reservationVersions)) }
+    var reservationsSaid: Verdict { Self.said(outcome(of: .reservations, in: Self.reservationVersions)) }
 
     /// A reservation is made in a round, which reads the disk and the list first, and asks the question of each
-    /// reservation before it is sent (`ScalarClient.openRound`, `send`); it is sent in 1.1, or in 1.0 by its times
+    /// reservation before it is sent (`ScalarClient.openRound`, `send`): a question that fails stops it, and one
+    /// not asked, where no station was read to ask it of, says nothing. It is sent in 1.1, or in 1.0 by its times
     /// where the list is read in 1.0.
-    var reservingSaid: String {
-        if diskStops { return "できません（USB ハードディスクを読めないため）" }
+    var reservingSaid: Verdict {
+        if diskStops { return ("できません", Self.diskUnreadable) }
         if Self.unreadable(outcome(of: .reservations, in: Self.reservationVersions)) {
-            return "できません（予約の一覧を読めないため）"
+            return ("できません", Self.listUnreadable)
         }
-        if case .failed = clashOutcome { return "できません（予約の重なりの確認ができないため）" }
+        if case .failed(let trial) = outcome(of: .clash, in: ["1.0"]), trial.asked {
+            return ("できません", "予約の重なりの確認ができないため")
+        }
         return listing("recording", "addSchedule", in: [reservationsVersion?.version == "1.0" ? "1.0" : "1.1"])
-    }
-
-    /// The question: tried where a station was read to ask it of.
-    var clashOutcome: Outcome {
-        let outcome = outcome(of: .clash, in: ["1.0"])
-        if case .failed(let trial) = outcome, !trial.asked { return .notTried("局を読めなかったため") }
-        return outcome
-    }
-
-    var clashSaid: String {
-        switch clashOutcome {
-        case .notTried(let why): "調べていません（\(why)）"
-        case .failed(let trial): "できません（\(trial.evidence)、\(trial.cause ?? trial.failure ?? "")）"
-        case .answered(let trial): "できます（\(trial.evidence)）"
-        }
     }
 
     /// A change reads the list first, and is sent in 1.2 (`TVDriver.update`); a reservation listed in 1.0 has no
     /// programme id and is never changed (`TVDriver.whyNot(changing:)`).
-    var changingSaid: String {
+    var changingSaid: Verdict {
         if Self.unreadable(outcome(of: .reservations, in: Self.reservationVersions)) {
-            return "できません（予約の一覧を読めないため）"
+            return ("できません", Self.listUnreadable)
         }
         if let read = reservationsVersion, read.tried, read.version == "1.0" {
-            return "できません（時刻を指定した予約のため）"
+            return ("できません", "このテレビへの予約は時刻を指定して送るため")
         }
         return listing("recording", "addSchedule", in: ["1.2"])
     }
 
     /// A delete reads the list first, and is sent in 1.1, or in 1.0 where 1.1 is not there
     /// (`ScalarClient.deleteSchedule`).
-    var deletingSaid: String {
+    var deletingSaid: Verdict {
         if Self.unreadable(outcome(of: .reservations, in: Self.reservationVersions)) {
-            return "できません（予約の一覧を読めないため）"
+            return ("できません", Self.listUnreadable)
         }
         return listing("recording", "deleteSchedule", in: Self.reservationVersions)
     }
 
-    /// The stations of each kind of broadcast, in 1.0, a page of them: how many there are of each, more where the
-    /// page was full (`ScalarClient.stationsToAPage`), and of how many rows where the app took only some.
-    var stationsSaid: String {
-        guard let trials else { return "調べていません（\(Self.notRegistered)）" }
+    /// The stations of each kind of broadcast, in 1.0, a page of them: read where every kind was read whole, in
+    /// part where some kind was not, and not where none was. The note says how many there are of each, more where
+    /// the page was full (`ScalarClient.stationsToAPage`), and of how many rows where the app took only some.
+    var stationsSaid: Verdict {
+        guard let trials else { return ("調べていません", Self.notRegistered) }
         let kinds = ["td", "bs", "cs"]
         let tried = kinds.map { code in trials.first { $0.read == .stations(code) } }
-        guard tried.contains(where: { $0 != nil }) else { return "調べていません（\(Self.stoppedAnswering)）" }
+        guard tried.contains(where: { $0 != nil }) else { return ("調べていません", Self.stoppedAnswering) }
+        let unread = { (trial: Trial) in trial.failure != nil || (trial.rows > 0 && trial.taken == 0) }
         let said = zip(kinds, tried).map { code, trial -> String in
             let name = Codes.broadcastingLabel[code] ?? code
             guard let trial else { return "\(name) 調べていません" }
-            if trial.failure != nil || (trial.rows > 0 && trial.taken == 0) { return "\(name) 読めません" }
+            if unread(trial) { return "\(name) 読めません" }
             if trial.taken < trial.rows { return "\(name) \(trial.rows) 局中 \(trial.taken) 局" }
             return "\(name) \(trial.taken) 局" + (trial.rows >= ScalarClient.stationsToAPage ? "以上" : "")
         }
-        return said.joined(separator: "、") + "（getContentList 1.0）"
+        let read = tried.compactMap { $0 }.filter { !unread($0) }
+        let value = if read.isEmpty {
+            "読めません"
+        } else if read.count == kinds.count, read.allSatisfy({ $0.taken == $0.rows }) {
+            "読めます"
+        } else {
+            "一部だけ読めます"
+        }
+        return (value, (said + ["getContentList 1.0"]).joined(separator: "、"))
     }
 
     /// The disk, in 1.1 alone; a television that has not that says nothing of its disk.
-    var diskSaid: String { Self.said(outcome(of: .disk, in: Self.diskVersions), needsARow: true) }
+    var diskSaid: Verdict { Self.said(outcome(of: .disk, in: Self.diskVersions), needsARow: true) }
 
     /// The recordings, read after the disk, in 1.5, 1.2 or 1.0 (`ScalarClient.recordings()`).
     var recordingsOutcome: Outcome { outcome(of: .recordings, in: Self.recordingVersions) }
 
-    var recordingsSaid: String {
-        if diskStops { return "読めません（USB ハードディスクを読めないため）" }
+    var recordingsSaid: Verdict {
+        if diskStops { return ("読めません", Self.diskUnreadable) }
         return Self.said(recordingsOutcome)
     }
 
     /// A recording is protected or deleted in 1.0, once the list has been read to find it (`TVDriver`).
-    func recordingsWrite(_ method: String) -> String {
-        if diskStops || Self.unreadable(recordingsOutcome) {
-            return "できません（録画の一覧を読めないため）"
-        }
+    func recordingsWrite(_ method: String) -> Verdict {
+        if diskStops || Self.unreadable(recordingsOutcome) { return ("できません", "録画の一覧を読めないため") }
         return listing("avContent", method, in: ["1.0"])
     }
 
@@ -465,14 +474,14 @@ extension TVCapabilities {
     }
 
     /// The remote: the keys, read with `getRemoteControllerInfo` 1.0 at a connect, and where they are pressed.
-    var remoteSaid: String {
+    var remoteSaid: Verdict {
         let keysGo = keysGoTo
-        if keysGo == .nowhere { return "機能が見当たりません（キーの送り先がありません）" }
+        if keysGo == .nowhere { return ("機能が見当たりません", "キーの送り先がありません") }
         guard case .listed(let version) = listed("system", "getRemoteControllerInfo", in: ["1.0"]) else {
             return listing("system", "getRemoteControllerInfo", in: ["1.0"])
         }
         let goes = if case .to(let path) = keysGo { "送り先 \(path)" } else { "送り先は分かりません" }
-        return "機能があります（getRemoteControllerInfo \(version)、\(goes)）"
+        return ("機能があります", "getRemoteControllerInfo \(version)、\(goes)")
     }
 }
 

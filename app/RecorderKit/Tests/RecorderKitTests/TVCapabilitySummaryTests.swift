@@ -61,21 +61,46 @@ final class TVCapabilitySummaryTests: XCTestCase {
         return all.map { trial in replacing.first { $0.read == trial.read && $0.version == trial.version } ?? trial }
     }
 
+    /// The line of `label`, as the copied text says it after the label: `value（note）`.
     private func value(_ label: String, of capabilities: TVCapabilities,
                        file: StaticString = #filePath, line: UInt = #line) -> String? {
         let found = capabilities.summary.filter { $0.label == label }
         XCTAssertEqual(found.count, 1, "\(label) is not one line of the summary", file: file, line: line)
-        return found.first?.value
+        return found.first.map { String($0.said.dropFirst(label.count + 2)) }
     }
+
+    /// The few words a line's value is one of: the rest is its note.
+    private static let values: Set<String> = ["読めます", "一部だけ読めます", "読めません", "調べていません", "機能があります",
+                                              "機能が見当たりません", "分かりません", "できません"]
 
     func testEachThingTheAppDoesIsOneLineInTheOrderItIsUsed() {
         let summary = capabilities(trials: trials()).summary
         XCTAssertEqual(summary.map(\.label), [
-            "予約の一覧", "予約の追加", "予約の重なりの確認", "予約の変更", "予約の削除", "局の一覧", "USB ハードディスク",
-            "録画の一覧", "録画の保護", "録画の削除", "リモコン",
+            "予約の一覧", "予約の追加", "予約の変更", "予約の削除", "局の一覧", "USB HDD の状態", "録画の一覧", "録画の保護",
+            "録画の削除", "リモコン",
         ])
         XCTAssertEqual(capabilities(trials: nil).about, [TVCapabilities.Line(label: "機種", value: "KDL-SAMPLE（2.4.0）"),
                                                          TVCapabilities.Line(label: "電源", value: "active")])
+    }
+
+    /// Each line is a value of a few words, and a note of what it goes by; the copied text puts the note in brackets,
+    /// and a line with none without them.
+    func testEachLineIsAShortValueWithANote() {
+        let all = [capabilities(trials: trials()), capabilities(trials: nil),
+                   capabilities(unread: ["system", "recording", "avContent"],
+                                trials: trials(failed(.disk, "1.1", code: 7))),
+                   capabilities(listing: [:], trials: trials(failed(.reservations, "1.1", code: 7)),
+                                keys: [Self.place("/sony/ircc", 404), Self.place("/sony/IRCC", 404)]),
+                   capabilities(trials: trials(failed(.clash, "1.0", code: 7),
+                                               read(.recordings, "1.5", rows: 3, taken: 2),
+                                               failed(.stations("bs"), "1.0", code: 3)))]
+        for line in all.flatMap(\.summary) {
+            XCTAssertTrue(Self.values.contains(line.value), "\(line.label): \(line.value)")
+            XCTAssertNotNil(line.note, line.label)
+        }
+        XCTAssertEqual(TVCapabilities.Line(label: "予約の一覧", value: "読めます", note: "getScheduleList 1.1").said,
+                       "予約の一覧: 読めます（getScheduleList 1.1）")
+        XCTAssertEqual(TVCapabilities.Line(label: "電源", value: "active").said, "電源: active")
     }
 
     /// A read is said in the version the app would end on: the next of its versions only after 12 or 14, the first
@@ -99,8 +124,8 @@ final class TVCapabilitySummaryTests: XCTestCase {
             (trials(failed(.recordings, "1.5", code: 12), failed(.recordings, "1.2", code: 12),
                     failed(.recordings, "1.0", code: 12)), "録画の一覧", "読めません（getContentList 1.0、エラー 12）"),
             (trials(failed(.recordings, "1.5", code: 41020)), "録画の一覧", "読めません（getContentList 1.5、エラー 41020）"),
-            (trials(), "USB ハードディスク", "読めます（getStorageList 1.1）"),
-            (trials(failed(.disk, "1.1", code: 12)), "USB ハードディスク", "読めません（getStorageList 1.1、エラー 12）"),
+            (trials(), "USB HDD の状態", "読めます（getStorageList 1.1）"),
+            (trials(failed(.disk, "1.1", code: 12)), "USB HDD の状態", "読めません（getStorageList 1.1、エラー 12）"),
         ]
         for (tried, label, said) in cases {
             XCTAssertEqual(value(label, of: capabilities(trials: tried)), said)
@@ -116,9 +141,9 @@ final class TVCapabilitySummaryTests: XCTestCase {
                        "読めません（getScheduleList 1.1、3 件中 0 件）")
         XCTAssertEqual(value("予約の一覧", of: capabilities(trials: trials(read(.reservations, "1.1", rows: 0)))),
                        "読めます（getScheduleList 1.1）")
-        XCTAssertEqual(value("USB ハードディスク", of: capabilities(trials: trials(read(.disk, "1.1", rows: 0)))),
+        XCTAssertEqual(value("USB HDD の状態", of: capabilities(trials: trials(read(.disk, "1.1", rows: 0)))),
                        "読めません（getStorageList 1.1、0 件）")
-        XCTAssertEqual(value("USB ハードディスク", of: capabilities(trials: trials(read(.disk, "1.1", taken: 0)))),
+        XCTAssertEqual(value("USB HDD の状態", of: capabilities(trials: trials(read(.disk, "1.1", taken: 0)))),
                        "読めません（getStorageList 1.1、1 件中 0 件）")
     }
 
@@ -129,11 +154,10 @@ final class TVCapabilitySummaryTests: XCTestCase {
         XCTAssertEqual(summary.map(\.said), [
             "予約の一覧: 調べていません（テレビの登録がないため）",
             "予約の追加: 機能があります（addSchedule 1.1）",
-            "予約の重なりの確認: 調べていません（テレビの登録がないため）",
             "予約の変更: 機能があります（addSchedule 1.2）",
             "予約の削除: 機能があります（deleteSchedule 1.1）",
             "局の一覧: 調べていません（テレビの登録がないため）",
-            "USB ハードディスク: 調べていません（テレビの登録がないため）",
+            "USB HDD の状態: 調べていません（テレビの登録がないため）",
             "録画の一覧: 調べていません（テレビの登録がないため）",
             "録画の保護: 機能があります（setDeleteProtection 1.0）",
             "録画の削除: 機能があります（deleteContent 1.0）",
@@ -173,8 +197,8 @@ final class TVCapabilitySummaryTests: XCTestCase {
     /// not known.
     func testAWriteAfterAReadThatCannotBeMadeCannotBeMade() {
         let noDisk = capabilities(trials: trials(failed(.disk, "1.1", code: 7)))
-        XCTAssertEqual(value("予約の追加", of: noDisk), "できません（USB ハードディスクを読めないため）")
-        XCTAssertEqual(value("録画の一覧", of: noDisk), "読めません（USB ハードディスクを読めないため）")
+        XCTAssertEqual(value("予約の追加", of: noDisk), "できません（USB HDD を読めないため）")
+        XCTAssertEqual(value("録画の一覧", of: noDisk), "読めません（USB HDD を読めないため）")
         XCTAssertEqual(value("録画の保護", of: noDisk), "できません（録画の一覧を読めないため）")
         XCTAssertEqual(value("予約の変更", of: noDisk), "機能があります（addSchedule 1.2）")
 
@@ -188,10 +212,10 @@ final class TVCapabilitySummaryTests: XCTestCase {
         }
         XCTAssertEqual(value("録画の削除", of: noList), "機能があります（deleteContent 1.0）")
 
+        // The question is no line of its own: it is said where it stops a reservation.
         let noQuestion = capabilities(trials: trials(failed(.clash, "1.0", code: 7)))
-        XCTAssertEqual(value("予約の重なりの確認", of: noQuestion), "できません（getConflictScheduleList 1.0、エラー 7）")
         XCTAssertEqual(value("予約の追加", of: noQuestion), "できません（予約の重なりの確認ができないため）")
-        XCTAssertEqual(value("予約の重なりの確認", of: capabilities(trials: trials())), "できます（getConflictScheduleList 1.0）")
+        XCTAssertEqual(value("予約の変更", of: noQuestion), "機能があります（addSchedule 1.2）")
 
         let noRecordings = capabilities(trials: trials(read(.recordings, "1.5", rows: 2, taken: 0)))
         XCTAssertEqual(value("録画の削除", of: noRecordings), "できません（録画の一覧を読めないため）")
@@ -206,7 +230,7 @@ final class TVCapabilitySummaryTests: XCTestCase {
                                                          ("addSchedule", "1.2"), ("deleteSchedule", "1.0")]],
                                  trials: trials(failed(.reservations, "1.1", code: 14), read(.reservations, "1.0")))
         XCTAssertEqual(value("予約の追加", of: older), "機能があります（addSchedule 1.0）")
-        XCTAssertEqual(value("予約の変更", of: older), "できません（時刻を指定した予約のため）",
+        XCTAssertEqual(value("予約の変更", of: older), "できません（このテレビへの予約は時刻を指定して送るため）",
                        "a television that lists 1.2 was said to change what the app never changes")
         XCTAssertEqual(value("予約の削除", of: older), "機能があります（deleteSchedule 1.0）")
     }
@@ -219,30 +243,43 @@ final class TVCapabilitySummaryTests: XCTestCase {
         let stopped = capabilities(trials: [read(.disk, "1.1"), silent,
                                             Trial(label: "ここで止めました", failure: "テレビが答えないため")])
         XCTAssertEqual(value("予約の一覧", of: stopped), "読めません（getScheduleList 1.1、応答なし）")
-        XCTAssertEqual(value("USB ハードディスク", of: stopped), "読めます（getStorageList 1.1）")
-        for label in ["予約の重なりの確認", "局の一覧", "録画の一覧"] {
+        XCTAssertEqual(value("USB HDD の状態", of: stopped), "読めます（getStorageList 1.1）")
+        for label in ["局の一覧", "録画の一覧"] {
             XCTAssertEqual(value(label, of: stopped), "調べていません（テレビが答えなくなったため）", label)
         }
         XCTAssertEqual(value("予約の追加", of: stopped), "できません（予約の一覧を読めないため）")
     }
 
     /// The stations by kind of broadcast: how many, more where the page was full, of how many where the app took only
-    /// some, and a kind that could not be read; and the question, not asked where no station was read.
+    /// some, and a kind that could not be read or was not reached: read where every kind was read whole, in part
+    /// where some kind was not, not where none was. And the question, not asked where no station was read, stops no
+    /// reservation.
     func testTheStationsAreCountedByKind() {
         let counted = capabilities(trials: trials(read(.stations("td"), "1.0", rows: 3, taken: 2),
                                                   read(.stations("bs"), "1.0", rows: ScalarClient.stationsToAPage),
                                                   failed(.stations("cs"), "1.0", code: 3)))
-        XCTAssertEqual(value("局の一覧", of: counted), "地上デジタル 3 局中 2 局、BS 50 局以上、CS 読めません（getContentList 1.0）")
+        XCTAssertEqual(value("局の一覧", of: counted),
+                       "一部だけ読めます（地上デジタル 3 局中 2 局、BS 50 局以上、CS 読めません、getContentList 1.0）")
         XCTAssertEqual(value("局の一覧", of: capabilities(trials: trials())),
-                       "地上デジタル 12 局、BS 8 局、CS 0 局（getContentList 1.0）")
+                       "読めます（地上デジタル 12 局、BS 8 局、CS 0 局、getContentList 1.0）")
+        let noKind = capabilities(trials: trials(failed(.stations("td"), "1.0", code: 3),
+                                                 read(.stations("bs"), "1.0", rows: 2, taken: 0),
+                                                 failed(.stations("cs"), "1.0", code: 3)))
+        XCTAssertEqual(value("局の一覧", of: noKind),
+                       "読めません（地上デジタル 読めません、BS 読めません、CS 読めません、getContentList 1.0）")
+        let oneKind = capabilities(trials: [read(.disk, "1.1"), read(.reservations, "1.1"),
+                                            read(.stations("td"), "1.0", rows: 12),
+                                            Trial(label: "ここで止めました", failure: "テレビが答えないため")])
+        XCTAssertEqual(value("局の一覧", of: oneKind),
+                       "一部だけ読めます（地上デジタル 12 局、BS 調べていません、CS 調べていません、getContentList 1.0）")
 
         var notAsked = Trial(.clash, "1.0")
         notAsked.asked = false
         notAsked.failure = "局が読めなかったため、していません"
         let noStation = capabilities(trials: trials(read(.stations("td"), "1.0", rows: 0),
                                                     read(.stations("bs"), "1.0", rows: 0), notAsked))
-        XCTAssertEqual(value("予約の重なりの確認", of: noStation), "調べていません（局を読めなかったため）")
-        XCTAssertEqual(value("予約の追加", of: noStation), "機能があります（addSchedule 1.1）")
+        XCTAssertEqual(value("予約の追加", of: noStation), "機能があります（addSchedule 1.1）",
+                       "a question not asked was taken for one that failed")
     }
 
     /// The remote: whether the television lists its keys, and where a key goes -- the first place a GET found
@@ -297,18 +334,18 @@ final class TVCapabilitySummaryTests: XCTestCase {
     func testTheDemosNewerTelevisionCanDoAllOfIt() async {
         let capabilities = await read(await demoTV(older: false), registered: true)
         XCTAssertEqual(capabilities.about.map(\.said), ["機種: \(DemoTV.model)（5.7.0）", "電源: standby"])
-        XCTAssertEqual(capabilities.summary.map(\.said), [
-            "予約の一覧: 読めます（getScheduleList 1.1）",
-            "予約の追加: 機能があります（addSchedule 1.1）",
-            "予約の重なりの確認: できます（getConflictScheduleList 1.0）",
-            "予約の変更: 機能があります（addSchedule 1.2）",
-            "予約の削除: 機能があります（deleteSchedule 1.1）",
-            "局の一覧: 地上デジタル 1 局、BS 0 局、CS 0 局（getContentList 1.0）",
-            "USB ハードディスク: 読めます（getStorageList 1.1）",
-            "録画の一覧: 読めます（getContentList 1.5）",
-            "録画の保護: 機能があります（setDeleteProtection 1.0）",
-            "録画の削除: 機能があります（deleteContent 1.0）",
-            "リモコン: 機能があります（getRemoteControllerInfo 1.0、送り先 /sony/ircc）",
+        typealias Line = TVCapabilities.Line
+        XCTAssertEqual(capabilities.summary, [
+            Line(label: "予約の一覧", value: "読めます", note: "getScheduleList 1.1"),
+            Line(label: "予約の追加", value: "機能があります", note: "addSchedule 1.1"),
+            Line(label: "予約の変更", value: "機能があります", note: "addSchedule 1.2"),
+            Line(label: "予約の削除", value: "機能があります", note: "deleteSchedule 1.1"),
+            Line(label: "局の一覧", value: "読めます", note: "地上デジタル 1 局、BS 0 局、CS 0 局、getContentList 1.0"),
+            Line(label: "USB HDD の状態", value: "読めます", note: "getStorageList 1.1"),
+            Line(label: "録画の一覧", value: "読めます", note: "getContentList 1.5"),
+            Line(label: "録画の保護", value: "機能があります", note: "setDeleteProtection 1.0"),
+            Line(label: "録画の削除", value: "機能があります", note: "deleteContent 1.0"),
+            Line(label: "リモコン", value: "機能があります", note: "getRemoteControllerInfo 1.0、送り先 /sony/ircc"),
         ])
     }
 
@@ -319,11 +356,10 @@ final class TVCapabilitySummaryTests: XCTestCase {
         XCTAssertEqual(capabilities.summary.map(\.said), [
             "予約の一覧: 読めます（getScheduleList 1.0）",
             "予約の追加: 機能があります（addSchedule 1.0）",
-            "予約の重なりの確認: できます（getConflictScheduleList 1.0）",
-            "予約の変更: できません（時刻を指定した予約のため）",
+            "予約の変更: できません（このテレビへの予約は時刻を指定して送るため）",
             "予約の削除: 機能があります（deleteSchedule 1.0）",
-            "局の一覧: 地上デジタル 1 局、BS 0 局、CS 0 局（getContentList 1.0）",
-            "USB ハードディスク: 読めません（getStorageList 1.1、エラー 12）",
+            "局の一覧: 読めます（地上デジタル 1 局、BS 0 局、CS 0 局、getContentList 1.0）",
+            "USB HDD の状態: 読めません（getStorageList 1.1、エラー 12）",
             "録画の一覧: 読めます（getContentList 1.2）",
             "録画の保護: 機能があります（setDeleteProtection 1.0）",
             "録画の削除: 機能があります（deleteContent 1.0）",
@@ -336,11 +372,10 @@ final class TVCapabilitySummaryTests: XCTestCase {
         XCTAssertEqual(newer.summary.map(\.said), [
             "予約の一覧: 調べていません（テレビの登録がないため）",
             "予約の追加: 機能があります（addSchedule 1.1）",
-            "予約の重なりの確認: 調べていません（テレビの登録がないため）",
             "予約の変更: 機能があります（addSchedule 1.2）",
             "予約の削除: 機能があります（deleteSchedule 1.1）",
             "局の一覧: 調べていません（テレビの登録がないため）",
-            "USB ハードディスク: 調べていません（テレビの登録がないため）",
+            "USB HDD の状態: 調べていません（テレビの登録がないため）",
             "録画の一覧: 調べていません（テレビの登録がないため）",
             "録画の保護: 機能があります（setDeleteProtection 1.0）",
             "録画の削除: 機能があります（deleteContent 1.0）",
@@ -350,11 +385,10 @@ final class TVCapabilitySummaryTests: XCTestCase {
         XCTAssertEqual(older.summary.map(\.said), [
             "予約の一覧: 調べていません（テレビの登録がないため）",
             "予約の追加: 機能があります（addSchedule 1.0）",
-            "予約の重なりの確認: 調べていません（テレビの登録がないため）",
             "予約の変更: 機能が見当たりません（addSchedule 1.2）",
             "予約の削除: 機能があります（deleteSchedule 1.0）",
             "局の一覧: 調べていません（テレビの登録がないため）",
-            "USB ハードディスク: 調べていません（テレビの登録がないため）",
+            "USB HDD の状態: 調べていません（テレビの登録がないため）",
             "録画の一覧: 調べていません（テレビの登録がないため）",
             "録画の保護: 機能があります（setDeleteProtection 1.0）",
             "録画の削除: 機能があります（deleteContent 1.0）",

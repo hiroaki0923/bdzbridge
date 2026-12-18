@@ -325,8 +325,8 @@ fun TelevisionPage(check: () -> Unit, close: () -> Unit) {
 
 /**
  * What the television says it speaks, for the reader to copy and send on when the app does not work with it. Nothing
- * on the television changes. What it is and what it can do are rows, as the device words them; the copy takes the whole
- * text, the detail the rows leave out with it. In the page's words as the model words them, kept from its start. Opened
+ * on the television changes. What it is and what it can do are rows, as the device words them, what it can do with
+ * what that goes by under it; the copy takes the whole text, the detail the rows leave out with it. In the page's words as the model words them, kept from its start. Opened
  * from the television's page, which is gone back to.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -371,7 +371,11 @@ fun CapabilitiesPage(close: () -> Unit) {
                 }
                 items(said.about) { FactItem(it) }
                 item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-                items(said.summary) { FactItem(it) }
+                items(said.summary) { line ->
+                    ListItem(headlineContent = { Text(line.label) },
+                             supportingContent = if (line.note.isNotEmpty()) ({ Text(line.note) }) else null,
+                             trailingContent = { Text(line.value) })
+                }
             }
         }
     }

@@ -431,8 +431,8 @@ extension AppModel {
 
 /// What the screen that says what the television speaks has to show and to copy (`AppModel.tvCapabilities(at:)`):
 /// what the television is (`TVCapabilities.about`) and what it can do (`TVCapabilities.summary`), in the device's
-/// labels and values, each a row of the screen; and the whole as text, which the copy takes -- those lines, and the
-/// detail under them that the screen does not show (`TVCapabilities.report`).
+/// labels, values and notes, each a row of the screen; and the whole as text, which the copy takes -- those lines,
+/// and the detail under them that the screen does not show (`TVCapabilities.report`).
 public struct TVCapabilitiesReport: Sendable, Equatable {
     public var about: [TVCapabilities.Line]
     public var summary: [TVCapabilities.Line]
