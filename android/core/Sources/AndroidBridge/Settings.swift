@@ -339,11 +339,14 @@ public final class SettingsWindow: Sendable {
         await choosing?.value
     }
 
-    /// 対応状況を調べる: what the television added says it speaks, as text to copy (`AppModel.tvCapabilities`). The
-    /// page's words are kept from the model's start (`SettingsWordsText`).
-    public func tvCapabilities() async -> String {
-        guard let host = await MainActor.run(body: { model.tv?.host }) else { return "" }
-        return await model.tvCapabilities(at: host)
+    /// 対応状況を調べる: what the television added says it speaks (`AppModel.tvCapabilities`) -- what it is and what it
+    /// can do, as rows, and the whole as text to copy --, or nothing with none added. The page's words are kept from
+    /// the model's start (`TelevisionWordsText`).
+    public func tvCapabilities() async -> CapabilitiesText {
+        guard let host = await MainActor.run(body: { model.tv?.host }) else {
+            return CapabilitiesText(about: [], summary: [], text: "")
+        }
+        return CapabilitiesText(await model.tvCapabilities(at: host))
     }
 
     /// レコーダーとテレビを探す.
@@ -426,6 +429,21 @@ public final class SettingsWindow: Sendable {
             tutorialRow: Tutorial.reviewRow,
             busy: model.busy ?? "", problem: recorder.problem ?? "",
             phoneProblem: model.phoneProblem?.asABody ?? "")
+    }
+}
+
+/// What the television says it speaks, for its page (`TVCapabilitiesReport`): what it is and what it can do, each a
+/// label and its value, and the whole as text, which the page's copy takes.
+public struct CapabilitiesText: Sendable {
+    public var about: [Fact]
+    public var summary: [Fact]
+    public var text: String
+}
+
+extension CapabilitiesText {
+    init(_ report: TVCapabilitiesReport) {
+        self.init(about: report.about.map { Fact(label: $0.label, value: $0.value) },
+                  summary: report.summary.map { Fact(label: $0.label, value: $0.value) }, text: report.text)
     }
 }
 

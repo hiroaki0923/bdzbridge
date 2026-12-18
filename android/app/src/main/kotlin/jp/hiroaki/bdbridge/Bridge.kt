@@ -477,8 +477,10 @@ object RecBridge {
     /** The remote, opened from its round button: one opening of it, with a window of its own until it closes. */
     suspend fun openRemote(): RemoteHandle = RemoteHandle(ask { it.app.remote(arena) })
 
-    /** 対応状況を調べる: what the television added says it speaks, as text to copy. */
-    suspend fun tvCapabilities(): String = ask { it.settings.tvCapabilities() }
+    /** 対応状況を調べる: what the television added says it speaks, as rows to show and the whole as text to copy. */
+    suspend fun tvCapabilities(): Capabilities = ask { it.settings.tvCapabilities(arena) }.let {
+        Capabilities(facts(it.getAbout(arena)), facts(it.getSummary(arena)), it.text)
+    }
 
     /** ご利用上の注意, as the model words it. */
     suspend fun disclaimer(): Disclaimer = windows().settings.disclaimer(arena).let { text ->
@@ -1480,6 +1482,12 @@ private fun Settings(it: jp.hiroaki.bdbridge.bridge.SettingsScreen) = Settings(
 )
 
 data class Disclaimer(val title: String, val opening: String, val sections: List<Fact>, val link: String, val url: String)
+
+/**
+ * What the television says it speaks (`CapabilitiesText`): what it is and what it can do, each a row, and the whole as
+ * text, which the copy takes, the detail the rows leave out with it.
+ */
+data class Capabilities(val about: List<Fact>, val summary: List<Fact>, val text: String)
 
 /** Which stations the guide shows and in what order (`ChannelsWindow`). */
 data class Channels(

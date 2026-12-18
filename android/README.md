@@ -63,7 +63,8 @@ the third step has no detail, as Android asks no local network question); the se
 again. A television is added from a search, its page in the settings or the
 strip's 登録 on a sheet over the model's state of it (`TVRegisterState`), and the helper on it on another
 (`HelperRegisterState`), each in its state's words, and what the television speaks is read on a page in the model's
-words too (`TVCapabilitiesWords`); the television's words that never change -- the part's, the sheets' and the page's --
+words too (`TVCapabilitiesWords`), a row for each thing the app does with it and a copy of the whole text; the
+television's words that never change -- the part's, the sheets' and the page's --
 are handed over once, at the model's start (`TelevisionWordsText`), as are the guide's and the stations' screen's
 words (`GuideWordsText`; the stations' reset and its question name the device the guide is fetched from, so they come
 with the read of that screen instead), the names of the tabs (`TabWordsText`), the words of the reservations' list and the

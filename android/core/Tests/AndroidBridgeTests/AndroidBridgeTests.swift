@@ -1371,6 +1371,9 @@ extension AndroidBridgeTests {
         XCTAssertFalse(before.recorderSummary.troubled)
         XCTAssertEqual([before.television.summary.lead, before.television.summary.standing], ["", "未設定"])
         XCTAssertFalse(before.television.summary.troubled)
+        let noneRead = await settings.tvCapabilities()
+        XCTAssertEqual([noneRead.about.count, noneRead.summary.count], [0, 0])
+        XCTAssertEqual(noneRead.text, "", "a television none was added was read")
 
         await devices.search()
         let found = await until(devices.read, tries: 800) { !$0.televisions.isEmpty && !$0.searching }
@@ -1440,6 +1443,19 @@ extension AndroidBridgeTests {
         XCTAssertEqual(said.television.standing, part.standing)
         XCTAssertEqual(said.television.helperShown, part.helperShown)
         XCTAssertEqual(said.television.noTelevisionFooter, TVSettingsState.noTelevisionFooter(inDemo: true))
+
+        // 対応状況を調べる: what the television is and what it can do, as rows in the device's words, and the whole as
+        // text to copy, as the model reads them of it -- here with the registration, so its reads were tried.
+        let capabilities = await settings.tvCapabilities()
+        let read = await app.model.tvCapabilities(at: DemoTV.host)
+        XCTAssertEqual(capabilities.about.map(\.label), ["機種", "電源"])
+        XCTAssertEqual(capabilities.about.map(\.value), read.about.map(\.value))
+        XCTAssertEqual(capabilities.summary.map(\.label), read.summary.map(\.label))
+        XCTAssertEqual(capabilities.summary.map(\.value), read.summary.map(\.value))
+        XCTAssertEqual(capabilities.summary.first?.value, "読めます（getScheduleList 1.1）")
+        XCTAssertTrue(capabilities.text.hasPrefix("RecBridge 0.1 (1)\n機種: \(DemoTV.model)"), capabilities.text)
+        XCTAssertTrue(capabilities.text.contains(read.summary.map(\.said).joined(separator: "\n")), capabilities.text)
+        XCTAssertTrue(capabilities.text.contains("\n読み取りの試し（"), capabilities.text)
 
         // Something said in red on its page -- here why 外す left it in place -- draws its row's standing as a problem.
         app.model.whyTheTelevisionStays = "外せませんでした"
