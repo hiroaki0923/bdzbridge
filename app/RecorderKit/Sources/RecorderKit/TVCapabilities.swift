@@ -245,7 +245,7 @@ extension TVCapabilities {
          Self.line("予約の変更", changingSaid),
          Self.line("予約の削除", deletingSaid),
          Self.line("局の一覧", stationsSaid),
-         Self.line("USB HDD の状態", diskSaid),
+         Self.line("USB ハードディスク", diskSaid),
          Self.line("録画の一覧", recordingsSaid),
          Self.line("録画の保護", recordingsWrite("setDeleteProtection")),
          Self.line("録画の削除", recordingsWrite("deleteContent")),
@@ -367,7 +367,7 @@ extension TVCapabilities {
         return Self.unreadable(disk, needsARow: true)
     }
 
-    static let diskUnreadable = "USB HDD を読めないため"
+    static let diskUnreadable = "USB ハードディスクを読めないため"
     static let listUnreadable = "予約の一覧を読めないため"
 
     /// The reservations, read in 1.1 and in 1.0 where 1.1 is not there (`ScalarClient.schedules()`).
