@@ -1400,9 +1400,10 @@ final class ScalarClientTests: XCTestCase {
 
     /// What a key is answered with, read as the client reads every request: an empty `X_SendIRCCResponse` is the
     /// key pressed; a UPnP fault, at whatever status, the key turned down with its code; 401 and 403 the
-    /// registration wanted, and 503 busy, whatever the body; any other status that status; and an answer that is
-    /// not the action's, a fault whose code is no number among them, one that cannot be read. Silence is
-    /// silence, and nothing is sent a second time for it.
+    /// registration wanted, and 503 busy, whatever the body; 404, which both places answer here, a television
+    /// that cannot take a key so; any other status that status; and an answer that is not the action's, a fault
+    /// whose code is no number among them, one that cannot be read. Silence is silence, and nothing is sent a
+    /// second time for it.
     func testWhatAKeyIsAnsweredWith() async throws {
         let fault = { (code: String, status: Int) in HTTPResponse(statusCode: status, body: Stub.fault(code).body) }
         let codeless = HTTPResponse(statusCode: 500, body: Data((
@@ -1422,7 +1423,8 @@ final class ScalarClientTests: XCTestCase {
             ("403 with a fault", fault("606", 403), .needsPairing),
             ("503", HTTPResponse(statusCode: 503), .busy),
             ("a fault with no code", codeless, ScalarError.http(status: 500, method: "X_SendIRCC").failure),
-            ("404", HTTPResponse(statusCode: 404), ScalarError.http(status: 404, method: "X_SendIRCC").failure),
+            ("404", HTTPResponse(statusCode: 404), .deviceCannot(reason: Self.noKeys)),
+            ("410", HTTPResponse(statusCode: 410), ScalarError.http(status: 410, method: "X_SendIRCC").failure),
             ("a 200 that is no XML", HTTPResponse(statusCode: 200, body: Data("OK".utf8)), unreadable),
             ("an empty 200", HTTPResponse(statusCode: 200), unreadable),
             ("another action's answer", another, unreadable),
@@ -1467,6 +1469,130 @@ final class ScalarClientTests: XCTestCase {
         try await tv.sendKey(Self.volumeUp)
 
         expectEqual(await transport.requests.map { $0.headers["Cookie"] }, ["auth=old", "auth=new"])
+    }
+
+    // MARK: where a key goes
+
+    /// What a television that takes a key at neither place is said to cannot.
+    private static let noKeys = "このテレビは、RecBridge が使う方式でのリモコンの操作に対応していません"
+
+    /// A client of the invented television, through a stub that keeps every request, the ones it answers 404 to
+    /// included, which it puts down nowhere.
+    private func pressing(_ television: DemoTV) async -> (ScalarClient, StubTransport) {
+        await television.knows("BDBridge:test", cookie: "kept")
+        let transport = StubTransport { request, _ in try await television.send(request) }
+        return (client(transport, Self.kept).0, transport)
+    }
+
+    /// A newer set takes a key at `/sony/ircc`, the first place tried: one request, and the next key one again.
+    func testANewerSetTakesAKeyAtTheFirstPlaceTried() async throws {
+        let television = DemoTV(power: "active")
+        let (tv, transport) = await pressing(television)
+        let home = try XCTUnwrap(DemoTV.remoteKeys.first { $0.name == "Home" }).code
+
+        try await tv.sendKey(home)
+        try await tv.sendKey(home)
+
+        expectEqual(await transport.requests.map(\.url.path), ["/sony/ircc", "/sony/ircc"])
+        expectEqual(await television.calls, ["X_SendIRCC Home cookie=yes pin=no", "X_SendIRCC Home cookie=yes pin=no"])
+    }
+
+    /// An older set takes a key at `/sony/IRCC` and answers 404 at `/sony/ircc`: the first key is two requests, the
+    /// same one at each place, and once taken the place is kept, so the second key is one request, there alone.
+    func testAnOlderSetsPlaceIsLearnedAtItsFirstKey() async throws {
+        let television = DemoTV(power: "active", older: true)
+        let (tv, transport) = await pressing(television)
+        let home = try XCTUnwrap(DemoTV.remoteKeys.first { $0.name == "Home" }).code
+
+        try await tv.sendKey(home)
+        try await tv.sendKey(home)
+
+        let sent = await transport.requests
+        XCTAssertEqual(sent.map(\.url.path), ["/sony/ircc", "/sony/IRCC", "/sony/IRCC"])
+        XCTAssertEqual(sent[0].body, sent[1].body, "the second place was sent another request")
+        XCTAssertEqual(sent[0].headers, sent[1].headers)
+        expectEqual(await television.calls, ["X_SendIRCC Home cookie=yes pin=no", "X_SendIRCC Home cookie=yes pin=no"],
+                    "the 404 pressed a key")
+    }
+
+    /// Whatever the second place answers but 404 -- taken, a refusal for the registration, a fault, busy, another
+    /// status -- the place is kept: the next key goes there alone.
+    func testThePlaceThatAnsweredAnythingBut404IsKept() async throws {
+        for (name, answer) in [("taken", Self.pressed), ("401", HTTPResponse(statusCode: 401)),
+                               ("403", HTTPResponse(statusCode: 403)), ("a fault", Stub.fault("401")),
+                               ("503", HTTPResponse(statusCode: 503)), ("500", HTTPResponse(statusCode: 500))] {
+            let transport = StubTransport { request, _ in
+                request.url.path == "/sony/ircc" ? HTTPResponse(statusCode: 404) : answer
+            }
+            let (tv, _) = client(transport, Self.kept)
+            try? await tv.sendKey(Self.volumeUp)
+            try? await tv.sendKey(Self.volumeUp)
+            expectEqual(await transport.requests.map(\.url.path), ["/sony/ircc", "/sony/IRCC", "/sony/IRCC"], name)
+        }
+    }
+
+    /// A television that takes a key at neither place answers 404 at both: two requests, and the key is said as one
+    /// the television cannot take, in a sentence of its own and not as a status. Nothing is kept, so the next key
+    /// tries both again.
+    func testATelevisionThatTakesAKeyAtNeitherPlaceCannot() async throws {
+        let television = DemoTV(power: "active")
+        await television.takesNoKeys()
+        let (tv, transport) = await pressing(television)
+
+        do {
+            try await tv.sendKey(Self.volumeUp)
+            XCTFail("no error")
+        } catch let error as ScalarError {
+            XCTAssertEqual(error.failure, .deviceCannot(reason: Self.noKeys))
+            XCTAssertEqual(error.explanation, Self.noKeys)
+        }
+        expectEqual(await transport.requests.map(\.url.path), ["/sony/ircc", "/sony/IRCC"])
+        expectEqual(await failure { try await tv.sendKey(Self.volumeUp) }, .deviceCannot(reason: Self.noKeys))
+        expectEqual(await transport.requests.map(\.url.path), ["/sony/ircc", "/sony/IRCC", "/sony/ircc", "/sony/IRCC"])
+        expectEqual(await television.calls, [], "a key at a place it has not was put down")
+
+        let other = ScalarError.http(status: 404, method: "getScheduleList")
+        XCTAssertEqual(other.explanation, "テレビが HTTP 404 を返しました (getScheduleList)", "another method's 404")
+    }
+
+    /// A 404 at the first place and a 403 at the other, with a cookie another client has renewed since: the
+    /// second sending, with the newer cookie, goes to the place that answered, and to it alone.
+    func testASecondSendingWithANewerCookieGoesToThePlaceLearned() async throws {
+        let store = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "old"))
+        let transport = StubTransport { request, index in
+            switch index {
+            case 0: return HTTPResponse(statusCode: 404)
+            case 1:
+                store.save(TVCredentials(clientID: "BDBridge:test", cookie: "new"))
+                return HTTPResponse(statusCode: 403)
+            default: return Self.pressed
+            }
+        }
+        let tv = ScalarClient(host: Stub.host, transport: transport, credentials: store)
+
+        try await tv.sendKey(Self.volumeUp)
+
+        let sent = await transport.requests
+        XCTAssertEqual(sent.map(\.url.path), ["/sony/ircc", "/sony/IRCC", "/sony/IRCC"])
+        XCTAssertEqual(sent.map { $0.headers["Cookie"] }, ["auth=old", "auth=old", "auth=new"])
+    }
+
+    /// Silence at the first place sends nothing to the second; a 404 there and then silence at the second is silence
+    /// after the key was sent, and nothing is sent a third time.
+    func testSilenceAtEitherPlaceSendsNothingMore() async throws {
+        let silent = StubTransport { _, _ in throw RecorderError.transport("The request timed out.") }
+        let (unanswered, _) = client(silent, Self.kept)
+        expectEqual(await failure { try await unanswered.sendKey(Self.volumeUp) }, .silent)
+        expectEqual(await silent.requests.map(\.url.path), ["/sony/ircc"], "silence was followed by another send")
+
+        let silentAfter = StubTransport { _, index in
+            guard index == 0 else { throw RecorderError.transport("The request timed out.") }
+            return HTTPResponse(statusCode: 404)
+        }
+        let (second, _) = client(silentAfter, Self.kept)
+        expectEqual(await failure { try await second.sendKey(Self.volumeUp) }, .silent)
+        expectEqual(await silentAfter.requests.map(\.url.path), ["/sony/ircc", "/sony/IRCC"],
+                    "silence at the second place was followed by another send")
     }
 
     /// A key waits its turn behind a request that is out, as every request does: one at a time, in the order
