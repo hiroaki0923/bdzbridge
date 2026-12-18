@@ -468,11 +468,13 @@ public actor DemoTV: HTTPTransport {
     }
 
     public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        if request.url.path == TVCapabilities.descriptionPath { return try described() }
         if request.url.path.lowercased() == "/sony/ircc" {
-            // At a place it does not take keys at, nothing is pressed and nothing is put down.
-            guard request.url.path == keyPath else {
+            // A key at a place it does not take keys at presses nothing, and a GET asks no method: neither is put
+            // down. A GET where it takes keys is answered 405, as a 2014 set was reported to answer one.
+            guard request.url.path == keyPath, request.method != "GET" else {
                 if silent { throw RecorderError.transport("The request timed out.") }
-                return HTTPResponse(statusCode: 404)
+                return HTTPResponse(statusCode: request.url.path == keyPath ? 405 : 404)
             }
             return try ircc(request)
         }
@@ -1045,6 +1047,34 @@ public actor DemoTV: HTTPTransport {
             + "<u:X_SendIRCCResponse xmlns:u=\"\(ScalarClient.irccService)\"></u:X_SendIRCCResponse>"
             + "</s:Body></s:Envelope>"
         return HTTPResponse(statusCode: 200, body: Data(taken.utf8))
+    }
+
+    /// Its description, as `TVCapabilities` reads it (`descriptionPath`): invented, its id Sony's OUI and the rest
+    /// zeroed as its MAC is, and its IRCC service at the place it takes keys, none where it takes none. Put down
+    /// nowhere, as it asks no method.
+    private func described() throws -> HTTPResponse {
+        if silent { throw RecorderError.transport("The request timed out.") }
+        let ircc = keyPath.map { path in
+            "<service><serviceType>\(ScalarClient.irccService)</serviceType>"
+                + "<serviceId>urn:schemas-sony-com:serviceId:IRCC</serviceId>"
+                + "<SCPDURL>\(path)/IRCCSCPD.xml</SCPDURL><controlURL>\(path)</controlURL>"
+                + "<eventSubURL></eventSubURL></service>"
+        } ?? ""
+        let id = "uuid:00000000-0000-1010-8000-" + mac.replacingOccurrences(of: ":", with: "")
+        let xml = """
+            <?xml version="1.0"?>
+            <root xmlns="urn:schemas-upnp-org:device-1-0">
+              <device>
+                <deviceType>urn:schemas-upnp-org:device:Basic:1</deviceType>
+                <friendlyName>BRAVIA</friendlyName>
+                <manufacturer>Sony Corporation</manufacturer>
+                <modelName>\(Self.model)</modelName>
+                <UDN>\(id)</UDN>
+                <serviceList>\(ircc)</serviceList>
+              </device>
+            </root>
+            """
+        return HTTPResponse(statusCode: 200, body: Data(xml.utf8))
     }
 
     /// An answer whose values have to be escaped: titles and station names are whatever was put.

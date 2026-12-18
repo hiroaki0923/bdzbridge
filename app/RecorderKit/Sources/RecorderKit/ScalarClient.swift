@@ -1049,6 +1049,17 @@ public actor ScalarClient {
         try await authenticated(service, method, version: version, params: params)
     }
 
+    /// A GET of `path` on port 80 with nothing on it, no cookie either, through the same queue as every request:
+    /// the reads the capabilities report makes of where the television's keys go (`TVCapabilities.keysGo`). The
+    /// answer is handed back whole, whatever its status.
+    func get(_ path: String, timeout: TimeInterval? = nil) async throws -> HTTPResponse {
+        guard let url = RecorderAddress.url(host: host, port: 80, path: path) else {
+            throw ScalarError.badAddress(host: host)
+        }
+        return try await deliver(HTTPRequest(url: url, method: "GET", timeout: timeout ?? Self.timeout),
+                                 asking: "GET \(path)")
+    }
+
     /// A request that needs the cookie. A 403 is sent again once when the store has a newer cookie than the
     /// one it went with: another client renewed in between. A 403 after that is a cookie the television no
     /// longer takes -- the app taken off its list, as seen, or a cookie that ran out -- and the registration is

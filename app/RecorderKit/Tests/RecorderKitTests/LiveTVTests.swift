@@ -361,8 +361,8 @@ import XCTest
 ///
 /// ## The remote's keys
 ///
-/// Two checks are for the remote: the keys the television lists, and one of them pressed, by the client's own
-/// requests for them. Every command is written out whole, as above: its variables on the command line and never
+/// Three checks are for the remote: the keys the television lists, one of them pressed, and where its keys go, by
+/// the client's own requests for them. Every command is written out whole, as above: its variables on the command line and never
 /// exported, one test to a command, `TV_JAR` an absolute path git does not track. The first needs no
 /// registration and changes nothing:
 ///
@@ -392,6 +392,16 @@ import XCTest
 /// What a television answers a code it does not list is not asked. Every code is a frame of Sony's remote
 /// protocol -- a kind of device and a command for it -- and the list leaves out commands a television may still
 /// act on, so no code can be chosen that is sure to do nothing.
+///
+/// The third needs no registration and posts nothing: the three reads the settings' report makes of where the
+/// keys go (`TVCapabilities.keysGo`), its description and a GET of each place a key is sent to. It is run before
+/// the report ships them, once with the television on and once in standby, the owner at it watching the panel
+/// and the lamp, to see that these reads light nothing:
+///
+///     TV_HOST=192.0.2.20 swift test --filter LiveTVTests/testWhereTheKeysGo
+///
+/// It says the power before and after, each read's HTTP status, and the path the description gives the IRCC
+/// service: never the description itself, which names the television and carries its id.
 final class LiveTVTests: XCTestCase {
     func testWhatIsAtTheAddress() async throws {
         let client = try liveClient(MemoryTVCredentials())
@@ -1788,6 +1798,34 @@ extension LiveTVTests {
         // Not after silence, as nothing in these checks is asked after a request that met no answer.
         if !silent { await Self.sayingPower(of: client, say, "after it") }
         if !bare { XCTAssertEqual(came, "accepted", "the key was not taken with the cookie") }
+    }
+
+    /// Where the keys go, by the reads the capabilities report makes (`ScalarClient.whereTheKeysGo`), each sent on
+    /// its own here so that its status can be said: the description, and a GET of each place a key is sent to, with
+    /// no cookie. It says the power before and after, which it fails unless they agree, each read's status, and the
+    /// path of the IRCC service the description names (`TVCapabilities.keyPlace`). Nothing is asked after a read
+    /// that met no answer.
+    func testWhereTheKeysGo() async throws {
+        let client = try liveClient(MemoryTVCredentials())
+        let say = Self.sayAtOnce
+        let before = try await Self.sayingItsKind("the power before the reads") { try await client.powerStatus() }
+        say("  power before the reads: \(before)")
+        for path in [TVCapabilities.descriptionPath] + ScalarClient.keyPaths {
+            let answer: HTTPResponse
+            do {
+                answer = try await client.get(path)
+            } catch {
+                say("GET \(path): \(TVSitting.said(error))")
+                return XCTFail("GET \(path) was not answered: nothing more was asked")
+            }
+            say("GET \(path): HTTP \(answer.statusCode)")
+            if path == TVCapabilities.descriptionPath {
+                say("  the IRCC service's controlURL: \(TVCapabilities.keyPlace(in: answer))")
+            }
+        }
+        let after = try await Self.sayingItsKind("the power after the reads") { try await client.powerStatus() }
+        say("  power after the reads: \(after)")
+        XCTAssertEqual(after, before, "the television said another power after the reads")
     }
 
     /// What a key came to, by its kind: the registration wanted for a 401 or a 403, with the status; a refusal
