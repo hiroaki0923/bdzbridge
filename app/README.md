@@ -93,7 +93,8 @@
   strip, which says it after what the recorder's sending came to (`AppModel.queueReport`). So are the recordings
   on the television's USB disk (`TVRecordings.swift`: the list with its disk, whether the two add up, the wait for
   a list that may still be coming, protect, delete, each write going only after the list just read shows the same
-  uri, start and title): the host keeps the rows, `AppModelRecordings` puts them with the recorder's in one list
+  uri, start and title, and a play on the television, which goes through the steps of anything shown on it,
+  `TVShowing.swift`): the host keeps the rows, `AppModelRecordings` puts them with the recorder's in one list
   (`allTitles`) and hands a write to the device that holds the row, and a bulk run is one loop
   (`BulkRuns.swift`) that asks each row's driver (`RunDriver`), holds only the devices it has rows of, and has the
   television's list read as it ends. The screens read
@@ -1261,7 +1262,8 @@ before it deletes.
 
 The recordings screen lists what the recorder holds, on its own disk and a USB disk alike, as a flat list or gathered
 into programmes, with the free space, the genre counts, a sort and a watch-state filter (The USB disk's recordings,
-below). A recording opens a sheet that plays it on the television,
+below). A recording opens a sheet that plays it on the television -- a recorder's on the television the recorder is
+wired to, a television's on that television --,
 protects it against the recorder's own tidying, and deletes it behind a confirmation. A delete asks the recorder
 first whether the recording is still there, as a bulk delete does, since the recorder answers a delete of one it no
 longer has as done: one it no longer has is taken out of the list with nothing sent, the alert saying that it was
@@ -1275,6 +1277,13 @@ asked beforehand, which would cost a request on every play of a recorder that is
 cannot be told where to start -- `play` begins at the beginning whatever position is sent -- so the button
 on a recording watched partway says 最初から再生. Silence on a play, a pause, a stop or the power is said as
 something sent that may have arrived, pointing at the television's screen; it is not sent again.
+
+A television's recording is played the other way round. The television chooses where to start, carrying on where
+a recording was stopped, so the button says 再生 and the sheet says so under it. A play does not light a television
+in standby, and the app does not light one unasked: the power is read first, and a television in standby is sent
+nothing while the sheet asks whether to switch it on. Only the yes sends its power key, waits for it to say it is
+on and plays once. The pause and the stop are the keys of its remote, offered where it lists them and faint while it
+is in standby, 一時停止 / 再開 sending its pause and its play by turns. The Android sheet does not offer it yet.
 
 The duplicate copies of one broadcast can be found: recordings with the same title and nearly the same
 length are candidates, and asking the recorder what each one is about confirms them. Where the text agrees,

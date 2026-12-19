@@ -126,8 +126,12 @@ public final class RemoteState {
     /// down, or pressed over and over against a device that does not answer, is not sent for long after.
     static let mostWaiting = 10
 
+    /// How often a television's power is read again while a screen that holds its buttons by it is open: the remote
+    /// turned to it, and a television's recording's sheet (`TitleSheetState.followThePower`).
+    public static let powerReadEvery = Duration.seconds(5)
+
     /// `settle` and `poll` are short only in the tests, which have no seconds to wait.
-    public init(model: AppModel, settle: Duration = .seconds(3), poll: Duration = .seconds(5)) {
+    public init(model: AppModel, settle: Duration = .seconds(3), poll: Duration = RemoteState.powerReadEvery) {
         self.model = model
         self.settle = settle
         self.poll = poll

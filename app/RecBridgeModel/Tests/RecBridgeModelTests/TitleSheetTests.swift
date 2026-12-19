@@ -36,6 +36,9 @@ final class TitleSheetTests: XCTestCase {
         XCTAssertEqual(sheet.protectLabel, "保護（自動削除の対象外にする）")
         XCTAssertNil(sheet.whyNotPlayed)
         XCTAssertEqual(sheet.playbackNote, "レコーダーに接続されたテレビで再生されます。")
+        XCTAssertTrue(sheet.offersPause && sheet.offersStop,
+                      "a recorder's recording was not offered its pause and stop")
+        XCTAssertFalse(sheet.holdsPauseAndStop)
         XCTAssertFalse(sheet.holdsPlayback)
         XCTAssertFalse(sheet.holdsProtect)
         XCTAssertFalse(sheet.holdsDelete)
@@ -53,11 +56,18 @@ final class TitleSheetTests: XCTestCase {
         XCTAssertEqual(unwatchedSheet.playLabel, "再生")
         XCTAssertEqual(unwatchedSheet.viewing, "未視聴")
 
-        // A television's row is not played from the sheet, and is protected under the plain word.
-        var television = title
+        // A television's row is played on the television itself, from where it was stopped: 再生 whatever it was
+        // watched to, and said so under the buttons. The recorder's power is not offered for it. It is protected
+        // under the plain word.
+        var television = partway
         television.device = .tv
         let tvSheet = TitleSheetState(title: television, model: model)
-        XCTAssertFalse(tvSheet.offersPlayback)
+        XCTAssertTrue(tvSheet.offersPlayback, "a television's recording was not offered playback")
+        XCTAssertEqual(tvSheet.playLabel, "再生")
+        XCTAssertEqual(tvSheet.playbackNote, "テレビで再生されます。途中まで見た録画は、続きから再生されます。")
+        XCTAssertEqual(TitleSheetState.televisionPlaybackNote, tvSheet.playbackNote)
+        XCTAssertEqual(TitleSheetState.recorderPlaybackNote, "レコーダーに接続されたテレビで再生されます。")
+        XCTAssertFalse(tvSheet.offersPower)
         XCTAssertEqual(tvSheet.protectLabel, "保護")
     }
 

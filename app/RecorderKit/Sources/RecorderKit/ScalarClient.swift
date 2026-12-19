@@ -151,6 +151,7 @@ extension ScalarError {
         case "getContentList", "getContentCount": "録画一覧の読み取り"
         case "deleteContent": "録画の削除"
         case "setDeleteProtection": "録画の保護"
+        case "setPlayContent": "再生"
         case "getRecordingStatus": "録画中かどうかの確認"
         case "getStorageList": "USB HDD の確認"
         case "X_SendIRCC": "リモコンの操作"
@@ -898,6 +899,15 @@ public actor ScalarClient {
     /// list gave it; it gives nothing back. Nothing is sent a second time for silence: the first may have arrived.
     func deleteContent(uri: String) async throws {
         _ = try await authenticated("avContent", "deleteContent", version: "1.0", params: [["uri": uri]])
+    }
+
+    /// Shows what `uri` names on the television: `avContent.setPlayContent` 1.0 with `{uri}`, the uri as the
+    /// television's own list gave it, and nothing else, as a real one took it -- a recording of its USB disk, and a
+    /// station by the uri its stations' list gives (`docs/bravia-api.md`). It gives nothing back. A television in
+    /// standby answers 40005 and its panel stays dark. Nothing is sent a second time for silence: the first may have
+    /// arrived, and what is on the screen is then not known.
+    func setPlayContent(uri: String) async throws {
+        _ = try await authenticated("avContent", "setPlayContent", version: "1.0", params: [["uri": uri]])
     }
 
     // MARK: - the remote

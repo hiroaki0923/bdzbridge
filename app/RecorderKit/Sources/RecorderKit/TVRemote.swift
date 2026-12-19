@@ -119,8 +119,9 @@ extension TVDriver {
     public nonisolated static let instructionMayHaveArrived = "指示の途中でテレビの応答がなくなりました。"
         + "届いている場合もあるため、送り直していません。テレビの画面で確かめてください。"
 
-    /// Whether the television in play said it was active within `powerKnownFor`.
-    private func isKnownActive(_ link: DeviceLink) -> Bool {
+    /// Whether the television in play said it was active within `powerKnownFor`: before a key, and before a play
+    /// (`show`).
+    func isKnownActive(_ link: DeviceLink) -> Bool {
         guard let active = activeAt, active.generation == link.generation else { return false }
         return Date().timeIntervalSince(active.at) < powerKnownFor
     }

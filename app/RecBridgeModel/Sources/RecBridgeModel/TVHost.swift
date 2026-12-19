@@ -153,6 +153,21 @@ final class TVHost: LinkHost {
         return came.altered
     }
 
+    /// A recording played on the television (`TVDriver.play`), or, once the reader has said yes to switching it on,
+    /// the television switched on to play it (`TVDriver.switchOnAndPlay`). Taken, the row is kept as played, as the
+    /// television marks it in its own list, which is not read again for it: as after a play of the recorder's, the
+    /// list is read again only where the driver says it is to be. What it came to, for the screen to say or to ask.
+    func play(_ title: RecordedTitle, switchingOn: Bool) async -> Pressed {
+        await model?.start()
+        guard let driver else { return .notDone(TVDriver.notConnected) }
+        let keep: @MainActor () -> Void = {
+            if let index = self.titles.firstIndex(where: { $0.id == title.id }) { self.titles[index].isNew = false }
+        }
+        let came = switchingOn ? await driver.switchOnAndPlay(title, keep: keep) : await driver.play(title, keep: keep)
+        if came.readAgain { await loadTitles() }
+        return came.pressed
+    }
+
     /// What a run over recordings asks of the television (`BulkRuns`), and the list it walks.
     var runDriver: (any RunDriver)? { driver }
 

@@ -27,9 +27,10 @@ final class TVDriverRecordingsTests: XCTestCase {
         let credentials: MemoryTVCredentials
     }
 
-    /// Connected to a television holding `recordings` on a disk of `diskMB`, with a gate between them.
+    /// Connected to a television holding `recordings` on a disk of `diskMB`, with a gate between them. Where
+    /// `looksPassAtOnce`, the link's pauses between two looks are over at once and put down (`LinkWorld`).
     private func attached(_ recordings: [DemoTV.Recording] = [], diskMB: Int = 100_000,
-                          wait: TVTitlesWait = quick) async -> Bench {
+                          wait: TVTitlesWait = quick, looksPassAtOnce: Bool = false) async -> Bench {
         let television = DemoTV(recordings: recordings, diskMB: diskMB)
         await television.knows("BDBridge:test", cookie: "kept")
         let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept",
@@ -37,6 +38,7 @@ final class TVDriverRecordingsTests: XCTestCase {
                                                             cookieMaxAge: 1_209_600))
         let gate = TVGate(television)
         let world = LinkWorld()
+        world.looksPassAtOnce = looksPassAtOnce
         world.devices[Stub.host] = gate
         let driver = TVDriver(credentials: credentials, nickname: "RecBridge", inFront: { true }, titlesWait: wait)
         let link = DeviceLink(host: Stub.host, session: SessionState(device: nil), driver: driver,
@@ -860,6 +862,281 @@ final class TVDriverRecordingsTests: XCTestCase {
         expectEqual(await refused.driver.delete(second, in: again), .stopped(.said(TVDriver.notConnected)))
     }
 
+    // MARK: - one played on the television
+
+    /// The requests a play is made of, in the order they went since `before`: the power, the list, the power key
+    /// and the play. The check before an operation, and the disk, are left out.
+    private func played(on bench: Bench, since before: Int) async -> [String] {
+        await bench.gate.asked.dropFirst(before)
+            .filter { ["getPowerStatus", Self.read, "X_SendIRCC", "setPlayContent"].contains($0) }
+    }
+
+    private static func answered(_ body: String) -> HTTPResponse {
+        HTTPResponse(statusCode: 200, body: Data(body.utf8))
+    }
+
+    private static let saysStandby = answered(#"{"result":[{"status":"standby"}],"id":1}"#)
+    private static let refusedForPower = answered(#"{"error":[40005,"display off"],"id":1}"#)
+
+    /// A play on a television that is on goes under a line of its own: the power read, the list read and the
+    /// recording found in it as it was held, and the play, once. Taken, the row is kept as played, as the
+    /// television marks it, and the line of what went wrong is cleared. Played again within `powerKnownFor` of the
+    /// television saying it was on, the power is not read again.
+    func testAPlayIsTakenUnderItsLineAndTheRowKeptAsPlayed() async throws {
+        let recording = Self.recording(1)
+        let bench = await attached([recording])
+        let title = try await row(of: recording, on: bench)
+        await bench.television.turn("active")
+        bench.world.problem = Self.left
+        var before = await bench.gate.asked.count
+        var kept = 0
+
+        let came = await bench.driver.play(title) { kept += 1 }
+
+        XCTAssertEqual(came.pressed, .pressed)
+        XCTAssertFalse(came.readAgain)
+        XCTAssertEqual(kept, 1)
+        XCTAssertEqual(bench.world.begun.last, TVDriver.playingTitleLine)
+        XCTAssertNil(bench.world.problem)
+        expectEqual(await played(on: bench, since: before), ["getPowerStatus", Self.read, "setPlayContent"])
+        expectEqual(await bench.television.recordings.map(\.played), [true])
+        expectTrue(await bench.television.calls.contains("setPlayContent cookie=yes pin=no"))
+
+        before = await bench.gate.asked.count
+        let again = await bench.driver.play(title) { kept += 1 }
+        XCTAssertEqual(again.pressed, .pressed)
+        XCTAssertEqual(kept, 2)
+        expectEqual(await played(on: bench, since: before), [Self.read, "setPlayContent"])
+    }
+
+    /// A television that says it is in standby is sent nothing more, and the result says so, for the sheet to ask
+    /// whether to switch it on: no list, no play, no key, and nothing kept. So too where the play itself is
+    /// answered 40005, the television gone to standby since it said it was on, whose power is then not known.
+    func testATelevisionInStandbyIsSentNothingForTheSheetToAsk() async throws {
+        let recording = Self.recording(1)
+        let bench = await attached([recording])
+        let title = try await row(of: recording, on: bench)
+        var before = await bench.gate.asked.count
+
+        let came = await bench.driver.play(title) { XCTFail("kept") }
+
+        XCTAssertEqual(came.pressed, .inStandby)
+        XCTAssertFalse(came.readAgain)
+        expectEqual(await played(on: bench, since: before), ["getPowerStatus"])
+        expectEqual(await bench.television.power, "standby")
+
+        await bench.television.turn("active")
+        await bench.gate.answer("setPlayContent", with: Self.refusedForPower)
+        bench.world.problem = Self.left
+        let refused = await bench.driver.play(title) { XCTFail("kept") }
+        XCTAssertEqual(refused.pressed, .inStandby)
+        XCTAssertNil(bench.world.problem, "a refusal for the power is the sheet's question, not the line's")
+
+        before = await bench.gate.asked.count
+        _ = await bench.driver.play(title) { XCTFail("kept") }
+        expectEqual(await played(on: bench, since: before).first, "getPowerStatus", "the power taken as known")
+    }
+
+    /// The reader's yes, under a line of its own: the power read, the list read and the recording found in it, the
+    /// power key, the power read after each pause until the television says it is on, a pause for it to settle, and
+    /// the play, once. Taken, the row is kept as played.
+    func testTheYesSwitchesTheTelevisionOnWaitsAndPlaysOnce() async throws {
+        let recording = Self.recording(1)
+        let bench = await attached([recording], looksPassAtOnce: true)
+        let title = try await row(of: recording, on: bench)
+        // The power key turns the invented television on at once; here it says standby for one read more, as one
+        // coming on might.
+        let reads = Counted()
+        await bench.gate.answer("getPowerStatus", with: Self.saysStandby)
+        await bench.gate.before("getPowerStatus") {
+            if await reads.next() == 3 { await bench.gate.stopAnswering("getPowerStatus") }
+        }
+        let before = await bench.gate.asked.count
+        var kept = 0
+
+        let came = await bench.driver.switchOnAndPlay(title) { kept += 1 }
+
+        XCTAssertEqual(came.pressed, .pressed)
+        XCTAssertEqual(kept, 1)
+        XCTAssertEqual(bench.world.begun.last, TVDriver.switchingOnToPlayLine)
+        expectEqual(await played(on: bench, since: before), [
+            "getPowerStatus", Self.read, "X_SendIRCC", "getPowerStatus", "getPowerStatus", "setPlayContent",
+        ])
+        expectTrue(await bench.television.calls.contains("X_SendIRCC \(TVDriver.powerKey) cookie=yes pin=no"))
+        XCTAssertEqual(bench.world.pausesBetweenLooks,
+                       [TVDriver.powerLookEvery, TVDriver.powerLookEvery, TVDriver.settleAfterPowerOn])
+        expectEqual(await bench.television.recordings.map(\.played), [true])
+    }
+
+    /// The yes reads the power whatever was known of it, since the power key switches a television on and off by
+    /// turns: one switched on meanwhile, with its own remote, is sent no key, which would switch it off, and the play
+    /// goes at once; one switched off since it was last heard to be on is sent the key.
+    func testTheYesReadsThePowerWhateverWasKnownOfIt() async throws {
+        let recording = Self.recording(1)
+        let bench = await attached([recording], looksPassAtOnce: true)
+        let title = try await row(of: recording, on: bench)
+        await bench.television.turn("active")
+        var before = await bench.gate.asked.count
+
+        let came = await bench.driver.switchOnAndPlay(title) {}
+
+        XCTAssertEqual(came.pressed, .pressed)
+        expectEqual(await played(on: bench, since: before), ["getPowerStatus", Self.read, "setPlayContent"])
+        XCTAssertEqual(bench.world.pausesBetweenLooks, [])
+        expectEqual(await bench.television.power, "active")
+
+        await bench.television.turn("standby")
+        before = await bench.gate.asked.count
+        let off = await bench.driver.switchOnAndPlay(title) {}
+        XCTAssertEqual(off.pressed, .pressed)
+        expectEqual(await played(on: bench, since: before),
+                    ["getPowerStatus", Self.read, "X_SendIRCC", "getPowerStatus", "setPlayContent"])
+        expectEqual(await bench.television.power, "active")
+    }
+
+    /// A television that has not said it is on by the end of the wait is sent no play, and the result says so: the
+    /// key sent once, the power read `powerLooks` times after it, and nothing kept. One that said it was on and
+    /// answers the play 40005 all the same is said the same, and the play is not sent again.
+    func testATelevisionNotOnInTimeIsSentNoPlay() async throws {
+        let recording = Self.recording(1)
+        let never = await attached([recording], looksPassAtOnce: true)
+        let title = try await row(of: recording, on: never)
+        await never.gate.answer("getPowerStatus", with: Self.saysStandby)
+        var before = await never.gate.asked.count
+
+        let late = await never.driver.switchOnAndPlay(title) { XCTFail("kept") }
+
+        XCTAssertEqual(late.pressed, .notDone(TVDriver.notOnInTime))
+        let asked = await played(on: never, since: before)
+        XCTAssertEqual(asked.filter { $0 == "X_SendIRCC" }.count, 1)
+        XCTAssertEqual(asked.filter { $0 == "getPowerStatus" }.count, 1 + TVDriver.powerLooks)
+        XCTAssertFalse(asked.contains("setPlayContent"))
+        XCTAssertEqual(never.world.pausesBetweenLooks,
+                       Array(repeating: TVDriver.powerLookEvery, count: TVDriver.powerLooks))
+
+        let refused = await attached([recording], looksPassAtOnce: true)
+        await refused.gate.answer("setPlayContent", with: Self.refusedForPower)
+        before = await refused.gate.asked.count
+        let came = await refused.driver.switchOnAndPlay(title) { XCTFail("kept") }
+        XCTAssertEqual(came.pressed, .notDone(TVDriver.notOnInTime))
+        expectEqual(await played(on: refused, since: before).filter { $0 == "setPlayContent" }.count, 1)
+    }
+
+    /// A television that lists no power key cannot be switched on from here: in standby a play says so in place of
+    /// the question, and the yes, should it come, sends nothing.
+    func testATelevisionWithNoPowerKeyIsToldSo() async throws {
+        let recording = Self.recording(1)
+        let bench = await attached([recording], looksPassAtOnce: true)
+        let title = try await row(of: recording, on: bench)
+        bench.driver.facts.remoteKeys = DemoTV.remoteKeys.filter { $0.name != TVDriver.powerKey }
+
+        let came = await bench.driver.play(title) { XCTFail("kept") }
+        XCTAssertEqual(came.pressed, .notDone(TVDriver.cannotSwitchOn))
+
+        let before = await bench.gate.asked.count
+        let yes = await bench.driver.switchOnAndPlay(title) { XCTFail("kept") }
+        XCTAssertEqual(yes.pressed, .notDone(TVDriver.cannotSwitchOn))
+        expectEqual(await bench.gate.asked.count, before)
+    }
+
+    /// Turned away at the door, with nothing sent, nothing kept and the line left, the result saying why: a row
+    /// still being recorded, which the sheet holds 再生 for by the same rule, and a television that wants the
+    /// registration. The yes the same.
+    func testAPlayTurnedAwayAtTheDoorSendsNothing() async throws {
+        let rows = [Self.recording(1), Self.recording(2, recording: true)]
+        let bench = await attached(rows)
+        let idle = try await row(of: rows[0], on: bench)
+        let being = try await row(of: rows[1], on: bench)
+        XCTAssertNil(TVDriver.whyNot(playing: idle))
+        XCTAssertEqual(TVDriver.whyNot(playing: being), TVDriver.notPlayedWhileRecording)
+        bench.world.problem = Self.left
+        let before = await bench.gate.asked.count
+
+        let playing = await bench.driver.play(being) { XCTFail("kept") }
+        XCTAssertEqual(playing.pressed, .notDone(TVDriver.notPlayedWhileRecording))
+        let yes = await bench.driver.switchOnAndPlay(being) { XCTFail("kept") }
+        XCTAssertEqual(yes.pressed, .notDone(TVDriver.notPlayedWhileRecording))
+
+        bench.driver.facts.needsPairing = true
+        let unregistered = await bench.driver.play(idle) { XCTFail("kept") }
+        XCTAssertEqual(unregistered.pressed, .notDone(ScalarError.notRegistered.explanation))
+        bench.driver.facts.needsPairing = false
+        XCTAssertEqual(bench.world.problem, Self.left)
+        expectEqual(await bench.gate.asked.count, before)
+    }
+
+    /// The list read before the play is the one it goes by: a recording no longer listed, or listed under its uri
+    /// as another, is sent nothing, the result says so, and the list is to be read again.
+    func testARecordingNoLongerListedIsNotPlayed() async throws {
+        let rows = [Self.recording(1), Self.recording(2)]
+        let bench = await attached(rows)
+        let title = try await row(of: rows[0], on: bench)
+        await bench.television.turn("active")
+        let client = try XCTUnwrap(bench.link.client as? ScalarClient)
+        try await client.deleteContent(uri: rows[0].uri)
+
+        let came = await bench.driver.play(title) { XCTFail("kept") }
+
+        XCTAssertEqual(came.pressed, .notDone(TVDriver.titleNotInList))
+        XCTAssertTrue(came.readAgain)
+        expectFalse(await bench.gate.asked.contains("setPlayContent"), "sent all the same")
+    }
+
+    /// Nothing that carries the cookie goes to anything but the television saved: a check that heard something
+    /// else has the play sent nothing, and what it heard said; another television at the address, by its MAC, is
+    /// not asked at all.
+    func testAPlayIsNotSentToAnythingButTheTelevisionSaved() async throws {
+        let recording = Self.recording(1)
+        let bench = await attached([recording])
+        let title = try await row(of: recording, on: bench)
+        await bench.television.turn("active")
+        await bench.gate.answer("getSystemSupportedFunction", with: HTTPResponse(statusCode: 503))
+        _ = await bench.link.ensureUp(evenIfRecent: true)
+        XCTAssertNotNil(bench.link.heardInstead)
+        var before = await bench.gate.asked.count
+
+        let came = await bench.driver.play(title) { XCTFail("kept") }
+
+        let heard = ScalarError.http(status: 503, method: "getSystemSupportedFunction").explanation
+        XCTAssertEqual(came.pressed, .notDone(heard))
+        expectEqual(await played(on: bench, since: before), [])
+
+        await bench.gate.stopAnswering("getSystemSupportedFunction")
+        await bench.television.becomeAnother(mac: "f8:4e:17:00:00:0b")
+        _ = await bench.link.ensureUp(evenIfRecent: true)
+        before = await bench.gate.asked.count
+        let another = await bench.driver.switchOnAndPlay(title) { XCTFail("kept") }
+        XCTAssertNotEqual(another.pressed, .pressed)
+        expectEqual(await played(on: bench, since: before), [])
+        expectFalse(await bench.television.calls.contains("setPlayContent cookie=yes pin=no"))
+    }
+
+    /// Silence on the play may be one that arrived: it is said so, on the line and in the result, where to look being
+    /// the television's screen; the television is lost, and nothing is sent again. Silence once the power key has
+    /// gone is said the same.
+    func testSilenceOnAPlayMayBeOneThatArrived() async throws {
+        let recording = Self.recording(1)
+        let bench = await attached([recording])
+        let title = try await row(of: recording, on: bench)
+        await bench.television.turn("active")
+        await bench.gate.silence("setPlayContent")
+
+        let came = await bench.driver.play(title) { XCTFail("kept") }
+
+        XCTAssertEqual(came.pressed, .notDone(TVDriver.instructionMayHaveArrived))
+        XCTAssertEqual(bench.world.problem, TVDriver.instructionMayHaveArrived)
+        XCTAssertTrue(bench.link.session.unreachable)
+        expectEqual(await bench.gate.asked.filter { $0 == "setPlayContent" }.count, 1)
+
+        let keyed = await attached([recording], looksPassAtOnce: true)
+        await keyed.gate.silence("X_SendIRCC")
+        let yes = await keyed.driver.switchOnAndPlay(title) { XCTFail("kept") }
+        XCTAssertEqual(yes.pressed, .notDone(TVDriver.instructionMayHaveArrived))
+        XCTAssertEqual(keyed.world.problem, TVDriver.instructionMayHaveArrived)
+        expectEqual(await keyed.gate.asked.filter { $0 == "X_SendIRCC" }.count, 1)
+        expectFalse(await keyed.gate.asked.contains("setPlayContent"))
+    }
+
     /// Nothing is read as a run ends that deleted nothing, or that something stopped.
     func testARunThatFreedNothingReadsNothing() async throws {
         let bench = await attached([Self.recording(1)])
@@ -879,5 +1156,15 @@ final class TVDriverRecordingsTests: XCTestCase {
         XCTAssertEqual(RecorderDriver.outcome(of: .protecting(true), done: 2, changed: 2, passedOver: 0, cancelled: false,
                                               stopped: silent),
                        "2 件を保護したところで、レコーダーの応答がなくなったため中止しました")
+    }
+}
+
+/// Counts what it is told of, one at a time: the number of the one just told.
+private actor Counted {
+    private var count = 0
+
+    func next() -> Int {
+        count += 1
+        return count
     }
 }

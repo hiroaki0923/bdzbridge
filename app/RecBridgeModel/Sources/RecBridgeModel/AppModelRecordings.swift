@@ -223,9 +223,11 @@ extension AppModel {
         title.device == .tv ? !isBusy(for: .tv) && !jobIsOnTheTelevision : canAlterARecording
     }
 
-    /// Why a recording cannot be played now, by the rule the play's own door asks
-    /// (`RecorderDriver.whyNot(playing:usb:)`).
-    public func whyNot(playing title: RecordedTitle) -> String? { RecorderDriver.whyNot(playing: title, usb: usbDisk) }
+    /// Why a recording cannot be played now, by the rule the play's own door asks, of the device that holds it
+    /// (`RecorderDriver.whyNot(playing:usb:)`, `TVDriver.whyNot(playing:)`).
+    public func whyNot(playing title: RecordedTitle) -> String? {
+        title.device == .tv ? TVDriver.whyNot(playing: title) : RecorderDriver.whyNot(playing: title, usb: usbDisk)
+    }
 
     /// A write: the device stops deleting this one (`RecorderHost.setProtected`, `TVHost.setProtected`), handed to
     /// the host of the device that holds it, before anything else is done.
@@ -242,10 +244,38 @@ extension AppModel {
         return await tvHost?.delete(title) ?? .notDone(DeviceSlot.tv.notConnected)
     }
 
-    /// Playback on the television the recorder is attached to (`RecorderHost.play`).
+    /// Playback, handed to the device that holds the recording, for the screen to say what it came to. `operation`
+    /// is `play`, `pause`, `resume` or `stop`.
+    ///
+    /// A recorder's recording plays on the television the recorder is wired to (`RecorderHost.play`), where the
+    /// recorder's pause is one toggle, so `resume` is sent as a `pause`; what it came to is `Pressed.pressed` once
+    /// done. A television's plays on the television (`TVHost.play`), which may come to the television being in
+    /// standby, for the screen to ask (`switchOnAndPlay`); and is paused, played on and stopped by the keys of its
+    /// remote (`TVDriver.pauseKey`, `playOnKey`, `stopKey`), a key the television does not list being sent nothing
+    /// (`Pressed.notListed`).
     @discardableResult
-    public func play(_ title: RecordedTitle, _ operation: String) async -> Altered {
-        await recorderHost.play(title, operation)
+    public func play(_ title: RecordedTitle, _ operation: String) async -> Pressed {
+        guard title.device == .tv else {
+            switch await recorderHost.play(title, operation == "resume" ? "pause" : operation) {
+            case .done: return .pressed
+            case .notDone(let why): return .notDone(why)
+            }
+        }
+        guard let tvHost else { return .notDone(DeviceSlot.tv.notConnected) }
+        guard operation != "play" else { return await tvHost.play(title, switchingOn: false) }
+        let name = [("pause", TVDriver.pauseKey), ("resume", TVDriver.playOnKey), ("stop", TVDriver.stopKey)]
+            .first { $0.0 == operation }?.1
+        guard let key = tvRemoteKeys.first(where: { $0.name == name }) else { return .notListed }
+        return await tvHost.press(key, wanting: nil)
+    }
+
+    /// The television switched on and the recording played on it, once the reader has said yes to switching it on
+    /// (`TVHost.play`). Only a television's recording is played so; a recorder's is played as by `play`.
+    @discardableResult
+    public func switchOnAndPlay(_ title: RecordedTitle) async -> Pressed {
+        guard title.device == .tv else { return await play(title, "play") }
+        guard let tvHost else { return .notDone(DeviceSlot.tv.notConnected) }
+        return await tvHost.play(title, switchingOn: true)
     }
 
     /// Turns the recorder on (`RecorderHost.powerOn`).

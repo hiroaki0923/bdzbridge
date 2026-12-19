@@ -119,8 +119,8 @@ public struct TVTitlesWait: Sendable, Equatable {
 
 /// What is asked of a television's recordings: the list with what its disk says, and what it comes to. The steps,
 /// and what each says on the host's screen; what the app keeps is handed to it as the read goes through (`keep`),
-/// and goes with the host, which is let go of with the link. There is no playing, a television having shown no way
-/// of being paused or stopped from here.
+/// and goes with the host, which is let go of with the link. A recording is played on the television itself, and
+/// paused, played on and stopped by the keys of its remote (`press`).
 extension TVDriver {
     /// What a television's recordings are filtered by, beside the recorder's disks: it has the one disk.
     public nonisolated static let recordsTo = "TV"
@@ -407,6 +407,79 @@ extension TVDriver {
                 if case ScalarError.rpc(_, _, 41020, _) = error { return (.notDone(said), true) }
                 return (.notDone(said), false)
             }
+        }
+    }
+
+    // MARK: - one played on the television
+
+    /// The lines on screen while a recording is played on the television, and while the television is switched on
+    /// to play one once the reader has said yes: they say which device, beside the recorder's own.
+    public static let playingTitleLine = "テレビの録画の再生を指示中"
+    public static let switchingOnToPlayLine = "テレビの電源を入れています"
+
+    /// Said of a recording still being recorded, in the sentence a recorder's is said in: what a television does
+    /// with a play of one has not been measured, and its row says nothing of how far it has got.
+    public nonisolated static let notPlayedWhileRecording = RecorderDriver.notPlayedWhileRecording
+
+    /// The keys of the television's remote that a recording's sheet presses while one plays: to pause it, to play
+    /// it on from where it was paused, and to stop it. Pause, and play after it, were seen to work on a recording
+    /// played so; a second pause, and the stop key, have not been measured.
+    public nonisolated static let pauseKey = "Pause"
+    public nonisolated static let playOnKey = "Play"
+    public nonisolated static let stopKey = "Stop"
+
+    /// Why a recording cannot be played on the television now, or nil when it can: it is being recorded. For the
+    /// doors below and for the sheet, which holds 再生 and says why.
+    public nonisolated static func whyNot(playing title: RecordedTitle) -> String? {
+        title.recording ? notPlayedWhileRecording : nil
+    }
+
+    /// Plays a recording of the television's disk on the television, for the recording's sheet. What it came to,
+    /// for the sheet to say or to ask on, and whether the list is to be read again; `keep` marks the app's row as
+    /// played, as the television marks it, called once the television has taken the play. Where to start is the
+    /// television's: a real one started a recording not yet played, or played to its end, at its start, and one
+    /// stopped part way where it was stopped, and asked nothing on its screen.
+    ///
+    /// Turned away at the door with nothing sent, no line put up and the line left, the result saying why: the
+    /// link gone, a recording being recorded (`whyNot(playing:)`), a television that cannot be asked. Then by the
+    /// steps of anything shown on the television (`show`): a television in standby is sent nothing, for the sheet
+    /// to ask whether to switch it on, and to call `switchOnAndPlay` on a yes. Before the play the list is read and
+    /// the recording found in it as a write finds it (`written`), a uri read earlier saying nothing of what it names
+    /// by now: one not listed, listed as another, or being recorded by now, is sent nothing, each said in the result
+    /// alone, and the list is to be read again.
+    public func play(_ title: RecordedTitle, keep: @MainActor () -> Void) async -> Played {
+        guard let link else { return (.notDone(Self.notConnected), false) }
+        if let why = Self.whyNot(playing: title) { return (.notDone(why), false) }
+        guard canBeAsked(on: link) else { return (.notDone(whyCannotBeAsked), false) }
+        return await show(under: Self.playingTitleLine, switchingOn: false, on: link,
+                          find: { try await self.listed(title, on: $0) }, taken: keep)
+    }
+
+    /// Switches the television on and plays the recording, for the sheet to call once the reader has said yes to
+    /// switching it on: as `play`, under a line of its own, its power read first whatever was known of it, and one
+    /// in standby sent its power key once the recording has been found in the list, and the play once it has said it
+    /// is on (`show`). A television that lists no power key is sent nothing, and that is said (`cannotSwitchOn`).
+    /// Nothing but this switches a television on to play: never the play itself.
+    public func switchOnAndPlay(_ title: RecordedTitle, keep: @MainActor () -> Void) async -> Played {
+        guard let link else { return (.notDone(Self.notConnected), false) }
+        if let why = Self.whyNot(playing: title) { return (.notDone(why), false) }
+        guard listsAPowerKey else { return (.notDone(Self.cannotSwitchOn), false) }
+        guard canBeAsked(on: link) else { return (.notDone(whyCannotBeAsked), false) }
+        return await show(under: Self.switchingOnToPlayLine, switchingOn: true, on: link,
+                          find: { try await self.listed(title, on: $0) }, taken: keep)
+    }
+
+    /// The recording as the list reads it now, to be played by its uri; or, where it is not listed, is listed as
+    /// another, or cannot be played by now, the result, with nothing sent and the list to be read again.
+    private func listed(_ title: RecordedTitle, on client: ScalarClient) async throws -> Showing {
+        // On the client the play was asked on, as a write waits (`written`).
+        await afterTheListRead()
+        switch try await client.recordings().tvTarget(of: title) {
+        case .notListed: return .notSent((.notDone(Self.titleNotInList), true))
+        case .changed: return .notSent((.notDone(Self.titleChanged), true))
+        case .found(let row):
+            if let why = Self.whyNot(playing: row) { return .notSent((.notDone(why), true)) }
+            return .uri(row.id)
         }
     }
 

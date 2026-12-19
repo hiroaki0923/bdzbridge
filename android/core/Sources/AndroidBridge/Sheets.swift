@@ -709,13 +709,22 @@ public final class TitleSheetWindow: Sendable {
 
     // As on the other sheets, each press does nothing while the model holds its button back.
 
-    /// 再生, 一時停止 / 再開 or 停止: `play`, `pause` or `stop`.
+    /// 再生, 一時停止 / 再開 or 停止: `play`, `pause` or `stop`. A recorder's recording alone (`offersPlayback`).
     public func play(_ operation: String) async {
         await MainActor.run {
-            guard ["play", "pause", "stop"].contains(operation), sheet.offersPlayback, !sheet.holdsPlayback,
+            guard ["play", "pause", "stop"].contains(operation), Self.offersPlayback(sheet), !sheet.holdsPlayback,
                   operation != "play" || sheet.whyNotPlayed == nil else { return }
             sheet.play(operation)
         }
+    }
+
+    /// テレビで再生, for a recorder's recording only, until this sheet asks the question before a television in
+    /// standby is switched on (`TitleSheetState.asksBeforeSwitchingOn`, `switchOnAndPlay`) and offers a television's
+    /// 一時停止 / 再開 and 停止 by the keys it lists, faint in standby (`offersPause`, `offersStop`,
+    /// `holdsPauseAndStop`): without them a television's recording could be asked to play and never be played.
+    @MainActor
+    static func offersPlayback(_ sheet: TitleSheetState) -> Bool {
+        sheet.offersPlayback && sheet.current.device == .recorder
     }
 
     public func powerOn() async {
@@ -776,7 +785,7 @@ public final class TitleSheetWindow: Sendable {
             size: current.sizeMB.map { Format.gigabytes(megabytes: $0, on: current.device) } ?? "",
             quality: sheet.qualityLabel ?? "",
             disk: model.diskShown(current) ?? "", viewing: sheet.viewing, genre: current.genre?.label ?? "",
-            offersPlayback: sheet.offersPlayback, playLabel: sheet.playLabel,
+            offersPlayback: offersPlayback(sheet), playLabel: sheet.playLabel,
             playHeld: sheet.whyNotPlayed != nil || sheet.holdsPlayback, playbackHeld: sheet.holdsPlayback,
             offersPower: sheet.offersPower, playbackNote: sheet.playbackNote.asABody,
             protected: current.protected, protectLabel: sheet.protectLabel, protectHeld: sheet.holdsProtect,

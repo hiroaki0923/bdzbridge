@@ -341,8 +341,8 @@ final class DemoModeTests: XCTestCase {
 
     /// The demo's television, once added, has recordings of its own in the one list, テレビ named on their rows and
     /// offered in the filter, which the list and the title bar's free space follow. A row's sheet says what the row
-    /// says and offers no playing; its protection holds its delete; and its delete takes it off the list. They go
-    /// with the demo.
+    /// says and offers playing on the television; its protection holds its delete; and its delete takes it off the
+    /// list. They go with the demo.
     func testTheTelevisionsRecordingsAreInTheOneList() {
         let app = launchWithoutARecorder()
         startTheDemo(app)
@@ -383,9 +383,14 @@ final class DemoModeTests: XCTestCase {
         row.tap()
         let sheet = opened(app, "録画")
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the recording did not open")
+        XCTAssertTrue(app.staticTexts["テレビで再生"].waitForExistence(timeout: 10),
+                      "a television's row did not offer playing")
+        XCTAssertTrue(app.staticTexts["テレビで再生されます。途中まで見た録画は、続きから再生されます。"].exists,
+                      "the sheet did not say where a television's recording plays")
+        // The row's text is under the playback and the protection, further down than the sheet shows at first.
+        app.swipeUp()
         XCTAssertTrue(app.staticTexts["全国のサンプル名人が集まる大会。"].waitForExistence(timeout: 10),
                       "the sheet did not say the row's text")
-        XCTAssertFalse(app.staticTexts["テレビで再生"].exists, "a television's row offered playing")
 
         let protection = app.switches["保護"]
         XCTAssertTrue(protection.waitForExistence(timeout: 10), "the sheet offered no protection")

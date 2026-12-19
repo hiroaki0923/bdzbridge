@@ -294,6 +294,28 @@ final class TVRecordingsTests: XCTestCase {
         expectEqual(await code { try await tv.deleteContent(uri: rows[0].uri) }, 41001, "the same delete again")
     }
 
+    /// A play of a recording it holds is answered 40005 in standby, nothing played, as a real one answered it; on,
+    /// it is taken with nothing given back, and the recording is listed as played from then on, as a real one listed
+    /// it. A uri it does not hold, and a row being recorded, are answered with the invented error: what a real one
+    /// answers either has not been seen.
+    func testAPlayIsAnsweredAsARealOneAnswered() async throws {
+        let rows = [recording(1), recording(2), recording(3, recording: true)]
+        let (made, tv) = await television(rows)
+
+        expectEqual(await code { try await tv.setPlayContent(uri: rows[0].uri) }, 40005)
+        expectEqual(await made.recordings.map(\.played), [false, false, false])
+
+        await made.turn("active")
+        try await tv.setPlayContent(uri: rows[0].uri)
+        expectEqual(await made.recordings.map(\.played), [true, false, false])
+        expectEqual(try await tv.recordings().map(\.isNew), [false, true, true])
+
+        let unknown = "usb:recStorage?contentId=99"
+        expectEqual(await code { try await tv.setPlayContent(uri: unknown) }, DemoTV.inventedError)
+        expectEqual(await code { try await tv.setPlayContent(uri: rows[2].uri) }, DemoTV.inventedError)
+        expectEqual(await made.recordings.map(\.played), [true, false, false])
+    }
+
     /// It takes a list and a write only as a real one was sent them: another field, or another source, is
     /// answered with the invented error.
     func testAListOrAWriteAskedOtherwiseIsRefused() async throws {

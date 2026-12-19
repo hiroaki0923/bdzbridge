@@ -44,8 +44,11 @@ public struct LinkEnvironment {
     /// for a connect under way to attach the recorder, or a check out to end, before it reads
     /// (`SlotSettling.connect`), as a clash check waits for them before it asks (`RecorderDriver.conflicts`).
     public var slotSettling: SlotSettling
-    /// How that wait lets time go by between two looks at the connect or the check (`SlotSettling.interval`): a
-    /// sleep that long, which ends when whoever waits gives up, unless a test holds the looks.
+    /// How that wait lets time go by between two looks at the connect or the check (`SlotSettling.interval`), as
+    /// the way to the recorder's recordings list does between two looks at its screen
+    /// (`RecorderDriver.openTheRecordings`), and the wait for a television switched on to play a recording between
+    /// two reads of its power (`TVDriver.switchOnAndPlay`): a sleep that long, which ends when whoever waits gives
+    /// up, unless a test holds the looks.
     public var pauseBetweenLooks: (Duration) async throws -> Void
     /// How long, at most, a request of a recorder's client the link makes waits while another of its clients has
     /// one on the wire at the same address (`RecorderClient`): nil for as long as the request's own timeout,

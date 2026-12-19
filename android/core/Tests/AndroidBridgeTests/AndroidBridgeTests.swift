@@ -1264,6 +1264,30 @@ extension AndroidBridgeTests {
     }
 }
 
+/// Playing a television's recording, not yet offered on Android.
+extension AndroidBridgeTests {
+    /// A television's recording's sheet offers no playing until it asks before a television in standby is switched
+    /// on and offers the television's own pause and stop (`TitleSheetWindow.offersPlayback`), and a press meant for
+    /// it sends nothing. A recorder's recording's offers it as before.
+    @MainActor
+    func testATelevisionsRecordingIsNotPlayedFromItsSheetYet() async throws {
+        let app = await demo()
+        let recordings = await app.recordings()
+        await recordings.load()
+        _ = await until(recordings.read) { !$0.rows.isEmpty }
+        var row = try XCTUnwrap(app.model.titles.first { !$0.recording })
+        row.device = .tv
+        let sheet = TitleSheetWindow(TitleSheetState(title: row, model: app.model), model: app.model)
+        defer { Task { await sheet.closed() } }
+        let opened = await sheet.read()
+        XCTAssertFalse(opened.offersPlayback, "a television's recording offered playing")
+        await sheet.play("play")
+        XCTAssertFalse(sheet.sheet.asking, "a television's recording was played")
+        XCTAssertTrue(TitleSheetWindow.offersPlayback(TitleSheetState(title: try XCTUnwrap(app.model.titles.first),
+                                                                      model: app.model)))
+    }
+}
+
 struct StillWaiting: Error {}
 
 /// A drawer that writes what it was asked for as a PNG's signature and the text, so a test sees what reached it.

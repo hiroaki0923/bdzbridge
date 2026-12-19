@@ -100,15 +100,22 @@ private struct TitleDetails: View {
                             Label(sheet.playLabel, systemImage: "play.fill")
                         }
                         .disabled(sheet.whyNotPlayed != nil)
-                        Button {
-                            sheet.play("pause")
-                        } label: {
-                            Label(TitleSheetState.pauseLabel, systemImage: "pause.fill")
+                        // Faint, and not pressable, on a television known to be in standby.
+                        if sheet.offersPause {
+                            Button {
+                                sheet.play("pause")
+                            } label: {
+                                Label(TitleSheetState.pauseLabel, systemImage: "pause.fill")
+                            }
+                            .disabled(sheet.holdsPauseAndStop)
                         }
-                        Button {
-                            sheet.play("stop")
-                        } label: {
-                            Label(TitleSheetState.stopLabel, systemImage: "stop.fill")
+                        if sheet.offersStop {
+                            Button {
+                                sheet.play("stop")
+                            } label: {
+                                Label(TitleSheetState.stopLabel, systemImage: "stop.fill")
+                            }
+                            .disabled(sheet.holdsPauseAndStop)
                         }
                         if sheet.offersPower {
                             Button {
@@ -152,12 +159,21 @@ private struct TitleDetails: View {
             }
         }
         .interactiveDismissDisabled(sheet.asking)
-        .task { await sheet.opened() }
-        // One alert does both jobs: two on the same view is not something SwiftUI promises to honour.
+        // The television's power is read again until the sheet goes, which cancels the task: a recorder's recording
+        // reads nothing more.
+        .task {
+            await sheet.opened()
+            await sheet.followThePower()
+        }
+        // One alert does every job, the questions and the report: two on the same view is not something SwiftUI
+        // promises to honour.
         .alert(sheet.askTitle, isPresented: Binding(get: { sheet.isAsking }, set: { if !$0 { sheet.askClosed() } })) {
             if sheet.asksBeforeDeleting {
                 Button(SheetWords.confirmDeleteLabel, role: .destructive) { sheet.confirmDelete() }
                     .disabled(sheet.holdsConfirmingDelete)
+                Button(SheetWords.cancelLabel, role: .cancel) {}
+            } else if sheet.asksBeforeSwitchingOn {
+                Button(TitleSheetState.switchOnLabel) { sheet.switchOnAndPlay() }
                 Button(SheetWords.cancelLabel, role: .cancel) {}
             } else {
                 Button(SheetWords.okLabel, role: .cancel) {}

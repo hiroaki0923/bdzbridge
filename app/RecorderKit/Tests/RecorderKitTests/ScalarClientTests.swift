@@ -1283,6 +1283,28 @@ final class ScalarClientTests: XCTestCase {
         ])
     }
 
+    /// A play is sent with the cookie, to the service that plays, in version 1.0 with the uri as the list gave it
+    /// and nothing else, as a real one took it: one request, written to the byte. A refusal for want of power is
+    /// read as any method's 40005, and a television without the method names what the app could not do.
+    func testAPlayIsSentAsItWasMeasured() async throws {
+        let done = ok("[]")
+        let transport = StubTransport { _, _ in done }
+        let (tv, _) = client(transport, Self.kept)
+
+        try await tv.setPlayContent(uri: "usb:recStorage?contentId=7")
+
+        let sent = await transport.requests
+        XCTAssertEqual(sent.map { $0.url.path }, ["/sony/avContent"])
+        XCTAssertEqual(sent.map { $0.headers["Cookie"] }, ["auth=kept"])
+        expectEqual(await transport.bodies, [
+            #"{"id":1,"method":"setPlayContent","params":[{"uri":"usb:recStorage?contentId=7"}],"version":"1.0"}"#,
+        ])
+        XCTAssertEqual(ScalarError.rpc(method: "setPlayContent", version: "1.0", code: 40005, message: "").failure,
+                       .needsPower)
+        XCTAssertEqual(ScalarError.rpc(method: "setPlayContent", version: "1.0", code: 12, message: "").explanation,
+                       "このテレビは、RecBridge が使う方式での再生に対応していません")
+    }
+
     // MARK: - the remote
 
     /// An answer of `getRemoteControllerInfo` in the shape a television gave it: an object that describes the
