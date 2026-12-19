@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..config import Settings
@@ -36,7 +37,7 @@ def create_app(settings: Settings | None = None, bridge: Bridge | None = None) -
                 # to read, and the web app can look for the recorder and pick it again.
                 log.exception("could not select a recorder at startup; starting unconfigured")
         app.state.bridge = b
-        task = asyncio.create_task(epg_service.refresh_loop(b)) if bridge is None else None
+        task = app.state.task = asyncio.create_task(epg_service.refresh_loop(b)) if bridge is None else None
         try:
             yield
         finally:
@@ -48,6 +49,15 @@ def create_app(settings: Settings | None = None, bridge: Bridge | None = None) -
     app = FastAPI(title="bdzbridge", version="0.1.0", lifespan=lifespan)
     for r in (recorder, guide, reservations, rules, titles, jobs):
         app.include_router(r.router)
+
+    @app.get("/api/v1/health", tags=["health"])
+    def health() -> JSONResponse:
+        """Whether the server is up and its guide refresh still running: no token, and nothing in the answer that
+        says what the server talks to. For a container's healthcheck."""
+        task = getattr(app.state, "task", None)
+        if task is not None and task.done():
+            return JSONResponse({"status": "degraded"}, status_code=503)
+        return JSONResponse({"status": "ok"})
 
     static_dir = Path(settings.static_dir) if settings.static_dir else Path(__file__).resolve().parents[3] / "web" / "dist"
     if static_dir.is_dir():
