@@ -118,7 +118,7 @@ public enum Discovery {
     /// the local network may do to it: "it may deny the operation immediately, before the user has responded
     /// to the alert", and for requests that cannot be made through an API that waits for connectivity, "add
     /// appropriate retry logic" (Apple's TN3179). A search's requests cannot: a session that waits was seen,
-    /// on a Mac, to wait on an address that refused as well, and not to end (`docs/porting.md`). So the search
+    /// on a Mac, to wait on an address that refused as well, and not to end (`docs/design/local-network.md`). So the search
     /// asks again, at an address its look saw turned away (`ScanTally.turnedAwayAt`), until a request is let
     /// out, and looks again then. The system turned that address's request of this kind away, so it is not one
     /// the system lets through unasked, and its refusing the request is the request let out as much as its

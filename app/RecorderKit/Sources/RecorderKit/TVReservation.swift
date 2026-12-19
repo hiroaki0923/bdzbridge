@@ -90,8 +90,8 @@ struct TVReservationBody: Sendable, Equatable {
     /// spells them. Nil for a repeat a television is not sent:
     ///
     /// - a weekly code that is not the weekday of `start` in Japan. Sunday's code was taken for a Sunday's
-    ///   programme and Thursday's for a Thursday's, and what a television makes of a code on another day's
-    ///   programme has not been seen;
+    ///   programme and Thursday's for a Thursday's, and a code on another day's programme was refused with
+    ///   error 7, with nothing made (`docs/bravia-api.md`);
     /// - Monday to Friday for a start on Saturday or Sunday, and Monday to Saturday for one on Sunday: taken,
     ///   such a reservation might record from the Monday and never the programme it was made on;
     /// - any of these for a start before four in the morning in Japan. A guide's day runs on past midnight

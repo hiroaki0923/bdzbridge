@@ -255,7 +255,7 @@ public enum LinkCheck: Sendable {
 /// asked again -- on coming back to the app, when the network changes, when the local network permission comes.
 /// The decisions are `LinkRules`'s and the order of an attempt is `Reach`'s; what is particular to the kind of
 /// device is its driver's, and what is the app's -- the screens' lines and lists, what the phone keeps -- is
-/// told to its owner. The rules are set out in docs/porting.md (端末側の設計メモ). The app's tests hold them, and
+/// told to its owner. The rules are set out in docs/design/link.md (機器につなぐ). The app's tests hold them, and
 /// `DeviceLinkTests` those that need the local network to be seen at work.
 @MainActor
 @Observable

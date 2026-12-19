@@ -165,7 +165,7 @@ extension AppModel {
     /// out, is taken for a look of which nothing left the device but what the system lets through unasked. The
     /// system "may deny the operation immediately, before the user has responded to the alert" (TN3179), and on
     /// one phone, on 2026-10-06, a first press's look came back with 252 requests turned away at once and one
-    /// refused (`docs/porting.md`). A look that found a recorder or a television is said all the same,
+    /// refused (`docs/design/local-network.md`). A look that found a recorder or a television is said all the same,
     /// whatever its counts: something got out, as it should when the permission is given while the look goes
     /// (not seen). Otherwise nothing is said of having looked. The notice about the permission goes up, and the
     /// scan asks again, once a second, at the address the look saw turned away first (`ScanTally.turnedAwayAt`,

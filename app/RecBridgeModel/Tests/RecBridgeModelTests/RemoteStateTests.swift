@@ -186,14 +186,14 @@ final class RemoteStateTests: XCTestCase {
 
         XCTAssertEqual(ids(remote.blocks(on: .basic)), [
             "row guide home input", "pad up left confirm right down", "row back actionMenu display",
-            "row volumeDown mute volumeUp", "row channelDown channelUp", "row tv terrestrial bscs recordings",
+            "row volumeDown mute volumeUp", "row channelDown channelUp", "row tv terrestrial bscs fourK recordings",
         ])
         XCTAssertEqual(ids(remote.blocks(on: .numbers)), [
             Self.numbers, "row tenKey", "row blue red green yellow", "row data",
         ])
         XCTAssertEqual(ids(remote.blocks(on: .more)), [
             "row previous rewind play fastForward next", "row pause stop record", "row audio subtitles",
-            "row satellite link help",
+            "row satellite link help", "row hdmi1 hdmi2 hdmi3 hdmi4",
         ])
         XCTAssertEqual(remote.powerFace?.id, "power")
 
@@ -202,11 +202,11 @@ final class RemoteStateTests: XCTestCase {
         XCTAssertEqual(names, [
             ["EPG"], ["Home"], ["TvInput"], ["Up"], ["Left"], ["Confirm"], ["Right"], ["Down"], ["Return"],
             ["ActionMenu"], ["Display"], ["VolumeDown"], ["Mute"], ["VolumeUp"], ["ChannelDown"], ["ChannelUp"], ["Tv"],
-            ["Digital"], ["BSCS"], ["OneTouchView"],
+            ["Digital"], ["BSCS"], ["AdvancedBSCS"], ["OneTouchView"],
         ] + (1...9).map { ["Num\($0)"] } + [
             ["Num0"], ["Num11"], ["Num12", "Enter"], ["TenKey"], ["Blue"], ["Red"], ["Green"], ["Yellow"], ["Ddata"],
             ["Prev"], ["Rewind"], ["Play"], ["Forward"], ["Next"], ["Pause"], ["Stop"], ["Rec"], ["MediaAudioTrack"],
-            ["SubTitle"], ["TvSatellite"], ["SyncMenu"], ["Help"],
+            ["SubTitle"], ["TvSatellite"], ["SyncMenu"], ["Help"], ["Hdmi1"], ["Hdmi2"], ["Hdmi3"], ["Hdmi4"],
         ])
         XCTAssertEqual(RemoteLayout.televisionNames["power"], [TVDriver.powerKey])
         expectFaces(faces(remote))
@@ -232,13 +232,14 @@ final class RemoteStateTests: XCTestCase {
 
         XCTAssertEqual(ids(remote.blocks(on: .basic)), [
             "row guide home input", "row up left right down", "row back actionMenu display", "row volumeDown volumeUp",
-            "row channelDown channelUp", "row tv terrestrial bscs recordings",
+            "row channelDown channelUp", "row tv terrestrial bscs fourK recordings",
         ])
         XCTAssertEqual(ids(remote.blocks(on: .numbers)), [
             Self.numbers, "row tenKey", "row blue red green yellow", "row data",
         ])
         XCTAssertEqual(ids(remote.blocks(on: .more)), [
             "row previous rewind play fastForward next", "row pause stop record", "row audio subtitles",
+            "row hdmi1 hdmi2 hdmi3 hdmi4",
         ])
         XCTAssertNil(remote.powerFace)
         XCTAssertNil(remote.note)
@@ -262,6 +263,31 @@ final class RemoteStateTests: XCTestCase {
         unlisted.press(RemoteLayout.power)
         try await Task.sleep(for: .milliseconds(100))
         expectEqual(await none.keys, [], "a button the television has not was pressed on it")
+    }
+
+    /// A television whose list lacks the four direct inputs and `AdvancedBSCS` is offered none of the five, and the
+    /// row of the inputs is left out whole; one that lists them is offered them, and a press of the second input
+    /// reaches it as `Hdmi2`.
+    func testTheDirectInputsAndTheFourKButtonFollowTheList() async throws {
+        let five = ["Hdmi1", "Hdmi2", "Hdmi3", "Hdmi4", "AdvancedBSCS"]
+        let without = KeyedTelevision(listing: DemoTV.remoteKeys.map(\.name).filter { !five.contains($0) })
+        let bare = RemoteState(model: try await connected(KeyedRecorder(), without))
+        bare.choose(.tv)
+        let offered = RemotePage.allCases.flatMap { bare.blocks(on: $0).flatMap(\.faces) }.map(\.id)
+        XCTAssertTrue(Set(offered).isDisjoint(with: ["hdmi1", "hdmi2", "hdmi3", "hdmi4", "fourK"]))
+        XCTAssertEqual(ids(bare.blocks(on: .basic)).last, "row tv terrestrial bscs recordings")
+        XCTAssertEqual(ids(bare.blocks(on: .more)).last, "row satellite link help", "an empty row was left behind")
+
+        let with = KeyedTelevision()
+        let remote = RemoteState(model: try await connected(KeyedRecorder(), with))
+        remote.choose(.tv)
+        XCTAssertTrue(ids(remote.blocks(on: .more)).contains("row hdmi1 hdmi2 hdmi3 hdmi4"))
+        XCTAssertTrue(ids(remote.blocks(on: .basic)).contains("row tv terrestrial bscs fourK recordings"))
+        await with.television.turn("active")
+        await remote.opened()
+        try press("hdmi2", on: remote)
+        try await until("the key never reached the television") { await with.keys.count == 1 }
+        expectEqual(await with.keys, ["Hdmi2"])
     }
 
     /// A television not reached since the app started has no list either: what went wrong with it is said, and not
@@ -1031,6 +1057,7 @@ final class RemoteStateTests: XCTestCase {
         "record": "録画", "chapter": "チャプター書込み", "delete": "削除", "popUpMenu": "ポップアップ/メニュー",
         "tray": "トレイ開閉", "volumeDown": "音量 −", "mute": "消音", "volumeUp": "音量 ＋", "satellite": "スカパー！\nプレミアム",
         "link": "ブラビアリンク", "help": "ヘルプ",
+        "hdmi1": "HDMI 1", "hdmi2": "HDMI 2", "hdmi3": "HDMI 3", "hdmi4": "HDMI 4",
     ].merging((1...12).map { ("num\($0)", "\($0)") }, uniquingKeysWith: { first, _ in first })
     private static let spoken = ["channelDown": "チャンネルを戻す", "channelUp": "チャンネルを進める",
                                  "volumeDown": "音量を下げる", "volumeUp": "音量を上げる",

@@ -17,13 +17,14 @@ import Foundation
 /// It is kinder than the real one, where `DemoTV` is not: it answers as done a delete or a change of a
 /// reservation it does not hold, which the real one answers with 804, and the delete of a protected recording
 /// or of one being recorded, which the real one refuses with 820 or a bare 500 (`docs/porting.md`,
-/// `docs/xsrs-api.md`). It also takes as done a change of a recording and a delete of a keyword condition it
-/// does not hold, where what the real one answers has not been tried; a delete of a recording it does not hold,
-/// the real one answers as done too. The screens never send these to it -- they read the list and check
-/// first -- and a test that needs the real refusal scripts it in its own wrapper. The television's driver is
-/// tested on `DemoTV`, so a kinder answer there would hide a fault; the recorder's driver is tested on scripted
-/// answers and on vectors from real captures, so nothing of the app's or the driver's stands on this one's
-/// kindness: only the demo does, and the tests that hold this recorder itself, as it is.
+/// `docs/xsrs-api.md`). It also takes as done a change of a recording it does not hold, where what the real
+/// one answers has not been tried, and a delete of a keyword condition it does not hold, which the real one
+/// refuses with 892; a delete of a recording it does not hold, the real one answers as done too. The screens
+/// never send these to it -- they read the list and check first -- and a test that needs the real refusal
+/// scripts it in its own wrapper. The television's driver is tested on `DemoTV`, so a kinder answer there would
+/// hide a fault; the recorder's driver is tested on scripted answers and on vectors from real captures, so
+/// nothing of the app's or the driver's stands on this one's kindness: only the demo does, and the tests that
+/// hold this recorder itself, as it is.
 ///
 /// The demo gives it a USB disk (`usbDisk`), as invented as the rest, so that what a home with one is shown can
 /// be seen without one. The disk is described in the slot as a real one is, and its recordings are listed only

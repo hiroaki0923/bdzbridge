@@ -3,7 +3,7 @@ import Foundation
 /// One attempt at a device: the order in which it is woken, asked, waited for and looked for.
 ///
 /// The order is here once, for the screens' connect, the check before an operation and the runs with no screen
-/// -- the overnight run and the Shortcuts action (docs/porting.md, 待っていることを画面に出す). The steps are
+/// -- the overnight run and the Shortcuts action (docs/design/link.md, 待っていることを画面に出す). The steps are
 /// the caller's: the screens say what they are doing on the way and read what the device says about itself,
 /// the runs with no screen do neither.
 public enum Reach {

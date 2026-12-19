@@ -895,7 +895,7 @@ with one answer, most of the rest timed out and a few refused, and nothing turne
 
 So the search no longer waits, and asks nothing of a fixed address. Its own requests are the check, read as the
 technote says to for what cannot wait for connectivity: "add appropriate retry logic". (A session that waits
-for connectivity does not end at an address that refuses, `docs/porting.md`, so the search's requests cannot
+for connectivity does not end at an address that refuses, `docs/design/local-network.md`, so the search's requests cannot
 wait.) A look was turned away when the requests the system turned away -- failed with a code of the system's
 that is none of a timeout (-1001), a cancellation for outliving its time (-999), a refusal (-1004) or a drop
 (-1005) -- outnumber all the rest together, answered ones included. By most and not by all, since an address
@@ -970,7 +970,7 @@ the system ever holds the requests behind its question until they time out, whic
 home with nobody in it. And an address typed for a television with Local Network switched off in the Settings app:
 the notice in the sheet and not 応答がありません; キャンセル, the switch on, and a minute later no number on the
 panel; again with the switch off and then on, the number on the panel with no second press; and the log's look and
-wait lines for each. `docs/porting.md` has the list in full.
+wait lines for each. `docs/design/local-network.md` (「実機でしか分からないこと」) has the list in full.
 
 A search also writes its course to the system's log, so that a first tap on a phone can be read afterwards:
 subsystem `RecorderKit`, category `scan`, at the default level, which the system keeps for a while (`ScanLog`).
@@ -987,7 +987,7 @@ a Mac the phone is connected to, or from an archive taken with `log collect --de
 'subsystem == "RecorderKit" && category == "scan"'`.
 
 How the waiting is done, what the technote says and what is still to be seen, and what the app says when the answer
-is no, is in `docs/porting.md` under the local network permission. A recorder that falls silent because the
+is no, is in `docs/design/local-network.md` under the local network permission. A recorder that falls silent because the
 permission was taken away is not woken, since no magic packet could leave the phone either; the app says what is
 wrong and connects when it is put back. A television kept off so is said the same way: its driver gives the
 permission as the reason a delete, a change or a waiting row was not sent, the strip offers 設定を開く in place of 再接続,

@@ -3,7 +3,7 @@ import Foundation
 /// Where a device was last tried, and whether the phone has been anywhere else since.
 ///
 /// A device that says nothing is given up on until the network under the phone changes or the reader asks
-/// (docs/porting.md, 諦めたら諦めたままにする). This is what "changes" is measured against. Kept apart from
+/// (docs/design/link.md, 諦めたら諦めたままにする). This is what "changes" is measured against. Kept apart from
 /// the screens' state, and changed only through the three things that happen to it, so that nothing can set a
 /// network as tried without a try having been made on it.
 public struct LinkState: Sendable, Equatable {
@@ -39,8 +39,8 @@ public struct LinkState: Sendable, Equatable {
 }
 
 /// The decisions about a device that may have stopped answering, with nothing in them but the decision: what to
-/// do is the caller's, which has the client, the screen and the clock. They are set out in docs/porting.md
-/// (端末側の設計メモ), and can be tried here without a phone or a recorder.
+/// do is the caller's, which has the client, the screen and the clock. They are set out in docs/design/link.md
+/// (機器につなぐ), and can be tried here without a phone or a recorder.
 public enum LinkRules {
     /// How long a device may say nothing before it is worth making sure it is still up, ahead of something
     /// the reader asked for. A BDZ-FBT4100 leaves the network after a quarter of an hour or so with nothing

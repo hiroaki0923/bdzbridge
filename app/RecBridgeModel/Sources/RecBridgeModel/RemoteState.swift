@@ -566,6 +566,7 @@ enum RemoteLayout {
     static let television = RemoteFace("tv", "テレビ")
     static let bscs = RemoteFace("bscs", "BS/CS")
     static let recordings = RemoteFace("recordings", "録画リスト")
+    static let hdmi = (1...4).map { RemoteFace("hdmi\($0)", "HDMI \($0)") }
     /// The number buttons, 1 to 12.
     static let numbers = (1...12).map { RemoteFace("num\($0)", "\($0)") }
     static let tenKey = RemoteFace("tenKey", "10キー")
@@ -650,7 +651,7 @@ enum RemoteLayout {
              .row([named(volumeDown, "VolumeDown"), named(mute, "Mute"), named(volumeUp, "VolumeUp")]),
              .row([named(channelDown, "ChannelDown"), named(channelUp, "ChannelUp")]),
              .row([named(television, "Tv"), named(terrestrial, "Digital"), named(bscs, "BSCS"),
-                   named(recordings, "OneTouchView")])]
+                   named(fourK, "AdvancedBSCS"), named(recordings, "OneTouchView")])]
         case .numbers:
             [.grid(columns: columns, (1...9).map { named(numbers[$0 - 1], "Num\($0)") }
                 + [named(numbers[9], "Num0"), named(numbers[10], "Num11"),
@@ -663,7 +664,8 @@ enum RemoteLayout {
                    named(fastForward, "Forward"), named(next, "Next")]),
              .row([named(pause, "Pause"), named(stop, "Stop"), named(record, "Rec")]),
              .row([named(audio, "MediaAudioTrack"), named(subtitles, "SubTitle")]),
-             .row([named(satellite, "TvSatellite"), named(link, "SyncMenu"), named(help, "Help")])]
+             .row([named(satellite, "TvSatellite"), named(link, "SyncMenu"), named(help, "Help")]),
+             .row((1...4).map { named(hdmi[$0 - 1], "Hdmi\($0)") })]
         }
     }
 

@@ -5,7 +5,7 @@ import XCTest
 
 /// The rules about being connected, one test to a rule: what counts as the recorder being gone, what the app
 /// does about it and what it leaves alone, what goes when another recorder is chosen, and when it asks
-/// again. They are the ones docs/porting.md sets out under 端末側の設計メモ. Most were learnt on a phone
+/// again. They are the ones docs/design/link.md sets out. Most were learnt on a phone
 /// beside a recorder; the list read once the recorder has answered, and the ones about another recorder, were
 /// found by reading the code. The tests are here so that the model can be taken apart without any of them
 /// changing.

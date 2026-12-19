@@ -1002,15 +1002,17 @@ public actor DemoTV: HTTPTransport {
 
     /// The keys of its remote as it lists them (`getRemoteControllerInfo`): the 53 keys of Sony's own app's
     /// television remote and the power key, `TvPower`, by their names and in the order a real one listed them
-    /// among its 152. The names are Sony's and say nothing of a household. The codes are invented, each a frame
-    /// in the shape of Sony's -- a kind, a device and a command, four bytes each, and an end of 3 -- for a device
-    /// of this one's own numbering, the command its place in the list.
+    /// among its 152, then the four direct inputs and `AdvancedBSCS`, last so that no code before them moves. The
+    /// names are Sony's and say nothing of a household. The codes are invented, each a frame in the shape of
+    /// Sony's -- a kind, a device and a command, four bytes each, and an end of 3 -- for a device of this one's
+    /// own numbering, the command its place in the list.
     public static let remoteKeys: [TVRemoteKey] = [
         "Num1", "Num2", "Num3", "Num4", "Num5", "Num6", "Num7", "Num8", "Num9", "Num0", "Num11", "Enter",
         "ChannelUp", "ChannelDown", "VolumeUp", "VolumeDown", "Mute", "TvPower", "MediaAudioTrack", "Tv", "TvInput",
         "Right", "Left", "Display", "Home", "Confirm", "Up", "Down", "EPG", "TenKey", "BSCS", "Ddata", "Stop", "Pause",
         "Play", "Rewind", "Forward", "Rec", "Return", "Blue", "Red", "Green", "Yellow", "SubTitle", "Digital", "Prev",
         "Next", "Mode3D", "SyncMenu", "OneTouchView", "FootballMode", "ActionMenu", "Help", "TvSatellite",
+        "Hdmi1", "Hdmi2", "Hdmi3", "Hdmi4", "AdvancedBSCS",
     ].enumerated().map { place, name in
         TVRemoteKey(name: name, code: Data([0, 0, 0, 1, 0, 0, 0, 0x7f, 0, 0, 0, UInt8(place + 1), 3])
             .base64EncodedString())
