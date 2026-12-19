@@ -958,7 +958,7 @@ final class TVDriverRecordingsTests: XCTestCase {
 
         XCTAssertEqual(came.pressed, .pressed)
         XCTAssertEqual(kept, 1)
-        XCTAssertEqual(bench.world.begun.last, TVDriver.switchingOnToPlayLine)
+        XCTAssertEqual(bench.world.begun.last, TVDriver.switchingOnLine)
         expectEqual(await played(on: bench, since: before), [
             "getPowerStatus", Self.read, "X_SendIRCC", "getPowerStatus", "getPowerStatus", "setPlayContent",
         ])
@@ -1159,8 +1159,9 @@ final class TVDriverRecordingsTests: XCTestCase {
     }
 }
 
-/// Counts what it is told of, one at a time: the number of the one just told.
-private actor Counted {
+/// Counts what it is told of, one at a time: the number of the one just told. A play's tests and a tune's
+/// (`TVTuningTests`) count by it.
+actor Counted {
     private var count = 0
 
     func next() -> Int {

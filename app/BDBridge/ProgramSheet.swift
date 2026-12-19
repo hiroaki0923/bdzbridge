@@ -69,6 +69,13 @@ private struct ProgramDetails: View {
                     LabeledContent(SheetWords.genre, value: genre)
                 }
             }
+            // Under the programme it switches to, and only while that is on the air with a television saved.
+            if sheet.offersWatching {
+                Section {
+                    Button(ProgramSheetState.watchLabel) { sheet.watchOnTheTelevision() }
+                        .disabled(sheet.holdsWatching)
+                }
+            }
 
             if let reservation = sheet.reservation {
                 Section(sheet.recordersHeading) {

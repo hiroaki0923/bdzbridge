@@ -2,7 +2,8 @@ import Foundation
 import RecorderKit
 
 /// The television: its link, made when one is saved, and the steps that add it -- finding it at an address,
-/// registering with it by the PIN it shows -- and take it away.
+/// registering with it by the PIN it shows -- and take it away; and the station of a programme on the air switched
+/// to on it, for the programme's sheet.
 ///
 /// It has a link of its own beside the recorder's (`DeviceLink` with a `TVDriver`), told the same things --
 /// the app coming back, the network changing -- and answering to a host of its own (`TVHost`), so that neither
@@ -51,6 +52,23 @@ extension AppModel {
 
     /// The devices whose sendings the strip says, in the order it says them.
     private static let reportedDevices: [DeviceSlot] = [.recorder, .tv]
+
+    /// The television switched to the station of `program`, a programme on the air, for テレビで見る on the programme's
+    /// sheet (`TVHost.tune`); with no television in play, the sentence for that. A television in standby is sent
+    /// nothing and comes to `Pressed.inStandby`, for the sheet to ask, and to call `switchOnAndTune` on a yes.
+    @discardableResult
+    public func tune(to program: GuideProgramRow) async -> Pressed {
+        guard let tvHost else { return .notDone(DeviceSlot.tv.notConnected) }
+        return await tvHost.tune(to: program, switchingOn: false)
+    }
+
+    /// The television switched on and then to the station of `program`, once the reader has said yes to switching
+    /// it on (`TVHost.tune`).
+    @discardableResult
+    public func switchOnAndTune(to program: GuideProgramRow) async -> Pressed {
+        guard let tvHost else { return .notDone(DeviceSlot.tv.notConnected) }
+        return await tvHost.tune(to: program, switchingOn: true)
+    }
 
     /// Whether the television's disk is away and a reservation is waiting for it to come back: what the
     /// strip and the reservations tab say the disk for (`TVDriver.diskNotFound`). The disk is as the driver

@@ -37,6 +37,11 @@ public struct GuideProgramRow: Sendable, Hashable, Identifiable {
     public var id: String { "\(broadcasting)-\(serviceID)-\(eventID)-\(Int(start.timeIntervalSince1970))" }
     public var durationSec: Int { Int(end.timeIntervalSince(start)) }
     public var genre: Genre? { genres.first }
+
+    /// On the air at `now`: begun, and not over. The one rule the guide marks a programme on the air by and the
+    /// television is switched to one by (`TVDriver.whyNot(tuningTo:now:)`), so that what is offered as on the air
+    /// is what is taken as on the air.
+    public func isOnAir(at now: Date) -> Bool { start <= now && now < end }
 }
 
 /// Which part of a programme a search found its words in. Results come best first: a programme named for

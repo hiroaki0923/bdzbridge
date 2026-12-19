@@ -23,10 +23,8 @@ public struct GuideMark: Sendable, Equatable {
 }
 
 extension GuideProgramRow {
-    /// On the air at `now`.
-    public func isOnAir(at now: Date) -> Bool { start <= now && now < end }
-
-    /// Over at `now`.
+    /// Over at `now`. On the air at `now` is RecorderKit's (`GuideProgramRow.isOnAir(at:)`), whose driver switches
+    /// the television to a programme by the same rule.
     public func hasEnded(at now: Date) -> Bool { end <= now }
 
     /// How much of the programme has gone at `now`, from 0 to 1; 0 for one that is not on air or has no length.

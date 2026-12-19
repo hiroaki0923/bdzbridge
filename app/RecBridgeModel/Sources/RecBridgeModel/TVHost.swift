@@ -168,6 +168,15 @@ final class TVHost: LinkHost {
         return came.pressed
     }
 
+    /// The television switched to the station of a programme on the air (`TVDriver.tune`), or, once the reader has
+    /// said yes to switching it on, switched on and then to it (`TVDriver.switchOnAndTune`). Nothing is kept of it:
+    /// what the television shows is on its screen. What it came to, for the screen to say or to ask.
+    func tune(to program: GuideProgramRow, switchingOn: Bool) async -> Pressed {
+        await model?.start()
+        guard let driver else { return .notDone(TVDriver.notConnected) }
+        return switchingOn ? await driver.switchOnAndTune(to: program) : await driver.tune(to: program)
+    }
+
     /// What a run over recordings asks of the television (`BulkRuns`), and the list it walks.
     var runDriver: (any RunDriver)? { driver }
 
