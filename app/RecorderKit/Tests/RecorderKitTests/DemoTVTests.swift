@@ -575,18 +575,20 @@ final class DemoTVTests: XCTestCase {
 // MARK: - its remote
 
 extension DemoTVTests {
-    /// The keys of Sony's own app's television remote, as a real one was pressed them on 2026-12-06.
+    /// The keys of Sony's own app's television remote, as a real one was pressed them on 2026-12-06, and the
+    /// five more the demo lists after them.
     private static let sonysAppsKeys = [
         "TvInput", "EPG", "ActionMenu", "Tv", "Up", "Left", "Right", "Down", "Confirm", "Return", "Home", "Mute",
         "VolumeDown", "VolumeUp", "ChannelDown", "ChannelUp", "Digital", "BSCS", "TvSatellite", "Num1", "Num2", "Num3",
         "Num4", "Num5", "Num6", "Num7", "Num8", "Num9", "Num0", "Num11", "Enter", "Blue", "Red", "Green", "Yellow",
         "Prev", "Pause", "Stop", "Next", "Rewind", "Play", "Forward", "OneTouchView", "Rec", "Mode3D", "TenKey",
         "SubTitle", "MediaAudioTrack", "Display", "SyncMenu", "FootballMode", "Help", "Ddata",
+        "Hdmi1", "Hdmi2", "Hdmi3", "Hdmi4", "AdvancedBSCS",
     ]
 
-    /// It lists the 53 keys of Sony's own app's remote and the power key, with no cookie and with one alike, each
-    /// with a code of its own in the shape of Sony's: thirteen bytes, the last of them 3. An older one lists the
-    /// same.
+    /// It lists the 53 keys of Sony's own app's remote, the four direct inputs and `AdvancedBSCS`, and the power
+    /// key, with no cookie and with one alike, each with a code of its own in the shape of Sony's: thirteen bytes,
+    /// the last of them 3. An older one lists the same.
     func testItListsTheKeysOfSonysAppsRemoteAndItsPowerKey() async throws {
         let (_, tv) = await television()
         let bare = try await tv.remoteKeys()
@@ -594,9 +596,9 @@ extension DemoTVTests {
 
         XCTAssertEqual(bare, DemoTV.remoteKeys)
         XCTAssertEqual(withTheCookie, bare)
-        XCTAssertEqual(bare.count, 54)
+        XCTAssertEqual(bare.count, 59)
         XCTAssertEqual(Set(bare.map(\.name)), Set(Self.sonysAppsKeys + [TVDriver.powerKey]))
-        XCTAssertEqual(Set(bare.map(\.code)).count, 54, "two keys share a code")
+        XCTAssertEqual(Set(bare.map(\.code)).count, 59, "two keys share a code")
         for key in bare {
             let frame = try XCTUnwrap(Data(base64Encoded: key.code), key.name)
             XCTAssertEqual(frame.count, 13, key.name)
