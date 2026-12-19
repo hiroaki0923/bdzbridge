@@ -220,9 +220,11 @@ public final class RecorderDriver: LinkDriver {
                 return false
             }
             // The runs with no screen read the address from what the phone keeps, and so whether it gives a guide,
-            // which also says before the next connect which device the home's guide is fetched from.
+            // which also says before the next connect which device the home's guide is fetched from; and what it
+            // is, which says before it what the remote offers for it.
             owner?.keepAddress(link.host)
             recorderHost(owner)?.keepWhetherItGivesAGuide(answered.epgCapable)
+            recorderHost(owner)?.keepWhatItIs(answered.product)
             link.session.learned(firmware: try await Self.unlessRefused { try await client.firmwareVersion() } ?? "")
             facts.needsPairing = false
             // Kept for waking it later, and read every time: on iOS the recorder is the only place they come from.

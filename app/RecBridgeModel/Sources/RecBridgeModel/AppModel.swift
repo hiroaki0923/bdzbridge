@@ -308,6 +308,7 @@ public final class AppModel {
         let demo = DemoData.on(in: defaults)
         self.demo = demo
         savedRecorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: defaults)
+        savedRecorderProduct = defaults.string(forKey: DefaultsKey.recorderProduct)
         let days = GuideStore.broadcastDays()
         self.days = days
         // The address as saved, or the demo's, and nothing written while the model is made: the unit-test host
@@ -358,6 +359,12 @@ public final class AppModel {
     /// one, written with it (`recorderSaid(givesAGuide:)`). The demo's invented recorder writes nothing here. What
     /// decides where the guide comes from reads it through `recorderGivesAGuide`.
     var savedRecorderGivesAGuide: Bool
+
+    /// What the real recorder said it is when it was last taken up, nil while none has been since another was chosen
+    /// or answered: a copy of what the defaults keep (`DefaultsKey.recorderProduct`), as `savedRecorderGivesAGuide`
+    /// is, written with it (`RecorderHost.keepWhatItIs`) and let go of with it (`RecorderHost.forgetWhatItIs`).
+    /// The demo's invented recorder writes nothing here, and nothing reads it in the demo.
+    var savedRecorderProduct: String?
 
     /// True while something is going on that a second request would only get in the way of. Waking is not
     /// one of them, on purpose -- see `waking`.

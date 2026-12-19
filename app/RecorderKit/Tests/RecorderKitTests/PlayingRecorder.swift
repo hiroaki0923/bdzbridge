@@ -6,13 +6,16 @@ import RecorderKit
 /// test gives for it, in turn and the last again once they run out; an action the test names as met by silence
 /// with nothing at all; anything else with a 500, as a recorder that refuses what an attach reads besides its
 /// description. It can be told to say nothing when asked who it is, or that it is busy with somebody else; to
-/// say nothing to one more action from then on; and to hold the next request for one action until it is let go.
+/// say nothing to one more action from then on, at once or once it has answered it so many times; and to hold the
+/// next request for one action until it is let go. It can also say it is another product than the vectors' one.
 /// It puts down everything it was asked, answered or not: each action with its body, and an ask of who it is by
 /// its file's name with an empty body, so that a test that counts what was asked, or finds nothing asked, counts
 /// a look at who is there as well.
 actor PlayingRecorder: HTTPTransport {
     private var answers: [String: [HTTPResponse]]
     private var silent: Set<String>
+    /// The actions it says nothing to once it has answered each so many times.
+    private var silentAfter: [String: Int] = [:]
     private let description: String
     private(set) var actions: [String] = []
     private(set) var bodies: [String] = []
@@ -27,10 +30,14 @@ actor PlayingRecorder: HTTPTransport {
     /// whether or not it has been answered.
     nonisolated let heard = Answered()
 
-    init(_ answers: [String: [HTTPResponse]], silentTo silent: Set<String> = [], udn: String) throws {
+    /// `product` is what its description says it is in place of the vectors' BDZ-FBT4100.
+    init(_ answers: [String: [HTTPResponse]], silentTo silent: Set<String> = [], udn: String,
+         product: String? = nil) throws {
         self.answers = answers
         self.silent = silent
-        description = try Vectors.descriptionXML(udn: udn)
+        let described = try Vectors.descriptionXML(udn: udn)
+        description = product.map { described.replacingOccurrences(of: ">BDZ-FBT4100</", with: ">\($0)</") }
+            ?? described
     }
 
     /// Puts down nothing of what was asked before now: what a connect asked.
@@ -58,6 +65,11 @@ actor PlayingRecorder: HTTPTransport {
     /// Says nothing to `action` from now on.
     func sayNothing(to action: String) {
         silent.insert(action)
+    }
+
+    /// Says nothing to `action` once it has answered it `answers` times.
+    func sayNothing(to action: String, afterAnswering answers: Int) {
+        silentAfter[action] = answers
     }
 
     /// The next request for `action` gets no answer until `letGo`, and then whatever it would get.
@@ -97,7 +109,9 @@ actor PlayingRecorder: HTTPTransport {
             holdsTheNext = nil
             await withCheckedContinuation { held = $0 }
         }
-        guard !silent.contains(action) else { throw RecorderError.transport("timed out") }
+        guard !silent.contains(action), silentAfter[action].map({ answered.count(action) < $0 }) ?? true else {
+            throw RecorderError.transport("timed out")
+        }
         guard var given = answers[action], let answer = given.first else { return HTTPResponse(statusCode: 500) }
         if given.count > 1 { given.removeFirst() }
         answers[action] = given

@@ -18,7 +18,10 @@ import RecorderKit
 ///         swift test --filter LiveRecorderTests/testSendingAKey
 ///
 /// POWER, which switches a recorder that is on off, is pressed only with RECORDER_ALLOW_POWER=1 on the command line
-/// as well.
+/// as well. Another opens the recordings list as the remote's 録画リスト does, with HOME, DOWN and EXEC, and says
+/// what it read and sent (`testOpeningTheRecordingsList`):
+///
+///     RECORDER_HOST=192.0.2.63 RECORDER_WRITE=1 swift test --filter LiveRecorderTests/testOpeningTheRecordingsList
 final class LiveRecorderTests: XCTestCase {
     /// When the recorder answered the wake made for this test, if one was.
     private var answeredTheWake: ContinuousClock.Instant?
@@ -1511,6 +1514,98 @@ extension LiveRecorderTests {
         case .busy?: "busy (503)"
         case .silent?: "no answer"
         default: code(error)
+        }
+    }
+
+    /// **Presses keys of the recorder's remote**: opens its recordings list as the remote's 録画リスト does, by the
+    /// driver's own step (`RecorderDriver.openTheRecordings`), on a link made as the app makes one and the transport
+    /// the app sends with. Skipped with nothing sent unless RECORDER_WRITE=1 is set. The owner is at the television
+    /// the recorder is wired to, and watches the screen: a recording being played is stopped by it. As the app's, it
+    /// reads the power first and sends no key to a recorder that is not on, and does not switch one on.
+    ///
+    ///     RECORDER_HOST=192.0.2.63 RECORDER_WRITE=1 swift test --filter LiveRecorderTests/testOpeningTheRecordingsList
+    ///
+    /// It prints, with the seconds since the step began, the power read, each count of what the recorder shows
+    /// (`X_GetWatchingChInfo`) and each key by its name with what it came to and how long it took; then what the step
+    /// came to. States, counts, key names, codes and seconds alone: the step's sentence has the recorder's address
+    /// taken out, and the station shown is never read. It fails unless the list was opened.
+    @MainActor
+    func testOpeningTheRecordingsList() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let host = environment["RECORDER_HOST"], !host.isEmpty else {
+            throw XCTSkip("set RECORDER_HOST to a recorder on the LAN")
+        }
+        guard environment["RECORDER_WRITE"] == "1" else {
+            throw XCTSkip("set RECORDER_WRITE=1 to let this press keys on the recorder")
+        }
+        let (world, driver, link) = DriverCheck.link(to: host, cache: try temporaryStore())
+        let narrated = Narrated()
+        world.devices[host] = narrated
+        await link.connect()
+        guard link.session.connected else {
+            let why = (world.problem ?? "nothing said").replacingOccurrences(of: host, with: "<the recorder>")
+            return XCTFail("not connected, with no key sent: \(why)")
+        }
+        print("the way fits the recorder by what it says it is: "
+              + "\(RecorderDriver.opensTheRecordingsFromItsHome(link.session.info?.product))")
+
+        await narrated.begin()
+        let came = await driver.openTheRecordings()
+        let words = switch came {
+        case .pressed: "opened"
+        case .inStandby: "in standby, nothing more sent"
+        case .switchedOn: "switched on"
+        case .notListed: "not listed"
+        case .notDone(let why): "not done: " + why.replacingOccurrences(of: host, with: "<the recorder>")
+        }
+        print("\(await narrated.at()) came to: \(words)")
+        XCTAssertEqual(came, .pressed, "the list was not opened")
+    }
+}
+
+/// The app's own transport, saying what the way to the recordings list sends and reads once it is told to begin:
+/// the power read, each count of what the recorder shows and each key by its name, with what each came to, the
+/// seconds since it began and, for a key, how long the recorder took to answer. Nothing else of a request or an
+/// answer is printed.
+private actor Narrated: HTTPTransport {
+    private let transport = URLSessionTransport()
+    private var began: ContinuousClock.Instant?
+
+    /// Prints from now on, the seconds counted from now.
+    func begin() { began = .now }
+
+    /// The seconds since it began.
+    func at() -> String {
+        String(format: "%5.2f s", began.map { (ContinuousClock.now - $0) / .seconds(1) } ?? 0)
+    }
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        let action = String((request.headers["SOAPACTION"] ?? "").split(separator: "#").last ?? "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        guard began != nil, ["X_GetPlayStatus", "X_GetWatchingChInfo", "X_InputRemoteKey"].contains(action) else {
+            return try await transport.send(request)
+        }
+        let sent = ContinuousClock.now
+        let what = action == "X_InputRemoteKey"
+            ? (try? XmlNode.parse(request.body ?? Data()))?.firstDescendantText("RemoteKey") ?? "a key"
+            : action == "X_GetWatchingChInfo" ? "count" : "power"
+        do {
+            let answer = try await transport.send(request)
+            let root = try? XmlNode.parse(answer.body)
+            let read = switch action {
+            case "X_GetWatchingChInfo": root?.firstDescendantText("NumberReturned") ?? "none"
+            case "X_GetPlayStatus": root?.firstDescendantText("Result")
+                .flatMap { try? XmlNode.parse(Data($0.utf8)).firstDescendantText("powerstatus") } ?? "-"
+            default: "HTTP \(answer.statusCode)"
+            }
+            let code = root.flatMap { Soap.errorCode(in: $0) }
+            print("\(at()) \(what): \(code.map { "code \($0)" } ?? read)"
+                  + String(format: " (%.2f s)", (ContinuousClock.now - sent) / .seconds(1)))
+            return answer
+        } catch {
+            print("\(at()) \(what): no answer"
+                  + String(format: " (%.2f s)", (ContinuousClock.now - sent) / .seconds(1)))
+            throw error
         }
     }
 }

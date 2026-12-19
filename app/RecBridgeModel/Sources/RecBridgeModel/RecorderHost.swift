@@ -389,6 +389,25 @@ final class RecorderHost: RecorderLinkHost {
         model.recorderSaid(givesAGuide: givesAGuide)
     }
 
+    /// Written down for the next launch, and told to the model, for what the remote offers before a connect and
+    /// through silence (`AppModel.remoteOpensTheRecordings`). Not the demo's, as above.
+    func keepWhatItIs(_ product: String) {
+        guard let model, !demo else { return }
+        model.defaults.set(product, forKey: DefaultsKey.recorderProduct)
+        model.savedRecorderProduct = product
+    }
+
+    /// Forgets what the recorder said it is, from the phone and the model's copy: the reader has chosen another
+    /// recorder (`AppModel.adopt`), or another has answered where it was and has not been taken up
+    /// (`anotherAnsweredTheCheck`, `cacheCouldNotBeMadeOver`), so that the next is offered nothing by this one's
+    /// name before it has said what it is. Not in the demo, whose recorder wrote nothing here, and while which what
+    /// is kept of the real one stays.
+    func forgetWhatItIs() {
+        guard let model, !demo else { return }
+        model.defaults.removeObject(forKey: DefaultsKey.recorderProduct)
+        model.savedRecorderProduct = nil
+    }
+
     var macReadAt: String? { model?.defaults.string(forKey: DefaultsKey.recorderMacHost) }
 
     func macWasReadAt(_ host: String) {
@@ -445,6 +464,7 @@ final class RecorderHost: RecorderLinkHost {
     func cacheCouldNotBeMadeOver() {
         let another = anotherTookOver
         forgetTheRecorder()
+        forgetWhatItIs()
         anotherTookOver = another
     }
 
@@ -543,6 +563,7 @@ final class RecorderHost: RecorderLinkHost {
     /// (`RecorderDriver.anotherAnswered`) and the connect takes away, and the strip after that.
     func anotherAnsweredTheCheck() {
         forgetTheRecorder()
+        forgetWhatItIs()
         cancelBulk()
         anotherTookOver = true
         let model = self.model
@@ -750,6 +771,22 @@ final class RecorderHost: RecorderLinkHost {
         await model?.start()
         guard let recorderDriver else { return .notDone(RecorderDriver.notConnected) }
         return await recorderDriver.switchOnAndPress(key)
+    }
+
+    /// The recorder's recordings list opened through its home screen (`RecorderDriver.openTheRecordings`). What it
+    /// came to, for the remote to say.
+    func openTheRecordings() async -> Pressed {
+        await model?.start()
+        guard let recorderDriver else { return .notDone(RecorderDriver.notConnected) }
+        return await recorderDriver.openTheRecordings()
+    }
+
+    /// The recorder switched on and then its recordings list opened, once the reader has said yes to switching it
+    /// on (`RecorderDriver.switchOnAndOpenTheRecordings`). What it came to, for the remote to say.
+    func switchOnAndOpenTheRecordings() async -> Pressed {
+        await model?.start()
+        guard let recorderDriver else { return .notDone(RecorderDriver.notConnected) }
+        return await recorderDriver.switchOnAndOpenTheRecordings()
     }
 
     /// The recorder's power, read quietly (`RecorderDriver.power`): nil for no clear answer.

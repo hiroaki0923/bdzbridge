@@ -17,9 +17,11 @@ final class RemoteStateTests: XCTestCase {
     private static let key = "X_InputRemoteKey", status = "X_GetPlayStatus", power = "X_PowerControl"
 
     /// A model connected to `recorder` over a guide already cached, and to `television`, with a registration it
-    /// knows, when there is one.
-    private func connected(_ recorder: KeyedRecorder, _ television: KeyedTelevision? = nil) async throws -> AppModel {
+    /// knows, when there is one. With `looksPassAtOnce`, every pause between two looks is over at once.
+    private func connected(_ recorder: KeyedRecorder, _ television: KeyedTelevision? = nil,
+                           looksPassAtOnce: Bool = false) async throws -> AppModel {
         let bench = try aBench()
+        if looksPassAtOnce { bench.letTheLooksGo() }
         try await bench.cacheAGuide()
         let model: AppModel
         if let television {
@@ -1027,6 +1029,254 @@ final class RemoteStateTests: XCTestCase {
         expectEqual(await television.television.power, "active")
     }
 
+    // MARK: - the recordings list
+
+    /// An invented model of the recorders whose home the way to the recordings list fits: no real one's name.
+    private static let twoRowHome = "BDZ-FBT0000"
+    /// A real model whose home the way does not fit.
+    private static let otherHome = "BDZ-EW1200"
+    /// The basic page's last row, without 録画リスト and with it.
+    private static let lastRow = "row terrestrial bs cs fourK"
+    private static let lastRowWithTheRecordings = "row terrestrial bs cs fourK recordings"
+
+    /// The recorder's 録画リスト is offered by what the recorder said it is (`AppModel.remoteOpensTheRecordings`):
+    /// last on the basic page, after 4K, for one whose home the way fits, the same face as a television's 録画リスト;
+    /// and not for one that says only its make, as the demo's does.
+    func testTheRecordersRecordingsButtonIsOfferedByWhatItSaysItIs() async throws {
+        let makeOnly = try await connected(KeyedRecorder())
+        XCTAssertFalse(makeOnly.remoteOpensTheRecordings)
+        XCTAssertEqual(ids(RemoteState(model: makeOnly).blocks(on: .basic)).last, Self.lastRow)
+
+        let model = try await connected(KeyedRecorder(product: Self.twoRowHome))
+        XCTAssertTrue(model.remoteOpensTheRecordings)
+        let remote = RemoteState(model: model)
+        XCTAssertEqual(ids(remote.blocks(on: .basic)).last, Self.lastRowWithTheRecordings)
+        XCTAssertEqual(try face("recordings", remote), RemoteLayout.recordings)
+        expectFaces(faces(remote))
+    }
+
+    /// What the recorder said it is is kept as an attach takes it up (`DefaultsKey.recorderProduct`), so that the
+    /// button stands where it stood from the next launch on, before the connect has heard the recorder, and through
+    /// silence: the row is as wide before the connect, after it and once silence has lost the recorder. Pressed while
+    /// no recorder is described, it comes back as a key does then, the app not connected and nothing sent -- before
+    /// the connect has heard the recorder, and once silence has lost it -- and not as a way given up on.
+    func testTheRecordingsButtonStandsBeforeAConnectAndThroughSilenceByWhatTheRecorderLastSaid() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let recorder = KeyedRecorder(product: Self.twoRowHome)
+        addTeardownBlock { await recorder.letGo() }
+        let first = bench.model(recorder: recorder)
+        XCTAssertFalse(first.remoteOpensTheRecordings, "a recorder never heard was offered the button")
+        await first.start()
+        try await untilConnected(first)
+        XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderProduct), Self.twoRowHome,
+                       "what the recorder said it is was not kept")
+
+        // The next launch, its connect held at the recorder's description.
+        await recorder.hold("description.xml")
+        let model = bench.model(recorder: recorder)
+        let remote = RemoteState(model: model)
+        XCTAssertNil(model.info)
+        XCTAssertTrue(model.remoteOpensTheRecordings, "what the recorder said was not known before a connect")
+        XCTAssertEqual(ids(remote.blocks(on: .basic)).last, Self.lastRowWithTheRecordings)
+        await model.start()
+        try await until("the connect never asked the recorder") { await recorder.holding == 1 }
+        expectEqual(await model.openTheRecordingsOnTheRecorder(), .notDone(RecorderDriver.notConnected),
+                    "pressed before the connect had heard the recorder")
+        expectEqual(await model.press(RecorderRemoteKey.home), .notDone(RecorderDriver.notConnected),
+                    "set up wrong: a key said something else")
+        await recorder.letGo()
+        try await untilConnected(model)
+        XCTAssertEqual(ids(remote.blocks(on: .basic)).last, Self.lastRowWithTheRecordings)
+
+        model.recorder.lost()
+        XCTAssertNil(model.info, "set up wrong: the recorder is described still")
+        XCTAssertEqual(ids(remote.blocks(on: .basic)).last, Self.lastRowWithTheRecordings, "silence took the button")
+        try press("recordings", on: remote)
+        try await until("the press never came back") { !remote.holdsKeys }
+        XCTAssertEqual(remote.failure, RecorderDriver.notConnected, "pressed once silence had lost the recorder")
+        expectEqual(await model.press(RecorderRemoteKey.home), .notDone(RecorderDriver.notConnected),
+                    "set up wrong: a key said something else")
+        expectEqual(await recorder.keys, [], "something was sent to a recorder not described")
+    }
+
+    /// 録画リスト pressed while the recorder is being made sure of joins that check, as a key does: silent to it,
+    /// the recorder is woken, the button standing meanwhile by what the recorder said before and the keys held, and
+    /// once the link is made again the way goes, from its first read, and opens the list.
+    func testTheRecordingsButtonPressedAsTheRecorderIsWokenTakesTheWayOnceItIsUp() async throws {
+        let recorder = KeyedRecorder(product: Self.twoRowHome)
+        addTeardownBlock { await recorder.letGo() }
+        let bench = try aBench()
+        bench.letTheLooksGo()
+        try await bench.cacheAGuide()
+        bench.keep(mac: WhichRecorderTests.firstsMAC)
+        let model = bench.model(recorder: recorder)
+        await model.start()
+        try await untilConnected(model)
+        let remote = RemoteState(model: model)
+        await remote.opened()
+
+        await recorder.hold("description.xml")
+        await recorder.answerNext("description.xml", with: .silence)
+        let check = Task { await makeSure(model) }
+        try await until("the recorder was never made sure of") { await recorder.holding == 1 }
+        try press("recordings", on: remote)
+        // Nothing says the way has joined the check, which has no line: a moment for it to.
+        try await Task.sleep(for: .milliseconds(300))
+        expectEqual(await recorder.keys, [], "the way went before the check had answered")
+
+        await recorder.letTheFirstGo()
+        try await until("the recorder was never woken") { !model.connected && remote.progress != nil }
+        XCTAssertEqual(ids(remote.blocks(on: .basic)).last, Self.lastRowWithTheRecordings, "the waking took the button")
+        XCTAssertTrue(remote.holdsKeys, "the keys were let go of as the recorder was woken")
+        await recorder.letGo()
+        try await until("the way never came back") { !remote.holdsKeys }
+        XCTAssertNil(remote.failure)
+        expectEqual(await recorder.keys, ["HOME", "DOWN", "EXEC"])
+        expectEqual(await recorder.screen, .recordings)
+        _ = await check.value
+    }
+
+    /// Another recorder chosen is offered no 録画リスト by the last one's name before it has said what it is: what
+    /// was kept of the last one goes at the choice. Once it has said it is one whose home the way does not fit, it is
+    /// offered none at all, through silence too, and that is what is kept.
+    func testAnotherRecorderChosenIsNotOfferedTheButtonByTheLastOnesName() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let successor = KeyedRecorder(product: Self.otherHome)
+        addTeardownBlock { await successor.letGo() }
+        let model = bench.model(recorders: [Bench.host: KeyedRecorder(product: Self.twoRowHome),
+                                            Bench.otherHost: successor])
+        await model.start()
+        try await untilConnected(model)
+        XCTAssertTrue(model.remoteOpensTheRecordings)
+        let remote = RemoteState(model: model)
+
+        await successor.hold("description.xml")
+        let choice = Task { await model.adopt(host: Bench.otherHost) }
+        try await until("the recorder chosen was never asked") { await successor.holding == 1 }
+        XCTAssertFalse(model.remoteOpensTheRecordings, "the recorder chosen was offered the button by the last one's")
+        XCTAssertEqual(ids(remote.blocks(on: .basic)).last, Self.lastRow)
+        XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderProduct), "the last one's name was kept")
+
+        await successor.letGo()
+        await choice.value
+        try await untilConnected(model, "the recorder chosen was never connected")
+        XCTAssertEqual(model.info?.product, Self.otherHome, "set up wrong: another recorder answered")
+        XCTAssertFalse(model.remoteOpensTheRecordings)
+        XCTAssertEqual(ids(remote.blocks(on: .basic)).last, Self.lastRow)
+        XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderProduct), Self.otherHome)
+        model.recorder.lost()
+        XCTAssertFalse(model.remoteOpensTheRecordings, "silence brought the last one's name back")
+    }
+
+    /// Another recorder heard where the last one was, by the check before an operation, takes the last one's name
+    /// away: met by silence as it is connected to, the newcomer is offered no 録画リスト by that name.
+    func testAnotherRecorderHeardWhereTheLastWasTakesTheLastOnesNameAway() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let recorder = NamedRecorder(1)
+        await recorder.describeItself(as: Self.twoRowHome)
+        let model = bench.model(recorders: [Bench.host: recorder])
+        await model.start()
+        try await untilConnected(model)
+        XCTAssertTrue(model.remoteOpensTheRecordings)
+
+        await recorder.become(2)
+        await recorder.describeItself(as: Self.otherHome)
+        // The check hears the newcomer; the connect that follows it hears nothing.
+        let before = await recorder.asked
+        await recorder.answer(Ask.description, with: .silence, times: 10, after: 1)
+        expectFalse(await makeSure(model), "set up wrong: the check went through")
+        try await until("the newcomer was never connected to") {
+            await recorder.asked(Ask.description, since: before) >= 2 && !isConnecting(model)
+        }
+        XCTAssertFalse(model.connected, "set up wrong: the newcomer was taken up")
+        XCTAssertFalse(model.remoteOpensTheRecordings, "the newcomer was offered the button by the last one's name")
+        XCTAssertNil(bench.defaults.string(forKey: DefaultsKey.recorderProduct), "the last one's name was kept")
+    }
+
+    /// The demo's recorder writes nothing of what it is, and the real one's is never read in the demo: none is offered
+    /// there, the demo's recorder described or not, and what was kept of the real one stands through the demo and
+    /// after it.
+    func testTheDemoKeepsNothingOfWhatItsRecorderIsAndReadsNoneOfTheRealOnes() async throws {
+        let model = try await connected(KeyedRecorder(product: Self.twoRowHome))
+        let defaults = model.defaults
+        XCTAssertEqual(defaults.string(forKey: DefaultsKey.recorderProduct), Self.twoRowHome)
+
+        await model.enterDemo()
+        try await untilConnected(model, "the demo's recorder was never connected")
+        XCTAssertTrue(model.demo, "set up wrong: the demo did not begin")
+        XCTAssertEqual(model.info?.product, "Sony-BDZ", "set up wrong: the demo's recorder said something else")
+        XCTAssertFalse(model.remoteOpensTheRecordings, "the demo's recorder was offered the button")
+        model.recorder.lost()
+        XCTAssertFalse(model.remoteOpensTheRecordings, "the real recorder's name was read in the demo")
+        XCTAssertEqual(defaults.string(forKey: DefaultsKey.recorderProduct), Self.twoRowHome, "the demo wrote over it")
+
+        await model.leaveDemo()
+        try await untilConnected(model, "the real recorder was never connected again")
+        XCTAssertTrue(model.remoteOpensTheRecordings)
+        model.recorder.lost()
+        XCTAssertTrue(model.remoteOpensTheRecordings, "the real recorder's name did not come back with it")
+        XCTAssertEqual(defaults.string(forKey: DefaultsKey.recorderProduct), Self.twoRowHome)
+    }
+
+    /// 録画リスト takes the way on the recorder (`AppModel.openTheRecordingsOnTheRecorder`), which leaves its screen
+    /// on the recordings list. While the way is out every button is held back and faint, the power's among them, a
+    /// press meanwhile is dropped, and the remote says the way's line; once it is back the buttons are free and
+    /// nothing is said.
+    func testTheRecordingsButtonTakesTheWayWithTheKeysHeldAndItsLineSaid() async throws {
+        let recorder = KeyedRecorder(product: Self.twoRowHome)
+        addTeardownBlock { await recorder.letGo() }
+        let model = try await connected(recorder, looksPassAtOnce: true)
+        let remote = RemoteState(model: model)
+        await remote.opened()
+
+        await recorder.hold(Self.key)
+        try press("recordings", on: remote)
+        XCTAssertTrue(remote.holdsKeys, "the keys were not held as the way was pressed")
+        XCTAssertTrue(remote.subdued)
+        try await until("the way's first key never reached the recorder") { await recorder.holding == 1 }
+        XCTAssertEqual(remote.progress, RecorderDriver.openingTheRecordingsLine)
+        try press("up", "power", on: remote)
+        await recorder.letGo()
+        try await until("the way never came back") { !remote.holdsKeys }
+
+        expectEqual(await recorder.keys, ["HOME", "DOWN", "EXEC"], "a press while the way was out was sent")
+        expectEqual(await recorder.screen, .recordings)
+        XCTAssertNil(remote.progress)
+        XCTAssertNil(remote.failure)
+        XCTAssertFalse(remote.subdued)
+    }
+
+    /// A way given up on is said, as the driver says it, and the keys are free again. On a recorder in standby the
+    /// question goes up for 録画リスト as for a key, and its yes switches the recorder on and takes the way, the keys
+    /// held throughout.
+    func testTheRecordingsButtonGivenUpOnIsSaidAndInStandbyAsksFirst() async throws {
+        let recorder = KeyedRecorder(product: Self.twoRowHome)
+        let model = try await connected(recorder, looksPassAtOnce: true)
+        let remote = RemoteState(model: model)
+
+        await recorder.keepShowing(1)
+        try press("recordings", on: remote)
+        try await until("the way never came back") { !remote.holdsKeys }
+        XCTAssertEqual(remote.failure, RecorderDriver.recordingsNotOpened)
+        expectEqual(await recorder.keys, ["HOME"], "something went after the home never opened")
+        await recorder.keepShowing(nil)
+
+        expectEqual(await model.press(.power), .pressed, "the recorder was not put into standby")
+        try press("recordings", on: remote)
+        try await until("the question never went up") { remote.isAsking }
+        XCTAssertFalse(remote.holdsKeys)
+        remote.confirmSwitchOn()
+        XCTAssertTrue(remote.holdsKeys)
+        try await until("the recorder never answered") { !remote.holdsKeys }
+        XCTAssertNil(remote.failure)
+        expectTrue(await recorder.heard.contains(Self.power), "the recorder was not switched on")
+        expectEqual(await recorder.keys, ["HOME", "POWER", "HOME", "DOWN", "EXEC"])
+        expectEqual(await recorder.screen, .recordings)
+    }
+
     // MARK: - the words
 
     /// The remote's words, byte for byte; the devices are named as the picker of 予約先 names them.
@@ -1091,19 +1341,36 @@ extension RemoteBlock {
 
 /// The demo's recorder behind a door of the test's own, for the remote: the actions it was asked and the keys it was
 /// sent by their names, in the order they came, whether or not it took them; the requests of one action held until
-/// the test lets them go; and one action answered once as the test says (`NamedRecorder.Answer`).
+/// the test lets them go; and one action answered once as the test says (`NamedRecorder.Answer`). It can say it is a
+/// model of its own, which the demo's does not, and keep saying it shows a broadcast, or none, whatever it is sent.
 actor KeyedRecorder: HTTPTransport {
     private let recorder = DemoRecorder()
     private(set) var heard: [String] = []
     private(set) var keys: [String] = []
+    /// The model its description says it is, besides the demo's make; none unless a test gives one.
+    private let product: String?
+    /// How many stations of the broadcast it says it shows, whatever it is sent; what the demo's says while nil.
+    private var shows: Int?
+
+    init(product: String? = nil) {
+        self.product = product
+    }
 
     /// Whether the recorder behind it is on.
     var isOn: Bool {
         get async { await recorder.isOn }
     }
+    /// What the recorder behind it shows.
+    var screen: DemoRecorder.Screen {
+        get async { await recorder.screen }
+    }
     private var holds: String?
     private var held: [CheckedContinuation<Void, Never>] = []
     private var told: [String: NamedRecorder.Answer] = [:]
+
+    /// Says it shows `count` stations of the broadcast from now on, whatever it is sent: a screen that does not move.
+    /// Nil gives the demo's answer back.
+    func keepShowing(_ count: Int?) { shows = count }
 
     /// How many requests are held now.
     var holding: Int { held.count }
@@ -1134,7 +1401,15 @@ actor KeyedRecorder: HTTPTransport {
         }
         if holds == action { await withCheckedContinuation { held.append($0) } }
         if let answer = told.removeValue(forKey: action) { return try answer.response }
-        return try await recorder.send(request)
+        if action == "X_GetWatchingChInfo", let shows {
+            return try NamedRecorder.Answer.text("\(shows)", in: "NumberReturned").response
+        }
+        let answer = try await recorder.send(request)
+        guard action == "description.xml", let product else { return answer }
+        let named = "<s-bras:productName xmlns:s-bras=\"urn:s-bras-org:s-bras\">\(product)</s-bras:productName>"
+        let described = String(decoding: answer.body, as: UTF8.self)
+            .replacingOccurrences(of: "</device>", with: named + "</device>")
+        return HTTPResponse(statusCode: answer.statusCode, body: Data(described.utf8))
     }
 }
 

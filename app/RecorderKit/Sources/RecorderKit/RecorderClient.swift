@@ -273,6 +273,18 @@ public actor RecorderClient {
         return Dictionary(root.children.map { ($0.name, $0.text) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// How many stations the recorder says it is showing of the broadcast (`X_GetWatchingChInfo`, its
+    /// `NumberReturned`), as it came: `1` while it shows a broadcast, `0` while it shows anything else, and nil
+    /// for an answer without the count. No key says what is on the recorder's screen, and this is what tells the
+    /// way to its recordings list where it starts (`RecorderDriver.openTheRecordings`). Seen on a BDZ-FBT4100: 1
+    /// on a broadcast and on the guide, 0 on the home screen, the recordings list and a recording played; HOME
+    /// over a broadcast took it to 0 within a second, and HOME over the home screen back to 1 (docs/xsrs-api.md).
+    /// The station itself, in `Result`, is not read.
+    public func watching() async throws -> String? {
+        let root = try await call(Upnp.pvrControlURL, Upnp.pvrService, "X_GetWatchingChInfo")
+        return root.firstDescendantText("NumberReturned")
+    }
+
     public func firmwareVersion() async throws -> String {
         try XmlNode.parse(try await pvr("X_GetFirmwareVersion")).firstDescendantText("version") ?? ""
     }

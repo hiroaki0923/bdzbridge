@@ -154,6 +154,11 @@ public protocol RecorderLinkHost: LinkHost {
     /// (`RecorderDescription.epgCapable`), told at every such attach, either way: kept for what decides which
     /// device the home's guide is fetched from, before a connect and in a run with no screen.
     func keepWhetherItGivesAGuide(_ givesAGuide: Bool)
+    /// What the recorder an attach has taken up says it is (`RecorderDescription.product`), told at every such
+    /// attach: kept for what is offered for it before a connect and while it is silent, which goes by its model
+    /// (`RecorderDriver.opensTheRecordingsFromItsHome`). A hook of its own beside the guide's, since what is kept
+    /// of the two is let go of by different rules.
+    func keepWhatItIs(_ product: String)
     /// Another device has described itself where the last one was: what the app holds of the last one goes, in
     /// this turn. `wasConnected` says whether it was connected to the last one when this one answered.
     func anotherDeviceDescribedItself(wasConnected: Bool)

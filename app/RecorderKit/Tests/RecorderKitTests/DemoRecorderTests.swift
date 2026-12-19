@@ -503,6 +503,47 @@ extension DemoRecorderTests {
         expectEqual(await demo.keysPressed.last, "HOME", "a name it does not know was remembered")
     }
 
+    /// What it shows, as far as the way to its recordings list goes, said by its count as a real one says it
+    /// (`X_GetWatchingChInfo`): a broadcast as it is made, 1, and 0 on anything else. HOME opens the home screen over
+    /// the broadcast and closes it again; DOWN there moves to 録画タイトルを視聴, and EXEC opens the recordings list;
+    /// HOME from the list goes to the home screen. A play shows the recording, which its status says, and HOME stops
+    /// it and goes to the home screen; a stop goes back to the broadcast. Other keys move nothing, and it comes on
+    /// again on the broadcast.
+    func testWhatItShowsAndHowHomeDownAndExecMoveIt() async throws {
+        let demo = DemoRecorder()
+        let recorder = RecorderClient(host: "192.0.2.63", transport: demo)
+        func shown() async throws -> String {
+            "\(await demo.screen) \(try await recorder.watching() ?? "none")"
+                + " \(try await recorder.playStatus()["playstatus"] ?? "none")"
+        }
+        expectEqual(try await shown(), "broadcast 1 Stopped")
+
+        var seen: [String] = []
+        for key in [RecorderRemoteKey.home, .home, .home, .down, .down, .confirm, .up, .home, .home, .guide] {
+            try await recorder.sendKey(key)
+            seen.append("\(key.name): \(try await shown())")
+        }
+        XCTAssertEqual(seen, [
+            "HOME: home 0 Stopped", "HOME: broadcast 1 Stopped", "HOME: home 0 Stopped",
+            "DOWN: homeOnTheRecordings 0 Stopped", "DOWN: homeOnTheRecordings 0 Stopped",
+            "EXEC: recordings 0 Stopped", "UP: recordings 0 Stopped", "HOME: home 0 Stopped",
+            "HOME: broadcast 1 Stopped", "PROGRAM_LIST: broadcast 1 Stopped",
+        ])
+
+        try await recorder.playControl(titleID: "0x0000000000008001", operation: "play")
+        expectEqual(try await shown(), "playing 0 Playing")
+        try await recorder.sendKey(.home)
+        expectEqual(try await shown(), "home 0 Stopped", "HOME did not stop the recording played")
+        try await recorder.playControl(titleID: "0x0000000000008001", operation: "play")
+        try await recorder.playControl(titleID: "0x0000000000008001", operation: "stop")
+        expectEqual(try await shown(), "broadcast 1 Stopped")
+
+        try await recorder.sendKey(.home)
+        try await recorder.sendKey(.power)
+        try await recorder.powerOn()
+        expectEqual(try await shown(), "broadcast 1 Stopped", "it came on again where it was")
+    }
+
     /// The UPnP code `request` was refused with, nil when it went through.
     private func refusal(_ request: () async throws -> Void) async -> String? {
         do {

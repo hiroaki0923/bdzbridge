@@ -39,6 +39,13 @@ import Foundation
 /// (docs/upnp/service-sweep.md); and in standby a key is refused with 880, which a real one answers a play with
 /// there, as this one answers a play too.
 ///
+/// It keeps what it shows on the television as far as the way to its recordings list needs (`screen`), and says
+/// it as a real one does, by how many stations of the broadcast it shows (`X_GetWatchingChInfo`): HOME, DOWN and
+/// EXEC move it as they moved a real one, and a play shows a recording, which its status then says. That a stop
+/// goes back to the broadcast is taken, not seen. Its description says only its make, not which model it stands
+/// for, so the remote of the demo does not offer the way (`RecorderDriver.opensTheRecordingsFromItsHome`): a test
+/// that takes the way on it gives it a model of its own.
+///
 /// It is an actor because the app's client sends from wherever it likes, and this holds state.
 public actor DemoRecorder: HTTPTransport {
     public static let host = "192.0.2.63"          // reserved for documentation (RFC 5737): never a real host
@@ -63,6 +70,23 @@ public actor DemoRecorder: HTTPTransport {
     public private(set) var isOn = true
     /// The keys of the remote it took, by their names, in the order it took them.
     public private(set) var keysPressed: [String] = []
+    /// What it shows on the television, as far as the way to its recordings list goes.
+    public private(set) var screen = Screen.broadcast
+
+    /// What it can show, by what HOME, DOWN and EXEC were seen to do on a real one (docs/xsrs-api.md, 録画リストを開く
+    /// 道), and by what it says of it: a broadcast is one station shown (`X_GetWatchingChInfo`), anything else none.
+    public enum Screen: Sendable, Equatable {
+        /// A broadcast, which is what it shows as it comes on.
+        case broadcast
+        /// The home screen as HOME opens it, the cursor on 視聴する.
+        case home
+        /// The home screen with the cursor moved down to 録画タイトルを視聴.
+        case homeOnTheRecordings
+        /// The recordings list.
+        case recordings
+        /// A recording played.
+        case playing
+    }
 
     /// It starts with its lists full -- the reservations, the recordings and the keyword conditions the demo
     /// shows -- since the demo and every test that makes one take it as it is; `DemoTV` starts with nothing it
@@ -154,11 +178,13 @@ public actor DemoRecorder: HTTPTransport {
                         + "<wirelessMacAddress></wirelessMacAddress>"
                         + "<ipAddress>\(DemoRecorder.host)</ipAddress><useDhcp>1</useDhcp></network>")
         case "X_GetPlayStatus":
+            let playing = isOn && screen == .playing
             return soap(result: "<status><powerstatus>\(isOn ? "PowerOn" : "PowerInternalOn")</powerstatus>"
-                        + "<playstatus>Stopped</playstatus></status>")
+                        + "<playstatus>\(playing ? "Playing" : "Stopped")</playstatus></status>")
         case "X_PowerControl":
             // `on` alone, as a real one takes it: `PowerOn` and `On` were refused with 803.
             guard argument("Operation") == "on" else { return fault(803) }
+            if !isOn { screen = .broadcast }
             isOn = true
             return soap(result: "<power><powerstatus>on</powerstatus></power>")
         case "X_InputRemoteKey":
@@ -167,9 +193,21 @@ public actor DemoRecorder: HTTPTransport {
             guard isOn else { return fault(880) }
             if name == RecorderRemoteKey.power.name { isOn = false }
             keysPressed.append(name)
+            screen = DemoRecorder.screen(after: name, on: screen)
             return soap(inner: "")
+        case "X_GetWatchingChInfo":
+            // The count alone, which is all the app reads: the station itself is left out.
+            let shown = isOn && screen == .broadcast ? 1 : 0
+            return soap(inner: "<Result></Result><NumberReturned>\(shown)</NumberReturned>")
         case "X_PlayControlTitle" where !isOn:
             return fault(880)
+        case "X_PlayControlTitle":
+            switch argument("Operation") {
+            case "play": screen = .playing
+            case "stop" where screen == .playing: screen = .broadcast
+            default: break
+            }
+            return soap(inner: "")
         case "X_GetMediaInfo" where usbDisk && destination == RecorderDisk.usbID:
             return soap(result: DemoRecorder.wrap(["<name>\(DemoRecorder.usbName)</name><mount>1</mount>"
                 + "<remain>\(usbFreeMB)</remain><total>\(DemoRecorder.usbTotalMB)</total>"
@@ -211,6 +249,20 @@ public actor DemoRecorder: HTTPTransport {
     private func takeNumber() -> Int {
         nextID += 1
         return nextID
+    }
+
+    /// What it shows after the key `name`, from `screen`: HOME opens the home screen over a broadcast and closes it
+    /// again, and goes to it from the recordings list and from a recording played, which it stops; DOWN moves from
+    /// 視聴する to 録画タイトルを視聴; EXEC there opens the recordings list. Any other key, and these anywhere else, move
+    /// nothing: what they do on a real one has not been followed.
+    private static func screen(after name: String, on screen: Screen) -> Screen {
+        switch (name, screen) {
+        case (RecorderRemoteKey.home.name, .home), (RecorderRemoteKey.home.name, .homeOnTheRecordings): .broadcast
+        case (RecorderRemoteKey.home.name, _): .home
+        case (RecorderRemoteKey.down.name, .home): .homeOnTheRecordings
+        case (RecorderRemoteKey.confirm.name, .homeOnTheRecordings): .recordings
+        default: screen
+        }
     }
 
     /// The action, from the `SOAPAction` header the client sends.

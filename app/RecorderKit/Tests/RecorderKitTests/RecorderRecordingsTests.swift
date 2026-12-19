@@ -2321,13 +2321,17 @@ final class RecorderRecordingsTests: XCTestCase {
     /// action as `answers` says, and those of `silentTo` not at all (`PlayingRecorder`), connected a moment ago,
     /// with the world it reaches and an earlier failure's line left. The driver asks every `interval` for up to
     /// `limit` while a play waits for the recorder's power, and takes the recorder heard to be on as on for
-    /// `knownFor` before a key of the remote. The recorder has put down nothing yet.
+    /// `knownFor` before a key of the remote. The recorder has put down nothing yet. `product` is what it says it is
+    /// in place of the vectors' BDZ-FBT4100, and with `looksPassAtOnce` the link's pauses between two looks are over
+    /// at once, put down in the world.
     private static func playing(_ answers: [String: [HTTPResponse]], silentTo silent: Set<String> = [],
                                 limit: TimeInterval = 30, interval: Duration = .milliseconds(1),
-                                knownFor: TimeInterval = LinkRules.powerKnownFor) async throws
+                                knownFor: TimeInterval = LinkRules.powerKnownFor, product: String? = nil,
+                                looksPassAtOnce: Bool = false) async throws
         -> (LinkWorld, RecorderDriver, PlayingRecorder) {
         let world = LinkWorld()
-        let recorder = try PlayingRecorder(answers, silentTo: silent, udn: DeviceLinkTests.udn)
+        world.looksPassAtOnce = looksPassAtOnce
+        let recorder = try PlayingRecorder(answers, silentTo: silent, udn: DeviceLinkTests.udn, product: product)
         world.devices[Stub.host] = recorder
         let driver = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0,
                                     powerOnLimit: limit, powerOnInterval: interval, powerKnownFor: knownFor)
@@ -2900,6 +2904,259 @@ extension RecorderRecordingsTests {
         expectEqual(await driver.press(.home), .inStandby)
         expectEqual(await recorder.actions, [Self.status, Self.key, Self.status, Self.status],
                     "a key after a read that said standby went by the window")
+    }
+}
+
+// MARK: - the way to the recordings list
+
+/// The way to the recorder's recordings list through its home screen (`RecorderDriver.openTheRecordings`), against
+/// recorders that say what they show by a count (`X_GetWatchingChInfo`) read by read as the test scripts it: HOME
+/// before anything else, DOWN and EXEC only once the count has gone from 1 to 0 after a HOME, and HOME pressed to
+/// bring a screen off the broadcast back to it first, twice at most; a screen that never says what is wanted given up
+/// on with nothing more sent; the power, the door and silence as for a key (`press`). The pauses between the reads
+/// and the keys pass at once and are counted.
+extension RecorderRecordingsTests {
+    private static let watching = "X_GetWatchingChInfo"
+    /// The line while the way is taken, and what is said when it is given up on.
+    private static let opening = "録画リストを開いています…"
+    private static let notOpened = "録画リストを開けませんでした。レコーダーの画面を確かめてください。"
+    /// The pause before each read of what the recorder shows, and between two keys.
+    private static let look = Duration.milliseconds(250), gap = Duration.milliseconds(200)
+
+    /// What `X_GetWatchingChInfo` answers of a recorder showing `count` stations of the broadcast: 1 on a broadcast,
+    /// 0 on anything else.
+    private static func showing(_ count: Int) -> HTTPResponse {
+        Stub.soap(watching, result: "", extra: "<NumberReturned>\(count)</NumberReturned>")
+    }
+
+    /// A recorder that is on and takes every key, saying what it shows read by read as `counts` says, the last
+    /// again once they run out.
+    private static func showing(_ counts: [Int], product: String? = nil) async throws
+        -> (LinkWorld, RecorderDriver, PlayingRecorder) {
+        try await playing([status: [isOn], watching: counts.map { showing($0) }, key: [taken]], product: product,
+                          looksPassAtOnce: true)
+    }
+
+    /// From a broadcast: HOME, the reads until the count has gone to 0, a moment, DOWN, a moment, EXEC; under the
+    /// way's line, and nothing said once it is open. A home that opens a moment after HOME is read for until it has.
+    func testFromABroadcastTheWayIsHomeAndOnceTheHomeHasOpenedDownAndExec() async throws {
+        let (world, driver, recorder) = try await Self.showing([1, 0])
+        let begun = world.begun.count
+
+        expectEqual(await driver.openTheRecordings(), .pressed)
+
+        expectEqual(await recorder.actions, [Self.status, Self.watching, Self.key, Self.watching, Self.key, Self.key])
+        expectEqual(await Self.keysSent(to: recorder), ["HOME", "DOWN", "EXEC"])
+        XCTAssertEqual(world.pausesBetweenLooks, [Self.look, Self.gap, Self.gap])
+        XCTAssertEqual(Array(world.begun.dropFirst(begun)), [Self.opening])
+        XCTAssertNil(world.problem, "the way taken left the line an earlier failure left")
+
+        let (_, slow, slowRecorder) = try await Self.showing([1, 1, 1, 0])
+        expectEqual(await slow.openTheRecordings(), .pressed)
+        expectEqual(await Self.keysSent(to: slowRecorder), ["HOME", "DOWN", "EXEC"])
+        expectEqual(await slowRecorder.actions.filter { $0 == Self.watching }.count, 4)
+        expectEqual(await slowRecorder.actions.dropFirst(2).prefix(4),
+                    [Self.key, Self.watching, Self.watching, Self.watching], "DOWN went before the home had opened")
+    }
+
+    /// From a screen off the broadcast: HOME until the count says the broadcast is back, and the way from there. The
+    /// home screen goes back to the broadcast at one HOME; the recordings list and a recording played go to the home
+    /// screen at the first, which the reads wait five looks on, and to the broadcast at the second.
+    func testFromAScreenOffTheBroadcastHomeBringsTheBroadcastBackFirst() async throws {
+        let (_, fromHome, home) = try await Self.showing([0, 1, 0])
+        expectEqual(await fromHome.openTheRecordings(), .pressed)
+        expectEqual(await Self.keysSent(to: home), ["HOME", "HOME", "DOWN", "EXEC"])
+
+        let (world, fromTheList, list) = try await Self.showing([0, 0, 0, 0, 0, 0, 1, 0])
+        expectEqual(await fromTheList.openTheRecordings(), .pressed)
+        expectEqual(await Self.keysSent(to: list), ["HOME", "HOME", "HOME", "DOWN", "EXEC"])
+        expectEqual(await list.actions.filter { $0 == Self.watching }.count, 8)
+        XCTAssertEqual(world.pausesBetweenLooks, Array(repeating: Self.look, count: 7) + [Self.gap, Self.gap])
+    }
+
+    /// A home that never opens -- the count never 0 after HOME -- is given up on, with no DOWN and no EXEC, once it
+    /// has been read eight times; a broadcast that never comes back -- the count never 1 -- after two HOMEs, read
+    /// five times after each; and a count that is neither 1 nor 0 at the start, with nothing sent. Each is said.
+    func testAScreenThatNeverSaysWhatIsWantedIsGivenUpOnWithNothingMoreSent() async throws {
+        let (world, neverOpens, opensNot) = try await Self.showing([1])
+        expectEqual(await neverOpens.openTheRecordings(), .notDone(Self.notOpened))
+        expectEqual(await Self.keysSent(to: opensNot), ["HOME"])
+        expectEqual(await opensNot.actions.filter { $0 == Self.watching }.count, 1 + 8)
+        XCTAssertNil(world.problem, "the line kept what went wrong before, though the recorder answered everything")
+
+        let (_, neverBack, backNot) = try await Self.showing([0])
+        expectEqual(await neverBack.openTheRecordings(), .notDone(Self.notOpened))
+        expectEqual(await Self.keysSent(to: backNot), ["HOME", "HOME"])
+        expectEqual(await backNot.actions.filter { $0 == Self.watching }.count, 1 + 5 + 5)
+
+        for unclear in [Stub.soap(Self.watching, result: ""), Self.showing(2)] {
+            let (_, driver, recorder) = try await Self.playing([
+                Self.status: [Self.isOn], Self.watching: [unclear], Self.key: [Self.taken],
+            ], looksPassAtOnce: true)
+            expectEqual(await driver.openTheRecordings(), .notDone(Self.notOpened))
+            expectEqual(await Self.keysSent(to: recorder), [], "a key went on a count that was not understood")
+        }
+    }
+
+    /// A key met by silence part of the way ends it, as a key's silence does: said in the sentence of something sent,
+    /// and nothing sent after it or again. So does a read met by silence once a key has gone; one before any key is
+    /// a read's, and nothing is sent.
+    func testSilencePartOfTheWayEndsItWithNothingSentAfterOrAgain() async throws {
+        let (world, driver, recorder) = try await Self.showing([1, 0])
+        await recorder.sayNothing(to: Self.key, afterAnswering: 1)
+        expectEqual(await driver.openTheRecordings(), .notDone(RecorderDriver.instructionMayHaveArrived))
+        expectEqual(await Self.keysSent(to: recorder), ["HOME", "DOWN"], "EXEC went after silence, or DOWN again")
+        XCTAssertEqual(world.problem, RecorderDriver.instructionMayHaveArrived)
+        XCTAssertTrue(driver.link?.session.unreachable == true)
+
+        let (_, readNot, readSilent) = try await Self.showing([1, 0])
+        await readSilent.sayNothing(to: Self.watching, afterAnswering: 1)
+        expectEqual(await readNot.openTheRecordings(), .notDone(RecorderDriver.instructionMayHaveArrived))
+        expectEqual(await Self.keysSent(to: readSilent), ["HOME"])
+        expectEqual(await readSilent.actions.filter { $0 == Self.watching }.count, 2,
+                    "a read met by silence went again")
+
+        let (_, firstNot, firstSilent) = try await Self.showing([1])
+        await firstSilent.sayNothing(to: Self.watching)
+        let first = await firstNot.openTheRecordings()
+        XCTAssertNotEqual(first, .pressed)
+        XCTAssertNotEqual(first, .notDone(RecorderDriver.instructionMayHaveArrived),
+                          "silence before a key said a key's")
+        expectEqual(await Self.keysSent(to: firstSilent), [])
+    }
+
+    /// A recorder that is not on is sent no key and not switched on: in standby, for the screen to ask. So too one
+    /// that answers the first HOME 880. Switched on once the reader has said yes, the way runs from its first read,
+    /// under the power's line and then its own; one that does not come on is sent no key and read nothing.
+    func testARecorderNotOnIsSentNoKeyAndSwitchedOnTheWayRunsFromItsFirstRead() async throws {
+        let (_, driver, recorder) = try await Self.playing([
+            Self.status: [Self.inStandby], Self.watching: [Self.showing(1)], Self.key: [Self.taken],
+            Self.power: [Self.poweredOn],
+        ], looksPassAtOnce: true)
+        expectEqual(await driver.openTheRecordings(), .inStandby)
+        expectEqual(await recorder.actions, [Self.status], "something more was asked of a recorder in standby")
+
+        let (_, refused, refusing) = try await Self.playing([
+            Self.status: [Self.isOn], Self.watching: [Self.showing(1)], Self.key: [Stub.fault("880")],
+        ], looksPassAtOnce: true)
+        expectEqual(await refused.openTheRecordings(), .inStandby)
+        expectEqual(await Self.keysSent(to: refusing), ["HOME"])
+
+        let (world, off, offRecorder) = try await Self.playing([
+            Self.power: [Self.poweredOn], Self.status: [Self.inStandby, Self.isOn],
+            Self.watching: [Self.showing(1), Self.showing(0)], Self.key: [Self.taken],
+        ], looksPassAtOnce: true)
+        let begun = world.begun.count
+        expectEqual(await off.switchOnAndOpenTheRecordings(), .pressed)
+        expectEqual(await offRecorder.actions, [Self.power, Self.status, Self.status, Self.watching, Self.key,
+                                                Self.watching, Self.key, Self.key])
+        expectEqual(await Self.keysSent(to: offRecorder), ["HOME", "DOWN", "EXEC"])
+        XCTAssertEqual(Array(world.begun.dropFirst(begun)), [Self.turningOn, Self.opening])
+
+        let (_, never, neverOn) = try await Self.playing([
+            Self.power: [Self.poweredOn], Self.status: [Self.inStandby], Self.watching: [Self.showing(1)],
+            Self.key: [Self.taken],
+        ], limit: 0.05, interval: .milliseconds(5), looksPassAtOnce: true)
+        expectEqual(await never.switchOnAndOpenTheRecordings(), .inStandby)
+        let actions = await neverOn.actions
+        XCTAssertFalse(actions.contains(Self.key) || actions.contains(Self.watching),
+                       "a recorder that never said it was on was read or sent a key")
+    }
+
+    /// Turned away at the door as a key is, nothing sent and no line put up: with no link, the result says that the
+    /// app is not connected; so too a recorder whose home the way fits once silence has lost it, which a screen may
+    /// still offer the way for by what it said before -- as a key is, and not as a way given up on. And a recorder
+    /// whose home the way does not fit -- by what it said it is -- is sent nothing either, the way given up on.
+    func testTheWayIsTurnedAwayAtTheDoorAndForARecorderItDoesNotFit() async throws {
+        let alone = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0)
+        expectEqual(await alone.openTheRecordings(), .notDone(RecorderDriver.notConnected))
+        expectEqual(await alone.switchOnAndOpenTheRecordings(), .notDone(RecorderDriver.notConnected))
+
+        let (lostWorld, lost, lostRecorder) = try await Self.showing([1, 0])
+        let link = try XCTUnwrap(lost.link)
+        link.lost()
+        XCTAssertNil(link.session.info, "set up wrong: the recorder is described still")
+        let asked = await lostRecorder.actions.count, lostBegun = lostWorld.begun.count
+        expectEqual(await lost.openTheRecordings(), .notDone(RecorderDriver.notConnected))
+        expectEqual(await lost.switchOnAndOpenTheRecordings(), .notDone(RecorderDriver.notConnected))
+        expectEqual(await lost.press(.home), .notDone(RecorderDriver.notConnected), "set up wrong: a key said else")
+        expectEqual(await lostRecorder.actions.count, asked, "something was sent to a recorder lost to silence")
+        XCTAssertEqual(lostWorld.begun.count, lostBegun)
+
+        let (world, older, olderRecorder) = try await Self.showing([1, 0], product: "BDZ-EW1200")
+        let begun = world.begun.count
+        expectEqual(await older.openTheRecordings(), .notDone(Self.notOpened))
+        expectEqual(await older.switchOnAndOpenTheRecordings(), .notDone(Self.notOpened))
+        expectEqual(await olderRecorder.actions, [], "something was sent to a recorder the way does not fit")
+        XCTAssertEqual(Array(world.begun.dropFirst(begun)), [])
+        XCTAssertEqual(world.problem, Self.left)
+    }
+
+    /// The way is taken where the recorder's home has the two rows of the 2016 models on, which are the BDZ-Z and
+    /// BDZ-F ones, by what the recorder says it is; not for the earlier ones, another maker's, or a recorder that
+    /// has said nothing.
+    func testTheWayFitsTheRecordersWhoseHomeHasTwoRows() {
+        for product in ["BDZ-FBT4100", "BDZ-ZW1900", "BDZ-ZT2000", "BDZ-FW1000", "bdz-fbt4200"] {
+            XCTAssertTrue(RecorderDriver.opensTheRecordingsFromItsHome(product), product)
+        }
+        for product in ["BDZ-EW1200", "BDZ-ET2200", "BDZ-AT970T", "Sony-BDZ", "", "DMR-4X1000", "BDZ-"] {
+            XCTAssertFalse(RecorderDriver.opensTheRecordingsFromItsHome(product), product)
+        }
+        XCTAssertFalse(RecorderDriver.opensTheRecordingsFromItsHome(nil))
+    }
+
+    /// The way runs on the demo's recorder, which moves as the real one was seen to, from wherever it starts -- a
+    /// broadcast, the home screen, the recordings list, a recording played -- to the recordings list. The recording
+    /// played is stopped on the way.
+    func testTheWayRunsOnTheDemosRecorderFromWhereverItStarts() async throws {
+        let starts: [(String, [RecorderRemoteKey], Bool)] = [
+            ("a broadcast", [], false), ("the home screen", [.home], false),
+            ("the recordings list", [.home, .down, .confirm], false), ("a recording played", [], true),
+        ]
+        for (start, keys, plays) in starts {
+            let demo = DemoRecorder()
+            let world = LinkWorld()
+            world.looksPassAtOnce = true
+            world.devices[Stub.host] = DemoAsTheVectors(demo, description: try Vectors.descriptionXML(
+                udn: DeviceLinkTests.udn))
+            let driver = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0)
+            let link = DeviceLink(host: Stub.host, session: SessionState(mac: nil), driver: driver,
+                                  environment: world.environment)
+            link.owner = world
+            await link.connect()
+            XCTAssertTrue(link.session.connected, world.problem ?? "no reason given")
+            Self.links.append(link)
+            let remote = RecorderClient(host: Stub.host, transport: demo)
+            for key in keys { try await remote.sendKey(key) }
+            if plays { try await remote.playControl(titleID: "0x0000000000008001", operation: "play") }
+
+            expectEqual(await driver.openTheRecordings(), .pressed, start)
+            expectEqual(await demo.screen, .recordings, start)
+            expectEqual(try await remote.playStatus()["playstatus"], "Stopped", start)
+        }
+    }
+
+    /// Its words, byte for byte.
+    func testTheWaysWords() {
+        XCTAssertEqual([RecorderDriver.openingTheRecordingsLine, RecorderDriver.recordingsNotOpened],
+                       [Self.opening, Self.notOpened])
+    }
+}
+
+/// The demo's recorder saying it is the vectors' one, a BDZ-FBT4100, whose home the way to the recordings fits; the
+/// demo's own says only what make it is, which the way is not taken for.
+private struct DemoAsTheVectors: HTTPTransport {
+    let demo: DemoRecorder
+    let description: String
+
+    init(_ demo: DemoRecorder, description: String) {
+        self.demo = demo
+        self.description = description
+    }
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        guard request.url.lastPathComponent == "description.xml" else { return try await demo.send(request) }
+        return HTTPResponse(statusCode: 200, body: Data(description.utf8))
     }
 }
 

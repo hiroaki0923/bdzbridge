@@ -114,7 +114,9 @@ public enum Altered: Sendable, Equatable {
 /// same rule for what its door turns away (`Reserved`). Nothing of a key is kept on the phone to go later: a key
 /// that was not sent is not sent by itself afterwards.
 public enum Pressed: Sendable, Equatable {
-    /// The device took the key.
+    /// The device took the key. Of the way to the recorder's recordings list (`RecorderDriver.openTheRecordings`),
+    /// which is several keys: the list is open, its last key taken. A way whose key the recorder answered 880 part
+    /// way is in standby (below), with the keys before it sent.
     case pressed
     /// Nothing was sent: the device is in standby, and a key other than its power key is not sent to one. A
     /// recorder is not switched on by a key: Sony's own app asks the reader first, and switching a recorder on

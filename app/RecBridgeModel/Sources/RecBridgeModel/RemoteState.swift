@@ -74,8 +74,10 @@ public enum RemotePage: String, CaseIterable, Sendable {
 ///
 /// The buttons are those Sony's own app offers for each device, a device's own only: the recorder has every key of
 /// its table (`RecorderRemoteKey.all`), and a television the keys its list gave at its last attach
-/// (`AppModel.tvRemoteKeys`). The devices are named in the picker as the screens name them elsewhere
-/// (`DeviceSlot.label`), and the question's キャンセル is `SheetWords.cancelLabel`.
+/// (`AppModel.tvRemoteKeys`). The recorder also has 録画リスト where the way to its recordings list through its home
+/// screen fits it (`AppModel.remoteOpensTheRecordings`): no key of its opens the list, and the button is that way,
+/// which holds the keys back for as long as it is out. The devices are named in the picker as the screens name them
+/// elsewhere (`DeviceSlot.label`), and the question's キャンセル is `SheetWords.cancelLabel`.
 @MainActor
 @Observable
 public final class RemoteState {
@@ -97,14 +99,17 @@ public final class RemoteState {
     private var known: (device: DeviceSlot, power: DevicePower)?
     /// What the last press came to when it did not go: the device's sentence, the driver's, or the remote's own.
     public private(set) var failure: String?
-    /// The recorder's key the question is up for: the recorder said it was in standby, and nothing was sent.
-    private var askingFor: RecorderRemoteKey?
-    /// Set from 電源を入れる under the question until the recorder's answer comes back, the key going once the
-    /// recorder is on: a press meanwhile is dropped, being for a recorder that is not on yet. Every button cannot be
-    /// pressed meanwhile, the power's among them, which the screens draw faint and hold back by this.
-    public private(set) var holdsKeys = false
+    /// The recorder's button the question is up for: the recorder said it was in standby, and nothing was sent.
+    private var askingFor: RemoteLayout.RecorderButton?
+    /// Whether every button cannot be pressed, the power's among them, which the screens draw faint and hold back by
+    /// this; a press meanwhile is dropped. From 電源を入れる under the question until the recorder's answer comes back,
+    /// the key going once the recorder is on, a press meanwhile being for a recorder that is not on yet; and from a
+    /// press of 録画リスト until the way it takes comes back, a key meanwhile landing on a screen the way is moving.
+    public var holdsKeys: Bool { waitingForPower || takingTheWay }
     /// Set from 電源を入れる until the recorder's answer comes back: the sheet waits for the recorder to come on.
     private var waitingForPower = false
+    /// Set from a press of 録画リスト taken until what the way came to is back, or until the press is dropped unsent.
+    private var takingTheWay = false
 
     /// The presses waiting their turn behind the one being sent, in the order they were pressed.
     @ObservationIgnored private var waiting: [Press] = []
@@ -152,7 +157,7 @@ public final class RemoteState {
         guard device != self.device else { return }
         chosen = device
         turn += 1
-        waiting = []
+        dropWhatWaits()
         known = nil
         failure = nil
         askingFor = nil
@@ -185,7 +190,9 @@ public final class RemoteState {
     /// buttons, and offers the ones it has as a row otherwise. A television whose list is empty has none.
     public func blocks(on page: RemotePage) -> [RemoteBlock] {
         guard let device else { return [] }
-        guard device == .tv else { return RemoteLayout.recorderPage(page).map(\.all) }
+        guard device == .tv else {
+            return RemoteLayout.recorderPage(page, withTheRecordings: model.remoteOpensTheRecordings).map(\.all)
+        }
         return RemoteLayout.offered(RemoteLayout.televisionPage(page), from: model.tvRemoteKeys)
     }
 
@@ -218,10 +225,13 @@ public final class RemoteState {
     /// where it has to be. A press made while the recorder is not connected is not sent, and comes back at once. A
     /// press out to a connected recorder says nothing while it is out, whatever else the app is doing with the
     /// recorder: that line is the app's other work, which the strip says and the sheet has none of. Only while the
-    /// remote is turned to the recorder; nil otherwise, and nil for a television, which is never woken.
+    /// remote is turned to the recorder; nil otherwise, and nil for a television, which is never woken. And while
+    /// 録画リスト is out, which takes seconds of keys and reads under the way's own line.
     public var progress: String? {
         guard device == .recorder else { return nil }
-        let waitedOn = beingSent.map { $0.device == .recorder && ($0.isPower || !model.connected) } ?? false
+        let waitedOn = beingSent.map {
+            $0.device == .recorder && ($0.isPower || $0.takesTheWay || !model.connected)
+        } ?? false
         guard waitingForPower || waitedOn else { return nil }
         return model.recorderBusy
     }
@@ -229,8 +239,8 @@ public final class RemoteState {
     /// Whether the buttons other than the power's cannot be pressed, which the screens draw faint and hold back by
     /// this alone, so that a faint button is one that cannot be pressed and a button that can is never faint: while
     /// the remote is turned to a television known to be in standby, which is sent nothing but its power key, and
-    /// while the keys are held after 電源を入れる (`holdsKeys`, which holds the power's button too). Not for a
-    /// recorder in standby, whose buttons ask to switch it on.
+    /// while the keys are held after 電源を入れる or 録画リスト (`holdsKeys`, which holds the power's button too). Not
+    /// for a recorder in standby, whose buttons ask to switch it on.
     public var subdued: Bool { holdsKeys || (device == .tv && power == .standby) }
 
     /// The power the device the remote is turned to is known to have, nil while it is not: what the screen shows of
@@ -246,17 +256,20 @@ public final class RemoteState {
     public var isAsking: Bool { askingFor != nil }
 
     /// 電源を入れる, under the question: the keys are held, and the recorder is switched on and then pressed the key
-    /// the question was for (`AppModel.switchOnAndPress`). Taken, the recorder is on; still in standby by the end of
-    /// the wait, the sheet says it did not come on; anything else is said as the driver says it.
+    /// the question was for (`AppModel.switchOnAndPress`), or taken the way of 録画リスト
+    /// (`AppModel.switchOnAndOpenTheRecordingsOnTheRecorder`). Taken, the recorder is on; still in standby by the end
+    /// of the wait, the sheet says it did not come on; anything else is said as the driver says it.
     public func confirmSwitchOn() {
-        guard let key = askingFor else { return }
+        guard let button = askingFor else { return }
         askingFor = nil
-        holdsKeys = true
         waitingForPower = true
         let turn = self.turn
         Task {
-            let came = await model.switchOnAndPress(key)
-            holdsKeys = false
+            let came: Pressed
+            switch button {
+            case .key(let key): came = await model.switchOnAndPress(key)
+            case .recordings: came = await model.switchOnAndOpenTheRecordingsOnTheRecorder()
+            }
             waitingForPower = false
             guard turn == self.turn else { return }
             switch came {
@@ -314,10 +327,13 @@ public final class RemoteState {
             $0.isPower && $0.device == press.device
         }) { return }
         guard beingSent == nil else {
-            if waiting.count < Self.mostWaiting { waiting.append(press) }
+            guard waiting.count < Self.mostWaiting else { return }
+            waiting.append(press)
+            if press.takesTheWay { takingTheWay = true }
             return
         }
         beingSent = press
+        if press.takesTheWay { takingTheWay = true }
         Task { await sendInTurn() }
     }
 
@@ -333,18 +349,41 @@ public final class RemoteState {
             if case .television = key { return .tv }
             return .recorder
         }
+
+        /// Whether it is 録画リスト, the way to the recorder's recordings list.
+        var takesTheWay: Bool {
+            if case .recordings = key { return true }
+            return false
+        }
+
+        /// The recorder's button it is, for the question: nil for a television's.
+        var recorderButton: RemoteLayout.RecorderButton? {
+            switch key {
+            case .recorder(let key): .key(key)
+            case .recordings: .recordings
+            case .television: nil
+            }
+        }
     }
 
-    /// A key of one device or the other.
+    /// A key of one device or the other, or the way to the recorder's recordings list.
     private enum Key {
         case recorder(RecorderRemoteKey)
+        case recordings
         case television(TVRemoteKey)
     }
 
-    /// The key `face` presses on `device`: the recorder's of its table, a television's by the first of the button's
-    /// names its list holds. Nil for a button the device does not have.
+    /// The key `face` presses on `device`: the recorder's of its table, or its way to the recordings list where that
+    /// is offered; a television's by the first of the button's names its list holds. Nil for a button the device
+    /// does not have.
     private func key(for face: RemoteFace, on device: DeviceSlot) -> Key? {
-        guard device == .tv else { return RemoteLayout.recorderKeys[face.id].map(Key.recorder) }
+        guard device == .tv else {
+            switch RemoteLayout.recorderButtons[face.id] {
+            case .key(let key)?: return .recorder(key)
+            case .recordings?: return model.remoteOpensTheRecordings ? .recordings : nil
+            case nil: return nil
+            }
+        }
         let listed = model.tvRemoteKeys
         for name in RemoteLayout.televisionNames[face.id] ?? [] {
             if let key = listed.first(where: { $0.name == name }) { return .television(key) }
@@ -358,11 +397,21 @@ public final class RemoteState {
             let came: Pressed
             switch press.key {
             case .recorder(let key): came = await model.press(key, wanting: press.wanting)
+            case .recordings: came = await model.openTheRecordingsOnTheRecorder()
             case .television(let key): came = await model.press(key, wanting: press.wanting)
             }
             take(came, of: press)
+            // Whatever device is chosen by now: the way is back, and the keys are free of it.
+            if press.takesTheWay { takingTheWay = false }
             beingSent = waiting.isEmpty ? nil : waiting.removeFirst()
         }
+    }
+
+    /// Drops the presses waiting behind the one being sent, 録画リスト among them, whose hold on the keys goes with it
+    /// unless it is the one being sent.
+    private func dropWhatWaits() {
+        waiting = []
+        takingTheWay = beingSent?.takesTheWay == true
     }
 
     /// What a press came to, said of the device it went to while that is still the one chosen.
@@ -378,13 +427,13 @@ public final class RemoteState {
                 say(.on, of: press.device)
             }
         case .inStandby:
-            waiting = []
+            dropWhatWaits()
             say(.standby, of: press.device)
             if press.isPower {
                 failure = press.device == .recorder && press.wanting != .standby ? Self.didNotComeOn : nil
-            } else if case .recorder(let key) = press.key {
+            } else if let button = press.recorderButton {
                 failure = nil
-                askingFor = key
+                askingFor = button
             }
         case .switchedOn:
             failure = nil
@@ -392,7 +441,7 @@ public final class RemoteState {
         case .notListed:
             failure = Self.notListed
         case .notDone(let why):
-            waiting = []
+            dropWhatWaits()
             failure = why
         }
     }
@@ -596,10 +645,18 @@ enum RemoteLayout {
 
     // MARK: - the recorder's
 
-    private typealias R = Button<RecorderRemoteKey>
+    /// What one of the recorder's buttons presses: a key of its remote, or the way to its recordings list through its
+    /// home screen, which is keys and reads of the driver's (`RecorderDriver.openTheRecordings`).
+    enum RecorderButton: Hashable {
+        case key(RecorderRemoteKey)
+        case recordings
+    }
 
-    /// The recorder's buttons on `page`.
-    static func recorderPage(_ page: RemotePage) -> [Laid<RecorderRemoteKey>] {
+    private typealias R = Button<RecorderButton>
+
+    /// The recorder's buttons on `page`; 録画リスト, the way to its recordings list, last on the basic page, after 4K,
+    /// `withTheRecordings` alone.
+    static func recorderPage(_ page: RemotePage, withTheRecordings: Bool = true) -> [Laid<RecorderButton>] {
         switch page {
         case .basic:
             [.row([R(face: guide, key: .guide), R(face: home, key: .home), R(face: options, key: .options)]),
@@ -611,7 +668,7 @@ enum RemoteLayout {
              .row([R(face: replay, key: .replay), R(face: pause, key: .pause), R(face: stop, key: .stop),
                    R(face: skip, key: .skip)]),
              .row([R(face: terrestrial, key: .terrestrial), R(face: bs, key: .bs), R(face: cs, key: .cs),
-                   R(face: fourK, key: .fourK)])]
+                   R(face: fourK, key: .fourK)] + (withTheRecordings ? [R(face: recordings, key: .recordings)] : []))]
         case .numbers:
             [.grid(columns: columns, zip(numbers, RecorderRemoteKey.numbers).map { R(face: $0, key: $1) }),
              .row([R(face: tenKey, key: .threeDigitChannel)]),
@@ -626,12 +683,20 @@ enum RemoteLayout {
         }
     }
 
-    /// The recorder's key for each button, by the button's id: every page's, and the power's.
-    static let recorderKeys: [String: RecorderRemoteKey] = {
+    /// What each of the recorder's buttons presses, by the button's id: every page's, and the power's.
+    static let recorderButtons: [String: RecorderButton] = {
         let buttons = RemotePage.allCases.flatMap { recorderPage($0).flatMap(\.buttons) }
         return Dictionary(([R(face: power, key: .power)] + buttons).map { ($0.face.id, $0.key) },
                           uniquingKeysWith: { first, _ in first })
     }()
+
+    /// The recorder's key for each button that presses one, by the button's id.
+    static let recorderKeys: [String: RecorderRemoteKey] = recorderButtons.compactMapValues {
+        switch $0 {
+        case .key(let key): key
+        case .recordings: nil
+        }
+    }
 
     // MARK: - the television's
 
@@ -675,4 +740,11 @@ enum RemoteLayout {
         return Dictionary(([named(power, TVDriver.powerKey)] + buttons).map { ($0.face.id, $0.key) },
                           uniquingKeysWith: { first, _ in first })
     }()
+}
+
+extension RemoteLayout.Button where Key == RemoteLayout.RecorderButton {
+    /// A recorder's button that presses one key.
+    init(face: RemoteFace, key: RecorderRemoteKey) {
+        self.init(face: face, key: .key(key))
+    }
 }
