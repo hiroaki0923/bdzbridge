@@ -88,8 +88,9 @@ public struct WaitingReservation: Sendable {
 
 /// The programme's sheet (`ProgramSheet` on iOS).
 public struct ProgrammeSheetScreen: Sendable {
-    /// The words only this sheet says (`ProgramSheetState`): 予約先, the heading of 録画予約 and its button, the way to
-    /// the reservation's own sheet, and the two buttons of a row that waits.
+    /// The words only this sheet says (`ProgramSheetState`): テレビで見る, 予約先, the heading of 録画予約 and its button,
+    /// the way to the reservation's own sheet, and the two buttons of a row that waits.
+    public var watchLabel: String
     public var destinationLabel: String
     public var reserveHeading: String
     public var reserveLabel: String
@@ -105,6 +106,12 @@ public struct ProgrammeSheetScreen: Sendable {
     public var extended: String
     /// The recorder being woken, or its USB slot waited for, while the sheet is up.
     public var waking: String
+    /// テレビで見る, under the programme's information, while the programme is on the air with a television saved,
+    /// and whether it is held back now (`holdsWatching`). Its press reads the television's power first, and the
+    /// question before one in standby is switched on is the sheet's one question (`asked`), with 電源を入れる and
+    /// キャンセル.
+    public var offersWatching: Bool
+    public var watchHeld: Bool
     public var hasRecorders: Bool
     public var recorders: HeldReservation
     public var hasTelevisions: Bool
@@ -275,9 +282,36 @@ private func waking(_ model: AppModel) -> String {
     model.wakingLine ?? ""
 }
 
+/// The programme's own two moments, its start and its end, counted as each passes while its sheet's window is open.
+/// What the sheet offers of a programme is worked out by the time its screen is made -- テレビで見る while it is on the
+/// air, 録画予約 until it is over (`ProgramSheetState.offersWatching`, `offersAReservation`) -- and nothing the model
+/// holds changes as a programme begins or ends: the window's screen reads the count, and so is made again at each.
+@MainActor @Observable
+final class ProgrammeClock {
+    private(set) var passed = 0
+
+    nonisolated init() {}
+
+    /// Counts the start and the end of `program` that are still to come, each as it passes, until the task is
+    /// cancelled. A wake that comes early by the clock the dates are read by sleeps again for what is left.
+    func follow(_ program: GuideProgramRow) async {
+        for moment in [program.start, program.end] where Date() < moment {
+            while Date() < moment {
+                do {
+                    try await Task.sleep(for: .seconds(max(0, moment.timeIntervalSinceNow)))
+                } catch {
+                    return
+                }
+            }
+            passed += 1
+        }
+    }
+}
+
 public final class ProgrammeSheetWindow: Sendable {
     let model: AppModel
     let sheet: ProgramSheetState
+    let clock = ProgrammeClock()
     private let shown: Watched<ProgrammeSheetScreen>
     private let follows = Follows()
 
@@ -285,8 +319,12 @@ public final class ProgrammeSheetWindow: Sendable {
     init(_ sheet: ProgramSheetState, model: AppModel) {
         self.sheet = sheet
         self.model = model
-        shown = Watched { ProgrammeSheetWindow.screen(sheet, model) }
+        let clock = self.clock
+        shown = Watched { ProgrammeSheetWindow.screen(sheet, model, clock) }
         follows.add(Task { await sheet.opened() })
+        // The programme's start and end, which the screen is made again at: one task for the window, made once and
+        // ended as the sheet closes.
+        follows.add(Task { await clock.follow(sheet.program) })
         // `task(id: checkKey)`: each time what the recorder is to be asked changes, the last ask is given up and the
         // recorder asked again.
         follows.add(Task { @MainActor in
@@ -394,7 +432,19 @@ public final class ProgrammeSheetWindow: Sendable {
         }
     }
 
-    /// The button of the question or answer shown with `key` that does something.
+    /// テレビで見る: the television switched to the programme's station, or, where it is in standby, the question whether
+    /// to switch it on first, whose 電源を入れる is `act`. Nothing where it is not offered -- no television, or the
+    /// programme not on the air, as a press that comes in as the programme ends may find it -- nor while it is held.
+    public func watch() async {
+        await MainActor.run {
+            guard !sheet.holdsTheSheet, sheet.ask == nil, sheet.offersWatching, !sheet.holdsWatching else { return }
+            sheet.watchOnTheTelevision()
+        }
+    }
+
+    /// The button of the question or answer shown with `key` that does something, in the words the model gives it
+    /// (`actionLabel(for:)`): 予約する, 削除する, それでも予約, or 電源を入れる under the question before a television in
+    /// standby is switched on to watch, which switches it on and then to the station.
     public func act(_ key: String) async {
         await MainActor.run {
             guard let asked = sheet.ask, Self.key(asked) == key else { return }
@@ -416,7 +466,10 @@ public final class ProgrammeSheetWindow: Sendable {
     static func key(_ asked: ProgramSheetState.Ask) -> String { String(describing: asked) }
 
     @MainActor
-    private static func screen(_ sheet: ProgramSheetState, _ model: AppModel) -> ProgrammeSheetScreen {
+    private static func screen(_ sheet: ProgramSheetState, _ model: AppModel,
+                               _ clock: ProgrammeClock) -> ProgrammeSheetScreen {
+        // Read so that the screen is made again as the programme begins and as it ends.
+        _ = clock.passed
         let program = sheet.program
         let none = HeldReservation(heading: "", quality: "", repeating: "", disk: "", recording: false,
                                    offersChanging: false, changeHeld: false, deleteHeld: false, problem: "")
@@ -455,12 +508,14 @@ public final class ProgrammeSheetWindow: Sendable {
                          destructive: action?.destructive ?? false, closing: sheet.closingLabel(for: asked))
         }
         return ProgrammeSheetScreen(
+            watchLabel: ProgramSheetState.watchLabel,
             destinationLabel: ProgramSheetState.destination, reserveHeading: ProgramSheetState.reserveHeading,
             reserveLabel: ProgramSheetState.reserveLabel, changeLabel: ProgramSheetState.changeLabel,
             sendAgainLabel: ProgramSheetState.sendAgainLabel, deleteWaitingLabel: ProgramSheetState.deleteWaitingLabel,
             title: program.title, station: program.serviceName, starts: Format.dateTime.string(from: program.start),
             length: Format.duration(program.durationSec), genre: program.genre?.label ?? "", summary: program.summary,
             extended: program.extended, waking: waking(model),
+            offersWatching: sheet.offersWatching, watchHeld: sheet.holdsWatching,
             hasRecorders: recorders != nil, recorders: recorders ?? none,
             hasTelevisions: televisions != nil, televisions: televisions ?? none,
             hasWaitingForTheRecorder: sheet.waiting(on: .recorder) != nil, waitingForTheRecorder: waiting(.recorder),

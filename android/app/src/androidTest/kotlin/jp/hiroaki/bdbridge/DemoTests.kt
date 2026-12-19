@@ -483,6 +483,51 @@ class DemoTests {
     }
 
     /**
+     * With the demo's television added, a programme on the air offers テレビで見る under what it is and above 録画予約,
+     * as on iOS. The demo's television is on, so the press asks nothing: the television is switched to the station,
+     * and the sheet stays open with the button pressable again, and closes on the back key as ever. A programme that
+     * no device holds and that has a few minutes still to go is taken, since the button goes as the programme ends.
+     * Sends only to the demo's television, which leaving the demo takes away.
+     */
+    @Test fun aProgrammeOnTheAirIsWatchedOnTheTelevisionFromItsSheet() {
+        openTheDemo()
+        registerTheDemosTelevision()
+        destination("番組表").performClick()
+        var onTheAir: Programme? = null
+        withTheScreenOnFailure {
+            compose.waitUntil(10_000) {
+                val now = System.currentTimeMillis() / 1000
+                onTheAir = RecBridge.guide.value?.programmes?.firstOrNull {
+                    it.starts <= now && now + 300 < it.ends && it.mark.isEmpty()
+                }
+                onTheAir != null
+            }
+        }
+        val programme = onTheAir!!
+        // Its row, by its station and its time, which no other row has both of.
+        val row = hasText(programme.station) and hasText(programme.time) and hasText("放送中") and hasClickAction()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(row)
+        compose.onNode(row).performClick()
+        compose.waitUntilAtLeastOneExists(hasText("長さ"), 30_000)
+        val watch = hasText("テレビで見る") and hasClickAction()
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(watch and isEnabled(), 30_000) }
+        val top = { matcher: SemanticsMatcher -> compose.onNode(matcher).fetchSemanticsNode().positionInRoot.y }
+        assertTrue("テレビで見る is not under the programme's length", top(hasText("長さ")) < top(watch))
+        assertTrue("テレビで見る is not above 録画予約", top(watch) < top(hasText("録画予約")))
+
+        compose.onNode(watch).performScrollTo().performClick()
+        // What the switch does is seen on the television alone: what is checked is that nothing is asked or said in
+        // the time the demo's television takes to answer, and that the sheet is free again.
+        Thread.sleep(2_000)
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("テレビの電源を入れて切り替えますか？")).assertCountEquals(0)
+        compose.onAllNodes(hasText("エラー")).assertCountEquals(0)
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(watch and isEnabled(), 10_000) }
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.waitUntilDoesNotExist(hasText("長さ"), 10_000)
+    }
+
+    /**
      * The settings say the demo's recorder on its row, and the stations' page opens from them: a station turned off,
      * and the back key going back to the settings. Writes only to the demo's guide, which leaving the demo deletes.
      */

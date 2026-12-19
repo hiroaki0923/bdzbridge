@@ -1271,16 +1271,22 @@ extension AndroidBridgeTests {
     @MainActor
     private func withTheDemosTelevision() async throws -> (RecBridgeApp, RecordingsWindow) {
         let app = await demo()
-        _ = await app.model.findTV(at: DemoTV.host)
-        _ = await app.model.registerTV(at: DemoTV.host, pin: nil)
-        let registered = await app.model.registerTV(at: DemoTV.host, pin: DemoTV.pin)
-        XCTAssertEqual(registered, .registered)
+        await addTheDemosTelevision(app)
         let recordings = await app.recordings()
         await recordings.load()
         _ = await until({ app.model.tvRemoteKeys.count }, tries: 800) { $0 > 0 }
         await recordings.loadTV()
         _ = await until({ app.model.allTitles.filter { $0.device == .tv }.count }, tries: 800) { $0 > 0 }
         return (app, recordings)
+    }
+
+    /// The demo's television found at its address and registered by its number, as its sheet registers it.
+    @MainActor
+    private func addTheDemosTelevision(_ app: RecBridgeApp) async {
+        _ = await app.model.findTV(at: DemoTV.host)
+        _ = await app.model.registerTV(at: DemoTV.host, pin: nil)
+        let registered = await app.model.registerTV(at: DemoTV.host, pin: DemoTV.pin)
+        XCTAssertEqual(registered, .registered)
     }
 
     /// One of the television's recordings, not yet watched and not being recorded.
@@ -1416,6 +1422,193 @@ extension AndroidBridgeTests {
         try await Task.sleep(for: .milliseconds(600))
         let closed = await sheet.read()
         XCTAssertFalse(closed.pauseAndStopHeld, "the television's power was read once the sheet had closed")
+    }
+}
+
+/// Watching a programme on the air on the television, from its sheet (テレビで見る), as on iOS.
+extension AndroidBridgeTests {
+    /// The demo with its television added, which is on and lists the keys of its remote, its power key among them.
+    @MainActor
+    private func demoWithItsTelevision() async -> RecBridgeApp {
+        let app = await demo()
+        await addTheDemosTelevision(app)
+        _ = await until({ app.model.tvRemoteKeys.count }, tries: 800) { $0 > 0 }
+        return app
+    }
+
+    /// One of the demo guide's programmes that no device holds or has waiting, moved by the real clock as the model's
+    /// own tests move one: begun `begun` seconds ago, or to begin in as many where it is negative, and lasting
+    /// `lasting` seconds. Its station is one the demo's television receives.
+    @MainActor
+    private func aProgramme(_ app: RecBridgeApp, begun: TimeInterval,
+                            lasting: TimeInterval = 1800) async throws -> GuideProgramRow {
+        let guide = app.guide()
+        _ = await until(guide.read) { $0.shows == "programmes" }
+        let model = app.model
+        let free = model.programs.first { model.reservation(for: $0) == nil && model.pending(for: $0) == nil }
+        var program = try XCTUnwrap(free, "the demo's guide has no programme to move")
+        program.start = Date().addingTimeInterval(-begun)
+        program.end = program.start.addingTimeInterval(lasting)
+        return program
+    }
+
+    /// A programme of the day the guide shows that is on the air, with ten minutes or more still to go, and that no
+    /// device holds, as the guide's list has it.
+    @MainActor
+    private func aProgrammeOnTheAir(_ guide: GuideWindow) async throws -> GuideRow {
+        func onTheAir(_ row: GuideRow) -> Bool {
+            let now = Int64(Date().timeIntervalSince1970)
+            return row.starts <= now && now + 600 < row.ends && row.mark.isEmpty
+        }
+        let shown = await until(guide.read) { $0.shows == "programmes" && $0.programmes.contains(where: onTheAir) }
+        return try XCTUnwrap(shown.programmes.first(where: onTheAir), "the demo's guide has nothing on the air")
+    }
+
+    @MainActor
+    private func programmeSheet(_ program: GuideProgramRow, _ app: RecBridgeApp) -> ProgrammeSheetWindow {
+        ProgrammeSheetWindow(ProgramSheetState(program: program, model: app.model), model: app.model)
+    }
+
+    /// A programme on the air, opened from the guide, offers no テレビで見る with no television, and a press meant for
+    /// it sends nothing. Once the television is added the open sheet offers it, in the model's words, and asks
+    /// nothing as it does. It is not offered for a programme ahead, nor for one that is over, and a press meant for
+    /// it sends nothing there either.
+    @MainActor
+    func testWatchingIsOfferedForAProgrammeOnTheAirWithATelevisionAdded() async throws {
+        let app = await demo()
+        let guide = app.guide()
+        let row = try await aProgrammeOnTheAir(guide)
+        let opening = await guide.open(row.id)
+        let sheet = try XCTUnwrap(opening)
+        defer { Task { await sheet.closed() } }
+        let alone = await until(sheet.read) { $0.offer == "recorder" }
+        XCTAssertFalse(alone.offersWatching, "offered with no television")
+        await sheet.watch()
+        XCTAssertNil(sheet.sheet.asking, "a press with no television sent something")
+        XCTAssertNil(sheet.sheet.ask, "a press with no television asked or said something")
+
+        await addTheDemosTelevision(app)
+        let offered = await until(sheet.read, tries: 400) { $0.offersWatching && !$0.watchHeld }
+        XCTAssertEqual(offered.watchLabel, ProgramSheetState.watchLabel)
+        XCTAssertFalse(offered.hasAsked, "something was asked or said as the television was added")
+
+        for (begun, which) in [(-3600.0, "ahead"), (3600.0, "over")] {
+            let other = programmeSheet(try await aProgramme(app, begun: begun), app)
+            let shown = await other.read()
+            XCTAssertFalse(shown.offersWatching, "offered for a programme \(which)")
+            await other.watch()
+            XCTAssertNil(other.sheet.asking, "a press for a programme \(which) sent something")
+            XCTAssertNil(other.sheet.ask, "a press for a programme \(which) asked or said something")
+            await other.closed()
+        }
+    }
+
+    /// With the television on, テレビで見る switches it to the programme's station under the television's line, the
+    /// sheet held while that is out, and asks and says nothing: the sheet stays open, the button free again. A press
+    /// while a request of the sheet's own to the recorder is out, which holds the whole sheet, sends nothing.
+    @MainActor
+    func testWatchingSwitchesTheTelevisionAndAsksNothingWhileItIsOn() async throws {
+        let app = await demoWithItsTelevision()
+        let sheet = programmeSheet(try await aProgramme(app, begun: 600), app)
+        defer { Task { await sheet.closed() } }
+        _ = await until(sheet.read, tries: 400) { $0.offersWatching && !$0.watchHeld }
+
+        await sheet.watch()
+        XCTAssertEqual(sheet.sheet.asking, TVDriver.tuningLine, "テレビで見る sent nothing")
+        XCTAssertTrue(sheet.sheet.holdsTheSheet, "the sheet was not held while the request was out")
+        let switched = await until(sheet.read, tries: 400) { $0.asking.isEmpty }
+        XCTAssertFalse(switched.hasAsked, "something was asked or said: \(switched.asked.title)")
+        XCTAssertFalse(switched.done, "the sheet closed")
+        XCTAssertFalse(switched.held)
+        XCTAssertTrue(switched.offersWatching)
+        let power = await app.model.power(of: .tv)
+        XCTAssertEqual(power, .on)
+
+        await sheet.reserve()
+        let reserving = await until(sheet.read) { $0.hasAsked }
+        await sheet.act(reserving.asked.key)
+        let line = try XCTUnwrap(sheet.sheet.asking, "予約する sent nothing")
+        await sheet.watch()
+        XCTAssertEqual(sheet.sheet.asking, line, "a press while the recorder's request was out was taken")
+        _ = await until(sheet.read, tries: 400) { $0.done || $0.hasAsked }
+    }
+
+    /// With the television in standby, テレビで見る asks whether to switch it on, in the model's words, with 電源を入れる
+    /// and キャンセル as the iOS alert puts them, and nothing is held under the question but a second press, which sends
+    /// nothing. キャンセル sends nothing and leaves the television in standby, and a yes to the question once it has
+    /// gone does nothing. 電源を入れる switches the television on and to the station, under the line of switching on,
+    /// a press while that is out sending nothing, and says nothing.
+    @MainActor
+    func testATelevisionInStandbyIsAskedBeforeItIsSwitchedOnToWatch() async throws {
+        let app = await demoWithItsTelevision()
+        try await turnTheTelevisionOver(app)
+        let sheet = programmeSheet(try await aProgramme(app, begun: 600), app)
+        defer { Task { await sheet.closed() } }
+        _ = await until(sheet.read, tries: 400) { $0.offersWatching && !$0.watchHeld }
+
+        await sheet.watch()
+        let question = await until(sheet.read, tries: 400) { $0.hasAsked && $0.asking.isEmpty }
+        XCTAssertEqual(question.asked.title, ProgramSheetState.switchOnQuestion)
+        XCTAssertEqual(question.asked.message, "")
+        XCTAssertEqual([question.asked.action, question.asked.closing],
+                       [ProgramSheetState.switchOnLabel, SheetWords.cancelLabel])
+        XCTAssertEqual(question.asked.action, "電源を入れる")
+        XCTAssertFalse(question.asked.destructive)
+        XCTAssertFalse(question.held, "the sheet was held under the question")
+        await sheet.watch()
+        XCTAssertNil(sheet.sheet.asking, "a second press under the question sent something")
+
+        await sheet.closeAsked(question.asked.key)
+        let declined = await sheet.read()
+        XCTAssertFalse(declined.hasAsked, "キャンセル left the question up")
+        XCTAssertNil(sheet.sheet.asking, "キャンセル sent something")
+        let stillInStandby = await app.model.power(of: .tv)
+        XCTAssertEqual(stillInStandby, .standby, "キャンセル switched the television on")
+        await sheet.act(question.asked.key)
+        XCTAssertNil(sheet.sheet.asking, "a yes to a question put away was taken")
+
+        await sheet.watch()
+        let again = await until(sheet.read, tries: 400) { $0.hasAsked && $0.asking.isEmpty }
+        await sheet.act(again.asked.key)
+        XCTAssertEqual(sheet.sheet.asking, TVDriver.switchingOnLine, "電源を入れる sent nothing")
+        await sheet.watch()
+        XCTAssertEqual(sheet.sheet.asking, TVDriver.switchingOnLine, "a press while the yes was out was taken")
+        let answered = await sheet.read()
+        XCTAssertFalse(answered.hasAsked, "the question stayed up after 電源を入れる")
+        let switched = await until(sheet.read, tries: 1200) { $0.asking.isEmpty }
+        XCTAssertFalse(switched.hasAsked, "something was said of the switch: \(switched.asked.message)")
+        let switchedOn = await app.model.power(of: .tv)
+        XCTAssertEqual(switchedOn, .on)
+    }
+
+    /// What is offered of a programme is worked out by the time the screen is made, so while the sheet is open its
+    /// window makes it again as the programme begins and as it ends, with nothing else changed, and tells Kotlin:
+    /// テレビで見る comes as it begins, and goes with 録画予約 as it ends, a press meant for it then sending nothing. A
+    /// window closed before its programme's moments follows them no more.
+    @MainActor
+    func testTheSheetIsMadeAgainAsItsProgrammeBeginsAndEnds() async throws {
+        let app = await demoWithItsTelevision()
+        let sheet = programmeSheet(try await aProgramme(app, begun: -3, lasting: 4), app)
+        defer { Task { await sheet.closed() } }
+        let listener = Counting()
+        sheet.observe(listener)
+        // Settled before the programme begins: the television free and the recorder's clashes read, so that what
+        // makes the screen again from here is the programme's own moments.
+        let ahead = await until(sheet.read) { _ in listener.count > 0 }
+        _ = await until(sheet.read) { !$0.watchHeld && !$0.checking && !$0.conflictsLine.isEmpty }
+        XCTAssertFalse(ahead.offersWatching, "offered before it began")
+        let begun = await until(sheet.read, tries: 400) { $0.offersWatching }
+        XCTAssertEqual(begun.offer, "recorder", "録画予約 went as the programme began")
+        let over = await until(sheet.read, tries: 400) { !$0.offersWatching }
+        XCTAssertEqual(over.offer, "", "録画予約 was still offered once the programme was over")
+        await sheet.watch()
+        XCTAssertNil(sheet.sheet.asking, "a press for a programme over sent something")
+
+        let closing = programmeSheet(try await aProgramme(app, begun: -0.3, lasting: 0.3), app)
+        await closing.closed()
+        try await Task.sleep(for: .milliseconds(900))
+        let followed = closing.clock.passed
+        XCTAssertEqual(followed, 0, "the programme's moments were followed once its sheet had closed")
     }
 }
 

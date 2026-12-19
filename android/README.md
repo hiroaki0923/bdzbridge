@@ -26,7 +26,10 @@ own keyword conditions (おまかせ・まる録) on a page of their own, a row 
 (`RecorderRulesState`, `RecorderRuleSheetState`) -- and the two sheets
 that write: a programme's, which reserves it on the
 recorder or the television (where it goes, the disk, the mode, the repeat, what it would clash with) and deletes or
-sends again what waits for it, and a reservation's, which changes and deletes it; and a recording's, which plays it
+sends again what waits for it, and, while it is on the air with a television added, switches the television to its
+station (テレビで見る), asking first whether to switch it on where it is in standby -- the sheet made again as the
+programme begins and as it ends, so that what it offers keeps to the programme's hours while it is open -- and a
+reservation's, which changes and deletes it; and a recording's, which plays it
 on the television -- a recorder's on the one the recorder is wired to, a television's on the television itself,
 asking first whether to switch it on where it is in standby, with 一時停止 / 再開 and 停止 faint while it is known to
 be, its power read again every few seconds while the sheet is open -- and protects and deletes it.

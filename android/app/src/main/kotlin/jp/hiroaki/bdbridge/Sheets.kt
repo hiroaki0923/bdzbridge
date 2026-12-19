@@ -191,7 +191,8 @@ internal fun SheetOrPane(inPane: Boolean, held: Boolean, done: Boolean, gone: Bo
 /**
  * The one question or answer up at a time: the button that does something, if any, and the one that closes. A
  * question is answered by its buttons, as an iOS alert is, and not put away by a touch beside it; the back key is
- * its closing button. An answer with OK alone goes either way.
+ * its closing button. An answer with OK alone goes either way. A question with nothing to say under its title -- the
+ * one before a television in standby is switched on -- has no empty line there.
  */
 @Composable
 internal fun AskDialog(asked: Asked, act: () -> Unit, closeAsked: () -> Unit, actionEnabled: Boolean = true) {
@@ -200,7 +201,7 @@ internal fun AskDialog(asked: Asked, act: () -> Unit, closeAsked: () -> Unit, ac
         onDismissRequest = closeAsked,
         properties = DialogProperties(dismissOnClickOutside = asked.action.isEmpty()),
         title = { Text(asked.title) },
-        text = { Text(asked.message) },
+        text = if (asked.message.isEmpty()) null else { { Text(asked.message) } },
         confirmButton = {
             if (asked.action.isEmpty()) closing()
             else TextButton(onClick = act, enabled = actionEnabled) {
@@ -216,9 +217,9 @@ internal fun AskDialog(asked: Asked, act: () -> Unit, closeAsked: () -> Unit, ac
 }
 
 /**
- * The programme's sheet: what it is, the reservations of it, and 録画予約 where it is offered, over the windows the
- * screen opened for it (`rememberProgramme`). On the pane (`inPane`), `listed` says whether the list beside it still
- * has the programme.
+ * The programme's sheet: what it is, テレビで見る while it is on the air with a television saved, the reservations of
+ * it, and 録画予約 where it is offered, over the windows the screen opened for it (`rememberProgramme`). On the pane
+ * (`inPane`), `listed` says whether the list beside it still has the programme.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -245,6 +246,8 @@ fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean 
         if (sheet == null) {
             Working("")
         } else {
+            // Under the programme it switches to, before the reservations, as on iOS.
+            if (sheet.offersWatching) Watch(sheet, free) { act { watch() } }
             sheet.recorders?.let { held ->
                 HeldSection(held, sheet, enabled = free, change = { opened.editing = "recorder" }, delete = { act { delete("recorder") } })
             }
@@ -264,6 +267,8 @@ fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean 
         sheet?.extended?.takeIf { it.isNotEmpty() }?.let { Part(words.detailsHeading, it) }
         sheet?.problem?.takeIf { it.isNotEmpty() }?.let { Problem(it) }
     }
+    // A question or an answer of a reservation, or the question before a television in standby is switched on to
+    // watch, with 電源を入れる and キャンセル.
     sheet?.asked?.let { asked -> AskDialog(asked, act = { act { act(asked.key) } }, closeAsked = { act { closeAsked(asked.key) } }) }
     // A sheet over the sheet or the pane, as on iOS: it is the reservation's own.
     opened.change?.let { change ->
@@ -272,6 +277,18 @@ fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean 
             handle?.let { programme -> scope.launch { programme.changeClosed() } }
         })
     }
+}
+
+/**
+ * テレビで見る, on its own under the programme's information with no heading, as on iOS: held while a request of the
+ * sheet's own is out and as the model holds it. Not faint for a television in standby: its press is what reads the
+ * television's power, and the question whether to switch it on comes then.
+ */
+@Composable
+private fun Watch(sheet: ProgrammeSheetScreen, free: Boolean, watch: () -> Unit) {
+    HorizontalDivider(Modifier.padding(top = 8.dp))
+    OutlinedButton(onClick = watch, enabled = free && !sheet.watchHeld,
+                   modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) { Text(sheet.watchLabel) }
 }
 
 /** 録画予約: where it goes, the recorder's disk, the mode, the repeat, what it would clash with, and the button. */
