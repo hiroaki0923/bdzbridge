@@ -114,7 +114,7 @@ public struct ReservationRow: Sendable {
     /// Made by the recorder's own keyword conditions (おまかせ).
     public var byTheRecorder: Bool
     public var title: String
-    /// The device and the disk where they are said, the station, the mode, the repeat and the genre.
+    /// The device and the disk where they are said, the station, the mode or 視聴予約, the repeat and the genre.
     public var details: String
     /// Its delete is held while its own device works.
     public var deleteHeld: Bool
@@ -296,6 +296,8 @@ public final class ReservationsWindow: Sendable {
         let channel = model.channelName(for: reservation)
         if !channel.isEmpty { parts.append(channel) }
         if let quality = reservation.qualityName { parts.append(quality) }
+        // A viewing reservation has no mode, and is told from a recording by its name, as the iOS row marks it.
+        if reservation.kind == .viewing { parts.append(ReservationsState.viewingMark) }
         if let name = reservation.repeatName, name != "none" { parts.append(Codes.repeatLabel[name] ?? name) }
         if let genre = reservation.genreCode.flatMap({ Codes.genreLabel[$0 / 16] }) { parts.append(genre) }
         return ReservationRow(id: reservation.listKey, time: Format.time.string(from: reservation.start),

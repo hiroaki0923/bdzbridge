@@ -73,10 +73,11 @@ extension AppModel {
     /// Whether the television's disk is away and a reservation is waiting for it to come back: what the
     /// strip and the reservations tab say the disk for (`TVDriver.diskNotFound`). The disk is as the driver
     /// last knew it, from an attach or from a sending since. Only a row with no reason on it waits for the
-    /// disk: one with a reason waits for the reader, and is not sent when the disk is back either.
+    /// disk: one with a reason waits for the reader, and is not sent when the disk is back either. Nor does a
+    /// viewing reservation, which is sent with the disk away.
     var tvWaitsForItsDisk: Bool {
         tvDriver?.facts.storage?.mounted == false
-            && pending.contains { $0.target == .tv && $0.problem == nil }
+            && pending.contains { $0.target == .tv && $0.problem == nil && $0.kind == .recording }
     }
 
     /// Makes the television's link from what is saved, when a television is saved -- in the demo, the demo's

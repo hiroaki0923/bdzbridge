@@ -56,6 +56,7 @@ final class ProgramSheetTests: XCTestCase {
         case .said?: "said"
         case .wouldStop?: "would stop"
         case .switchOnToWatch?: "switch on to watch"
+        case .reserveToWatch?: "reserve to watch"
         }
     }
 
@@ -530,6 +531,143 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(shown(asking), "switch on to watch", "the recorder's let-go took the television's question")
         asking.televisionsListsLetGo()
         XCTAssertEqual(shown(asking), "nothing", "the question stayed with the television's lists let go of")
+    }
+
+    // MARK: - 視聴予約
+
+    /// What the television was sent that has to do with its reservations: the list read and a create or a delete.
+    private func sentToReserve(_ television: DemoTV) async -> [String] {
+        await television.calls.map { String($0.prefix { $0 != " " }) }
+            .filter { ["getScheduleList", "addSchedule", "deleteSchedule", "getConflictScheduleList"].contains($0) }
+    }
+
+    /// 視聴予約する is offered for a programme not yet begun, with a television saved, in the place テレビで見る takes
+    /// while a programme is on the air: one or the other, never both, and neither for a programme that is over or in
+    /// a home with no television. Opening the sheet, and asking what it offers, sends the television nothing.
+    func testAViewingReservationIsOfferedForAProgrammeAheadWhereWatchingIsNot() async throws {
+        let (television, _, model) = try await atHomeWithTheTelevision()
+        let before = await sentToReserve(television)
+        let ahead = try await onTheAir(model, begun: -3600), onAir = try await onTheAir(model)
+        let over = try await onTheAir(model, begun: 3600)
+
+        let sheet = ProgramSheetState(program: ahead, model: model)
+        await sheet.opened()
+        XCTAssertTrue(sheet.offersAViewingReservation)
+        XCTAssertFalse(sheet.offersWatching)
+        XCTAssertNil(sheet.viewing)
+        XCTAssertNil(sheet.viewingWaiting)
+        XCTAssertFalse(sheet.holdsWatching)
+        let watching = ProgramSheetState(program: onAir, model: model)
+        XCTAssertTrue(watching.offersWatching)
+        XCTAssertFalse(watching.offersAViewingReservation, "offered beside テレビで見る")
+        let ended = ProgramSheetState(program: over, model: model)
+        XCTAssertFalse(ended.offersWatching || ended.offersAViewingReservation, "offered once it was over")
+        expectEqual(await sentToReserve(television), before, "the television was sent something as the sheet opened")
+
+        let (_, alone) = try await connected()
+        let onTheRecorders = try await onTheAir(alone, begun: -3600)
+        XCTAssertFalse(ProgramSheetState(program: onTheRecorders, model: alone).offersAViewingReservation,
+                       "offered with no television")
+    }
+
+    /// 視聴予約する asks first, with what the television will do then; the no sends nothing. The yes goes under the
+    /// television's line for it, the sheet held, by the queue's road: the television is sent no question of what it
+    /// would stop from recording, and makes a reminder. Made, the sheet closes. Opened again it says the programme is
+    /// reserved to watch, with the delete and not the offer, and 録画予約 is still the television's to take as well:
+    /// a viewing reservation takes no device out of 予約先. The delete asks in its own words, and takes the reminder off.
+    func testTheYesReservesItToWatchAndTheSheetThenSaysSoWithTheDelete() async throws {
+        let (television, door, model) = try await atHomeWithTheTelevision()
+        let program = try await onTheAir(model, begun: -3600)
+        let sheet = ProgramSheetState(program: program, model: model)
+        let before = await sentToReserve(television)
+
+        sheet.reserveToWatch()
+
+        XCTAssertEqual(shown(sheet), "reserve to watch")
+        let asked = try XCTUnwrap(sheet.ask)
+        XCTAssertEqual(sheet.askTitle, "視聴予約しますか？")
+        let when = "\(Format.dateTime.string(from: program.start)) \(program.serviceName)\n"
+        XCTAssertEqual(sheet.message(for: asked), when + "開始時刻になると、テレビがこの番組に切り替わります。"
+                       + "テレビの電源が切れているときは、開始の約 1 分前に電源が入ります。")
+        XCTAssertEqual(sheet.actionLabel(for: asked)?.label, "予約する")
+        XCTAssertEqual(sheet.actionLabel(for: asked)?.destructive, false)
+        XCTAssertEqual(sheet.closingLabel(for: asked), SheetWords.cancelLabel)
+        try press(sheet, acting: false)
+        expectEqual(await sentToReserve(television), before, "the no sent something")
+
+        await door.hold(only: "addSchedule")
+        sheet.reserveToWatch()
+        try press(sheet, acting: true)
+        XCTAssertEqual(sheet.asking, "テレビに視聴予約を送信中")
+        XCTAssertTrue(sheet.holdsTheSheet)
+        try await until("the create never reached the television") { await door.isHolding }
+        XCTAssertTrue(sheet.holdsWatching)
+        await door.letGo()
+        try await until("the viewing reservation never came back") { sheet.done }
+        let sent = Array(await sentToReserve(television).dropFirst(before.count))
+        XCTAssertFalse(sent.contains("getConflictScheduleList"), "a viewing reservation asked what it would stop")
+        XCTAssertEqual(sent.filter { $0 == "addSchedule" }.count, 1)
+        expectEqual(await television.schedules.filter { $0.eventId == program.eventID }.map(\.type), ["reminder"])
+
+        let again = ProgramSheetState(program: program, model: model)
+        let held = try XCTUnwrap(again.viewing)
+        XCTAssertEqual(held.kind, .viewing)
+        XCTAssertFalse(again.offersAViewingReservation)
+        XCTAssertNil(again.televisions, "the viewing reservation was taken for the television's recording")
+        XCTAssertTrue(model.destinations(for: program).contains(.tv), "a viewing reservation took the television away")
+
+        again.delete(held)
+        XCTAssertEqual(again.askTitle, "この視聴予約を削除しますか？")
+        try press(again, acting: true)
+        XCTAssertEqual(again.asking, TVDriver.deletingLine)
+        try await until("the delete never came back") { again.done }
+        expectEqual(await television.schedules.filter { $0.eventId == program.eventID }, [])
+    }
+
+    /// A viewing reservation that waits on this phone is said as waiting, in the place of 視聴予約する, and with a
+    /// waiting row's paths: its delete, and もう一度送る once the television has refused it. The guide marks it in
+    /// words of its own, and a recording waiting for the same programme is the mark that wins.
+    func testAViewingReservationThatWaitsIsSaidAsWaiting() async throws {
+        let (_, _, model) = try await atHomeWithTheTelevision()
+        let program = try await onTheAir(model, begun: -3600)
+        let store = try XCTUnwrap(model.store)
+        let request = try XCTUnwrap(ReservationRequest(program: program, quality: TVDriver.recordsIn,
+                                                       repeating: "none"))
+        try await store.queue(PendingReservation(request: request, serviceName: program.serviceName,
+                                                 problem: "断られました", target: .tv, kind: .viewing))
+        await model.loadPending()
+        let row = try XCTUnwrap(model.pending.first { $0.kind == .viewing }, "the viewing reservation did not wait")
+
+        let sheet = ProgramSheetState(program: program, model: model)
+        XCTAssertEqual(sheet.viewingWaiting, row)
+        XCTAssertFalse(sheet.offersAViewingReservation)
+        XCTAssertNil(sheet.waiting(on: .tv), "the viewing reservation was taken for the television's recording")
+        XCTAssertEqual(ProgramSheetState.viewingWaitingLine, "視聴予約は送信待ちです")
+        XCTAssertEqual(GuideMark(reservation: model.reservation(for: program), pending: model.pending(for: program)),
+                       GuideMark(reservation: nil, pending: row))
+        XCTAssertEqual(GuideMark(reservation: nil, pending: row)?.word, "視聴・送信待ち")
+
+        // Deleted beside a recording of the programme that waits for the television too: the sheet closes for the
+        // row that went, and the recording still waits.
+        let recording = PendingReservation(request: request, serviceName: program.serviceName, problem: "断られました",
+                                           target: .tv)
+        try await store.queue(recording)
+        await model.loadPending()
+        sheet.deleteWaiting(row)
+        XCTAssertEqual(shown(sheet), "cancel pending")
+        try press(sheet, acting: true)
+        try await until("the waiting row was never deleted") { sheet.done }
+        XCTAssertNil(model.viewingWaiting(for: program))
+        XCTAssertEqual(model.pending(for: program, on: .tv)?.id, recording.id)
+    }
+
+    /// The words of the viewing reservation on the programme's sheet, byte for byte.
+    func testAViewingReservationSaysItsWords() {
+        XCTAssertEqual([ProgramSheetState.reserveToWatchLabel, ProgramSheetState.reserveToWatchQuestion,
+                        ProgramSheetState.reserveToWatchAction, ProgramSheetState.viewingReservedLine,
+                        ProgramSheetState.deleteViewingLabel, SheetWords.deleteViewingQuestion],
+                       ["視聴予約する", "視聴予約しますか？", "予約する", "視聴予約済みです", "視聴予約を削除",
+                        "この視聴予約を削除しますか？"])
     }
 
     /// The words テレビで見る says, byte for byte: the button, and the question before a television in standby is

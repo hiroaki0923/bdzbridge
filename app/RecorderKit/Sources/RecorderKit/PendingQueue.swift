@@ -17,7 +17,8 @@ public enum PendingQueue {
         /// rows it made (`RowSent.made`), in the order they were made. None from a device that has nothing
         /// to add, which the recorder is.
         public var remarks: [String] = []
-        /// Dropped because the programme had already finished.
+        /// Dropped because the row had lapsed (`PendingReservation.lapses`): its programme had already finished,
+        /// or, for a viewing reservation, begun.
         public var expired: [PendingReservation] = []
         /// Refused by the device this time, each keeping the reason. Still in the queue, and not sent again
         /// until the reader asks. Only the ones refused now: those refused before are in `held`.
@@ -33,6 +34,9 @@ public enum PendingQueue {
         public var alreadyThere: [PendingReservation] = []
         /// Why the round ended before its rows did, or nil when it went through them all. The rows it did not
         /// come to that it would have passed over with their reason are in `held` all the same: see `flush`.
+        /// Set too in a round that went through them all and kept rows back for what the device wanted for
+        /// them (`RowSent.keptBack`), saying what that was: those rows are where the rows behind a stop are,
+        /// waiting as they were. A stop met later in the round says itself in its place.
         public var stopped: SendingStop?
 
         /// True when the device stopped answering part way through, so the rest were left alone. Read from
@@ -157,13 +161,14 @@ public enum PendingQueue {
     }
 
     /// Whether a flush for `slot` would send anything: one that waits for that device, has not been refused
-    /// and whose programme is not over. What is worth asking before a recorder is woken for the queue's sake.
+    /// and has not lapsed (`PendingReservation.lapses`: its programme over, or begun for a viewing reservation).
+    /// What is worth asking before a recorder is woken for the queue's sake.
     /// The rest of what waits for it needs no device: the refused ones wait for the reader, and the finished
     /// ones are dropped whenever a flush runs. What waits for another device is not this one's to be woken
     /// for. There is no client here to say which device is meant, so it is named: the recorder, unless said.
     public static func hasSomethingToSend(_ waiting: [PendingReservation], for slot: DeviceSlot = .recorder,
                                           now: Date = Date()) -> Bool {
-        waiting.contains { $0.target == slot && $0.problem == nil && $0.request.end >= now }
+        waiting.contains { $0.target == slot && $0.problem == nil && $0.lapses >= now }
     }
 
     /// Runs `work` between two flushes: none is under way while it runs, and none begins until it is over.
@@ -205,7 +210,7 @@ public enum PendingQueue {
         guard let stoppedAt = waiting.firstIndex(where: { $0.id == row.id }) else { return [] }
         return waiting[(stoppedAt + 1)...].filter { behind in
             guard case .asRead = standing(of: behind, in: queue) else { return false }
-            return behind.request.end >= now && behind.problem != nil && consenting[behind.id] != behind.problem
+            return behind.lapses >= now && behind.problem != nil && consenting[behind.id] != behind.problem
         }
     }
 
@@ -219,7 +224,7 @@ public enum PendingQueue {
         // The rows the opening found on the device, by id.
         var found: Set<String> = []
         sending: for pending in waiting {
-            if pending.request.end < now {
+            if pending.lapses < now {
                 try? await store.removePending(pending.id)
                 outcome.expired.append(pending)
                 continue
@@ -228,7 +233,7 @@ public enum PendingQueue {
             let consented = consenting[pending.id].map { $0 == pending.problem } == true
             let isToGo = pending.problem == nil || consented
             if round == nil, isToGo {
-                switch await client.openRound(for: waiting.filter { $0.request.end >= now }, keeping: store) {
+                switch await client.openRound(for: waiting.filter { $0.lapses >= now }, keeping: store) {
                 case .stopped(let stop):
                     outcome.stopped = stop
                     outcome.held += heldBehind(pending, in: waiting,
@@ -305,6 +310,8 @@ public enum PendingQueue {
                 outcome.refused.append(refused)
             case .passedOver:
                 outcome.deferred.append(pending)
+            case .keptBack(let stop):
+                outcome.stopped = outcome.stopped ?? stop
             case .stopped(let stop, let passedOver):
                 // Only on a row with no reason yet: one another recorder's arrival held while the create was
                 // out stays held for the recorder before, and counted so.
@@ -396,7 +403,8 @@ public extension PendingQueue.Outcome {
     var summary: String? { says(naming: nil) }
 
     /// What became of the queue, in a few short sentences: one for each way a row went, in the order sent,
-    /// found there already, over, refused now, passed over, joined with 。; about the first row by its title,
+    /// found there already, over (a viewing reservation's, begun, in a sentence of its own), refused now, passed
+    /// over, joined with 。; about the first row by its title,
     /// and how many more went that way. nil when there is nothing to say.
     ///
     /// What the device said of the rows it made (`remarks`) comes straight after the sentence for what was
@@ -416,9 +424,16 @@ public extension PendingQueue.Outcome {
             lines.append(device.map { "\(Self.titled(alreadyThere))は\($0)にすでに予約がありました" }
                 ?? "\(Self.titled(alreadyThere))はすでに予約されていました")
         }
-        if !expired.isEmpty {
-            lines.append(device.map { "\($0)宛の\(Self.titled(expired))は放送が終わっていたため、送らずに削除しました" }
-                ?? "\(Self.titled(expired))は放送が終わっていたため、送らずに削除しました")
+        let over = expired.filter { $0.kind == .recording }, begun = expired.filter { $0.kind == .viewing }
+        if !over.isEmpty {
+            lines.append(device.map { "\($0)宛の\(Self.titled(over))は放送が終わっていたため、送らずに削除しました" }
+                ?? "\(Self.titled(over))は放送が終わっていたため、送らずに削除しました")
+        }
+        // Only a television is sent a viewing reservation, and only it says that it lapses as its programme
+        // begins: the device is named wherever there is one to name.
+        if !begun.isEmpty {
+            lines.append("\(device.map { "\($0)宛の" } ?? "")視聴予約\(Self.titled(begun))は放送が始まっていたため、"
+                + "送らずに削除しました")
         }
         if !refused.isEmpty {
             lines.append(device.map { "\(Self.titled(refused))は\($0)に予約できませんでした。理由は予約タブにあります" }

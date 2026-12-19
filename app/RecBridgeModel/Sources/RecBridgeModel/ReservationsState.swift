@@ -63,6 +63,7 @@ public final class ReservationsState {
         case .failed: "エラー"
         case .said: "送信待ちの予約"
         case .confirmPending: "送信待ちの予約を削除しますか？"
+        case .confirm(let reservation) where reservation.kind == .viewing: SheetWords.deleteViewingQuestion
         case .confirm, nil: "この予約を削除しますか？"
         }
     }
@@ -180,6 +181,8 @@ public final class ReservationsState {
     /// is what the kind of the same name lists.
     public static let conflictMark = "重複"
     public static let recorderMadeMark = AppModel.ReservationKind.automatic.label
+    /// What a viewing reservation's row marks, held or waiting: it records nothing, and says no mode.
+    public static let viewingMark = SheetWords.viewingName
 
     /// The button a swipe to the right on a waiting row offers, as the programme's sheet words it.
     public static let sendAgainLabel = ProgramSheetState.sendAgainLabel
@@ -190,11 +193,15 @@ public final class ReservationsState {
     }
 
     /// What a waiting row says of the reservation under its title: the device and the disk where they are said, when
-    /// it starts, the station, the mode where the tables know the code, and 時刻指定 where it follows no programme.
+    /// it starts, the station, the mode where the tables know the code, and 時刻指定 where it follows no programme. A
+    /// viewing reservation says 視聴予約 in the mode's place: its row carries the television's mode, which it is not
+    /// sent with.
     public static func waitingDetails(_ waiting: PendingReservation, device: String?, disk: String?) -> String {
         var parts = [device, disk, Format.dateTime.string(from: waiting.request.start), waiting.serviceName]
             .compactMap { $0 }
-        if let quality = Codes.quality(code: waiting.request.qualityCode) {
+        if waiting.kind == .viewing {
+            parts.append(viewingMark)
+        } else if let quality = Codes.quality(code: waiting.request.qualityCode) {
             parts.append(Codes.qualityLabel[quality] ?? quality)
         }
         if waiting.request.eventID == nil { parts.append("時刻指定") }
@@ -202,7 +209,8 @@ public final class ReservationsState {
     }
 
     /// Under the screen's title: the kind shown when it is not all of them, how many, and how many of those are
-    /// recording now or clash.
+    /// recording now or clash. A viewing reservation is counted among how many, and is never recording or clashing
+    /// (`TVScheduleRow.reservation`).
     public var subtitle: String {
         let shown = model.shownReservations
         let recording = shown.filter(\.recording).count

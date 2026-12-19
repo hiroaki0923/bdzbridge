@@ -2,19 +2,31 @@ import Foundation
 import RecorderKit
 
 /// The word a programme carries in the guide when the reader has reserved it, and whether it is said in red.
-/// A reservation the device holds wins over one still waiting on the phone, and the recorder's over the
-/// television's is settled before it gets here.
+/// A recording wins over a viewing reservation (視聴予約), and of each kind one the device holds wins over one still
+/// waiting on the phone: a recording held, a recording waiting, a viewing reservation held, a viewing reservation
+/// waiting. The recorder's over the television's, and a recording of either device over a viewing reservation, is
+/// settled before it gets here (`AppModel.reservation(for:)`, `AppModel.pending(for:)`).
 public struct GuideMark: Sendable, Equatable {
     public let word: String
     /// Red for what is being recorded and for a waiting reservation the device refused; the rest are orange.
     public let isRed: Bool
 
+    /// The marks of a viewing reservation, held and waiting: told from a recording's by their words.
+    public static let viewing = "視聴予約"
+    public static let viewingWaiting = "視聴・送信待ち"
+
     public init?(reservation: Reservation?, pending: PendingReservation?) {
-        if let reservation {
+        if let reservation, reservation.kind == .recording {
             word = reservation.recording ? "録画中" : "予約"
             isRed = reservation.recording
-        } else if let pending {
+        } else if let pending, pending.kind == .recording {
             word = "送信待ち"
+            isRed = pending.problem != nil
+        } else if reservation != nil {
+            word = Self.viewing
+            isRed = false
+        } else if let pending {
+            word = Self.viewingWaiting
             isRed = pending.problem != nil
         } else {
             return nil

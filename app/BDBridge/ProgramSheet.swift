@@ -69,10 +69,24 @@ private struct ProgramDetails: View {
                     LabeledContent(SheetWords.genre, value: genre)
                 }
             }
-            // Under the programme it switches to, and only while that is on the air with a television saved.
+            // Under the programme it switches to: テレビで見る while that is on the air with a television saved, and
+            // its viewing reservation while it is ahead -- one or the other, never both.
             if sheet.offersWatching {
                 Section {
                     Button(ProgramSheetState.watchLabel) { sheet.watchOnTheTelevision() }
+                        .disabled(sheet.holdsWatching)
+                }
+            } else if let viewing = sheet.viewing {
+                Section {
+                    Text(ProgramSheetState.viewingReservedLine)
+                    Button(ProgramSheetState.deleteViewingLabel, role: .destructive) { sheet.delete(viewing) }
+                        .disabled(sheet.holdsDeletingTheTelevisions)
+                }
+            } else if let waiting = sheet.viewingWaiting {
+                viewingWaitingSection(waiting)
+            } else if sheet.offersAViewingReservation {
+                Section {
+                    Button(ProgramSheetState.reserveToWatchLabel) { sheet.reserveToWatch() }
                         .disabled(sheet.holdsWatching)
                 }
             }
@@ -216,6 +230,25 @@ private struct ProgramDetails: View {
             LabeledContent(SheetWords.quality, value: ProgramSheetState.qualityShown(waiting))
             LabeledContent(SheetWords.repeating, value: ProgramSheetState.repeatShown(waiting))
             if let shown = model.diskShown(waiting) { LabeledContent(SheetWords.disk, value: shown) }
+            if let problem = waiting.problem {
+                Text(problem.asABody).foregroundStyle(.red).font(.callout)
+                Button(ProgramSheetState.sendAgainLabel) { sheet.sendAgain(waiting) }
+                    .disabled(sheet.holdsSendingAgain(waiting))
+            } else {
+                Text(PendingQueue.notYetAt(waiting.target))
+                    .foregroundStyle(.secondary)
+                    .font(.callout)
+            }
+            Button(ProgramSheetState.deleteWaitingLabel, role: .destructive) { sheet.deleteWaiting(waiting) }
+                .disabled(sheet.holdsDeletingWaiting(waiting))
+        }
+    }
+
+    /// A viewing reservation made while the television could not be reached, or that it refused: said as waiting,
+    /// with a waiting row's buttons, under no heading, in the place of 視聴予約する.
+    private func viewingWaitingSection(_ waiting: PendingReservation) -> some View {
+        Section {
+            Text(ProgramSheetState.viewingWaitingLine)
             if let problem = waiting.problem {
                 Text(problem.asABody).foregroundStyle(.red).font(.callout)
                 Button(ProgramSheetState.sendAgainLabel) { sheet.sendAgain(waiting) }

@@ -53,9 +53,27 @@ final class TVScheduleTests: XCTestCase {
         XCTAssertEqual(row(quality: "なし").reservation()?.qualityCode, 0)
     }
 
-    /// A reminder to watch is listed among the reservations and is not one.
-    func testAReminderIsNotAReservation() {
-        XCTAssertNil(row(id: "reminder.23", type: "reminder", quality: nil).reservation())
+    /// A reminder to watch is a viewing reservation (視聴予約): read as any row is, of the viewing kind, at the
+    /// start the television lists it at, with no mode, and never recording whatever its status says, so that
+    /// the screens can say it and nothing takes it for a recording. A recording's row is of the recording kind,
+    /// and a row of a type no television has listed is none.
+    func testAReminderIsAViewingReservation() throws {
+        let reminder = row(id: "reminder.23", type: "reminder", start: "2026-11-01T20:59:59+0900",
+                           recordingStatus: "recording", quality: nil)
+        let viewing = try XCTUnwrap(reminder.reservation(now: start.addingTimeInterval(60)))
+        XCTAssertEqual(viewing.kind, .viewing)
+        XCTAssertEqual(viewing.id, "reminder.23")
+        XCTAssertEqual(viewing.start, start.addingTimeInterval(-1))
+        XCTAssertEqual(viewing.eventID, 12345)
+        XCTAssertEqual(viewing.qualityCode, 0)
+        XCTAssertFalse(viewing.recording, "a reminder records nothing")
+        var marked = reminder
+        marked.overlapStatus = "partlyOverlapped"
+        XCTAssertEqual(marked.reservation()?.conflict, false, "a reminder sharing its time was said to lose")
+        XCTAssertEqual(row(overlapStatus: "partlyOverlapped").reservation()?.conflict, true)
+        XCTAssertEqual(viewing.tvRow, reminder)
+        XCTAssertEqual(row().reservation()?.kind, .recording)
+        XCTAssertNil(row(type: "watching").reservation(), "a type no television has listed")
         XCTAssertNil(row(start: "あした").reservation(), "a row with no time to show")
     }
 
@@ -179,12 +197,12 @@ final class TVScheduleTests: XCTestCase {
     }
 
     /// Without its id it is gone, though the programme is listed under another: that may be another
-    /// reservation of it, and nothing is picked by the programme alone. A reminder never gets into the list,
-    /// under whatever id.
+    /// reservation of it, and nothing is picked by the programme alone. A reminder of the programme under its
+    /// id is not it either: the id is another kind's now.
     func testWithoutItsIdItIsGone() throws {
         let held = try XCTUnwrap(row().reservation())
         XCTAssertEqual(list(row(id: "recording.33")).tvTarget(of: held), .gone)
-        XCTAssertEqual(list(row(type: "reminder", quality: nil)).tvTarget(of: held), .gone)
+        XCTAssertEqual(list(row(type: "reminder", quality: nil)).tvTarget(of: held), .changed)
         XCTAssertEqual(list().tvTarget(of: held), .gone)
     }
 
@@ -271,6 +289,26 @@ final class TVScheduleTests: XCTestCase {
         var timed = request
         timed.eventID = nil
         XCTAssertNil([row(eventId: nil), row()].holding(timed), "a request with no programme id was found")
+    }
+
+    /// A viewing reservation is found by a reminder of its programme on its channel, listed a second early, and
+    /// by no recording of it; a recording is found by no reminder. An older television's row, listed by its
+    /// times, is no viewing reservation's.
+    func testAViewingReservationIsFoundByAReminderOfItsProgramme() {
+        let request = ReservationRequest(title: "サンプル劇場", start: start, durationSec: 1800, repeatCode: "1",
+                                         broadcastingType: 2, serviceID: 1024, qualityCode: 0, eventID: 12345)
+        let reminder = row(id: "reminder.23", type: "reminder", start: "2026-11-01T20:59:59+0900", quality: nil)
+        let recording = row()
+        var byTimes = row(id: "reminder.24", type: "reminder", quality: nil)
+        byTimes.listedByTimes = true
+
+        XCTAssertEqual([recording, reminder].holding(request, kind: .viewing), reminder)
+        XCTAssertNil([recording].holding(request, kind: .viewing))
+        XCTAssertEqual([reminder, recording].holding(request), recording)
+        XCTAssertNil([reminder].holding(request))
+        XCTAssertNil([byTimes].holding(request, kind: .viewing))
+        XCTAssertNil([row(id: "reminder.25", type: "reminder", uri: uri("isdbt", 1032), quality: nil)]
+            .holding(request, kind: .viewing), "a reminder on another station")
     }
 
     /// A row the television holds for a request is less than the request asks for when the request asks

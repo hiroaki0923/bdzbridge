@@ -736,8 +736,9 @@ public actor ScalarClient {
 
     /// Reserves `body` on the television: `recording.addSchedule` 1.1, the version that follows a programme
     /// by its id. The answer names no reservation: what was made is read from the list afterwards. The same
-    /// station, start and programme a second time is answered with error 41222, whatever the repeat. Nothing
-    /// is sent a second time for silence: the first may have arrived.
+    /// station, start and programme a second time is answered with error 41222, whatever the repeat, and a
+    /// reminder sent a second time with 41230 (`reminderThere`). Nothing is sent a second time for silence: the
+    /// first may have arrived.
     ///
     /// All the answer says is a number, its `annotation`, and that is what is handed back: nil when the
     /// answer has none. Every create a television has taken answered 0, the one that cost another
@@ -1184,6 +1185,9 @@ public struct TVRound: Sendable {
     var unread: Set<Int> = []
     /// How many reservations running were answered with nothing that says anything about them.
     var saidNothing = 0
+    /// Whether the disk the television records to was away as the round opened: it opens so only to send
+    /// viewing reservations, which need none, and keeps every recording back (`ScalarClient.send`).
+    var diskAway = false
 }
 
 /// What sending a waiting reservation to a television is said as: the reasons written on a row that is held,
@@ -1207,9 +1211,16 @@ extension ScalarClient {
     /// Written on a reservation whose create was answered as one the television holds already (41222), when
     /// its list has no recording of the programme.
     static let saidThereNotListed = "テレビはこの番組を予約済みと答えましたが、録画予約の一覧に見つかりませんでした。"
+    /// The same of a viewing reservation, whose create was answered as one the television holds already
+    /// (41230), when its list has no reminder of the programme.
+    static let viewingSaidThereNotListed = "テレビはこの番組を視聴予約済みと答えましたが、予約一覧に見つかりませんでした。"
     /// Written on a reservation with no programme id: one made by its times goes by another version of the
     /// method, which is not sent.
     static let needsAProgramme = "時刻を指定した予約は、テレビにはまだ送れません。"
+    /// Written on a viewing reservation for an older television, which lists its reservations in 1.0 and is
+    /// sent one by its times: a reminder has not been sent to one so, and one by its programme goes by a
+    /// version it does not have.
+    static let viewingNotYet = "このテレビには、視聴予約はまだ送れません。"
     /// Written on a reservation whose repeat a television is not sent for its programme
     /// (`TVReservationBody.repeatType`).
     static let repeatNotTaken = "この番組には、選んだ毎回録画の設定でテレビに予約できません。"
@@ -1239,9 +1250,14 @@ extension ScalarClient {
     static let refusals = [
         7: "テレビがこの予約を受け付けませんでした (7)。契約していない局の番組などは予約できません。",
     ]
-    /// Why a round did not start: the disk the television records to is not there. Said of the television
-    /// and of no reservation, and nothing is written on any.
-    static let diskNotFound = "録画用の USB HDD が見つからないため、テレビへの予約は送っていません"
+    /// What a television answered a reminder's create with where it held that reminder already: the same
+    /// station, start and programme sent a second time. Read so of a viewing reservation's create alone (`send`):
+    /// what the code means elsewhere has not been seen.
+    static let reminderThere = 41230
+    /// Why a round did not start, or kept its recordings back: the disk the television records to is not there.
+    /// Said of the television and of no reservation, and nothing is written on any. Of recordings alone: a
+    /// viewing reservation needs no disk, and is sent all the same.
+    static let diskNotFound = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
 
     /// The reason written on a reservation that asks for more than `held`, the recording the television
     /// holds for it, or nil when that does not fall short of it (`TVScheduleRow.fallsShort`). Which of the
@@ -1305,6 +1321,13 @@ extension ScalarClient {
         "「\(title)」はほかの予約と重なっていて、録画されないことがあります"
     }
 
+    /// The same of a viewing reservation that was made so: it records nothing, so only that it shares its time
+    /// is said. What a television does at the time of a viewing reservation that overlaps a recording has not
+    /// been seen.
+    static func madeAndMarked(viewing title: String) -> String {
+        "視聴予約「\(title)」はほかの予約と重なっています"
+    }
+
     /// Said when making a reservation left others marked that were not marked before, and that the television
     /// had not named when it was asked: one sentence for rows of one kind, as `remark` hands them. Of
     /// recordings it says what the mark may cost, as `madeAndMarked` says of the row made: a recording
@@ -1335,7 +1358,9 @@ extension ScalarClient {
         let consentedTo = Set(named.map(\.id))
         let marked = after.filter { $0.overlaps && unmarked.contains($0.id) && !consentedTo.contains($0.id) }
         var sentences: [String] = []
-        if made.overlaps { sentences.append(madeAndMarked(title)) }
+        if made.overlaps {
+            sentences.append(made.type == "reminder" ? madeAndMarked(viewing: title) : madeAndMarked(title))
+        }
         let recordings = marked.filter { $0.type == "recording" }, others = marked.filter { $0.type != "recording" }
         for rows in [recordings, others] where !rows.isEmpty { sentences.append(leftMarked(title, rows)) }
         return sentences.isEmpty ? nil : sentences.joined(separator: "。")
@@ -1389,27 +1414,33 @@ extension ScalarClient: QueueTarget {
     static let statesOfTheTelevision: Set = [7, 40005]
 
     /// The disk, then the list. A disk that is not there stops the round before anything else is asked, and
-    /// nothing is written on any reservation for it: they go by themselves once it is back. Silence stops
-    /// the round, and so does a cookie the television does not take. An answer that cannot be read stops it
-    /// too, as one that says nothing: without the disk known and the list read, nothing is to be sent.
+    /// nothing is written on any reservation for it: they go by themselves once it is back. But not where a
+    /// viewing reservation waits among the rows, which needs no disk: the round opens then, and keeps the
+    /// recordings back as it comes to them (`send`), so that the disk is a requirement of a row and not of the
+    /// round. Silence stops the round, and so does a cookie the television does not take. An answer that
+    /// cannot be read stops it too, as one that says nothing: without the disk known and the list read,
+    /// nothing is to be sent.
     ///
     /// The rows the list holds already are handed back, the ones with a reason on them as well: each
-    /// reservation the television has a recording for, by its channel and its programme (`holding`), never
-    /// a reminder. But not a reservation that asks for a repeat where the recording held is of the
-    /// programme once, or repeats on some of that repeat's days and not all (`fallsShort`): what the
-    /// television holds is less than was asked, and the row stays in the queue for `send` to hold with the
-    /// reason for that.
+    /// reservation the television has a row of the reservation's own kind for, by its channel and its
+    /// programme (`holding`) -- a recording for a recording, a reminder for a viewing reservation. But not a
+    /// reservation that asks for a repeat where the recording held is of the programme once, or repeats on
+    /// some of that repeat's days and not all (`fallsShort`): what the television holds is less than was asked,
+    /// and the row stays in the queue for `send` to hold with the reason for that. With the disk away, a
+    /// recording is not looked for: it is kept back, as it would be with the round not opened.
     public func openRound(for waiting: [PendingReservation]) async -> RoundOpened<TVRound> {
         do {
             // A television that does not say its disk is sent to as one whose disk is there.
-            guard try await storage()?.mounted ?? true else {
+            let diskAway = try await storage().map { !$0.mounted } ?? false
+            guard !diskAway || waiting.contains(where: { $0.kind == .viewing }) else {
                 return .stopped(.cannotRecord(reason: Self.diskNotFound))
             }
             let listed = try await schedules()
             let there = waiting.filter { row in
-                listed.holding(row.request).map { !$0.fallsShort(of: row.request) } == true
+                guard !diskAway || row.kind == .viewing else { return false }
+                return listed.holding(row).map { !$0.fallsShort(of: row.request) } == true
             }
-            return .open(TVRound(listed: listed), alreadyThere: Set(there.map(\.id)))
+            return .open(TVRound(listed: listed, diskAway: diskAway), alreadyThere: Set(there.map(\.id)))
         } catch {
             return .stopped(Self.stop(for: error, afterSending: false) ?? .saysNothing)
         }
@@ -1417,11 +1448,14 @@ extension ScalarClient: QueueTarget {
 
     /// One waiting reservation, in this order, each request once:
     ///
+    ///  0. A recording in a round opened with the disk away is kept back, with nothing asked and nothing
+    ///     written on it (`RowSent.keptBack`), and the round goes on to the viewing reservations it opened for.
     ///  1. What a television is not sent is held with its reason, and nothing is asked: a reservation with
-    ///     no programme id, and a repeat that is not sent for its programme. So is a repeat whose programme
-    ///     the round's list has a recording of that falls short of it, once or on fewer days
-    ///     (`shortfall`): its create would be answered as held already, and what is held is less than it
-    ///     asks for.
+    ///     no programme id, and a repeat that is not sent for its programme -- for a viewing reservation, any
+    ///     repeat. So is a viewing reservation for an older television, which is sent a reservation by its
+    ///     times (`viewingNotYet`). So is a repeat whose programme the round's list has a recording of that
+    ///     falls short of it, once or on fewer days (`shortfall`): its create would be answered as held
+    ///     already, and what is held is less than it asks for.
     ///  2. The station, from the list of the reservation's kind of broadcast (`stations(for:in:)`): read
     ///     once in a round, and only for a kind that has a reservation to send. A station that is not in a
     ///     list that was read holds the row. A list that could not be read passes the row over, and is not
@@ -1430,10 +1464,13 @@ extension ScalarClient: QueueTarget {
     ///     as well: the consent was given to the reservations a sentence named, and the list may have
     ///     changed since. Rows named hold the reservation with the reason that names them, whatever their
     ///     type, and nothing is sent -- unless the reader consented and the reason on the row is the very
-    ///     reason this answer makes. An answer that cannot be read is never taken for nothing named.
+    ///     reason this answer makes. An answer that cannot be read is never taken for nothing named. Not
+    ///     asked for a viewing reservation, which records nothing: what a television would name for one has
+    ///     not been seen, and a sentence of recordings it would stop is no question to put about watching.
     ///  4. The create, then the list. Listed: made, with what the list shows it did beyond its own row
     ///     (`remark`). Answered and not listed: held, since an answer alone takes nothing out of the queue.
-    ///     Answered as held already (41222) and listed: already there, unless what is listed falls short
+    ///     Answered as held already (41222, and for a viewing reservation 41230, which a television answered
+    ///     the same reminder sent twice with) and listed: already there, unless what is listed falls short
     ///     of the repeat the reservation asks for, which holds it as in 1; not listed: held.
     ///     A code that turns the reservation down (`refusals`): held with its reason. Silence at the create
     ///     stops the round, and nothing is sent after it, the list included: the reservation may have been
@@ -1465,13 +1502,17 @@ extension ScalarClient: QueueTarget {
                      in round: TVRound) async -> (sent: RowSent, round: TVRound) {
         var round = round
         let request = waiting.request
+        let viewing = waiting.kind == .viewing
+        if round.diskAway, !viewing { return (.keptBack(.cannotRecord(reason: Self.diskNotFound)), round) }
         guard request.eventID != nil else { return (.refused(reason: Self.needsAProgramme), round) }
-        guard TVReservationBody.repeatType(for: request.repeatCode, start: request.start) != nil else {
+        guard let repeatType = TVReservationBody.repeatType(for: request.repeatCode, start: request.start),
+              !viewing || repeatType == "1" else {
             return (.refused(reason: Self.repeatNotTaken), round)
         }
+        if viewing, speaks["getScheduleList"] == "1.0" { return (.refused(reason: Self.viewingNotYet), round) }
         // Found by the round's list as it stands now, which a create earlier in the round may have read
         // again: the opening left such a row in the queue, and so does this.
-        if let reason = round.listed.holding(request).flatMap({ Self.shortfall(of: $0, for: request) }) {
+        if let reason = round.listed.holding(waiting).flatMap({ Self.shortfall(of: $0, for: request) }) {
             return (.refused(reason: reason), round)
         }
 
@@ -1490,13 +1531,13 @@ extension ScalarClient: QueueTarget {
         // now: so with no body there is no station of its own to send it on. Nothing was asked about the
         // reservation itself, whether the list was read for it or for one before it.
         guard let station = stations.first(where: { $0.serviceID == request.serviceID }),
-              let body = TVReservationBody(request, on: station) else {
+              let body = TVReservationBody(request, on: station, kind: waiting.kind) else {
             return (.refused(reason: Self.stationNotListed), round)
         }
 
         let named: [TVScheduleRow]
         do {
-            named = try await wouldPushOut(body)
+            named = viewing ? [] : try await wouldPushOut(body)
         } catch {
             return Self.unanswered(error, afterSending: false, round)
         }
@@ -1514,6 +1555,8 @@ extension ScalarClient: QueueTarget {
                 try await addSchedule(body)
             }
         } catch let error as ScalarError where error.failure == .alreadyThere {
+            saidThere = true
+        } catch ScalarError.rpc(_, _, Self.reminderThere, _) where viewing {
             saidThere = true
         } catch {
             if let reason = Self.refusal(in: error) { return Self.settled(.refused(reason: reason), round) }
@@ -1535,8 +1578,9 @@ extension ScalarClient: QueueTarget {
             }
             return Self.unanswered(error, afterSending: !saidThere, round)
         }
-        guard let made = round.listed.holding(request) else {
-            let reason = saidThere ? Self.saidThereNotListed : Self.acceptedNotListed
+        guard let made = round.listed.holding(waiting) else {
+            let reason = !saidThere ? Self.acceptedNotListed
+                : viewing ? Self.viewingSaidThereNotListed : Self.saidThereNotListed
             return Self.settled(.refused(reason: reason), round)
         }
         guard !saidThere else {

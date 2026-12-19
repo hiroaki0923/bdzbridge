@@ -108,23 +108,37 @@ public struct PendingReservation: Sendable, Equatable, Identifiable {
     public var problem: String?
     /// The device it waits for, settled when it is queued.
     public var target: DeviceSlot
+    /// A recording, or a viewing reservation (視聴予約), which only a television is sent. Settled when it is
+    /// queued; a row queued before a row said which is a recording, as everything queued then was.
+    public var kind: Reservation.Kind
 
-    /// One reservation per programme and device: the same programme queued twice for a device replaces the
-    /// first. The recorder's go by the programme alone, as they did before a reservation said which device it
-    /// waits for, so that one queued by an earlier version is found by the name it is kept under.
+    /// One reservation per programme, device and kind: the same programme queued twice for a device, to record
+    /// or to watch, replaces the first. The recorder's go by the programme alone, as they did before a
+    /// reservation said which device it waits for, so that one queued by an earlier version is found by the name
+    /// it is kept under; a television's recording by its device and the programme, as before a reservation said
+    /// whether it records. A viewing reservation says its kind besides, so that it waits beside a recording of
+    /// the same programme and neither replaces the other.
     public var id: String {
         let programme = "\(request.broadcastingType)/\(request.serviceID)/"
             + (request.eventID.map(String.init) ?? RecorderTime.format(request.start))
+        if kind == .viewing { return "\(target.rawValue)|\(kind.rawValue)|\(programme)" }
         return target == .recorder ? programme : "\(target.rawValue)|\(programme)"
     }
 
+    /// When the row is of no use any more, and is dropped unsent by the round that meets it (`PendingQueue`): a
+    /// recording's programme's end, and a viewing reservation's programme's start. A television takes a viewing
+    /// reservation off its list as its programme begins, and what it does with one sent after that has not been
+    /// seen: it might switch at once, lighting a panel nobody asked to light.
+    public var lapses: Date { kind == .viewing ? request.start : request.end }
+
     public init(request: ReservationRequest, serviceName: String, queuedAt: Date = Date(), problem: String? = nil,
-                target: DeviceSlot = .recorder) {
+                target: DeviceSlot = .recorder, kind: Reservation.Kind = .recording) {
         self.request = request
         self.serviceName = serviceName
         self.queuedAt = queuedAt
         self.problem = problem
         self.target = target
+        self.kind = kind
     }
 }
 

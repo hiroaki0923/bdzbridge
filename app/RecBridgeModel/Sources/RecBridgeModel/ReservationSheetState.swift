@@ -9,6 +9,10 @@ import RecorderKit
 /// It does not go through the guide, so it works for a reservation whose programme has dropped out of the eight
 /// days the recorder publishes, and for one that records by time only.
 ///
+/// A television's viewing reservation (視聴予約) is shown by that name, with its station, its start and its length,
+/// and deleted: nothing of how it records is said, having none, and no change is offered, having nothing to change
+/// (`TVDriver.whyNot(changing:)`).
+///
 /// A television's is shown, changed and deleted. What can be changed is its repeat, until its programme begins,
 /// to what its driver offers (`TVDriver.repeats(changing:)`): the sheet has no rule of its own, and offers nothing
 /// the change's door would turn away. A recorder's is offered the modes and the repeats its driver lists
@@ -67,6 +71,8 @@ public final class ReservationSheetState {
     /// (`RecorderDriver.whyNot(changing:)`): it is shown as values, and no change is offered.
     public var settled: Bool { RecorderDriver.whyNot(changing: reservation) != nil }
     public var onTelevision: Bool { reservation.device == .tv }
+    /// A viewing reservation: said by that name, its mode, its repeat and its marks left out.
+    public var isViewing: Bool { reservation.kind == .viewing }
 
     /// What a recorder's row can be given, as its driver offers them: the weekly one only on the programme's own
     /// weekday (`RecorderDriver.repeats(startingAt:)`).
@@ -143,6 +149,13 @@ public final class ReservationSheetState {
     /// programme, who made it, and how large it will be. What it says as the other sheets do is `SheetWords`.
     public static let sheetTitle = "予約"
     public static let followsLabel = "番組追従"
+
+    /// The title the sheet is shown under: a viewing reservation's own name, and 予約 for a recording.
+    public var title: String { isViewing ? SheetWords.viewingName : Self.sheetTitle }
+
+    /// The delete's button: a viewing reservation's own (`SheetWords.deleteViewingLabel`), and 予約を削除 for a
+    /// recording.
+    public var deleteLabel: String { isViewing ? SheetWords.deleteViewingLabel : SheetWords.deleteReservationLabel }
     public static let madeByLabel = "登録元"
     public static let sizeLabel = "録画サイズ"
 
@@ -161,7 +174,8 @@ public final class ReservationSheetState {
     /// Its title: what went wrong, what a change made added under the name of the device that holds the row, or
     /// the question before a delete.
     public var askTitle: String {
-        failure != nil ? "エラー" : said != nil ? "\(reservation.device.label)の予約" : "この予約を削除しますか？"
+        failure != nil ? "エラー" : said != nil ? "\(reservation.device.label)の予約"
+            : isViewing ? SheetWords.deleteViewingQuestion : "この予約を削除しますか？"
     }
 
     /// What it says under its title.

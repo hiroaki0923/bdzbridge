@@ -1,14 +1,14 @@
 import Foundation
 import RecorderKit
 
-/// The words the sheets of a programme, a reservation and a recording say alike, for each sheet to lay out: the
-/// labels of their rows, the headings of what is said of the programme, the line while a reservation is being
-/// recorded and the button that deletes one, the buttons of the question before a delete and of a report, and how a
-/// mode, a repeat and a reservation's repeat are worded. What only one sheet says is that sheet's state's. OK and
-/// キャンセル are also those of the screens' alerts and questions that have none of their own, and 削除する that of the
-/// question before one delete on the lists, on a programme's page and on the keyword conditions' list; 録画先 and
-/// ジャンル also head the recordings' menu that narrows (`RecordingsState`), and the form for a new keyword condition
-/// (`RecorderRuleSheetState`) says 録画モード, 録画先, ジャンル and キャンセル as well.
+/// The words the sheets of a programme, a reservation and a recording say alike, for each sheet to lay out: the labels
+/// of their rows, the headings of what is said of the programme, the line while a reservation is being recorded and the
+/// button that deletes one, a viewing reservation's name and its delete, the buttons of the question before a delete
+/// and of a report, and how a mode, a repeat and a reservation's repeat are worded. What only one sheet says is that
+/// sheet's state's. OK and キャンセル are also those of the screens' alerts and questions that have none of their own, and
+/// 削除する that of the question before one delete on the lists, on a programme's page and on the keyword conditions' list;
+/// 録画先 and ジャンル also head the recordings' menu that narrows (`RecordingsState`), and the form for a new keyword
+/// condition (`RecorderRuleSheetState`) says 録画モード, 録画先, ジャンル and キャンセル as well.
 public enum SheetWords {
     public static let station = "放送"
     public static let starts = "開始"
@@ -25,6 +25,12 @@ public enum SheetWords {
     /// Said in red while the reservation is being recorded.
     public static let recordingLine = "録画中です"
     public static let deleteReservationLabel = "予約を削除"
+
+    /// A viewing reservation (視聴予約) by its name, and its delete with the question before it: the programme's sheet
+    /// and the reservation's say it alike, and never 予約を削除, which deletes a recording.
+    public static let viewingName = "視聴予約"
+    public static let deleteViewingLabel = "視聴予約を削除"
+    public static let deleteViewingQuestion = "この視聴予約を削除しますか？"
 
     /// The buttons of the question before a delete, 削除する and キャンセル, and the one of a report, OK.
     public static let confirmDeleteLabel = "削除する"

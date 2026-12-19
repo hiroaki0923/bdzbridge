@@ -31,6 +31,17 @@ public struct Reservation: Equatable, Sendable, Identifiable {
     /// The television's row this was read from, for a television's: what a delete sends back as it was read, and
     /// what the reservation is found again by (`tvTarget`).
     public var tvRow: TVScheduleRow?
+    /// Whether it records the programme or switches the television to it as it begins. A recorder's are all
+    /// recordings; a television lists its viewing reservations among its recordings (`TVScheduleRow.reservation`).
+    public var kind: Kind = .recording
+
+    /// What a reservation does at its time: records the programme (録画予約), or switches the television to its
+    /// station as it begins (視聴予約), which only a television does. The spelling is written on what waits for a
+    /// device, as `DeviceSlot`'s is, so it is not to change.
+    public enum Kind: String, Sendable, Hashable, CaseIterable {
+        case recording
+        case viewing
+    }
 
     public var end: Date { start.addingTimeInterval(TimeInterval(durationSec)) }
     public var broadcastingName: String? { Codes.broadcasting(code: broadcastingType) }

@@ -69,6 +69,12 @@ public enum RowSent: Sendable, Equatable {
     /// written on it. `passedOver` is whether it is told as a row passed over is, or left unsaid as the rows
     /// after it are: the device says which, so that the queue reads no stop to settle a row.
     case stopped(SendingStop, passedOver: Bool)
+    /// Not to go in this round, for what stops the device from making a row of its kind: the row stays as it
+    /// was, with no reason written on it and counted nowhere, as a row behind a stop is, and the queue goes on
+    /// to the next, which may need nothing of what is wanting. What wanted it is the round's to say
+    /// (`PendingQueue.Outcome.stopped`). A television's recording while its disk is away, beside a viewing
+    /// reservation that needs none.
+    case keptBack(SendingStop)
 }
 
 /// Why a round ended before its rows did. The rows not yet sent stay as they were, with nothing written on

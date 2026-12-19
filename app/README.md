@@ -90,7 +90,10 @@
   its host (`AppModelTV` makes and drops them), so that neither device's silence, trouble or work is the
   other's. Sending what waits in the phone's queue for the television is the driver's too
   (`TVDriver.sendWhatWaits`): the host asks for it when the link says to, and keeps what it came to for the
-  strip, which says it after what the recorder's sending came to (`AppModel.queueReport`). So are the recordings
+  strip, which says it after what the recorder's sending came to (`AppModel.queueReport`). A viewing reservation
+  (視聴予約) of a programme not yet begun goes the same way, as a waiting row of its own kind
+  (`TVDriver.reserveToWatch`, `TVHost.reserveToWatch`), and the host keeps the television's viewing reservations
+  by programme apart from its recordings (`viewingByProgram`). So are the recordings
   on the television's USB disk (`TVRecordings.swift`: the list with its disk, whether the two add up, the wait for
   a list that may still be coming, protect, delete, each write going only after the list just read shows the same
   uri, start and title, and a play on the television, which goes through the steps of anything shown on it,
@@ -1906,10 +1909,12 @@ leaves on that line the sentence a create or a delete that met silence put there
 may have arrived.
 What a round saw of the disk is written into what the app knows of the television, both ways: away when the
 round stopped for want of it, and there again once a round got past the read it begins with. The settings
-read it from there, and while it is away and a reservation with no reason on it waits for the television,
-the strip says so as the last of its lines:
-録画用の USB HDD が見つからないため、テレビへの予約は送っていません. What the reservations tab says under
-what waits ends with the same sentence.
+read it from there, and while it is away and a recording reservation with no reason on it waits for the
+television, the strip says so as the last of its lines:
+録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません. What the reservations tab says under
+what waits ends with the same sentence. A viewing reservation needs no disk: a round with one waiting goes with
+the disk away, sending the viewing reservations and keeping the recordings back, and a viewing reservation
+waiting is not one the strip says the disk for.
 What became of the television's reservations is kept by its host and said on the strip after what the
 recorder's sending said, each sentence naming its device; closing the line takes both, and so does leaving
 the app. What each device's sendings say is added to what that device's half holds unread, no sentence twice

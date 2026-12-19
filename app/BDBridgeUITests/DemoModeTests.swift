@@ -463,8 +463,9 @@ final class DemoModeTests: XCTestCase {
     /// up -- a sheet hung on the television's section went by itself at the first press, as the section turned
     /// from one form to the other under it; registered with that number, its page says it is connected. Its
     /// own recording is on the reservations tab as the television's. A programme reserved on it from its sheet
-    /// is marked in the search and listed as the television's, its repeat changed, and deleted. Ended, the demo
-    /// takes the television with it, and started again it has none.
+    /// is marked in the search and listed as the television's, its repeat changed, and deleted; the same programme is
+    /// then reserved to watch from its sheet, asked first, said so there, and deleted. Ended, the demo takes the
+    /// television with it, and started again it has none.
     func testTheDemosTelevisionIsFoundReservedAndGoesWithTheDemo() {
         let app = launchWithoutARecorder()
         startTheDemo(app)
@@ -567,6 +568,45 @@ final class DemoModeTests: XCTestCase {
         delete.tap()
         XCTAssertTrue(opened(app, "予約").waitForNonExistence(timeout: 20), "the sheet did not close once deleted")
         XCTAssertTrue(row.waitForNonExistence(timeout: 20), "the reservation was still listed")
+
+        // The same programme reserved to watch on it from its sheet, asked first, said so there, and deleted.
+        app.tab(.search).tap()
+        let searchAgain = openTheSearch(app)
+        let clearIt = searchAgain.buttons.firstMatch
+        if clearIt.exists { clearIt.tap() }
+        searchAgain.typeText("みほん自然紀行\n")
+        XCTAssertTrue(ahead.waitForExistence(timeout: 20), "the search found nothing ahead the second time")
+        ahead.tap()
+        let reserveToWatch = app.buttons["視聴予約する"]
+        XCTAssertTrue(reserveToWatch.waitForExistence(timeout: 20), "a programme ahead offered no 視聴予約する")
+        XCTAssertFalse(app.buttons["テレビで見る"].exists, "テレビで見る was offered for a programme ahead")
+        reserveToWatch.tap()
+        let toWatch = app.alerts.buttons["予約する"]
+        XCTAssertTrue(toWatch.waitForExistence(timeout: 10), "視聴予約する asked nothing")
+        XCTAssertTrue(app.alerts.staticTexts["視聴予約しますか？"].exists, "視聴予約する asked something else")
+        toWatch.tap()
+        if !onAnIPad {
+            XCTAssertTrue(app.navigationBars["番組"].waitForNonExistence(timeout: 20),
+                          "the sheet did not close once made")
+            XCTAssertTrue(app.staticTexts.matching(labelContains("サンプル教育", "視聴予約")).firstMatch
+                .waitForExistence(timeout: 10), "the search did not mark the programme reserved to watch")
+            ahead.tap()
+        }
+        XCTAssertTrue(app.staticTexts["視聴予約済みです"].waitForExistence(timeout: 20), "the sheet did not say it was made")
+        XCTAssertFalse(reserveToWatch.exists, "視聴予約する was still offered once it was made")
+        app.buttons["視聴予約を削除"].tap()
+        let deleteToWatch = app.alerts.buttons["削除する"]
+        XCTAssertTrue(deleteToWatch.waitForExistence(timeout: 10), "視聴予約を削除 asked nothing")
+        deleteToWatch.tap()
+        if onAnIPad {
+            XCTAssertTrue(reserveToWatch.waitForExistence(timeout: 20),
+                          "the column did not offer it again once deleted")
+        } else {
+            XCTAssertTrue(app.navigationBars["番組"].waitForNonExistence(timeout: 20),
+                          "the sheet did not close once deleted")
+        }
+        if app.keyboards.firstMatch.exists { searchAgain.typeText("\n") }
+        clearTheSearchOnAnIPad(app)
 
         // Gone with the demo, and not there when it starts again.
         endTheDemo(app)

@@ -244,10 +244,10 @@ public struct ToldOnce: Codable, Sendable, Equatable {
         return NoScreenNotices(withdrawsNotYet: true, withdrawsQueue: queue)
     }
 
-    /// Whether a row is still to go to the device in `slot` by itself: one of its, with no reason on it,
-    /// whose programme is not over.
+    /// Whether a row is still to go to the device in `slot` by itself: one of its, with no reason on it, that
+    /// has not lapsed (`PendingReservation.lapses`).
     private static func waitsToGo(_ row: PendingReservation, to slot: DeviceSlot, now: Date) -> Bool {
-        row.target == slot && row.problem == nil && row.request.end >= now
+        row.target == slot && row.problem == nil && row.lapses >= now
     }
 
     /// The rows a notice of reservations not yet at a device names them by: the first by its title and its

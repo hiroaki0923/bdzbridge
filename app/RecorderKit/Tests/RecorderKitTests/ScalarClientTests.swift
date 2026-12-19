@@ -1799,7 +1799,9 @@ final class ScalarClientTests: XCTestCase {
             ("no \(field)", create.filter { $0.key != field })
         }
         changes += [
-            ("a mode among them", ["quality": "DR"]), ("a reminder", ["type": "reminder"]),
+            ("a mode among them", ["quality": "DR"]), ("another type", ["type": "watching"]),
+            ("a reminder with a repeat", ["type": "reminder", "repeatType": "d"]),
+            ("a reminder with a mode", ["type": "reminder", "quality": "DR"]),
             ("a station it does not receive", ["uri": Self.uri + "2"]),
             ("the start as the recorder spells one", ["startDateTime": "2026-11-01T21:00:00+09:00"]),
             ("the start with no offset", ["startDateTime": "2026-11-01T21:00:00"]),

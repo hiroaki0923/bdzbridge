@@ -90,8 +90,9 @@ public struct GuideRow: Sendable {
     public var title: String
     public var station: String
     /// The programme's mark (`GuideMark`): `予約` or `録画中` for a reservation the recorder or the television holds,
-    /// `送信待ち` for one waiting on this device to be sent, or nothing; `markIsRed` for one recording now, or a
-    /// waiting one the device refused.
+    /// `送信待ち` for one waiting on this device to be sent, `視聴予約` and `視聴・送信待ち` for a viewing reservation
+    /// held and waiting where no recording is, or nothing; `markIsRed` for one recording now, or a waiting one the
+    /// device refused.
     public var mark: String
     public var markIsRed: Bool
     public var genre: String

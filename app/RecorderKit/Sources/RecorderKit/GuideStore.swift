@@ -190,11 +190,12 @@ public actor GuideStore {
     /// never dropped, so `CREATE TABLE IF NOT EXISTS` gives one made by an earlier version nothing: they are
     /// added. A table made today gets them the same way, so that there is one path and every cache has been
     /// down it. An earlier version names the columns it knows, and goes on reading and writing a table that
-    /// has more. Each default is what a row from before the column was going to be: for the recorder, and to its
-    /// own disk, as nothing else could be asked for then.
+    /// has more. Each default is what a row from before the column was going to be: for the recorder, to its
+    /// own disk, and a recording, as nothing else could be asked for then.
     private static let columnsTheQueueHasGained = [
         (name: "target", declaration: "TEXT NOT NULL DEFAULT '\(DeviceSlot.recorder.rawValue)'"),
         (name: "destination", declaration: "TEXT NOT NULL DEFAULT '\(RecorderDisk.internalID)'"),
+        (name: "kind", declaration: "TEXT NOT NULL DEFAULT '\(Reservation.Kind.recording.rawValue)'"),
     ]
 
     private static func columnsTheQueueLacks(_ db: Sqlite) throws -> [(name: String, declaration: String)] {
@@ -730,12 +731,12 @@ public actor GuideStore {
         try db.run("""
         INSERT OR REPLACE INTO pending_reservations
           (id, title, start, duration_sec, repeat_code, bt, service_id, service_name, quality_code, event_id,
-           queued_at, problem, target, destination)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+           queued_at, problem, target, destination, kind)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, values(for: pending))
     }
 
-    /// Built a piece at a time: as one literal of fourteen mixed values the type checker gives up. The disk is
+    /// Built a piece at a time: as one literal of fifteen mixed values the type checker gives up. The disk is
     /// kept by the recorder's id as it will be sent, and by no name: the recorder records to the slot, not to a
     /// disk, and a name kept now could name a disk no longer in it when the row is sent.
     private func values(for pending: PendingReservation) -> [SqlValue] {
@@ -753,6 +754,7 @@ public actor GuideStore {
         out.append(SqlValue(pending.problem))
         out.append(.text(pending.target.rawValue))
         out.append(.text(r.destination))
+        out.append(.text(pending.kind.rawValue))
         return out
     }
 
@@ -771,10 +773,11 @@ public actor GuideStore {
                                              destination: row.string("destination"))
             let problem = row.string("problem")
             // The device is read as it is written: a name this version does not know is kept, and nothing
-            // here sends it.
+            // here sends it. A kind it does not know is read as a recording, as a row from before the kind was.
             return PendingReservation(request: request, serviceName: row.string("service_name"),
                                       queuedAt: queued, problem: problem.isEmpty ? nil : problem,
-                                      target: DeviceSlot(rawValue: row.string("target")))
+                                      target: DeviceSlot(rawValue: row.string("target")),
+                                      kind: Reservation.Kind(rawValue: row.string("kind")) ?? .recording)
         }
     }
 

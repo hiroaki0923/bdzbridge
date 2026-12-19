@@ -30,7 +30,7 @@ final class StripTests: XCTestCase {
             (.recorderGaveUp, "レコーダーの応答がありません", .reconnect),
             (.tvNeedsPairing, "テレビの登録が必要です", .registerTV),
             (.tvGaveUp, "テレビの応答がありません", .reconnectTV),
-            (.tvDiskAway, "録画用の USB HDD が見つからないため、テレビへの予約は送っていません", nil),
+            (.tvDiskAway, "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません", nil),
         ]
         for (line, says, offer) in lines {
             XCTAssertEqual(line.says, says, "\(line)")

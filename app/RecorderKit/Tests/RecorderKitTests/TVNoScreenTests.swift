@@ -222,20 +222,23 @@ final class TVNoScreenTests: XCTestCase {
 
     // MARK: - what it says
 
-    /// What the Shortcuts action is told of a run, every time and in the reader's words: what the queue says
-    /// of the round, naming the device it is handed, then what stands in the way of what still waits.
-    /// Nothing where nothing waited, or where another sending had taken what did. The television not
-    /// answering, at its MAC or at the round's opening; another television; the disk away, said after the
-    /// queue's sentence for a row dropped on the way; a registration wanted, none kept or one the television
-    /// no longer takes; silence at a create, said in its own sentence only where the queue has none for the
-    /// round cut short; answers that say nothing at the opening; a row passed over, which is the queue's to
-    /// say. Silence after a row was made or passed over is the queue's to say as well: the television had
-    /// answered that run, and is not said not to.
+    /// What the Shortcuts action is told of a run, every time and in the reader's words: what the queue says of the
+    /// round, naming the device it is handed, then what stands in the way of what still waits. Nothing where nothing
+    /// waited, or where another sending had taken what did. The television not answering, at its MAC or at the round's
+    /// opening; another television; the disk away, said after the queue's sentence for a row dropped on the way, a
+    /// viewing reservation begun among them, and after the one for a viewing reservation made with the disk away, which
+    /// keeps the recordings back; a registration wanted, none kept or one the television no longer takes; silence at a
+    /// create, said in its own sentence only where the queue has none for the round cut short; answers that say nothing
+    /// at the opening; a row passed over, which is the queue's to say. Silence after a row was made or passed over is
+    /// the queue's to say as well: the television had answered that run, and is not said not to.
     func testWhatARunSaysIsWhatTheQueueSaysAndThenWhatStandsInTheWay() async throws {
         let row = waiting("サンプル劇場", 50101), later = waiting("サンプル紀行", 50102, in: 3)
         let over = waiting("サンプル天気", 50103, in: -2)
+        var watching = waiting("サンプル映画", 50104, in: 4), begun = waiting("サンプル寄席", 50105, in: -0.25)
+        watching.kind = .viewing
+        begun.kind = .viewing
         let cutShort = "途中でテレビの応答がなくなったため、残りは次につながったときに送ります"
-        let theDisk = "録画用の USB HDD が見つからないため、テレビへの予約は送っていません"
+        let theDisk = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
         let notAnswering = "テレビが応答しないため送っていません。次にテレビにつながったときに送ります"
         let toRegister = "テレビへの登録が必要です。設定の「テレビ」から登録してください"
         let metSilence = "送信の途中でテレビの応答がなくなりました。届いている場合もあるため、"
@@ -255,6 +258,12 @@ final class TVNoScreenTests: XCTestCase {
             ("the disk away", await run([row]) { await $0.television.unmount() }, theDisk),
             ("a row over, then the disk away", await run([over, row]) { await $0.television.unmount() },
              "テレビ宛の「サンプル天気」は放送が終わっていたため、送らずに削除しました。" + theDisk),
+            ("a viewing reservation made with the disk away, a recording kept back",
+             await run([watching, row]) { await $0.television.unmount() },
+             "送信待ちだった「サンプル映画」をテレビに予約しました。" + theDisk),
+            ("a viewing reservation begun, then the disk away",
+             await run([begun, row]) { await $0.television.unmount() },
+             "テレビ宛の視聴予約「サンプル寄席」は放送が始まっていたため、送らずに削除しました。" + theDisk),
             ("no registration kept", await run([row], credentials: nil), toRegister),
             ("a cookie it no longer takes",
              await run([row], credentials: TVCredentials(clientID: "BDBridge:test", cookie: "run out")), toRegister),
@@ -484,7 +493,7 @@ final class TVNoScreenTests: XCTestCase {
         let morning = row("サンプル天気", 50103, at: 420)
         let disk = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv,
                                                              stopped: .cannotRecord(reason: ScalarClient.diskNotFound)))
-        let theDisk = "録画用の USB HDD が見つからないため、テレビへの予約は送っていません"
+        let theDisk = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
         let went = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv, sent: [morning]))
         let unread = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv, stopped: .saysNothing))
         let unregistered = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv, stopped: .needsPairing))
@@ -559,7 +568,7 @@ final class TVNoScreenTests: XCTestCase {
                         queue: "テレビへの登録が必要です。設定の「テレビ」から登録してください")
         let disk = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv,
                                                              stopped: .cannotRecord(reason: ScalarClient.diskNotFound)))
-        let theDisk = "録画用の USB HDD が見つからないため、テレビへの予約は送っていません"
+        let theDisk = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
 
         tell([asked, Run(name: "nothing waiting", sending: .nothingWaiting, waiting: [], withdrawsQueue: true)])
         tell([asked, Run(name: "a row passed over, with nothing of its own to say",

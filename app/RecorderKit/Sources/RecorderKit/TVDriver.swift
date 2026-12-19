@@ -469,8 +469,8 @@ public final class TVDriver: LinkDriver {
     /// It is sent on the link's client, read once the check has answered, as it was before the read went
     /// through the link, and not on the one `run` hands over, which was in hand as the check was asked. No
     /// way was found for the two to differ at one address -- a connect asked for while a check is out waits
-    /// for it and makes no client -- and the read is left as it was all the same. A reminder to watch is no
-    /// reservation and is left out (`TVScheduleRow.reservation`).
+    /// for it and makes no client -- and the read is left as it was all the same. A reminder to watch is read as
+    /// a viewing reservation (`TVScheduleRow.reservation`).
     private func readNow(_ link: DeviceLink, underALine: Bool) async -> [Reservation]? {
         let line = underALine ? Self.readingLine : nil
         let read = await link.run(line: line, evenIfRecent: link.checksAgain) { _ in
@@ -601,7 +601,8 @@ public final class TVDriver: LinkDriver {
     /// records in its one mode, so there is nothing else to change.
     public static let changesTheRepeatOnly = "テレビの予約なので、毎回録画だけを変えられます。"
 
-    /// Why a television's reservation cannot be changed now, or nil when it can. One made by its times, which
+    /// Why a television's reservation cannot be changed now, or nil when it can. A viewing reservation is not
+    /// changed at all: it is made once, and has nothing a change could send. One made by its times, which
     /// has no programme id, is not changed at all for now: a television sent a change of one by a script
     /// changed it in place, but none has been seen to take one through the app's own client. That is settled
     /// without the clock, and comes first. Then the programme has begun, by its start, whatever its status
@@ -609,6 +610,7 @@ public final class TVDriver: LinkDriver {
     /// reservation being recorded. For the door of `update`, which asks it of the row held and again of the
     /// row just read, and for the sheets, which offer no change the door would turn away.
     public nonisolated static func whyNot(changing reservation: Reservation, now: Date = Date()) -> String? {
+        if reservation.kind == .viewing { return viewingIsNotChanged }
         if reservation.eventID == nil { return changeByTimesNotYet }
         return reservation.start <= now ? changeBegun : nil
     }
@@ -750,7 +752,7 @@ public final class TVDriver: LinkDriver {
         let now = Date()
         let rows = ((try? await store.pendingReservations()) ?? []).filter { $0.target == ScalarClient.slot }
         guard PendingQueue.hasSomethingToSend(rows, for: ScalarClient.slot, now: now) else {
-            guard rows.contains(where: { $0.request.end < now }) else { return nil }
+            guard rows.contains(where: { $0.lapses < now }) else { return nil }
             return await flush(store, on: link)
         }
         return await link.underALine(Self.sendingLine) { _ -> PendingQueue.Outcome? in
@@ -803,17 +805,19 @@ public final class TVDriver: LinkDriver {
     /// the disk from there (`facts.storage`), and the attach that reads it may be a long way off in either
     /// direction -- the disk pulled out, or put back, under a television that stays connected.
     ///
-    /// A round that stopped for want of the disk leaves it away. One that got past its opening while it
-    /// was known as away leaves it there, with its sizes unknown until an attach reads them: a round
-    /// reads the disk before anything else, and a row is made, found there, turned down or passed over
-    /// only past that read. Any other round says nothing of the disk: one that asked the television
-    /// nothing, having only rows to hold or to drop, and one that stopped at its opening for something
-    /// else. A disk known as there is left as the attach read it, sizes and all.
+    /// A round that stopped for want of the disk, or kept its recordings back for it, leaves it away. One that
+    /// got past its opening while it was known as away leaves it there, with its sizes unknown until an attach
+    /// reads them: a round reads the disk before anything else, and a recording is made, found there, turned
+    /// down or passed over only past that read with the disk there. A viewing reservation says nothing of the
+    /// disk: one is sent with the disk away. Any other round says nothing of the disk: one that asked the
+    /// television nothing, having only rows to hold or to drop, and one that stopped at its opening for
+    /// something else. A disk known as there is left as the attach read it, sizes and all.
     private func noteTheDisk(seenBy round: PendingQueue.Outcome) {
         if case .cannotRecord? = round.stopped {
             facts.storage = TVStorage(mounted: false, freeMB: nil, totalMB: nil)
         } else if facts.storage?.mounted == false,
-                  !(round.sent + round.alreadyThere + round.refused + round.deferred).isEmpty {
+                  (round.sent + round.alreadyThere + round.refused + round.deferred)
+                    .contains(where: { $0.kind == .recording }) {
             facts.storage = TVStorage(mounted: true, freeMB: nil, totalMB: nil)
         }
     }
@@ -863,7 +867,7 @@ public final class TVDriver: LinkDriver {
                 .map { rows in rows.contains { $0.id == waiting.id } } ?? true
             let listed = await listing() ?? []
             let made = ByProgram.lists(waiting, in: listed)
-                || (!stillWaits && waiting.request.end >= Date() && inPlay())
+                || (!stillWaits && waiting.lapses >= Date() && inPlay())
             if stillWaits, let store = queue() {
                 try? await store.removePending(waiting.id)
                 await queueWritten()
@@ -905,6 +909,8 @@ public final class TVDriver: LinkDriver {
     /// Said of a reservation the television's list held already. Nothing was made, and what is held is the
     /// television's own: it is taken for there already unless it is known to be less than was asked.
     public static let foundThere = "テレビにはこの番組の予約がすでにありました。"
+    /// The same of a viewing reservation, which only a viewing reservation of the programme is taken for.
+    public static let foundThereToWatch = "テレビにはこの番組の視聴予約がすでにありました。"
     /// Said of a programme whose end has passed: it is neither made nor kept.
     public nonisolated static let programmeIsOver = "この番組は放送が終わっているため、予約していません。"
     /// Said when the reservation is no longer in the phone's queue and the television's list does not show
@@ -997,6 +1003,60 @@ public final class TVDriver: LinkDriver {
         return (await came(row, sent, from: store), sent.list)
     }
 
+    // MARK: - a viewing reservation
+
+    /// The line on screen while a viewing reservation the reader has just asked for is made.
+    public static let reservingToWatchLine = "テレビに視聴予約を送信中"
+    /// Said of a programme that has begun, or is over, when it is to be watched: a television takes a viewing
+    /// reservation off its list as its programme begins, so none is made for one begun.
+    public nonisolated static let watchingBegun = "放送が始まった番組は視聴予約できません。"
+    /// Said of a viewing reservation the reader asked to change: one is made for its programme once, and has
+    /// nothing to change.
+    public nonisolated static let viewingIsNotChanged = "視聴予約は変更できません。"
+
+    /// Why `program` cannot be reserved to watch on a television, or nil when it can: it has begun, by its start.
+    /// For `reserveToWatch`, which turns a programme away at its door by this very rule, and for the programme's
+    /// sheet, which offers 視聴予約する by it, where テレビで見る is offered for a programme on the air.
+    public nonisolated static func whyNot(watching program: GuideProgramRow, now: Date = Date()) -> String? {
+        program.start <= now ? watchingBegun : nil
+    }
+
+    /// Reserves `program` on the television to watch (視聴予約): at its start the television switches itself to
+    /// the station, and one in standby lights its own panel a minute or so before. Once, with no mode and no
+    /// disk: the row's request carries the television's mode, as a recording's does, and a viewing reservation's
+    /// create sends none (`TVReservationBody`). What it came to, and the television's list where one was read
+    /// afterwards, as `reserve` hands them back.
+    ///
+    /// By `reserve`'s road: the row is written to the phone's queue, of the viewing kind, and the queue is asked
+    /// to send that one row, under a line of its own. So the round's rules are this reservation's -- silence,
+    /// the list after the create, the reasons -- but for what a round does of a viewing reservation alone: it
+    /// asks nothing first of what it would stop from recording, it is sent with the disk away, and it is found
+    /// on the television by a reminder of its programme (`ScalarClient.send`).
+    ///
+    /// Turned away at the door, with nothing kept, nothing sent and no line, the sentence in the result: the
+    /// link gone; a programme that has begun (`whyNot(watching:)`); a kind of broadcast the tables do not know,
+    /// which no programme of the guide has, as a station the television does not list; and a queue that cannot be
+    /// opened or written to. A programme of the guide always has an id, so none is turned away for want of one;
+    /// a row with none would be held by the round (`ScalarClient.needsAProgramme`).
+    public func reserveToWatch(_ program: GuideProgramRow) async -> (reserved: Reserved, list: [Reservation]?) {
+        guard let link else { return (.notDone(Self.notConnected), nil) }
+        if let why = Self.whyNot(watching: program) { return (.notDone(why), nil) }
+        guard let request = ReservationRequest(program: program, quality: Self.recordsIn, repeating: "none") else {
+            return (.notDone(ScalarClient.stationNotListed), nil)
+        }
+        guard let store = link.owner?.cache else { return (.notDone(PendingQueue.noCache), nil) }
+        let queuedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        let row = PendingReservation(request: request, serviceName: program.serviceName, queuedAt: queuedAt,
+                                     target: ScalarClient.slot, kind: .viewing)
+        do {
+            try await store.queue(row)
+        } catch {
+            return (.notDone(PendingQueue.couldNotBeKept(error)), nil)
+        }
+        let sent = await sendOne(row, under: Self.reservingToWatchLine, on: link, from: store)
+        return (await came(row, sent, from: store), sent.list)
+    }
+
     /// What a round for one row, and the list read after it, hand back: nil for a round that never ran, and
     /// for a list that was not read.
     private typealias OneSent = (round: PendingQueue.Outcome?, list: [Reservation]?)
@@ -1067,11 +1127,14 @@ public final class TVDriver: LinkDriver {
         if has(round.sent) {
             return .made(saying: round.remarks.isEmpty ? nil : round.remarks.joined(separator: "。"))
         }
-        if has(round.alreadyThere) { return .made(saying: Self.foundThere) }
+        if has(round.alreadyThere) {
+            return .made(saying: row.kind == .viewing ? Self.foundThereToWatch : Self.foundThere)
+        }
         if let kept = (round.refused + round.held).first(where: { $0.id == row.id }), let reason = kept.problem {
             return ScalarClient.holdsForWhatItWouldStop(reason) ? .wouldStop(kept) : .waiting(kept, saying: reason)
         }
-        if has(round.expired) { return .notDone(Self.programmeIsOver) }
+        let lapsed = row.kind == .viewing ? Self.watchingBegun : Self.programmeIsOver
+        if has(round.expired) { return .notDone(lapsed) }
         if has(round.deferred) { return .waiting(row, saying: Self.waitsUnanswered) }
         switch round.stopped {
         case .silent(afterSending: true)?: return .waiting(row, saying: Self.createMetSilence)
@@ -1081,10 +1144,10 @@ public final class TVDriver: LinkDriver {
         case .saysNothing?, .notKnownThere?: return .waiting(row, saying: Self.waitsUnanswered)
         case nil: break
         }
-        if let held = list?.compactMap(\.tvRow).holding(row.request) {
+        if let held = list?.compactMap(\.tvRow).holding(row) {
             return ScalarClient.shortfall(of: held, for: row.request).map { .notDone($0) } ?? .made(saying: nil)
         }
-        return .notDone(row.request.end < now ? Self.programmeIsOver : Self.couldNotBeConfirmed)
+        return .notDone(row.lapses < now ? lapsed : Self.couldNotBeConfirmed)
     }
 
     /// What one row sent because the reader asked for that reservation came to, which is how reserving a
@@ -1252,7 +1315,8 @@ public final class TVDriver: LinkDriver {
             }
             return .waiting(waits, saying: Self.createMetSilence)
         }
-        let diskIsAway = facts.storage?.mounted == false
+        // A viewing reservation needs no disk: one left with the disk away was left for answers that said nothing.
+        let diskIsAway = facts.storage?.mounted == false && waits.kind == .recording
         return .waiting(waits, saying: diskIsAway ? Self.waitsForTheDisk : Self.waitsUnanswered)
     }
 
