@@ -2,7 +2,7 @@
 
 Sony BRAVIA が LAN 内に公開している API のうち、本プロジェクトで使う範囲で、テレビが何にどう答えるかをまとめる。ソニー非公式。相互運用のために観察した振る舞いで、機種や年式で差がある可能性がある。
 
-いまあるのは、テレビに映すもの（局の切り替え、録画の再生、視聴予約）だけである。録画予約、録画の一覧、版の違い（古い機種のエラー 12 と 14）、リモコンのキー、登録の手順は、まだ設計メモの [`design/reservations.md`](design/reservations.md)、[`design/recordings.md`](design/recordings.md)、[`design/screens.md`](design/screens.md) の「リモコン」、[`design/link.md`](design/link.md) にある。
+いまあるのは、テレビに映すもの（局の切り替え、録画の再生、視聴予約）だけである。録画予約、録画の一覧、版の違い（古い機種のエラー 12 と 14）、リモコンのキーは、まだ設計メモの [`design/reservations.md`](design/reservations.md)、[`design/recordings.md`](design/recordings.md)、[`design/screens.md`](design/screens.md) の「リモコン」、[`design/link.md`](design/link.md) にある。
 
 確認機種は BRAVIA XRJ-65X95K（2022 年、USB HDD を接続）。この文書の実測は、断りのないかぎり 2026-12-19 にこの 1 台で、アプリと同じ送り方（`LiveTVTests`）で測ったもの。
 
@@ -10,7 +10,7 @@ Sony BRAVIA が LAN 内に公開している API のうち、本プロジェク�
 
 - `POST http://<テレビ>/sony/<サービス>` に JSON を送る。本文は `{"method": …, "id": 1, "params": […], "version": …}`。
 - この文書の呼び出しは、どれも PIN で登録したときの Cookie（`auth=…`）が要る。
-- 受け付けた答えは `{"result": […]}`、断った答えは `{"error": [<番号>, <文>]}`。HTTP の状態はどちらも 200 で、HTTP の状態で断るのは登録が無いとき（401、403）だけ。
+- 受け付けた答えは `{"result": […]}`、断った答えは `{"error": [<番号>, <文>]}`。HTTP の状態はどちらも 200 で、この文書の呼び出しでは、HTTP の状態で断るのは登録が無いとき（401、403）だけ。リモコンのキーを送る IRCC は、送り先のパスの綴り（`/sony/ircc` と `/sony/IRCC`）がテレビによって違い、合わない方には 404 を返す（[`design/screens.md`](design/screens.md) の「テレビのキー」）。
 
 ## エラーの番号
 
