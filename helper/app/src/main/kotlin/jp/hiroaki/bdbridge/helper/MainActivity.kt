@@ -184,6 +184,12 @@ class MainActivity : Activity() {
         lines.add("版 ${BuildConfig.VERSION_NAME}、ポート ${Helper.PORT}")
         lines.add(if (granted) "番組表の読み取り: 許可されています" else "番組表の読み取り: まだ許可されていません")
         if (!Helper.tunerInstalled(this)) lines.add("このテレビにはチューナーのアプリが見つかりません")
+        when (Helper.standby(this).reachable) {
+            false -> lines.add("注意: 低電力待機が有効です。テレビの電源を切ると番組表を配れません" +
+                "（パソコンから adb shell settings put global low_power_standby_enabled 0）")
+            null -> lines.add("低電力待機が有効です。電源を切ったあとも番組表を配れるかは、このテレビでは分かりません")
+            true -> {}
+        }
         val states = snapshots.typeStates()
         if (states.isEmpty()) {
             lines.add(if (snapshots.building) "番組表の写しを作っています" else if (granted) "番組表の写しはまだありません" else "")

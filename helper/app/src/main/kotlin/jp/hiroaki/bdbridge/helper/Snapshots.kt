@@ -72,8 +72,16 @@ class Snapshots(private val dir: File, private val resolver: ContentResolver) {
     /** Called from the content observer: the tuner wrote something. */
     fun noteChange(now: Long = System.currentTimeMillis()) = freshness.noteChange(now)
 
-    /** True when the copies are to be made again (Freshness). */
-    fun isDue(now: Long = System.currentTimeMillis()): Boolean = freshness.isDue(now, hasCopy = hasAnyCopy)
+    /**
+     * Whether the copies kept were made by another version of the helper: one that read the store otherwise (a tuner
+     * it did not take, a column it did not read). They are served until the copy made again replaces them, which
+     * follows at once instead of after the store's next change, up to an hour later.
+     */
+    @Volatile private var madeByAnotherVersion = false
+
+    /** True when the copies are to be made again (Freshness), or were made by another version of the helper. */
+    fun isDue(now: Long = System.currentTimeMillis()): Boolean =
+        (madeByAnotherVersion && !freshness.building) || freshness.isDue(now, hasCopy = hasAnyCopy)
 
     fun rebuild(now: Long = System.currentTimeMillis()) {
         if (!freshness.begin()) return
@@ -132,6 +140,7 @@ class Snapshots(private val dir: File, private val resolver: ContentResolver) {
                 lastBuildError = null
                 storeRows = rows
                 lastBuildMs = System.currentTimeMillis() - started
+                madeByAnotherVersion = false
                 save()
             }
             done = true
@@ -210,6 +219,7 @@ class Snapshots(private val dir: File, private val resolver: ContentResolver) {
             for (bt in l.keys()) logosEtag[bt] = l.getString(bt)
             freshness.lastWrite = if (o.isNull("tunerLastWrite")) null else o.getLong("tunerLastWrite")
             storeRows = o.optJSONObject("storeRows")?.let(StoreRows::fromJson)
+            madeByAnotherVersion = o.optInt("madeBy", -1) != BuildConfig.VERSION_CODE
         } catch (e: Exception) {
             Log.w(TAG, "state: $e")
             types.clear()
@@ -224,6 +234,7 @@ class Snapshots(private val dir: File, private val resolver: ContentResolver) {
         val o = JSONObject().put("types", t).put("channelsEtag", channelsEtag ?: JSONObject.NULL).put("logosEtag", l)
             .put("tunerLastWrite", freshness.lastWrite ?: JSONObject.NULL)
             .put("storeRows", storeRows?.toJson() ?: JSONObject.NULL)
+            .put("madeBy", BuildConfig.VERSION_CODE)
         writeAtomic(stateFile, o.toString().toByteArray())
     }
 

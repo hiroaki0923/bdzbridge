@@ -42,7 +42,7 @@ class Devices(private val file: File) {
     @Synchronized fun showCode(now: Long = System.currentTimeMillis()): String? {
         if (now < lockedUntil) return null
         if (code == null || now >= codeExpiresAt) {
-            code = String.format("%06d", random.nextInt(1_000_000))
+            code = String.format(java.util.Locale.ROOT, "%06d", random.nextInt(1_000_000))
             codeExpiresAt = now + CODE_LIFETIME_MS
         }
         return code

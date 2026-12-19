@@ -3,6 +3,7 @@ package jp.hiroaki.bdbridge.helper
 import android.content.ContentResolver
 import android.database.Cursor
 import android.net.Uri
+import android.os.Build
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -73,8 +74,8 @@ object TvGuide {
         cr.read(CHANNELS, projection).use { c ->
             while (c.moveToNext()) {
                 rows++
-                if (c.getString(1) != Tuner.PACKAGE) continue
-                val bt = Tuner.typeOf(c.getString(2)) ?: continue
+                val bt = Tuner.typeOfChannel(c.getString(1), c.getString(2), if (c.isNull(5)) null else c.getInt(5))
+                    ?: continue
                 out.add(Channel(
                     id = c.getLong(0), bt = bt,
                     sid = c.getInt(7), onid = c.getInt(5), tsid = c.getInt(6),
@@ -95,14 +96,22 @@ object TvGuide {
         val projection = arrayOf("channel_id", "title", "start_time_utc_millis", "end_time_utc_millis",
             "short_description", "long_description", "broadcast_genre", "canonical_genre", "content_rating",
             "video_width", "video_height", "internal_provider_flag1", "internal_provider_flag2",
-            "internal_provider_flag3", "internal_provider_flag4", "internal_provider_data", "recording_prohibited")
+            "internal_provider_flag3", "internal_provider_flag4", "internal_provider_data", "recording_prohibited") +
+            // Android 12 added the event ID to the store's own columns. The X95K's tuner keeps it in flag3; the 2026
+            // tuner (Tuner.JP_TUNER_PACKAGE) leaves flag3 empty, and is read here for where it puts it instead.
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) arrayOf("event_id") else emptyArray())
+        val eventColumn = if (projection.size > 17) 17 else -1
         cr.read(PROGRAMS, projection).use { c ->
             while (c.moveToNext()) {
                 rows++
                 val channel = byId[c.getLong(0)] ?: continue
                 val row = JSONObject()
                 row.put("sid", channel.sid)
-                if (!c.isNull(13)) row.put("eid", c.getLong(13))
+                if (!c.isNull(13)) {
+                    row.put("eid", c.getLong(13))
+                } else if (eventColumn >= 0 && !c.isNull(eventColumn) && c.getLong(eventColumn) > 0) {
+                    row.put("eid", c.getLong(eventColumn))
+                }
                 row.put("startMs", c.getLong(2))
                 row.put("endMs", c.getLong(3))
                 row.put("title", c.getString(1) ?: JSONObject.NULL)

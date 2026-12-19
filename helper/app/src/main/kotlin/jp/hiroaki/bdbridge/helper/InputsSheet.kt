@@ -56,6 +56,10 @@ internal fun typeLabel(bt: String) = when (bt) {
 private fun takenAs(id: String): String? =
     if (id.substringBefore('/') == Tuner.PACKAGE) Tuner.typeOf(id) else null
 
+/** Whether the helper takes an input's channels by their network IDs (Tuner.JP_TUNER_PACKAGE). */
+private fun takenByNetwork(id: String): Boolean =
+    id.substringBefore('/') == Tuner.JP_TUNER_PACKAGE && Tuner.typeOf(id) == null
+
 /**
  * A row for each input the platform lists or the store has channels of: the inputs the helper takes first, in the
  * order of their types, then the television's own apps, then the rest.
@@ -67,7 +71,7 @@ private fun Context.inputRows(listed: List<TunerInput>?, counted: Map<String, In
         counted?.keys?.let { addAll(it) }
     }
     val order = compareBy<String>(
-        { takenAs(it)?.let { bt -> Tuner.TYPES.indexOf(bt) } ?: Tuner.TYPES.size },
+        { takenAs(it)?.let { bt -> Tuner.TYPES.indexOf(bt) } ?: if (takenByNetwork(it)) 0 else Tuner.TYPES.size },
         { if (byId[it]?.preinstalled == true) 0 else 1 },
         { it })
     return ids.sortedWith(order).map { inputRow(it, byId[it], counted?.get(it), listed != null) }
@@ -76,7 +80,11 @@ private fun Context.inputRows(listed: List<TunerInput>?, counted: Map<String, In
 private fun Context.inputRow(id: String, input: TunerInput?, rows: InputRows?, platformListed: Boolean): View {
     val taken = takenAs(id)
     val first = StringBuilder(
-        if (taken != null) "番組表に使っています（入力の名前から ${typeLabel(taken)}）" else "番組表には使っていません")
+        when {
+            taken != null -> "番組表に使っています（入力の名前から ${typeLabel(taken)}）"
+            takenByNetwork(id) -> "番組表に使っています（種別は局のネットワーク ID から）"
+            else -> "番組表には使っていません"
+        })
     when {
         input != null -> first.append(if (input.preinstalled) "。テレビに初めから入っているアプリです" else "。あとから入れたアプリです")
         platformListed -> first.append("。入力の一覧にはありません")

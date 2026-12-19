@@ -65,6 +65,10 @@ class Api(private val context: Context) {
             .put("features", JSONArray())
             .put("listingsPermission", Helper.hasListingsPermission(context))
             .put("tunerInstalled", Helper.tunerInstalled(context))
+            .put("lowPowerStandby", Helper.standby(context).let { lps ->
+                JSONObject().put("enabled", lps.enabled ?: JSONObject.NULL).put("exempt", lps.exempt ?: JSONObject.NULL)
+                    .put("reachableInStandby", lps.reachable ?: JSONObject.NULL)
+            })
             .put("now", System.currentTimeMillis())
             .put("timeZone", TimeZone.getDefault().id)
             .put("bootedAt", System.currentTimeMillis() - SystemClock.elapsedRealtime())

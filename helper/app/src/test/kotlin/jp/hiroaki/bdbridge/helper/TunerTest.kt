@@ -62,4 +62,31 @@ class TunerTest {
             assertNull("0x%04X".format(onid), Tuner.typeOfNetwork(onid))
         }
     }
+
+    private val jpTuner = "com.sony.dtv.tvinput.jptuner"
+    private val jpInput = "$jpTuner/.tis.JpTvInputService/HW0"
+
+    @Test
+    fun theX95KsTunerStillGoesByTheInputsNameAlone() {
+        assertEquals("bs", Tuner.typeOfChannel(tuner, "$tuner/.JpBsTunerInputService", 0x7FE0))
+        assertNull(Tuner.typeOfChannel(tuner, "$tuner/.SomeOtherInputService", 0x0004))
+    }
+
+    @Test
+    fun the2026TunersOneInputIsTypedByNetworkId() {
+        // K-55XR70M2: one input writes every type (measured 2026-12-09).
+        assertEquals("td", Tuner.typeOfChannel(jpTuner, jpInput, 0x7FE0))
+        assertEquals("bs", Tuner.typeOfChannel(jpTuner, jpInput, 0x0004))
+        assertEquals("cs", Tuner.typeOfChannel(jpTuner, jpInput, 0x0006))
+        assertEquals("bs4k", Tuner.typeOfChannel(jpTuner, jpInput, 0x000B))
+        assertEquals("cs4k", Tuner.typeOfChannel(jpTuner, jpInput, 0x000C))
+        assertNull(Tuner.typeOfChannel(jpTuner, jpInput, null))
+        assertNull(Tuner.typeOfChannel(jpTuner, jpInput, 0x0001))
+    }
+
+    @Test
+    fun otherPackagesAreNotTaken() {
+        assertNull(Tuner.typeOfChannel("com.example.streaming", "com.example.streaming/.X", 0x0004))
+        assertNull(Tuner.typeOfChannel(null, jpInput, 0x0004))
+    }
 }
