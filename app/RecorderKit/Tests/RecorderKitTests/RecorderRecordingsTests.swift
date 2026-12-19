@@ -198,6 +198,26 @@ final class RecorderRecordingsTests: XCTestCase {
                       "the seconds said, \(waited), are not those waited: the play took \(took)")
     }
 
+    /// A recording of the television's is not the recorder's to play, pause or stop: its uri sent as a number would
+    /// reach whatever the recorder holds under it, or what is on the screen. Turned away at the door, with nothing
+    /// sent and no line, the result saying why.
+    func testATelevisionsRecordingIsNotPlayedByTheRecorder() async throws {
+        let (world, driver, recorder) = try await Self.playing([
+            "X_PlayControlTitle": [Stub.soap("X_PlayControlTitle")],
+        ])
+        var title = try await Self.titles().idle
+        title.device = .tv
+        world.problem = "前の操作の失敗"
+
+        for operation in ["play", "pause", "stop"] {
+            expectEqual(await driver.play(title, operation), .notDone(RecorderDriver.notTheRecordersRecording),
+                        operation)
+        }
+
+        expectEqual(await recorder.actions, [])
+        XCTAssertEqual(world.problem, "前の操作の失敗")
+    }
+
     /// A recorder that is on plays at once, and nothing about power is sent or asked: that is the usual case.
     func testPlayingOnARecorderThatIsOnSendsOnlyThePlay() async throws {
         let (world, driver, recorder) = try await Self.playing([

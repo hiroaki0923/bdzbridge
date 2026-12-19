@@ -125,7 +125,8 @@ extension AppModel {
             findRecorder: { _, _ in nil },
             findTelevision: { mac, hosts in
                 await TVDiscovery.find(mac: mac, among: hosts, transport: URLSessionTransport.withoutCookies())
-            })
+            },
+            pauseBetweenLooks: surroundings.pauseBetweenLooks)
     }
 
     /// How requests reach a television at `host`: the surroundings' way outside the demo; in it, the demo's

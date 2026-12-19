@@ -1731,8 +1731,8 @@ func deleteARecording(_ model: AppModel, _ title: RecordedTitle) async -> Bool {
     noted(await model.delete(title), of: model)
 }
 
-/// A recording played, paused or stopped on the television the recorder is attached to, as its sheet asks for
-/// it: `operation` is the recorder's own word for it (`play`, `pause`, `stop`).
+/// A recording played, paused or stopped, as its sheet asks for it, on the television the recorder is attached to
+/// or on the television that holds it: `operation` is `play`, `pause`, `resume` or `stop` (`AppModel.play`).
 @MainActor
 func playARecording(_ model: AppModel, _ title: RecordedTitle, _ operation: String) async {
     _ = noted(await model.play(title, operation), of: model)
@@ -1754,6 +1754,17 @@ func addACondition(_ model: AppModel, _ request: RecorderRuleRequest) async -> B
 @MainActor
 func removeACondition(_ model: AppModel, _ rule: RecorderRule) async -> Bool {
     noted(await model.removeRecorderRule(rule), of: model)
+}
+
+/// Whether `pressed` was taken, with why not noted for `whyNotJustNow`, as `noted` does of a write: a play is
+/// answered as a key is, its sheet asking on a television in standby.
+@MainActor
+private func noted(_ pressed: Pressed, of model: AppModel) -> Bool {
+    switch pressed {
+    case .pressed, .switchedOn: return noted(Altered.done(saying: nil), of: model)
+    case .inStandby, .notListed: return noted(Altered.notDone("\(pressed)"), of: model)
+    case .notDone(let why): return noted(Altered.notDone(why), of: model)
+    }
 }
 
 /// Whether `altered` was done, with why not noted for `whyNotJustNow`.

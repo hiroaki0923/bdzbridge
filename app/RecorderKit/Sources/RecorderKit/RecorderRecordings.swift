@@ -427,6 +427,10 @@ extension RecorderDriver {
     public nonisolated static let instructionMayHaveArrived = "指示の途中でレコーダーの応答がなくなりました。"
         + "届いている場合もあるため、送り直していません。テレビの画面で確かめてください。"
 
+    /// Said where a recording that is not the recorder's was handed to the recorder to play: nothing was sent. No
+    /// screen hands one over, each going to the device that holds the row (`AppModel.play`).
+    public nonisolated static let notTheRecordersRecording = "この録画はレコーダーの録画ではないため、レコーダーには何も送っていません。"
+
     /// Playback happens on the television the recorder is attached to, not here. `operation` is the recorder's own
     /// word: `play`, `pause` or `stop`; `pause` toggles, so the same call resumes.
     ///
@@ -456,8 +460,13 @@ extension RecorderDriver {
     ///
     /// A play, a pause or a stop the recorder took says that it is on, which a key of the remote pressed soon
     /// after goes by (`heardOn`).
+    ///
+    /// A recording that is not the recorder's is refused before anything else, with nothing sent and no line: its
+    /// id sent as a number would play whatever the recorder holds under it, and a pause or a stop would reach what
+    /// the recorder is showing. It is its own device's to play (`TVDriver.play`).
     @discardableResult
     public func play(_ title: RecordedTitle, _ operation: String) async -> Altered {
+        guard title.device == .recorder else { return .notDone(Self.notTheRecordersRecording) }
         guard let link else { return .notDone(Self.notConnected) }
         if operation == "play", let why = Self.whyNot(playing: title, usb: link.session.usbDisk) {
             return .notDone(why)

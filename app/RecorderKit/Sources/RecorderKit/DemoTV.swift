@@ -549,6 +549,12 @@ public actor DemoTV: HTTPTransport {
             guard let cookie, cookies.contains(cookie) else { return HTTPResponse(statusCode: 403) }
             guard Self.asks(request, object, of: "avContent", version: "1.0") else { return unknown(method, id) }
             return deleteRecording(object, id)
+        case "setPlayContent":
+            // A play with a cookie it does not take has not been sent to a real one: refused as the other writes
+            // are is taken, not seen.
+            guard let cookie, cookies.contains(cookie) else { return HTTPResponse(statusCode: 403) }
+            guard Self.asks(request, object, of: "avContent", version: "1.0") else { return unknown(method, id) }
+            return play(object, id)
         case "getConflictScheduleList":
             guard let cookie, cookies.contains(cookie) else { return HTTPResponse(statusCode: 403) }
             guard Self.asks(request, object, of: "recording", version: "1.0") else { return unknown(method, id) }
@@ -589,7 +595,7 @@ public actor DemoTV: HTTPTransport {
         "recording": [("getRecordingStatus", "1.0"), ("getConflictScheduleList", "1.0"), ("getScheduleList", "1.1"),
                       ("deleteSchedule", "1.1"), ("addSchedule", "1.1"), ("addSchedule", "1.2")],
         "avContent": [("deleteContent", "1.0"), ("setDeleteProtection", "1.0"), ("getContentCount", "1.0"),
-                      ("getContentList", "1.5")],
+                      ("getContentList", "1.5"), ("setPlayContent", "1.0")],
         "accessControl": [("actRegister", "1.0")],
     ]
 
@@ -747,6 +753,21 @@ public actor DemoTV: HTTPTransport {
             recordings.remove(at: index)
             return json(["result": [Any](), "id": id])
         }
+    }
+
+    /// Plays a recording on its disk, for `{uri}` and nothing else, and gives nothing back; the recording is
+    /// listed as played from then on. In standby it answers 40005 and plays nothing, as a real one answered and
+    /// stayed dark. A real one was seen to take a play of a recording it held that had ended, and nothing else of a
+    /// recording: so a uri it does not hold, a row being recorded and a disk that is away are each answered with the
+    /// invented error. It shows nothing, and takes no keys of what it plays: a pause or a stop is any key's.
+    private func play(_ object: [String: Any], _ id: Int) -> HTTPResponse {
+        guard power == "active" else { return json(["error": [40005, "display off"], "id": id]) }
+        guard let sent = Self.parameter(of: object), Set(sent.keys) == ["uri"], let uri = sent["uri"] as? String,
+              mounted, let index = recordings.firstIndex(where: { $0.uri == uri }), !recordings[index].recording else {
+            return refused(id)
+        }
+        recordings[index].played = true
+        return json(["result": [Any](), "id": id])
     }
 
     /// What a create and the question before it both say of a reservation. The title has to be there and is

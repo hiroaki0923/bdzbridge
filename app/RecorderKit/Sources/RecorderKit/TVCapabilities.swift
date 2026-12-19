@@ -141,7 +141,7 @@ public struct TVCapabilities: Sendable, Equatable {
     public static let methodsSent: Set<String> = [
         "getPowerStatus", "getInterfaceInformation", "getSystemSupportedFunction", "getStorageList",
         "getScheduleList", "addSchedule", "deleteSchedule", "getConflictScheduleList", "getRecordingStatus",
-        "getContentList", "getContentCount", "setDeleteProtection", "deleteContent", "actRegister",
+        "getContentList", "getContentCount", "setDeleteProtection", "deleteContent", "setPlayContent", "actRegister",
         "getRemoteControllerInfo",
     ]
 

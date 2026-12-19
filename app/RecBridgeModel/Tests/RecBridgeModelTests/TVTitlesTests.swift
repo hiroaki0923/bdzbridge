@@ -263,6 +263,281 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertTrue(AppModel.deleteMessage(tv).hasSuffix("\nテレビから削除され、元に戻せません。"))
     }
 
+    // MARK: - one played on the television
+
+    /// A television's row is played on the television from its sheet, held while the play is out: nothing goes to
+    /// the recorder, nothing is said of a play taken, the row reads as played as the television marks it, and the
+    /// list is not read again for it. A recorder's row is played by the recorder, and the television is sent
+    /// nothing.
+    func testEachRowIsPlayedOnItsOwnDevice() async throws {
+        let home = try await atHome()
+        let model = home.model
+        await home.television.turn("active")
+        let row = try tvRow(model)
+        XCTAssertEqual(row.watchState, .unwatched)
+        let sheet = TitleSheetState(title: row, model: model)
+        await sheet.opened()
+        let disk = await home.television.calls.filter { $0.hasPrefix("getStorageList") }.count
+        let recorder = await home.recorder.asked
+
+        sheet.play("play")
+        XCTAssertTrue(sheet.holdsPlayback, "the playback was not held while the play was out")
+        try await until("the play never came back") { !sheet.asking }
+        XCTAssertFalse(sheet.isAsking, "something was said of a play taken: \(sheet.failure ?? "the question")")
+        expectEqual(await home.television.recordings.map(\.played), [true, false])
+        XCTAssertEqual(try tvRow(model).watchState, .watched, "the row was not kept as played")
+        XCTAssertEqual(sheet.viewing, "視聴済み")
+        expectEqual(await home.television.calls.filter { $0.hasPrefix("getStorageList") }.count, disk,
+                    "the list was read again for a play")
+        expectEqual(await home.recorder.asked("X_PlayControlTitle", since: recorder), 0, "the recorder was told")
+
+        let calls = await home.television.calls.count
+        let title = try XCTUnwrap(model.titles.first { !$0.recording && model.whyNot(playing: $0) == nil })
+        let played = await model.play(title, "play")
+        XCTAssertEqual(played, .pressed, model.problem(for: .recorder) ?? "no reason given")
+        expectEqual(await home.recorder.asked("X_PlayControlTitle", since: recorder), 1)
+        expectEqual(await home.television.calls.count, calls, "the television was told")
+    }
+
+    /// A television's row being recorded is held at 再生, in the television driver's words.
+    func testARowBeingRecordedIsNotPlayed() async throws {
+        let home = try await atHome([Self.recording(1, recording: true)])
+        let sheet = TitleSheetState(title: try tvRow(home.model), model: home.model)
+        XCTAssertEqual(sheet.whyNotPlayed, TVDriver.notPlayedWhileRecording)
+        XCTAssertEqual(sheet.playbackNote, TVDriver.notPlayedWhileRecording)
+    }
+
+    /// A television in standby is sent no play: the sheet asks whether to switch it on, in its own words, with 電源を
+    /// 入れる and キャンセル, and a キャンセル sends nothing. The yes switches it on by its power key, and plays the
+    /// recording once it says it is on; the row then reads as played. 一時停止 / 再開 and 停止 are faint while the
+    /// television is known to be in standby -- from the power read quietly as the sheet opens, and from a play it
+    /// turned away -- and 再生 is not.
+    func testATelevisionInStandbyIsAskedFirstAndTheYesSwitchesItOn() async throws {
+        let home = try await atHome()
+        home.bench.letTheLooksGo()
+        let model = home.model
+        let sheet = TitleSheetState(title: try tvRow(model), model: model)
+        await sheet.opened()
+        XCTAssertTrue(sheet.holdsPauseAndStop, "the pause and the stop were pressable on a television in standby")
+        XCTAssertFalse(sheet.holdsPlayback, "再生 was held on a television in standby")
+
+        sheet.play("play")
+        try await until("the play never came back") { !sheet.asking }
+        XCTAssertTrue(sheet.isAsking && sheet.asksBeforeSwitchingOn, "the sheet did not ask")
+        XCTAssertFalse(sheet.asksBeforeDeleting)
+        XCTAssertEqual(sheet.askTitle, "テレビの電源を入れて再生しますか？")
+        XCTAssertEqual(sheet.askMessage, "")
+        XCTAssertEqual(TitleSheetState.switchOnLabel, "電源を入れる")
+        XCTAssertTrue(sheet.holdsPauseAndStop)
+        var calls = await home.television.calls
+        XCTAssertFalse(calls.contains { $0.hasPrefix("setPlayContent") || $0.hasPrefix("X_SendIRCC") },
+                       "something was sent to a television in standby: \(calls)")
+        sheet.askClosed()
+        XCTAssertFalse(sheet.isAsking, "キャンセル left the question up")
+        expectEqual(await home.television.power, "standby")
+        expectEqual(await home.television.calls.count, calls.count, "キャンセル sent something")
+
+        sheet.play("play")
+        try await until("the play never came back") { !sheet.asking }
+        XCTAssertTrue(sheet.asksBeforeSwitchingOn)
+        let pauses = home.bench.pausesBetweenLooks
+        sheet.switchOnAndPlay()
+        sheet.askClosed()
+        XCTAssertTrue(sheet.asking, "the yes was not held while it was out")
+        try await until("the yes never came back") { !sheet.asking }
+        XCTAssertFalse(sheet.isAsking, "something was said of a play taken: \(sheet.failure ?? "the question")")
+        expectEqual(await home.television.power, "active")
+        // One look at the power, which the invented television answers at once, and the pause before the play: by
+        // the surroundings' pause, as the app's own sleeps.
+        XCTAssertEqual(home.bench.pausesBetweenLooks - pauses, 2)
+        expectEqual(await home.television.recordings.map(\.played), [true, false])
+        XCTAssertEqual(try tvRow(model).watchState, .watched)
+        XCTAssertFalse(sheet.holdsPauseAndStop, "the pause and the stop stayed faint on a television switched on")
+        calls = await home.television.calls
+        XCTAssertEqual(calls.filter { $0.hasPrefix("X_SendIRCC") }, ["X_SendIRCC TvPower cookie=yes pin=no"])
+        XCTAssertEqual(calls.filter { $0.hasPrefix("setPlayContent") }.count, 1)
+    }
+
+    /// 一時停止 / 再開 sends the television's pause key and its play key by turns, beginning again with the pause
+    /// each time the sheet opens, each time 再生 is pressed and once a 停止 is taken; 停止 sends its stop key. Each is
+    /// offered only where the television lists its keys.
+    func testThePauseAndThePlayGoByTurns() async throws {
+        let television = KeyedTelevision()
+        await television.television.turn("active")
+        let model = try await withAKeyedTelevision(television)
+        let row = try await aTelevisionsRow(model)
+        let sheet = TitleSheetState(title: row, model: model)
+        await sheet.opened()
+        XCTAssertTrue(sheet.offersPause && sheet.offersStop)
+        XCTAssertFalse(sheet.holdsPauseAndStop)
+
+        // Three turns, the next being the play; a stop taken puts it back at the pause.
+        for _ in 0..<3 { try await press(sheet, "pause") }
+        try await press(sheet, "stop")
+        try await press(sheet, "pause")
+        // One turn, the next being the play; 再生 puts it back at the pause, though the recording is not listed.
+        sheet.play("play")
+        try await until("the play never came back") { !sheet.asking }
+        sheet.askClosed()
+        try await press(sheet, "pause")
+        let again = TitleSheetState(title: row, model: model)
+        try await press(again, "pause")
+        expectEqual(await television.keys, ["Pause", "Play", "Pause", "Stop", "Pause", "Pause", "Pause"])
+    }
+
+    /// A television that does not list the pause key and the play key is offered no 一時停止 / 再開, and one that
+    /// does not list the stop key no 停止; a press meant for one sends nothing, and is said as the remote says it.
+    func testAKeyTheTelevisionDoesNotListIsNotOffered() async throws {
+        let television = KeyedTelevision(listing: DemoTV.remoteKeys.map(\.name).filter { $0 != "Play" && $0 != "Stop" })
+        await television.television.turn("active")
+        let model = try await withAKeyedTelevision(television)
+        let sheet = TitleSheetState(title: try await aTelevisionsRow(model), model: model)
+        XCTAssertFalse(sheet.offersPause)
+        XCTAssertFalse(sheet.offersStop)
+        sheet.play("stop")
+        try await until("the stop never came back") { !sheet.asking }
+        XCTAssertEqual(sheet.failure, RemoteState.notListed)
+        expectEqual(await television.keys, [])
+    }
+
+    /// The television's power is read again every poll while a television's recording's sheet is open
+    /// (`followThePower`), so that 一時停止 / 再開 and 停止, faint while the television is in standby, can be pressed
+    /// once it is switched on with its own remote, and are faint again once it is switched off. The reads end with
+    /// the task they go in.
+    func testTheTelevisionsPowerIsFollowedWhileTheSheetIsOpen() async throws {
+        let television = KeyedTelevision()
+        let model = try await withAKeyedTelevision(television)
+        let sheet = TitleSheetState(title: try await aTelevisionsRow(model), model: model, poll: .milliseconds(20))
+        await sheet.opened()
+        XCTAssertTrue(sheet.holdsPauseAndStop, "the pause and the stop were pressable on a television in standby")
+        let following = Following(sheet)
+
+        await television.television.turn("active")
+        try await until("the pause and the stop stayed faint on a television switched on") { !sheet.holdsPauseAndStop }
+        await television.television.turn("standby")
+        try await until("the pause and the stop stayed pressable on a television switched off") {
+            sheet.holdsPauseAndStop
+        }
+
+        following.task.cancel()
+        try await until("the reads went on once their task was cancelled") { following.ended }
+        let reads = await powerReads(television)
+        try await Task.sleep(for: .milliseconds(100))
+        expectEqual(await powerReads(television), reads, "the power was read once the task had ended")
+    }
+
+    /// The power is not read while a play of the sheet's is out, nor while the question before switching the
+    /// television on is up, the play's answer and the question's saying what it is; nor while the app is away. It is
+    /// read again once neither is.
+    func testThePowerIsNotReadWhileAPlayIsOutOrAskedOrTheAppIsAway() async throws {
+        let television = KeyedTelevision()
+        await television.television.turn("active")
+        let model = try await withAKeyedTelevision(television)
+        let sheet = TitleSheetState(title: try await aTelevisionsRow(model), model: model, poll: .milliseconds(20))
+        await sheet.opened()
+        let following = Following(sheet)
+        defer { following.task.cancel() }
+        try await untilThePowerIsReadAgain(television)
+
+        await television.hold("getContentList")
+        sheet.play("play")
+        try await until("the play's read of the list never came") { await television.holding > 0 }
+        let held = await television.heard.count
+        try await expectNoPowerRead(television, "while a play was out")
+        await television.letGo()
+        try await until("the play never came back") { !sheet.asking }
+        // A read asked for while the list was held would have waited behind it, the television being asked one thing
+        // at a time, and gone next.
+        let next = await television.heard.dropFirst(held).first
+        XCTAssertNotEqual(next, "getPowerStatus", "the power was asked for while a play was out")
+        sheet.askClosed()
+
+        await television.television.turn("standby")
+        try await until("the television's standby was never read") { sheet.holdsPauseAndStop }
+        sheet.play("play")
+        try await until("the question was never asked") { sheet.asksBeforeSwitchingOn }
+        try await expectNoPowerRead(television, "while the question was up")
+        sheet.askClosed()
+        try await untilThePowerIsReadAgain(television)
+
+        model.wentToBackground()
+        try await Task.sleep(for: .milliseconds(60))
+        try await expectNoPowerRead(television, "while the app was away")
+        await model.returnedToForeground()
+        try await untilThePowerIsReadAgain(television)
+    }
+
+    /// A recorder's recording's sheet reads no television's power: the reads end at once.
+    func testARecordersRecordingsSheetFollowsNothing() async throws {
+        let television = KeyedTelevision()
+        let model = try await withAKeyedTelevision(television)
+        await model.loadTitles()
+        let row = try XCTUnwrap(model.titles.first)
+        let sheet = TitleSheetState(title: row, model: model, poll: .milliseconds(20))
+        let reads = await powerReads(television)
+        let following = Following(sheet)
+        try await until("the reads of a recorder's recording's sheet did not end") { following.ended }
+        expectEqual(await powerReads(television), reads, "a recorder's recording's sheet read the television's power")
+    }
+
+    /// The reads of the power a sheet makes (`followThePower`), in a task of their own, and whether they have ended.
+    @MainActor
+    private final class Following {
+        private(set) var ended = false
+        private(set) var task: Task<Void, Never>!
+
+        init(_ sheet: TitleSheetState) {
+            task = Task { [weak self] in
+                await sheet.followThePower()
+                self?.ended = true
+            }
+        }
+    }
+
+    private func powerReads(_ television: KeyedTelevision) async -> Int {
+        await television.heard.filter { $0 == "getPowerStatus" }.count
+    }
+
+    private func untilThePowerIsReadAgain(_ television: KeyedTelevision) async throws {
+        let before = await powerReads(television)
+        try await until("the power was never read again") { await self.powerReads(television) >= before + 2 }
+    }
+
+    /// No read of the power over ten polls of the sheet's.
+    private func expectNoPowerRead(_ television: KeyedTelevision, _ when: String) async throws {
+        let before = await powerReads(television)
+        try await Task.sleep(for: .milliseconds(200))
+        expectEqual(await powerReads(television), before, "the power was read \(when)")
+    }
+
+    /// A model with the recorder and a television that answers the keys `television` lists.
+    private func withAKeyedTelevision(_ television: KeyedTelevision) async throws -> AppModel {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let model = bench.model(recorder: NamedRecorder(1), television: television,
+                                credentials: await registered(with: television.television))
+        await model.start()
+        try await untilConnected(model)
+        try await untilTheTelevisionIsConnected(model)
+        return model
+    }
+
+    /// A recording of the recorder's taken for the television's, which the television does not list: for what is
+    /// sent by a key, which names no recording.
+    private func aTelevisionsRow(_ model: AppModel) async throws -> RecordedTitle {
+        await model.loadTitles()
+        var row = try XCTUnwrap(model.titles.first { !$0.recording }, "the recorder listed nothing")
+        row.device = .tv
+        return row
+    }
+
+    /// 一時停止 / 再開 or 停止 pressed on `sheet`, and its answer waited for: it is to be taken.
+    private func press(_ sheet: TitleSheetState, _ operation: String) async throws {
+        sheet.play(operation)
+        try await until("the \(operation) never came back") { !sheet.asking }
+        XCTAssertNil(sheet.failure)
+    }
+
     // MARK: - side by side
 
     /// Pulling down reads both, neither waiting on the other: a television held does not hold the recorder's list.

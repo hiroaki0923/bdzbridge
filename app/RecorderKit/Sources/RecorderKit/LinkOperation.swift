@@ -112,11 +112,13 @@ public enum Altered: Sendable, Equatable {
 
 /// What pressing a key of a device's remote came to, for a screen to say: a result as `Altered` is, under the
 /// same rule for what its door turns away (`Reserved`). Nothing of a key is kept on the phone to go later: a key
-/// that was not sent is not sent by itself afterwards.
+/// that was not sent is not sent by itself afterwards. Also what a recording played on the television came to
+/// (`TVDriver.play`), which is an instruction to a device that may be in standby as a key is.
 public enum Pressed: Sendable, Equatable {
     /// The device took the key. Of the way to the recorder's recordings list (`RecorderDriver.openTheRecordings`),
     /// which is several keys: the list is open, its last key taken. A way whose key the recorder answered 880 part
-    /// way is in standby (below), with the keys before it sent.
+    /// way is in standby (below), with the keys before it sent. Of a play on the television: the television took
+    /// it.
     case pressed
     /// Nothing was sent: the device is in standby, and a key other than its power key is not sent to one. A
     /// recorder is not switched on by a key: Sony's own app asks the reader first, and switching a recorder on
@@ -127,6 +129,10 @@ public enum Pressed: Sendable, Equatable {
     /// Of the power key: the device was in standby already where it was pressed wanting it there, and nothing
     /// was sent; or a recorder switched on had not said it was on by the end of the wait, and is in standby
     /// still.
+    ///
+    /// Of a play on the television: the television is in standby, and nothing was played, a play not lighting a
+    /// panel (`TVDriver.play`). The screen is to ask, and to call `TVDriver.switchOnAndPlay` once the reader says
+    /// yes.
     case inStandby
     /// The device is on by its power key. A recorder that was not on, switched on by the request that does that
     /// (`RecorderDriver.press`, `switchOnAndPress`) with no key sent: sent to a recorder that is on, the power
