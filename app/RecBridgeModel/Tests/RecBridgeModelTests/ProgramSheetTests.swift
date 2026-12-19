@@ -55,6 +55,7 @@ final class ProgramSheetTests: XCTestCase {
         case .kept(_, let stays)?: stays ? "kept, staying" : "kept"
         case .said?: "said"
         case .wouldStop?: "would stop"
+        case .switchOnToWatch?: "switch on to watch"
         }
     }
 
@@ -359,5 +360,184 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(model.wakingLine, busy)
         await connecting.value
         try await untilConnected(model, "the recorder woken never came back")
+    }
+
+    // MARK: - テレビで見る
+
+    /// A home with both devices connected and the demo's television, which receives every station of the guide:
+    /// on unless `standby`, behind a door that holds what a test says. The pauses of a wait for the television to
+    /// come on are over at once.
+    private func atHomeWithTheTelevision(standby: Bool = false) async throws
+        -> (television: DemoTV, door: HeldTelevision, model: AppModel) {
+        let bench = try aBench()
+        bench.letTheLooksGo()
+        try await bench.cacheAGuide()
+        let television = DemoLineUp.television()
+        let door = HeldTelevision(television, holding: false)
+        let credentials = await registered(with: television)
+        let model = bench.model(recorder: NamedRecorder(1), television: door, credentials: credentials)
+        await model.start()
+        try await untilConnected(model)
+        try await untilTheTelevisionIsConnected(model)
+        try await until("the television was still busy after its connect") { !model.isBusy(for: .tv) }
+        if standby { await television.turn("standby") }
+        return (television, door, model)
+    }
+
+    /// A programme of the cached guide, moved to the air by the real clock: begun `begun` seconds ago, and lasting
+    /// half an hour. Its station is one the demo's television receives.
+    private func onTheAir(_ model: AppModel, begun: TimeInterval = 600) async throws -> GuideProgramRow {
+        var program = try await aProgramme(model)
+        program.start = Date().addingTimeInterval(-begun)
+        program.end = program.start.addingTimeInterval(1800)
+        return program
+    }
+
+    /// What the television was sent that a press of テレビで見る sends: the power read, the stations read, a key and
+    /// the request.
+    private func sentToSwitch(_ television: DemoTV) async -> [String] {
+        await television.calls.map { String($0.prefix { $0 != " " }) }
+            .filter { ["getPowerStatus", "getContentList", "X_SendIRCC", "setPlayContent"].contains($0) }
+    }
+
+    /// テレビで見る is offered for a programme on the air, with a television saved, by the rule the television's driver
+    /// switches by (`TVDriver.whyNot(tuningTo:)`): not before it begins, not once it is over, and not in a home with
+    /// no television. A television saved and not connected, part way through its attach, is offered it all the
+    /// same: the press says why at the door. Opening the sheet, and asking what it offers, sends the television
+    /// nothing: its power is not read until the button is pressed.
+    func testWatchingIsOfferedForAProgrammeOnTheAirWithATelevision() async throws {
+        let (television, _, model) = try await atHomeWithTheTelevision()
+        let program = try await onTheAir(model)
+        let before = await sentToSwitch(television)
+
+        let sheet = ProgramSheetState(program: program, model: model)
+        await sheet.opened()
+        XCTAssertTrue(sheet.offersWatching)
+        XCTAssertFalse(sheet.holdsWatching)
+        let ahead = try await onTheAir(model, begun: -3600), over = try await onTheAir(model, begun: 3600)
+        XCTAssertFalse(ProgramSheetState(program: ahead, model: model).offersWatching, "offered before it began")
+        XCTAssertFalse(ProgramSheetState(program: over, model: model).offersWatching, "offered once it was over")
+        expectEqual(await sentToSwitch(television), before, "the television was sent something as the sheet opened")
+
+        let (_, alone) = try await connected()
+        let onTheRecorders = try await onTheAir(alone)
+        XCTAssertFalse(ProgramSheetState(program: onTheRecorders, model: alone).offersWatching,
+                       "offered with no television")
+
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let attaching = DemoLineUp.television()
+        let door = HeldTelevision(attaching)
+        addTeardownBlock { await door.letGo() }
+        let credentials = await registered(with: attaching)
+        let unconnected = bench.model(recorder: NamedRecorder(1), television: door, credentials: credentials)
+        await unconnected.start()
+        try await until("the television's attach was never under way") { await door.isHolding }
+        XCTAssertFalse(unconnected.tvDriver?.canBeAsked ?? true)
+        let whileAttaching = try await onTheAir(unconnected)
+        XCTAssertTrue(ProgramSheetState(program: whileAttaching, model: unconnected).offersWatching,
+                      "not offered with the television not connected")
+    }
+
+    /// The press goes to the television under its line, and the sheet is held while it is out, the button among
+    /// it, as for the sheet's other requests. The television is switched to the programme's station, as its own
+    /// list gives it, once; taken, nothing is said and the sheet stays open.
+    func testWatchingSwitchesTheTelevisionUnderItsLineAndHoldsTheButton() async throws {
+        let (television, door, model) = try await atHomeWithTheTelevision()
+        let program = try await onTheAir(model)
+        let sheet = ProgramSheetState(program: program, model: model)
+        await door.hold(only: "setPlayContent")
+
+        sheet.watchOnTheTelevision()
+
+        XCTAssertEqual(sheet.asking, TVDriver.tuningLine)
+        XCTAssertTrue(sheet.holdsTheSheet)
+        try await until("the request never reached the television") { await door.isHolding }
+        XCTAssertTrue(sheet.holdsWatching, "the button was not held while the television worked")
+        await door.letGo()
+        try await until("the television's answer never came back") { !sheet.holdsTheSheet }
+        XCTAssertEqual(shown(sheet), "nothing")
+        XCTAssertFalse(sheet.done, "the sheet closed")
+        XCTAssertFalse(sheet.holdsWatching)
+        let played = zip(await television.calls, await television.bodies).filter { $0.0.hasPrefix("setPlayContent") }
+        XCTAssertEqual(played.count, 1)
+        let body = try XCTUnwrap(played.first?.1)
+        XCTAssertTrue(body.contains("trip=65534.65533.\(program.serviceID)&srvName=\(program.serviceName)"), body)
+    }
+
+    /// A television in standby is sent nothing but the power's read, and the sheet asks whether to switch it on, in
+    /// its own question with the remote's yes and the sheets' キャンセル. The no sends nothing; the yes, under the
+    /// line of switching on, switches it on and then to the station, once, and says nothing.
+    func testATelevisionInStandbyIsAskedAboutAndOnlyTheYesSwitchesItOn() async throws {
+        let (television, _, model) = try await atHomeWithTheTelevision(standby: true)
+        let sheet = ProgramSheetState(program: try await onTheAir(model), model: model)
+        let before = await sentToSwitch(television).count
+
+        sheet.watchOnTheTelevision()
+        try await until("the television in standby was not asked about") { sheet.ask != nil }
+
+        XCTAssertEqual(shown(sheet), "switch on to watch")
+        let asked = try XCTUnwrap(sheet.ask)
+        XCTAssertEqual(sheet.askTitle, ProgramSheetState.switchOnQuestion)
+        XCTAssertEqual(sheet.message(for: asked), "")
+        XCTAssertEqual(sheet.actionLabel(for: asked)?.label, ProgramSheetState.switchOnLabel)
+        XCTAssertEqual(sheet.actionLabel(for: asked)?.destructive, false)
+        XCTAssertEqual(sheet.closingLabel(for: asked), SheetWords.cancelLabel)
+        expectEqual(Array(await sentToSwitch(television).dropFirst(before)), ["getPowerStatus"])
+
+        try press(sheet, acting: false)
+        XCTAssertFalse(sheet.holdsTheSheet)
+        expectEqual(Array(await sentToSwitch(television).dropFirst(before)), ["getPowerStatus"])
+        expectEqual(await television.power, "standby")
+
+        sheet.watchOnTheTelevision()
+        try await until("the television in standby was not asked about again") { sheet.ask != nil }
+        try press(sheet, acting: true)
+        XCTAssertEqual(sheet.asking, TVDriver.switchingOnLine)
+        try await until("the yes never came back") { !sheet.holdsTheSheet }
+        XCTAssertEqual(shown(sheet), "nothing")
+        XCTAssertFalse(sheet.done)
+        expectEqual(await television.power, "active")
+        let sent = await sentToSwitch(television)
+        XCTAssertEqual(sent.filter { $0 == "X_SendIRCC" }.count, 1)
+        XCTAssertEqual(sent.filter { $0 == "setPlayContent" }.count, 1)
+    }
+
+    /// What the television's driver says of a press that was not taken is the sheet's one answer, in the driver's
+    /// sentence: a station the television does not list. The question whether to switch it on goes with the
+    /// television's lists, as the other questions about the television do.
+    func testWhatWasNotTakenIsSaidInTheDriversSentence() async throws {
+        let (television, _, model) = try await atHomeWithTheTelevision()
+        var program = try await onTheAir(model)
+        program.serviceID = 0xFFFF
+        let sheet = ProgramSheetState(program: program, model: model)
+
+        sheet.watchOnTheTelevision()
+        try await until("the television's answer never came back") { !sheet.holdsTheSheet }
+
+        XCTAssertEqual(shown(sheet), "failed")
+        let asked = try XCTUnwrap(sheet.ask)
+        XCTAssertEqual(sheet.message(for: asked), TVDriver.stationNotListed.asABody)
+        XCTAssertEqual(sheet.closingLabel(for: asked), SheetWords.okLabel)
+        expectFalse(await television.calls.contains { $0.hasPrefix("setPlayContent") }, "sent all the same")
+        try press(sheet, acting: false)
+
+        await television.turn("standby")
+        let asking = ProgramSheetState(program: try await onTheAir(model), model: model)
+        asking.watchOnTheTelevision()
+        try await until("the television in standby was not asked about") { asking.ask != nil }
+        asking.recordersListsLetGo()
+        XCTAssertEqual(shown(asking), "switch on to watch", "the recorder's let-go took the television's question")
+        asking.televisionsListsLetGo()
+        XCTAssertEqual(shown(asking), "nothing", "the question stayed with the television's lists let go of")
+    }
+
+    /// The words テレビで見る says, byte for byte: the button, and the question before a television in standby is
+    /// switched on with its yes, the remote's word for that.
+    func testWatchingSaysItsWords() {
+        XCTAssertEqual([ProgramSheetState.watchLabel, ProgramSheetState.switchOnQuestion,
+                        ProgramSheetState.switchOnLabel],
+                       ["テレビで見る", "テレビの電源を入れて切り替えますか？", "電源を入れる"])
+        XCTAssertEqual(ProgramSheetState.switchOnLabel, RemoteState.confirmLabel)
     }
 }

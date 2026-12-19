@@ -21,6 +21,10 @@ import RecorderKit
 /// With the recorder alone none of that is offered, and the sheet is the one it has always been. So with the
 /// recorder's disk: a new reservation on the recorder says which disk it records to only while a USB disk that
 /// takes recordings is known, and a reservation or a row that waits names its disk only off the internal one.
+///
+/// With a television saved, a programme on the air can be watched on it (テレビで見る): the television is switched to
+/// the programme's station (`TVDriver.tune`). Nothing is sent as the sheet opens; the press is what reads the
+/// television's power, and a television in standby is asked about before it is switched on.
 @MainActor
 @Observable
 public final class ProgramSheetState {
@@ -53,6 +57,9 @@ public final class ProgramSheetState {
         /// Making it would stop others from recording, which the row's reason names: whether to make it
         /// all the same. `fresh`: it was asked for just now, so a no takes the row off again.
         case wouldStop(PendingReservation, fresh: Bool)
+        /// テレビで見る found the television in standby and sent it nothing: whether to switch it on and then to the
+        /// station.
+        case switchOnToWatch
 
         public var isFailure: Bool {
             if case .failed = self { return true }
@@ -90,10 +97,10 @@ public final class ProgramSheetState {
     /// is one, nor one to the recorder. As it ends, such a request closes the sheet, or puts up its own answer
     /// and takes `asking` down, and one begun first would do that under the other's: the sheet gone while that
     /// answer is still out, or left open to be pressed and closed while its round runs -- a reservation on the
-    /// recorder waits for the same queue's turn as the delete. Read by the television's three buttons --
-    /// 録画予約する, もう一度送る and the way to change its reservation, whose sheet would send a request of its own
-    /// -- by the recorder's 録画予約する, もう一度送る, 予約を変更する and 予約を削除 for the same reason, and by the
-    /// sheet's close, as `asking` is: the sheet is held for such a delete as for its other requests.
+    /// recorder waits for the same queue's turn as the delete. Read by the television's four buttons --
+    /// 録画予約する, もう一度送る, the way to change its reservation, whose sheet would send a request of its own, and
+    /// テレビで見る -- by the recorder's 録画予約する, もう一度送る, 予約を変更する and 予約を削除 for the same reason, and by
+    /// the sheet's close, as `asking` is: the sheet is held for such a delete as for its other requests.
     private var others = 0
 
     /// A sheet for `program`, starting at the mode the settings hold (`DefaultQuality`).
@@ -219,6 +226,15 @@ public final class ProgramSheetState {
     /// Whether the sheet is held open, and nothing on it pressed: a request of its own is out (`asking`, `others`).
     public var holdsTheSheet: Bool { asking != nil || others > 0 }
 
+    /// Whether テレビで見る is offered: a television is saved, connected or not -- the press says why at the door --
+    /// and the programme is on the air now, by the rule the television's driver switches by
+    /// (`TVDriver.whyNot(tuningTo:)`). Not before it begins, nor once it is over: the station would show another.
+    public var offersWatching: Bool { model.tv != nil && TVDriver.whyNot(tuningTo: program) == nil }
+
+    /// テレビで見る is held back by the television's work, and by a request of this sheet's own that is still out
+    /// (`others`), as the television's other buttons are.
+    public var holdsWatching: Bool { model.isBusy(for: .tv) || others > 0 }
+
     /// What the recorder answers when asked what a new reservation would clash with: the reservations whose hours
     /// it shares (`docs/xsrs-api.md`). Said as that rather than as 重複, the recorder's own mark: it has more than
     /// one tuner, so hours in common do not by themselves mean anything will be missed.
@@ -244,6 +260,12 @@ public final class ProgramSheetState {
     public static let changeLabel = "予約を変更する"
     public static let sendAgainLabel = "もう一度送る"
     public static let deleteWaitingLabel = "送信待ちの予約を削除"
+
+    /// テレビで見る, and the question before a television in standby is switched on for it with its yes: the remote's
+    /// word for switching a device on (`RemoteState.confirmLabel`). Its no is `SheetWords.cancelLabel`.
+    public static let watchLabel = "テレビで見る"
+    public static let switchOnQuestion = "テレビの電源を入れて切り替えますか？"
+    public static let switchOnLabel = RemoteState.confirmLabel
 
     /// The mode of the recorder's reservation as its section says it: by its name, and - where its code is none the
     /// tables know. Not the words a picker offers it in, which the reservation's own sheet says
@@ -274,6 +296,7 @@ public final class ProgramSheetState {
         case .kept(_, let stays): stays ? "送信待ちのままです" : "送信待ちにしました"
         case .said(_, let device): "\(device.label)の予約"
         case .wouldStop: "それでも予約しますか？"
+        case .switchOnToWatch: Self.switchOnQuestion
         case .reserve(.recorder, _) where model.offline: RecorderDriver.keepingTitle
         case .reserve, nil: "この番組を録画予約しますか？"
         }
@@ -303,6 +326,8 @@ public final class ProgramSheetState {
             // The reason without the sentence about a button this question does not have. The consent is to
             // the reason whole, as it stands on the row.
             return TVDriver.asks(of: held) ?? held.problem ?? ""
+        case .switchOnToWatch:
+            return ""
         }
     }
 
@@ -312,6 +337,7 @@ public final class ProgramSheetState {
         case .reserve: ("予約する", false)
         case .cancel, .cancelPending: (SheetWords.confirmDeleteLabel, true)
         case .wouldStop: ("それでも予約", false)
+        case .switchOnToWatch: (Self.switchOnLabel, false)
         case .failed, .kept, .said: nil
         }
     }
@@ -320,7 +346,7 @@ public final class ProgramSheetState {
     public func closingLabel(for asked: Ask) -> String {
         switch asked {
         case .kept, .said, .failed: SheetWords.okLabel
-        case .reserve, .cancel, .cancelPending, .wouldStop: SheetWords.cancelLabel
+        case .reserve, .cancel, .cancelPending, .wouldStop, .switchOnToWatch: SheetWords.cancelLabel
         }
     }
 
@@ -358,6 +384,8 @@ public final class ProgramSheetState {
             request(under: TVDriver.sendingLine, on: .tv, fresh: fresh) {
                 await self.model.consent(to: held, askedForJustNow: fresh)
             }
+        case .switchOnToWatch:
+            watch(switchingOn: true)
         case .failed, .kept, .said:
             break
         }
@@ -377,6 +405,8 @@ public final class ProgramSheetState {
             }
         case .reserve, .cancel, .cancelPending, .failed:
             turn = nil
+        case .switchOnToWatch:
+            break
         }
     }
 
@@ -407,6 +437,10 @@ public final class ProgramSheetState {
 
     /// 予約を変更する: the reservation's own sheet.
     public func change(_ reservation: Reservation) { editing = reservation }
+
+    /// テレビで見る: the television switched to the programme's station. One in standby is sent nothing, and the sheet
+    /// asks whether to switch it on (`Ask.switchOnToWatch`), whose yes switches it on and then to the station.
+    public func watchOnTheTelevision() { watch(switchingOn: false) }
 
     /// もう一度送る, for a row that waits with a refusal: asking again gets the same answer until whatever it names
     /// has changed, which only the reader can know.
@@ -460,10 +494,12 @@ public final class ProgramSheetState {
 
     /// The television's lists were let go of (`AppModel.tvTimesForgotten`). A television's reservation picked for
     /// deletion is not the recorder's to take, and goes with them. So does the question whether to make a
-    /// reservation that would stop others there: the names in it are that television's.
+    /// reservation that would stop others there: the names in it are that television's. So does the question
+    /// whether to switch it on: it was about a television that was in standby.
     public func televisionsListsLetGo() {
         if case .cancel(let picked) = ask, picked.device == .tv { ask = nil }
         if case .wouldStop = ask { (ask, turn) = (nil, nil) }
+        if case .switchOnToWatch = ask { ask = nil }
     }
 
     /// A recorder was attached (`AppModel.timesAttached`): after the lists of the last were let go of, it is asked
@@ -521,6 +557,24 @@ public final class ProgramSheetState {
                                                 disk: sent)
             if self.model.diskCannotBeHad(sent) { self.chosenDisk = RecorderDisk.internalID }
             return came
+        }
+    }
+
+    /// What テレビで見る asks of the television, under its driver's line, the sheet held while it is out: switched to the
+    /// station, or, on the yes, switched on first. Taken, nothing is said: the television's screen says it. In
+    /// standby, the question; not done, the driver's sentence. A key the television does not list cannot come of it,
+    /// and would be said as the remote says one.
+    private func watch(switchingOn: Bool) {
+        asking = switchingOn ? TVDriver.switchingOnLine : TVDriver.tuningLine
+        Task {
+            let came = switchingOn ? await model.switchOnAndTune(to: program) : await model.tune(to: program)
+            asking = nil
+            switch came {
+            case .pressed, .switchedOn: break
+            case .inStandby: ask = .switchOnToWatch
+            case .notListed: ask = .failed(RemoteState.notListed)
+            case .notDone(let why): ask = .failed(why)
+            }
         }
     }
 

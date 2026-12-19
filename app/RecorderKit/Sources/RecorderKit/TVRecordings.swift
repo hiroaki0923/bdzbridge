@@ -412,10 +412,10 @@ extension TVDriver {
 
     // MARK: - one played on the television
 
-    /// The lines on screen while a recording is played on the television, and while the television is switched on
-    /// to play one once the reader has said yes: they say which device, beside the recorder's own.
+    /// The line on screen while a recording is played on the television: it says which device, beside the
+    /// recorder's own. While the television is switched on to play one, once the reader has said yes, the line is
+    /// the one of switching it on (`switchingOnLine`).
     public static let playingTitleLine = "テレビの録画の再生を指示中"
-    public static let switchingOnToPlayLine = "テレビの電源を入れています"
 
     /// Said of a recording still being recorded, in the sentence a recorder's is said in: what a television does
     /// with a play of one has not been measured, and its row says nothing of how far it has got.
@@ -465,7 +465,7 @@ extension TVDriver {
         if let why = Self.whyNot(playing: title) { return (.notDone(why), false) }
         guard listsAPowerKey else { return (.notDone(Self.cannotSwitchOn), false) }
         guard canBeAsked(on: link) else { return (.notDone(whyCannotBeAsked), false) }
-        return await show(under: Self.switchingOnToPlayLine, switchingOn: true, on: link,
+        return await show(under: Self.switchingOnLine, switchingOn: true, on: link,
                           find: { try await self.listed(title, on: $0) }, taken: keep)
     }
 

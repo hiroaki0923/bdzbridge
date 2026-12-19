@@ -760,10 +760,18 @@ public actor DemoTV: HTTPTransport {
     /// stayed dark. A real one was seen to take a play of a recording it held that had ended, and nothing else of a
     /// recording: so a uri it does not hold, a row being recorded and a disk that is away are each answered with the
     /// invented error. It shows nothing, and takes no keys of what it plays: a pause or a stop is any key's.
+    ///
+    /// The uri of a station it receives, spelled as its list gives it, is taken the same way, as a real one took one
+    /// whatever it showed, and nothing else changes: it shows nothing here either, so there is nothing to change.
     private func play(_ object: [String: Any], _ id: Int) -> HTTPResponse {
         guard power == "active" else { return json(["error": [40005, "display off"], "id": id]) }
-        guard let sent = Self.parameter(of: object), Set(sent.keys) == ["uri"], let uri = sent["uri"] as? String,
-              mounted, let index = recordings.firstIndex(where: { $0.uri == uri }), !recordings[index].recording else {
+        guard let sent = Self.parameter(of: object), Set(sent.keys) == ["uri"], let uri = sent["uri"] as? String else {
+            return refused(id)
+        }
+        if stations.contains(where: { $0.uri.unicodeScalars.elementsEqual(uri.unicodeScalars) }) {
+            return json(["result": [Any](), "id": id])
+        }
+        guard mounted, let index = recordings.firstIndex(where: { $0.uri == uri }), !recordings[index].recording else {
             return refused(id)
         }
         recordings[index].played = true

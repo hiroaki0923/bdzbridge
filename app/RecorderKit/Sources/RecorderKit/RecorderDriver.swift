@@ -296,7 +296,7 @@ public final class RecorderDriver: LinkDriver {
     /// protection taken off, one deleted), which the television has lines of its own for (`TVRecordings.swift`).
     /// The keyword conditions', the power's and the waking's are the recorder's alone. Playback's are left bare as
     /// well, though a television's recording is played too: that goes under lines of its own, which name the
-    /// television (`TVDriver.playingTitleLine`, `switchingOnToPlayLine`). The guide's is never beside a
+    /// television (`TVDriver.playingTitleLine`, `switchingOnLine`). The guide's is never beside a
     /// television's, a home's guide being fetched from one device; and any line not named here is handed back as
     /// it is. For the lines the driver puts up, by what its host says
     /// (`RecorderLinkHost.televisionSaved`), and for a sheet that shows one of them itself.

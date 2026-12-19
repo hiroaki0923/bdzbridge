@@ -94,7 +94,8 @@
   on the television's USB disk (`TVRecordings.swift`: the list with its disk, whether the two add up, the wait for
   a list that may still be coming, protect, delete, each write going only after the list just read shows the same
   uri, start and title, and a play on the television, which goes through the steps of anything shown on it,
-  `TVShowing.swift`): the host keeps the rows, `AppModelRecordings` puts them with the recorder's in one list
+  `TVShowing.swift`, as the station of a programme on the air switched to from its sheet does, `TVTuning.swift`):
+  the host keeps the rows, `AppModelRecordings` puts them with the recorder's in one list
   (`allTitles`) and hands a write to the device that holds the row, and a bulk run is one loop
   (`BulkRuns.swift`) that asks each row's driver (`RunDriver`), holds only the devices it has rows of, and has the
   television's list read as it ends. The screens read
