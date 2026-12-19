@@ -4,7 +4,7 @@ import XCTest
 
 /// The decisions about a device that has stopped answering: whether to give up, whether to try once more,
 /// and whether a return to the app or a change of network is worth another try. One test to a rule of
-/// docs/porting.md (端末側の設計メモ); the app's `SessionRuleTests` hold the same rules from the outside.
+/// docs/design/link.md (機器につなぐ); the app's `SessionRuleTests` hold the same rules from the outside.
 final class LinkRulesTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_790_000_000)
 

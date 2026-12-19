@@ -313,9 +313,10 @@ public actor RecorderClient {
     /// Presses one key of the recorder's remote: `X_InputRemoteKey`, its one argument the key's name
     /// (`RecorderRemoteKey.name`), and nothing in the answer. Sony's own app was seen to send the names
     /// `RecorderRemoteKey.all` lists to a recorder that was on, and each was answered as taken. What a recorder
-    /// in network standby answers a key, and what it answers a name it does not know, have not been seen: a fault
-    /// is thrown as any call's is, so that an 880 reads as standby (`DeviceFailure.needsPower`) and any other code
-    /// as the key turned down. Nothing is sent a second time for silence: a key pressed twice is pressed twice.
+    /// in network standby answers a key has not been seen; a name it does not know was answered with error 803,
+    /// and nothing was pressed (`docs/xsrs-api.md`). A fault is thrown as any call's is, so that an 880 reads as
+    /// standby (`DeviceFailure.needsPower`) and any other code as the key turned down. Nothing is sent a second
+    /// time for silence: a key pressed twice is pressed twice.
     public func sendKey(_ key: RecorderRemoteKey) async throws {
         _ = try await call(Upnp.pvrControlURL, Upnp.pvrService, "X_InputRemoteKey", [("RemoteKey", key.name)])
     }

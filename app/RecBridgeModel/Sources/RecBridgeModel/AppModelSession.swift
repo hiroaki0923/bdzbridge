@@ -5,7 +5,7 @@ import RecorderKit
 /// leaves behind is RecorderKit's (`DeviceLink`, `RecorderDriver`); what the link tells the app -- the line, the
 /// keys in the defaults, the wait for the local network permission, what the recorder said -- is the recorder's
 /// host's (`RecorderHost`). What is here is the model's: what the link reaches on the network, the network
-/// watcher, and coming and going from the foreground. The rules are set out in docs/porting.md (端末側の設計メモ)
+/// watcher, and coming and going from the foreground. The rules are set out in docs/design/link.md (機器につなぐ)
 /// and held by `SessionRuleTests`.
 extension AppModel {
     /// Asks again when the network underneath changes, and only then. The app's watcher (`NWPathMonitor`,

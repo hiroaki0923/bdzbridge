@@ -25,7 +25,7 @@ import Network
 /// -- and a wait that took that path for the answer let a search go ahead behind the system's question on a
 /// phone, which said it had found nobody while the question was still up. That the first path is satisfied on
 /// a phone's Wi-Fi whatever the permission is taken from those two and has not been seen; the old wait
-/// answering no path for another reason would have let the search through as well (`docs/porting.md`). The one
+/// answering no path for another reason would have let the search through as well (`docs/design/local-network.md`). The one
 /// look was built as that wait was, and reads as the wait now does.
 ///
 /// None of this is seen off a phone: "The simulator doesn't support local network privacy", and a Mac lets
@@ -140,7 +140,7 @@ extension LocalNetwork {
     /// one held there. So `blocked` is called then, once for that connection, and the wait goes on watching
     /// it; whatever the connection comes to afterwards is still the answer. It was written for the search for
     /// a recorder, which waited here before it asked anybody and would otherwise have stood on the screen as
-    /// 検索中 0 / 253, frozen, with no word of why. The search no longer waits (`docs/porting.md`). The link's
+    /// 検索中 0 / 253, frozen, with no word of why. The search no longer waits (`docs/design/local-network.md`). The link's
     /// watchers, which do, hear of the permission from the link and give `blocked` nothing to do, so for them
     /// it is a line in the log.
     ///
@@ -276,7 +276,7 @@ extension LocalNetwork {
     /// path that is satisfied then is an address that refused the connection, which is an answer from the
     /// local network, or one that let its handshake run out. That is taken for the local network reached too,
     /// since nothing tells it from an address where nobody lives; whether the system can hold a connection
-    /// behind its question until the handshake runs out has not been seen (`docs/porting.md`). Before that --
+    /// behind its question until the handshake runs out has not been seen (`docs/design/local-network.md`). Before that --
     /// set up, or "in the process of being established" -- the path says only that there is a network to try
     /// on.
     static func settled(_ sighting: Sighting) -> Access? {
