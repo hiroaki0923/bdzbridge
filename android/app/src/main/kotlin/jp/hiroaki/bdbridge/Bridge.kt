@@ -529,7 +529,8 @@ object RecBridge {
         suspend fun powerOn() = call<Void> { window.powerOn() }.let {}
         suspend fun setProtected(on: Boolean) = call<Void> { window.setProtected(on) }.let {}
         suspend fun delete() = call<Void> { window.delete() }.let {}
-        suspend fun confirmDelete(key: String) = call<Void> { window.confirmDelete(key) }.let {}
+        /** The question's button that does something: 削除する, or 電源を入れる before a television in standby plays. */
+        suspend fun act(key: String) = call<Void> { window.act(key) }.let {}
         suspend fun closeAsked(key: String) = call<Void> { window.closeAsked(key) }.let {}
     }
 
@@ -1232,13 +1233,18 @@ private fun ReservationSheetScreen(it: jp.hiroaki.bdbridge.bridge.ReservationShe
     asked(it.isHasAsked, it.getAsked(arena)), it.isDone,
 )
 
-/** The recording's sheet. Its first eight are the words only it says, as the model words them. */
+/**
+ * The recording's sheet. Its first eight are the words only it says, as the model words them. 一時停止 / 再開 and 停止
+ * are each offered or not (a television's where it lists their keys), and held together (`pauseAndStopHeld`) as the
+ * playback's buttons are and while the television is known to be in standby.
+ */
 data class TitleSheetScreen(
     val recordedLabel: String, val sizeLabel: String, val viewingLabel: String, val playbackHeading: String,
     val pauseLabel: String, val stopLabel: String, val powerLabel: String, val deleteLabel: String,
     val title: String, val station: String, val recorded: String, val length: String, val size: String,
     val quality: String, val disk: String, val viewing: String, val genre: String, val offersPlayback: Boolean,
-    val playLabel: String, val playHeld: Boolean, val playbackHeld: Boolean, val offersPower: Boolean,
+    val playLabel: String, val playHeld: Boolean, val playbackHeld: Boolean, val offersPause: Boolean,
+    val offersStop: Boolean, val pauseAndStopHeld: Boolean, val offersPower: Boolean,
     val playbackNote: String, val protected: Boolean, val protectLabel: String, val protectHeld: Boolean,
     val deleteHeld: Boolean, val whyNotDeleted: String, val summary: String, val details: List<String>,
     val problem: String, val asking: Boolean, val asked: Asked?, val actionHeld: Boolean,
@@ -1249,7 +1255,8 @@ private fun TitleSheetScreen(it: jp.hiroaki.bdbridge.bridge.TitleSheetScreen) = 
     it.recordedLabel, it.sizeLabel, it.viewingLabel, it.playbackHeading, it.pauseLabel, it.stopLabel, it.powerLabel,
     it.deleteLabel,
     it.title, it.station, it.recorded, it.length, it.size, it.quality, it.disk, it.viewing, it.genre,
-    it.isOffersPlayback, it.playLabel, it.isPlayHeld, it.isPlaybackHeld, it.isOffersPower, it.playbackNote,
+    it.isOffersPlayback, it.playLabel, it.isPlayHeld, it.isPlaybackHeld, it.isOffersPause, it.isOffersStop,
+    it.isPauseAndStopHeld, it.isOffersPower, it.playbackNote,
     it.isProtected, it.protectLabel, it.isProtectHeld, it.isDeleteHeld, it.whyNotDeleted, it.summary,
     it.details.toList(), it.problem, it.isAsking, asked(it.isHasAsked, it.getAsked(arena)), it.isActionHeld,
     it.isDone,

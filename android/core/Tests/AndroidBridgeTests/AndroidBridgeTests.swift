@@ -1257,34 +1257,165 @@ extension AndroidBridgeTests {
         XCTAssertEqual(question.asked.title, "この録画を削除しますか？")
         XCTAssertEqual([question.asked.action, question.asked.closing],
                        [SheetWords.confirmDeleteLabel, SheetWords.cancelLabel])
-        await sheet.confirmDelete(question.asked.key)
+        await sheet.act(question.asked.key)
         _ = await until(sheet.read) { $0.done }
         let after = await until(recordings.read) { shown in !shown.rows.contains { $0.id == row.id } }
         XCTAssertEqual(after.rows.count, listed.rows.count - 1)
     }
 }
 
-/// Playing a television's recording, not yet offered on Android.
+/// Playing a television's recording on the television, from its sheet, as on iOS.
 extension AndroidBridgeTests {
-    /// A television's recording's sheet offers no playing until it asks before a television in standby is switched
-    /// on and offers the television's own pause and stop (`TitleSheetWindow.offersPlayback`), and a press meant for
-    /// it sends nothing. A recorder's recording's offers it as before.
+    /// The demo with its television added, which is on and lists the keys of its remote, its pause, play and stop
+    /// among them, and the recordings on its disk read into the one list.
     @MainActor
-    func testATelevisionsRecordingIsNotPlayedFromItsSheetYet() async throws {
+    private func withTheDemosTelevision() async throws -> (RecBridgeApp, RecordingsWindow) {
         let app = await demo()
+        _ = await app.model.findTV(at: DemoTV.host)
+        _ = await app.model.registerTV(at: DemoTV.host, pin: nil)
+        let registered = await app.model.registerTV(at: DemoTV.host, pin: DemoTV.pin)
+        XCTAssertEqual(registered, .registered)
         let recordings = await app.recordings()
         await recordings.load()
-        _ = await until(recordings.read) { !$0.rows.isEmpty }
-        var row = try XCTUnwrap(app.model.titles.first { !$0.recording })
-        row.device = .tv
-        let sheet = TitleSheetWindow(TitleSheetState(title: row, model: app.model), model: app.model)
+        _ = await until({ app.model.tvRemoteKeys.count }, tries: 800) { $0 > 0 }
+        await recordings.loadTV()
+        _ = await until({ app.model.allTitles.filter { $0.device == .tv }.count }, tries: 800) { $0 > 0 }
+        return (app, recordings)
+    }
+
+    /// One of the television's recordings, not yet watched and not being recorded.
+    @MainActor
+    private func aTelevisionsRecording(_ app: RecBridgeApp) throws -> RecordedTitle {
+        try XCTUnwrap(app.model.allTitles.first { $0.device == .tv && $0.watchState == .unwatched && !$0.recording },
+                      "the demo's television listed no recording to play")
+    }
+
+    /// The window of `title`'s sheet, the television's power read again every `poll` rather than every five seconds
+    /// (`TitleSheetState.init(title:model:poll:)`).
+    @MainActor
+    private func titleSheet(_ title: RecordedTitle, _ app: RecBridgeApp,
+                            poll: Duration = .milliseconds(100)) -> TitleSheetWindow {
+        TitleSheetWindow(TitleSheetState(title: title, model: app.model, poll: poll), model: app.model)
+    }
+
+    /// The television's power key pressed by other means than the sheet, as its own remote would: its power turned
+    /// over.
+    @MainActor
+    private func turnTheTelevisionOver(_ app: RecBridgeApp) async throws {
+        let key = try XCTUnwrap(app.model.tvRemoteKeys.first { $0.name == TVDriver.powerKey })
+        let pressed = await app.model.press(key)
+        XCTAssertEqual(pressed, .pressed)
+    }
+
+    /// A television's recording, opened from the list, offers playing on the television in the model's words: 再生
+    /// whatever it was watched to, 一時停止 / 再開 and 停止 where the television lists their keys, no recorder's power,
+    /// and the note that says where it plays. With the television on, 再生 asks nothing and plays it, which the sheet
+    /// then says, and 一時停止 / 再開 is sent. A recorder's recording offers the recorder's as before.
+    @MainActor
+    func testATelevisionsRecordingIsPlayedOnTheTelevisionFromItsSheet() async throws {
+        let (app, recordings) = try await withTheDemosTelevision()
+        let row = try aTelevisionsRecording(app)
+        let opening = await recordings.open(row.listKey)
+        let sheet = try XCTUnwrap(opening)
         defer { Task { await sheet.closed() } }
-        let opened = await sheet.read()
-        XCTAssertFalse(opened.offersPlayback, "a television's recording offered playing")
+        let opened = await until(sheet.read) { $0.offersPlayback && !$0.playbackHeld && !$0.pauseAndStopHeld }
+        XCTAssertEqual(opened.playbackHeading, TitleSheetState.playbackHeading)
+        XCTAssertEqual(opened.playLabel, "再生")
+        XCTAssertTrue(opened.offersPause && opened.offersStop, "the television's own pause and stop were not offered")
+        XCTAssertEqual([opened.pauseLabel, opened.stopLabel], [TitleSheetState.pauseLabel, TitleSheetState.stopLabel])
+        XCTAssertEqual(opened.playbackNote, TitleSheetState.televisionPlaybackNote.asABody)
+        XCTAssertFalse(opened.offersPower, "a television's recording offered the recorder's power")
+        XCTAssertFalse(opened.playHeld)
+
         await sheet.play("play")
-        XCTAssertFalse(sheet.sheet.asking, "a television's recording was played")
-        XCTAssertTrue(TitleSheetWindow.offersPlayback(TitleSheetState(title: try XCTUnwrap(app.model.titles.first),
-                                                                      model: app.model)))
+        XCTAssertTrue(sheet.sheet.asking, "再生 sent nothing")
+        let played = await until(sheet.read, tries: 400) { !$0.asking }
+        XCTAssertFalse(played.hasAsked, "something was asked or said of a play: \(played.asked.title)")
+        XCTAssertEqual(played.viewing, "視聴済み", "the recording was not played")
+        await sheet.play("pause")
+        XCTAssertTrue(sheet.sheet.asking, "一時停止 / 再開 sent nothing")
+        let paused = await until(sheet.read, tries: 400) { !$0.asking }
+        XCTAssertFalse(paused.hasAsked, paused.asked.message)
+
+        let recorders = titleSheet(try XCTUnwrap(app.model.titles.first { !$0.recording }), app)
+        defer { Task { await recorders.closed() } }
+        let recorder = await recorders.read()
+        XCTAssertTrue(recorder.offersPlayback && recorder.offersPause && recorder.offersStop,
+                      "a recorder's recording did not offer the recorder's playback")
+        XCTAssertFalse(recorder.pauseAndStopHeld, "a recorder's recording's pause and stop were held")
+    }
+
+    /// With the television in standby, 一時停止 / 再開 and 停止 are held, a press of either sending nothing, and 再生 is
+    /// not: it asks whether to switch the television on, in the model's words, with 電源を入れる and キャンセル, the
+    /// playback held under it. キャンセル puts the question away and sends nothing, the television left in standby and
+    /// the recording not played; 電源を入れる switches it on and plays the recording, which the sheet then says, its
+    /// pause and stop no longer held. A press meant for the question once it has gone does nothing.
+    @MainActor
+    func testATelevisionInStandbyIsAskedBeforeItIsSwitchedOnToPlay() async throws {
+        let (app, _) = try await withTheDemosTelevision()
+        let row = try aTelevisionsRecording(app)
+        try await turnTheTelevisionOver(app)
+        let sheet = titleSheet(row, app)
+        defer { Task { await sheet.closed() } }
+        let standby = await until(sheet.read, tries: 400) { $0.pauseAndStopHeld && !$0.playbackHeld }
+        XCTAssertTrue(standby.offersPlayback && standby.offersPause && standby.offersStop)
+        XCTAssertFalse(standby.playHeld, "再生 was held on a television in standby")
+        await sheet.play("pause")
+        await sheet.play("stop")
+        XCTAssertFalse(sheet.sheet.asking, "a key was sent to a television in standby")
+
+        await sheet.play("play")
+        let question = await until(sheet.read, tries: 400) { $0.hasAsked && !$0.asking }
+        XCTAssertEqual(question.asked.title, TitleSheetState.switchOnQuestion)
+        XCTAssertEqual(question.asked.message, "")
+        XCTAssertEqual([question.asked.action, question.asked.closing],
+                       [TitleSheetState.switchOnLabel, SheetWords.cancelLabel])
+        XCTAssertFalse(question.asked.destructive)
+        XCTAssertFalse(question.actionHeld, "電源を入れる was held")
+        XCTAssertTrue(question.playHeld && question.pauseAndStopHeld, "the playback was not held under the question")
+
+        await sheet.closeAsked(question.asked.key)
+        let declined = await sheet.read()
+        XCTAssertFalse(declined.hasAsked, "キャンセル left the question up")
+        XCTAssertFalse(sheet.sheet.asking, "キャンセル sent something")
+        let stillInStandby = await app.model.power(of: .tv)
+        XCTAssertEqual(stillInStandby, .standby, "キャンセル switched the television on")
+        XCTAssertNotEqual(declined.viewing, "視聴済み", "キャンセル played the recording")
+        await sheet.act(question.asked.key)
+        XCTAssertFalse(sheet.sheet.asking, "a yes to a question put away was taken")
+
+        await sheet.play("play")
+        let again = await until(sheet.read, tries: 400) { $0.hasAsked && !$0.asking }
+        await sheet.act(again.asked.key)
+        XCTAssertTrue(sheet.sheet.asking, "電源を入れる sent nothing")
+        let answered = await sheet.read()
+        XCTAssertFalse(answered.hasAsked, "the question stayed up after 電源を入れる")
+        let played = await until(sheet.read, tries: 1200) { !$0.asking }
+        XCTAssertFalse(played.hasAsked, "something was said of the play: \(played.asked.message)")
+        XCTAssertEqual(played.viewing, "視聴済み", "the recording was not played")
+        XCTAssertFalse(played.pauseAndStopHeld, "the pause and the stop stayed held on a television switched on")
+        let switchedOn = await app.model.power(of: .tv)
+        XCTAssertEqual(switchedOn, .on)
+    }
+
+    /// While the sheet is open the television's power is read again every poll, as the remote reads it: switched off
+    /// and on with its own remote, the pause and the stop are held and let go as it goes. Once the sheet has closed it
+    /// is read no more.
+    @MainActor
+    func testTheTelevisionsPowerIsFollowedUntilTheSheetCloses() async throws {
+        let (app, _) = try await withTheDemosTelevision()
+        let sheet = titleSheet(try aTelevisionsRecording(app), app)
+        _ = await until(sheet.read, tries: 400) { $0.offersPause && !$0.pauseAndStopHeld }
+        try await turnTheTelevisionOver(app)
+        _ = await until(sheet.read, tries: 400) { $0.pauseAndStopHeld }
+        try await turnTheTelevisionOver(app)
+        _ = await until(sheet.read, tries: 400) { !$0.pauseAndStopHeld }
+
+        await sheet.closed()
+        try await turnTheTelevisionOver(app)
+        try await Task.sleep(for: .milliseconds(600))
+        let closed = await sheet.read()
+        XCTAssertFalse(closed.pauseAndStopHeld, "the television's power was read once the sheet had closed")
     }
 }
 

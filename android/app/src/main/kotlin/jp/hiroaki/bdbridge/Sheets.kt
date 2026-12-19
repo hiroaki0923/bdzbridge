@@ -436,8 +436,11 @@ fun ReservationSheetView(title: String, window: Opened<RecBridge.ReservationShee
 
 /**
  * The recording's sheet: what it is, playing it on the television, protecting it, and deleting it, as the iOS sheet
- * lays them out, over the window opened for it where it was opened from (`rememberOpened`). It opens at once with what
- * the row says. On the pane, `listed` says whether the list beside it still has the recording.
+ * lays them out, over the window opened for it where it was opened from (`rememberOpened`). A recorder's recording
+ * plays on the television the recorder is wired to, and a television's on the television itself, asked first where
+ * the television is in standby; while its window is open, the television's power is read again, which its pause and
+ * stop follow. It opens at once with what the row says. On the pane, `listed` says whether the list beside it still
+ * has the recording.
  */
 @Composable
 fun TitleSheetView(row: RecordingItem, window: Opened<RecBridge.TitleSheetHandle>, inPane: Boolean = false,
@@ -470,17 +473,24 @@ fun TitleSheetView(row: RecordingItem, window: Opened<RecBridge.TitleSheetHandle
         if (sheet.offersPlayback) {
             SectionHeading(sheet.playbackHeading)
             FlowRowOfButtons {
+                // Not held for a television in standby: its press is what asks whether to switch it on.
                 OutlinedButton(onClick = { act { play("play") } }, enabled = !sheet.playHeld) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, Modifier.size(18.dp))
                     Text(" " + sheet.playLabel)
                 }
-                OutlinedButton(onClick = { act { play("pause") } }, enabled = !sheet.playbackHeld) {
-                    Icon(Icons.Default.Pause, contentDescription = null, Modifier.size(18.dp))
-                    Text(" " + sheet.pauseLabel)
+                // Faint, and not pressable, on a television known to be in standby; a television's only where it
+                // lists their keys.
+                if (sheet.offersPause) {
+                    OutlinedButton(onClick = { act { play("pause") } }, enabled = !sheet.pauseAndStopHeld) {
+                        Icon(Icons.Default.Pause, contentDescription = null, Modifier.size(18.dp))
+                        Text(" " + sheet.pauseLabel)
+                    }
                 }
-                OutlinedButton(onClick = { act { play("stop") } }, enabled = !sheet.playbackHeld) {
-                    Icon(Icons.Default.Stop, contentDescription = null, Modifier.size(18.dp))
-                    Text(" " + sheet.stopLabel)
+                if (sheet.offersStop) {
+                    OutlinedButton(onClick = { act { play("stop") } }, enabled = !sheet.pauseAndStopHeld) {
+                        Icon(Icons.Default.Stop, contentDescription = null, Modifier.size(18.dp))
+                        Text(" " + sheet.stopLabel)
+                    }
                 }
                 if (sheet.offersPower) {
                     OutlinedButton(onClick = { act { powerOn() } }, enabled = !sheet.playbackHeld) {
@@ -505,8 +515,9 @@ fun TitleSheetView(row: RecordingItem, window: Opened<RecBridge.TitleSheetHandle
         if (sheet.problem.isNotEmpty()) Problem(sheet.problem)
     }
     sheet?.asked?.let { asked ->
-        // 削除する is held while the device works or a run is under way, as on iOS.
-        AskDialog(asked, act = { act { confirmDelete(asked.key) } }, closeAsked = { act { closeAsked(asked.key) } },
+        // The question before a delete, the one before a television in standby is switched on to play, or a report.
+        // 削除する is held while the device works or a run is under way, as on iOS; 電源を入れる is not.
+        AskDialog(asked, act = { act { act(asked.key) } }, closeAsked = { act { closeAsked(asked.key) } },
                   actionEnabled = !sheet.actionHeld)
     }
 }

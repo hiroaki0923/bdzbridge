@@ -444,6 +444,45 @@ class DemoTests {
     }
 
     /**
+     * With the demo's television added, a recording on its disk opens from the list with the television's playback:
+     * テレビで再生 with 再生, 一時停止 / 再開 and 停止, and the sentence that says it plays on the television. The demo's
+     * television is on, so 再生 asks nothing, and the sheet then says the recording was watched. Writes only to the
+     * demo's television, which leaving the demo takes away.
+     */
+    @Test fun aTelevisionsRecordingIsPlayedOnTheTelevisionFromItsSheet() {
+        openTheDemo()
+        registerTheDemosTelevision()
+        destination("録画").performClick()
+        // A row of the television's names it where the disk goes; the recorder has a recording of the same name.
+        val title = "サンプルクイズ王"
+        val row = hasText(title) and hasText(" · テレビ · ", substring = true) and hasClickAction()
+        withTheScreenOnFailure {
+            compose.waitUntil(30_000) {
+                RecBridge.recordings.value?.rows?.any { it.title == title && it.details.contains(" · テレビ · ") } == true
+            }
+        }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(row)
+        compose.onNode(row).performClick()
+        compose.waitUntilAtLeastOneExists(hasText("この録画を削除"), 30_000)
+        compose.onNodeWithText("テレビで再生").assertExists()
+        compose.onNodeWithText("テレビで再生されます。途中まで見た録画は、続きから再生されます。").assertExists()
+        compose.onNode(hasText("視聴状態") and hasText("未視聴")).assertExists()
+        // 一時停止 / 再開 and 停止, the demo's television listing their keys.
+        compose.onAllNodes(hasText("停止", substring = true) and hasClickAction()).assertCountEquals(2)
+
+        val play = hasText("再生", substring = true) and hasClickAction()
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(play and isEnabled(), 10_000) }
+        compose.onNode(play).performScrollTo().performClick()
+        withTheScreenOnFailure {
+            compose.waitUntilAtLeastOneExists(hasText("視聴状態") and hasText("視聴済み"), 30_000)
+        }
+        compose.onAllNodes(hasText("テレビの電源を入れて再生しますか？")).assertCountEquals(0)
+        compose.onAllNodes(hasText("停止", substring = true) and hasClickAction() and isEnabled()).assertCountEquals(2)
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.waitUntilDoesNotExist(hasText("この録画を削除"), 10_000)
+    }
+
+    /**
      * The settings say the demo's recorder on its row, and the stations' page opens from them: a station turned off,
      * and the back key going back to the settings. Writes only to the demo's guide, which leaving the demo deletes.
      */

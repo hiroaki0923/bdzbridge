@@ -652,12 +652,19 @@ public struct TitleSheetScreen: Sendable {
     public var disk: String
     public var viewing: String
     public var genre: String
-    /// テレビで再生: 再生 (held where its own door turns it away, and while the playback's buttons are), the other
-    /// buttons held together, レコーダーの電源を入れる where offered, and what is said under them.
+    /// テレビで再生: 再生, held where its own door turns it away and while the playback's buttons are held
+    /// (`playbackHeld`, which holds レコーダーの電源を入れる as well).
     public var offersPlayback: Bool
     public var playLabel: String
     public var playHeld: Bool
     public var playbackHeld: Bool
+    /// 一時停止 / 再開 and 停止, each where offered (a television's where it lists their keys), held together as the
+    /// playback's buttons are, and also while the television is known to be in standby, when they are faint.
+    public var offersPause: Bool
+    public var offersStop: Bool
+    public var pauseAndStopHeld: Bool
+    /// レコーダーの電源を入れる where offered, and what is said under the buttons: why 再生 is held, or where the
+    /// recording plays.
     public var offersPower: Bool
     public var playbackNote: String
     public var protected: Bool
@@ -670,9 +677,12 @@ public struct TitleSheetScreen: Sendable {
     public var details: [String]
     public var problem: String
     public var asking: Bool
+    /// The one question or report up: the question before a delete, with 削除する and キャンセル; the one before a
+    /// television in standby is switched on to play the recording, with 電源を入れる and キャンセル; or a report, with OK.
     public var hasAsked: Bool
     public var asked: Asked
-    /// 削除する under the question is held while the device works or a run is under way.
+    /// 削除する under the question before a delete is held while the device works or a run is under way; 電源を入れる
+    /// is never held.
     public var actionHeld: Bool
     public var done: Bool
 }
@@ -690,7 +700,13 @@ public final class TitleSheetWindow: Sendable {
         self.model = model
         let letGo = self.letGo
         shown = Watched { TitleSheetWindow.screen(sheet, model, letGo) }
-        follows.add(Task { await sheet.opened() })
+        // `task { await sheet.opened(); await sheet.followThePower() }`: the details read as it opens and, for a
+        // television's recording, the television's power read again every few seconds, until the sheet closes and
+        // ends the task. One task for the window, made once.
+        follows.add(Task {
+            await sheet.opened()
+            await sheet.followThePower()
+        })
         let onTelevision = sheet.title.device == .tv
         follows.add(onChange(of: { onTelevision ? model.tvTimesForgotten : model.timesForgotten }) { _ in
             letGo.happened = true
@@ -703,28 +719,28 @@ public final class TitleSheetWindow: Sendable {
         follows.add(shown.watch(listener))
     }
 
+    /// The sheet has closed: nothing more is followed for it, and a television's power is read no more. A request
+    /// already handed to the state goes on, as on iOS.
     public func closed() async {
         follows.end()
     }
 
     // As on the other sheets, each press does nothing while the model holds its button back.
 
-    /// 再生, 一時停止 / 再開 or 停止: `play`, `pause` or `stop`. A recorder's recording alone (`offersPlayback`).
+    /// 再生, 一時停止 / 再開 or 停止: `play`, `pause` or `stop`, each where it is offered. 一時停止 / 再開 and 停止 are
+    /// held while the television is known to be in standby as well, and 再生 is not: its press is what asks whether to
+    /// switch the television on.
     public func play(_ operation: String) async {
         await MainActor.run {
-            guard ["play", "pause", "stop"].contains(operation), Self.offersPlayback(sheet), !sheet.holdsPlayback,
-                  operation != "play" || sheet.whyNotPlayed == nil else { return }
+            guard sheet.offersPlayback, !sheet.holdsPlayback else { return }
+            switch operation {
+            case "play": guard sheet.whyNotPlayed == nil else { return }
+            case "pause": guard sheet.offersPause, !sheet.holdsPauseAndStop else { return }
+            case "stop": guard sheet.offersStop, !sheet.holdsPauseAndStop else { return }
+            default: return
+            }
             sheet.play(operation)
         }
-    }
-
-    /// テレビで再生, for a recorder's recording only, until this sheet asks the question before a television in
-    /// standby is switched on (`TitleSheetState.asksBeforeSwitchingOn`, `switchOnAndPlay`) and offers a television's
-    /// 一時停止 / 再開 and 停止 by the keys it lists, faint in standby (`offersPause`, `offersStop`,
-    /// `holdsPauseAndStop`): without them a television's recording could be asked to play and never be played.
-    @MainActor
-    static func offersPlayback(_ sheet: TitleSheetState) -> Bool {
-        sheet.offersPlayback && sheet.current.device == .recorder
     }
 
     public func powerOn() async {
@@ -749,16 +765,25 @@ public final class TitleSheetWindow: Sendable {
         }
     }
 
-    /// 削除する, under the question shown with `key`.
-    public func confirmDelete(_ key: String) async {
+    /// The button of the question shown with `key` that does something, and the question closed with it, in the order
+    /// the iOS alert takes them: 削除する under the question before a delete, held as the model holds it, or 電源を入れる
+    /// under the one before a television in standby is switched on, which switches it on and plays the recording.
+    public func act(_ key: String) async {
         await MainActor.run {
-            guard sheet.confirmingDelete, !sheet.asking, !sheet.holdsConfirmingDelete, Self.key(sheet) == key else { return }
-            sheet.confirmDelete()
+            guard sheet.isAsking, !sheet.asking, Self.key(sheet) == key else { return }
+            if sheet.asksBeforeSwitchingOn {
+                sheet.switchOnAndPlay()
+            } else if sheet.confirmingDelete, !sheet.holdsConfirmingDelete {
+                sheet.confirmDelete()
+            } else {
+                return
+            }
             sheet.askClosed()
         }
     }
 
-    /// The question or the report shown with `key` closed, whichever button it was.
+    /// The question or the report shown with `key` closed, whichever button it was: キャンセル under either question
+    /// puts it away and sends nothing.
     public func closeAsked(_ key: String) async {
         await MainActor.run {
             guard sheet.isAsking, Self.key(sheet) == key else { return }
@@ -766,9 +791,21 @@ public final class TitleSheetWindow: Sendable {
         }
     }
 
+    /// What tells the question or report up from the next.
     @MainActor
     static func key(_ sheet: TitleSheetState) -> String {
-        "\(sheet.confirmingDelete)|\(sheet.failure ?? "")|\(sheet.told ?? "")"
+        "\(sheet.confirmingDelete)|\(sheet.askingToSwitchOn)|\(sheet.failure ?? "")|\(sheet.told ?? "")"
+    }
+
+    /// The question or report up, in the model's words: the question before a television in standby is switched on
+    /// with 電源を入れる and キャンセル, as the iOS alert puts it up, and the others as the reservation's sheet puts them.
+    @MainActor
+    private static func question(_ sheet: TitleSheetState) -> Asked {
+        guard sheet.asksBeforeSwitchingOn else {
+            return asked(key(sheet), sheet.askTitle, sheet.askMessage, asksBeforeDeleting: sheet.asksBeforeDeleting)
+        }
+        return Asked(key: key(sheet), title: sheet.askTitle, message: sheet.askMessage,
+                     action: TitleSheetState.switchOnLabel, destructive: false, closing: SheetWords.cancelLabel)
     }
 
     @MainActor
@@ -785,15 +822,15 @@ public final class TitleSheetWindow: Sendable {
             size: current.sizeMB.map { Format.gigabytes(megabytes: $0, on: current.device) } ?? "",
             quality: sheet.qualityLabel ?? "",
             disk: model.diskShown(current) ?? "", viewing: sheet.viewing, genre: current.genre?.label ?? "",
-            offersPlayback: offersPlayback(sheet), playLabel: sheet.playLabel,
+            offersPlayback: sheet.offersPlayback, playLabel: sheet.playLabel,
             playHeld: sheet.whyNotPlayed != nil || sheet.holdsPlayback, playbackHeld: sheet.holdsPlayback,
+            offersPause: sheet.offersPause, offersStop: sheet.offersStop, pauseAndStopHeld: sheet.holdsPauseAndStop,
             offersPower: sheet.offersPower, playbackNote: sheet.playbackNote.asABody,
             protected: current.protected, protectLabel: sheet.protectLabel, protectHeld: sheet.holdsProtect,
             deleteHeld: sheet.holdsDelete, whyNotDeleted: sheet.whyNotDeleted?.asABody ?? "",
             summary: sheet.detail?.summary ?? "", details: (sheet.detail?.details ?? []).filter { !$0.isEmpty },
             problem: model.problem(for: current.device)?.asABody ?? "",
-            asking: sheet.asking, hasAsked: sheet.isAsking,
-            asked: asked(key(sheet), sheet.askTitle, sheet.askMessage, asksBeforeDeleting: sheet.asksBeforeDeleting),
-            actionHeld: sheet.holdsConfirmingDelete, done: sheet.done || letGo.happened)
+            asking: sheet.asking, hasAsked: sheet.isAsking, asked: question(sheet),
+            actionHeld: sheet.asksBeforeDeleting && sheet.holdsConfirmingDelete, done: sheet.done || letGo.happened)
     }
 }
