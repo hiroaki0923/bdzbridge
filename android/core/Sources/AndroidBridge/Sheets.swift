@@ -88,9 +88,14 @@ public struct WaitingReservation: Sendable {
 
 /// The programme's sheet (`ProgramSheet` on iOS).
 public struct ProgrammeSheetScreen: Sendable {
-    /// The words only this sheet says (`ProgramSheetState`): テレビで見る, 予約先, the heading of 録画予約 and its button,
-    /// the way to the reservation's own sheet, and the two buttons of a row that waits.
+    /// The words only this sheet says (`ProgramSheetState`): テレビで見る; 視聴予約する, the line of a viewing reservation
+    /// held with its delete, and the line of one waiting; 予約先, the heading of 録画予約 and its button, the way to the
+    /// reservation's own sheet, and the two buttons of a row that waits.
     public var watchLabel: String
+    public var reserveToWatchLabel: String
+    public var viewingReservedLine: String
+    public var deleteViewingLabel: String
+    public var viewingWaitingLine: String
     public var destinationLabel: String
     public var reserveHeading: String
     public var reserveLabel: String
@@ -112,6 +117,16 @@ public struct ProgrammeSheetScreen: Sendable {
     /// キャンセル.
     public var offersWatching: Bool
     public var watchHeld: Bool
+    /// In the same place for a programme not yet begun with a television saved, never beside テレビで見る: the viewing
+    /// reservation the television holds, with its delete and whether that is held back now
+    /// (`holdsDeletingTheTelevisions`); or one waiting on this device, with a waiting row's buttons (its `heading` is
+    /// the line 視聴予約は送信待ちです, and it says no mode, repeat or disk); or, with neither, 視聴予約する, held as
+    /// テレビで見る is (`holdsWatching`), whose question is the sheet's one question (`asked`).
+    public var hasViewing: Bool
+    public var viewingDeleteHeld: Bool
+    public var hasViewingWaiting: Bool
+    public var viewingWaiting: WaitingReservation
+    public var offersAViewingReservation: Bool
     public var hasRecorders: Bool
     public var recorders: HeldReservation
     public var hasTelevisions: Bool
@@ -162,6 +177,13 @@ public struct ReservationSheetScreen: Sendable {
     public var followsLabel: String
     public var madeByLabel: String
     public var sizeLabel: String
+    /// What the sheet is of, as the iOS sheet's title says it (`ReservationSheetState.title`): 視聴予約 for a viewing
+    /// reservation, and 予約 for a recording. A viewing reservation (`isViewing`) shows its station, its start and its
+    /// length and nothing of how it records -- no mode, no repeat, no disk -- and offers no change, its delete under
+    /// its own label (`deleteLabel`) and its own question.
+    public var sheetTitle: String
+    public var isViewing: Bool
+    public var deleteLabel: String
     public var title: String
     public var station: String
     public var starts: String
@@ -414,22 +436,30 @@ public final class ProgrammeSheetWindow: Sendable {
         await MainActor.run { sheet.editing = nil }
     }
 
-    /// もう一度送る, for the row waiting for the device: offered only for a row the device refused.
+    /// もう一度送る, for the row waiting for the device (`recorder` or `tv`), or for the viewing reservation waiting
+    /// (`viewing`): offered only for a row the device refused.
     public func sendAgain(_ code: String) async {
         await MainActor.run {
-            guard !sheet.holdsTheSheet, sheet.ask == nil, let waiting = sheet.waiting(on: DeviceSlot(rawValue: code)),
+            guard !sheet.holdsTheSheet, sheet.ask == nil, let waiting = waiting(code),
                   waiting.problem != nil, !sheet.holdsSendingAgain(waiting) else { return }
             sheet.sendAgain(waiting)
         }
     }
 
-    /// 送信待ちの予約を削除, for the row waiting for the device.
+    /// 送信待ちの予約を削除, for the row waiting for the device, or for the viewing reservation waiting.
     public func deleteWaiting(_ code: String) async {
         await MainActor.run {
-            guard !sheet.holdsTheSheet, sheet.ask == nil, let waiting = sheet.waiting(on: DeviceSlot(rawValue: code)),
+            guard !sheet.holdsTheSheet, sheet.ask == nil, let waiting = waiting(code),
                   !sheet.holdsDeletingWaiting(waiting) else { return }
             sheet.deleteWaiting(waiting)
         }
+    }
+
+    /// The row a waiting section's button is for: the recording waiting for the device `code` names, or, for
+    /// `viewing`, the viewing reservation waiting for the television, which a recording may wait beside.
+    @MainActor
+    private func waiting(_ code: String) -> PendingReservation? {
+        code == "viewing" ? sheet.viewingWaiting : sheet.waiting(on: DeviceSlot(rawValue: code))
     }
 
     /// テレビで見る: the television switched to the programme's station, or, where it is in standby, the question whether
@@ -439,6 +469,27 @@ public final class ProgrammeSheetWindow: Sendable {
         await MainActor.run {
             guard !sheet.holdsTheSheet, sheet.ask == nil, sheet.offersWatching, !sheet.holdsWatching else { return }
             sheet.watchOnTheTelevision()
+        }
+    }
+
+    /// 視聴予約する: the question first (`Ask.reserveToWatch`), whose 予約する is `act`. Nothing where it is not
+    /// offered -- no television, the programme begun, one held or waiting already -- nor while it is held.
+    public func reserveToWatch() async {
+        await MainActor.run {
+            guard !sheet.holdsTheSheet, sheet.ask == nil, sheet.offersAViewingReservation, !sheet.holdsWatching else {
+                return
+            }
+            sheet.reserveToWatch()
+        }
+    }
+
+    /// 視聴予約を削除, for the viewing reservation the television holds of the programme: the question first, in its
+    /// own words, whose 削除する is `act`.
+    public func deleteViewing() async {
+        await MainActor.run {
+            guard !sheet.holdsTheSheet, sheet.ask == nil, let viewing = sheet.viewing,
+                  !sheet.holdsDeletingTheTelevisions else { return }
+            sheet.delete(viewing)
         }
     }
 
@@ -484,6 +535,13 @@ public final class ProgrammeSheetWindow: Sendable {
                 notYet: PendingQueue.notYetAt(device), sendAgainHeld: sheet.holdsSendingAgain(row),
                 deleteHeld: sheet.holdsDeletingWaiting(row))
         }
+        // Said as iOS says it, under its line and with no mode, repeat or disk: a viewing reservation records nothing.
+        let viewingWaiting = sheet.viewingWaiting.map { row in
+            WaitingReservation(
+                heading: ProgramSheetState.viewingWaitingLine, quality: "", repeating: "", disk: "",
+                problem: row.problem?.asABody ?? "", notYet: PendingQueue.notYetAt(row.target),
+                sendAgainHeld: sheet.holdsSendingAgain(row), deleteHeld: sheet.holdsDeletingWaiting(row))
+        }
         let recorders = sheet.reservation.map { held in
             HeldReservation(heading: sheet.recordersHeading, quality: ProgramSheetState.qualityName(held),
                             repeating: SheetWords.repeatShown(held), disk: model.diskShown(held) ?? "",
@@ -509,6 +567,10 @@ public final class ProgrammeSheetWindow: Sendable {
         }
         return ProgrammeSheetScreen(
             watchLabel: ProgramSheetState.watchLabel,
+            reserveToWatchLabel: ProgramSheetState.reserveToWatchLabel,
+            viewingReservedLine: ProgramSheetState.viewingReservedLine,
+            deleteViewingLabel: ProgramSheetState.deleteViewingLabel,
+            viewingWaitingLine: ProgramSheetState.viewingWaitingLine,
             destinationLabel: ProgramSheetState.destination, reserveHeading: ProgramSheetState.reserveHeading,
             reserveLabel: ProgramSheetState.reserveLabel, changeLabel: ProgramSheetState.changeLabel,
             sendAgainLabel: ProgramSheetState.sendAgainLabel, deleteWaitingLabel: ProgramSheetState.deleteWaitingLabel,
@@ -516,6 +578,9 @@ public final class ProgrammeSheetWindow: Sendable {
             length: Format.duration(program.durationSec), genre: program.genre?.label ?? "", summary: program.summary,
             extended: program.extended, waking: waking(model),
             offersWatching: sheet.offersWatching, watchHeld: sheet.holdsWatching,
+            hasViewing: sheet.viewing != nil, viewingDeleteHeld: sheet.holdsDeletingTheTelevisions,
+            hasViewingWaiting: viewingWaiting != nil, viewingWaiting: viewingWaiting ?? nothingWaits,
+            offersAViewingReservation: sheet.offersAViewingReservation,
             hasRecorders: recorders != nil, recorders: recorders ?? none,
             hasTelevisions: televisions != nil, televisions: televisions ?? none,
             hasWaitingForTheRecorder: sheet.waiting(on: .recorder) != nil, waitingForTheRecorder: waiting(.recorder),
@@ -655,12 +720,14 @@ public final class ReservationSheetWindow: Sendable {
         return ReservationSheetScreen(
             followsLabel: ReservationSheetState.followsLabel, madeByLabel: ReservationSheetState.madeByLabel,
             sizeLabel: ReservationSheetState.sizeLabel,
+            sheetTitle: sheet.title, isViewing: sheet.isViewing, deleteLabel: sheet.deleteLabel,
             title: reservation.title, station: model.channelName(for: reservation),
             starts: Format.dateTime.string(from: reservation.start), length: Format.duration(reservation.durationSec),
             waking: sheet.onTelevision ? "" : waking(model), onTelevision: sheet.onTelevision,
             settled: sheet.onTelevision ? televisions.isEmpty : sheet.settled,
             qualityValue: sheet.onTelevision ? sheet.qualityLabel ?? "" : sheet.qualityShown,
-            repeatValue: SheetWords.repeatShown(reservation),
+            // A viewing reservation happens once and records nothing: no repeat is shown for it, as on iOS.
+            repeatValue: sheet.isViewing ? "" : SheetWords.repeatShown(reservation),
             qualities: sheet.onTelevision ? [] : labelled(RecorderDriver.recordsIn, SheetWords.qualityLabel),
             quality: sheet.quality,
             repeats: labelled(sheet.onTelevision ? televisions : sheet.repeatOptions, SheetWords.repeatLabel),

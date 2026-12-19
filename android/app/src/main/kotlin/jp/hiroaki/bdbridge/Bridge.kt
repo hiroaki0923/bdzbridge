@@ -512,10 +512,14 @@ object RecBridge {
         suspend fun chooseRepeat(code: String) = call<Void> { window.chooseRepeat(code) }.let {}
         suspend fun reserve() = call<Void> { window.reserve() }.let {}
         suspend fun delete(device: String) = call<Void> { window.delete(device) }.let {}
+        /** もう一度送る and 送信待ちの予約を削除: `recorder` or `tv` for a recording waiting, `viewing` for a viewing one. */
         suspend fun sendAgain(device: String) = call<Void> { window.sendAgain(device) }.let {}
         suspend fun deleteWaiting(device: String) = call<Void> { window.deleteWaiting(device) }.let {}
         /** テレビで見る: the television switched to the programme's station, or asked about first where in standby. */
         suspend fun watch() = call<Void> { window.watch() }.let {}
+        /** 視聴予約する and 視聴予約を削除: each asks first, the sheet's one question. */
+        suspend fun reserveToWatch() = call<Void> { window.reserveToWatch() }.let {}
+        suspend fun deleteViewing() = call<Void> { window.deleteViewing() }.let {}
         /** The question's button that does something: 予約する, 削除する, それでも予約, or 電源を入れる before watching. */
         suspend fun act(key: String) = call<Void> { window.act(key) }.let {}
         suspend fun closeAsked(key: String) = call<Void> { window.closeAsked(key) }.let {}
@@ -826,7 +830,10 @@ data class Section(val title: String, val rows: List<ReservationItem>)
 
 data class ReservationItem(
     val id: String, val time: String, val length: String, val recording: Boolean, val conflict: Boolean,
-    val byTheRecorder: Boolean, val title: String, val details: String, val deleteHeld: Boolean,
+    val byTheRecorder: Boolean,
+    /** A viewing reservation, marked beside the time as the iOS row marks it. */
+    val viewing: Boolean,
+    val title: String, val details: String, val deleteHeld: Boolean,
     /** The key of its station's logo among the screen's `logos`; empty where the station has none. */
     val logo: String = "",
 )
@@ -971,8 +978,8 @@ private fun Programme(row: jp.hiroaki.bdbridge.bridge.GuideRow) =
               row.summary, row.starts, row.ends, row.dated)
 
 private fun ReservationItem(row: jp.hiroaki.bdbridge.bridge.ReservationRow) =
-    ReservationItem(row.id, row.time, row.length, row.isRecording, row.isConflict, row.isByTheRecorder, row.title,
-                    row.details, row.isDeleteHeld, row.logo)
+    ReservationItem(row.id, row.time, row.length, row.isRecording, row.isConflict, row.isByTheRecorder,
+                    row.isViewing, row.title, row.details, row.isDeleteHeld, row.logo)
 
 private fun RecordingItem(row: jp.hiroaki.bdbridge.bridge.RecordingRow) =
     RecordingItem(row.id, row.title, row.isRecording, row.isProtected, row.details, row.watched, row.isUnwatched,
@@ -1171,15 +1178,22 @@ private fun SheetWords(it: jp.hiroaki.bdbridge.bridge.SheetWordsText) = SheetWor
 )
 
 /**
- * The programme's sheet. Its first seven are the words only it says, as the model words them. テレビで見る is offered
+ * The programme's sheet. Its first eleven are the words only it says, as the model words them. テレビで見る is offered
  * while the programme is on the air with a television saved (`offersWatching`), and held as the model holds it
  * (`watchHeld`); the question before a television in standby is switched on for it is the sheet's one question.
+ * In its place for a programme not yet begun: the viewing reservation the television holds (`viewing`, its delete held
+ * with `viewingDeleteHeld`), or one waiting (`viewingWaiting`, whose heading is its line), or else 視聴予約する
+ * (`offersAViewingReservation`), held with `watchHeld`.
  */
 data class ProgrammeSheetScreen(
-    val watchLabel: String, val destinationLabel: String, val reserveHeading: String, val reserveLabel: String,
+    val watchLabel: String, val reserveToWatchLabel: String, val viewingReservedLine: String,
+    val deleteViewingLabel: String, val viewingWaitingLine: String,
+    val destinationLabel: String, val reserveHeading: String, val reserveLabel: String,
     val changeLabel: String, val sendAgainLabel: String, val deleteWaitingLabel: String,
     val title: String, val station: String, val starts: String, val length: String, val genre: String,
     val summary: String, val extended: String, val waking: String, val offersWatching: Boolean, val watchHeld: Boolean,
+    val viewing: Boolean, val viewingDeleteHeld: Boolean, val viewingWaiting: WaitingReservation?,
+    val offersAViewingReservation: Boolean,
     val recorders: HeldReservation?, val televisions: HeldReservation?,
     val waitingForTheRecorder: WaitingReservation?, val waitingForTheTelevision: WaitingReservation?,
     val asking: String, val held: Boolean, val offer: String,
@@ -1191,9 +1205,14 @@ data class ProgrammeSheetScreen(
     val conflicts: List<String>, val reserveHeld: Boolean, val problem: String, val asked: Asked?, val done: Boolean,
 )
 
-/** The reservation's sheet. Its first three are the labels only its rows have, as the model words them. */
+/**
+ * The reservation's sheet. Its first three are the labels only its rows have, as the model words them. `sheetTitle`
+ * is what it is of, 視聴予約 or 予約; a viewing reservation (`isViewing`) shows its station, start and length alone,
+ * offers no change, and is deleted under `deleteLabel`.
+ */
 data class ReservationSheetScreen(
     val followsLabel: String, val madeByLabel: String, val sizeLabel: String,
+    val sheetTitle: String, val isViewing: Boolean, val deleteLabel: String,
     val title: String, val station: String, val starts: String, val length: String, val waking: String,
     val onTelevision: Boolean, val settled: Boolean, val qualityValue: String, val repeatValue: String,
     val qualities: List<Labelled>, val quality: String, val repeats: List<Labelled>, val repeating: String,
@@ -1219,10 +1238,12 @@ private fun waiting(present: Boolean, it: jp.hiroaki.bdbridge.bridge.WaitingRese
                                     it.isSendAgainHeld, it.isDeleteHeld) else null
 
 private fun ProgrammeSheetScreen(it: jp.hiroaki.bdbridge.bridge.ProgrammeSheetScreen) = ProgrammeSheetScreen(
-    it.watchLabel, it.destinationLabel, it.reserveHeading, it.reserveLabel, it.changeLabel, it.sendAgainLabel,
+    it.watchLabel, it.reserveToWatchLabel, it.viewingReservedLine, it.deleteViewingLabel, it.viewingWaitingLine,
+    it.destinationLabel, it.reserveHeading, it.reserveLabel, it.changeLabel, it.sendAgainLabel,
     it.deleteWaitingLabel,
     it.title, it.station, it.starts, it.length, it.genre, it.summary, it.extended, it.waking, it.isOffersWatching,
-    it.isWatchHeld,
+    it.isWatchHeld, it.isHasViewing, it.isViewingDeleteHeld,
+    waiting(it.isHasViewingWaiting, it.getViewingWaiting(arena)), it.isOffersAViewingReservation,
     held(it.isHasRecorders, it.getRecorders(arena)), held(it.isHasTelevisions, it.getTelevisions(arena)),
     waiting(it.isHasWaitingForTheRecorder, it.getWaitingForTheRecorder(arena)),
     waiting(it.isHasWaitingForTheTelevision, it.getWaitingForTheTelevision(arena)),
@@ -1233,7 +1254,7 @@ private fun ProgrammeSheetScreen(it: jp.hiroaki.bdbridge.bridge.ProgrammeSheetSc
 )
 
 private fun ReservationSheetScreen(it: jp.hiroaki.bdbridge.bridge.ReservationSheetScreen) = ReservationSheetScreen(
-    it.followsLabel, it.madeByLabel, it.sizeLabel,
+    it.followsLabel, it.madeByLabel, it.sizeLabel, it.sheetTitle, it.isViewing, it.deleteLabel,
     it.title, it.station, it.starts, it.length, it.waking, it.isOnTelevision, it.isSettled, it.qualityValue,
     it.repeatValue, labelled(it.getQualities(arena)), it.quality, labelled(it.getRepeats(arena)), it.repeating,
     labelled(it.getDisks(arena)), it.disk, it.diskAlone, it.follows, it.madeBy, it.size, it.isRecording, it.isConflict,
@@ -1304,13 +1325,14 @@ private fun TabWords(it: jp.hiroaki.bdbridge.bridge.TabWordsText) = TabWords(
 data class ListWords(
     val deleteLabel: String, val sortHeading: String, val recordingMark: String,
     val reservationsTitle: String, val conditionsLabel: String, val menuLabel: String, val kindHeading: String,
-    val conflictMark: String, val recorderMadeMark: String, val sendAgainLabel: String, val viewMenuLabel: String,
-    val destinationHeading: String, val genreHeading: String, val viewingHeading: String,
+    val conflictMark: String, val recorderMadeMark: String, val viewingMark: String, val sendAgainLabel: String,
+    val viewMenuLabel: String, val destinationHeading: String, val genreHeading: String, val viewingHeading: String,
 )
 
 private fun ListWords(it: jp.hiroaki.bdbridge.bridge.ListWordsText) = ListWords(
     it.deleteLabel, it.sortHeading, it.recordingMark, it.reservationsTitle, it.conditionsLabel,
-    it.menuLabel, it.kindHeading, it.conflictMark, it.recorderMadeMark, it.sendAgainLabel, it.viewMenuLabel,
+    it.menuLabel, it.kindHeading, it.conflictMark, it.recorderMadeMark, it.viewingMark, it.sendAgainLabel,
+    it.viewMenuLabel,
     it.destinationHeading, it.genreHeading, it.viewingHeading,
 )
 

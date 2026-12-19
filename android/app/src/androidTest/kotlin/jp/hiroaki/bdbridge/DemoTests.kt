@@ -528,6 +528,62 @@ class DemoTests {
     }
 
     /**
+     * With the demo's television added, a programme of the next day offers 視聴予約する where テレビで見る would be, under
+     * what it is and above 録画予約, as on iOS. Its question in the model's words, 予約する, and the sheet closes, the
+     * guide marking the programme 視聴予約 and the reservations' list marking its row so. Opened again, the sheet says
+     * it is held, with its delete, which asks first; deleted, the sheet closes, and opened once more it offers
+     * 視聴予約する again. Sends only to the demo's television, which leaving the demo takes away.
+     */
+    @Test fun aProgrammeAheadIsReservedToWatchAndDeletedFromItsSheet() {
+        openTheDemo()
+        registerTheDemosTelevision()
+        destination("番組表").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("放送中"), 10_000)
+        compose.onNodeWithContentDescription("次の日").performClick()
+        compose.waitUntilDoesNotExist(hasText("放送中"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("04:00"), 10_000)
+        compose.onAllNodesWithText("04:00")[0].performClick()
+        val reserveToWatch = hasText("視聴予約する") and hasClickAction()
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(reserveToWatch and isEnabled(), 30_000) }
+        val top = { matcher: SemanticsMatcher -> compose.onNode(matcher).fetchSemanticsNode().positionInRoot.y }
+        assertTrue("視聴予約する is not under the programme's length", top(hasText("長さ")) < top(reserveToWatch))
+        assertTrue("視聴予約する is not above 録画予約", top(reserveToWatch) < top(hasText("録画予約")))
+        compose.onAllNodes(hasText("テレビで見る")).assertCountEquals(0)
+
+        compose.onNode(reserveToWatch).performScrollTo().performClick()
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(hasText("視聴予約しますか？"), 10_000) }
+        compose.onNode(hasText("開始時刻になると、テレビがこの番組に切り替わります。", substring = true)).assertExists()
+        compose.onNodeWithText("予約する").performClick()
+        compose.waitUntilDoesNotExist(hasText("長さ"), 30_000)
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(hasText("視聴予約"), 30_000) }
+
+        destination("予約").performClick()
+        compose.waitUntilAtLeastOneExists(aTimeAndALength, 30_000)
+        // Beside its time, as the iOS list marks it; the list is lazy, and the row is scrolled to.
+        val viewingRow = aTimeAndALength and hasText("視聴予約") and hasClickAction()
+        withTheScreenOnFailure { compose.onNode(hasScrollToNodeAction()).performScrollToNode(viewingRow) }
+        compose.onNode(viewingRow).assertExists()
+        destination("番組表").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("04:00"), 10_000)
+
+        compose.onAllNodesWithText("04:00")[0].performClick()
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(hasText("視聴予約済みです"), 30_000) }
+        compose.onAllNodes(reserveToWatch).assertCountEquals(0)
+        val deleteViewing = hasText("視聴予約を削除") and hasClickAction()
+        compose.waitUntilAtLeastOneExists(deleteViewing and isEnabled(), 30_000)
+        compose.onNode(deleteViewing).performScrollTo().performClick()
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(hasText("この視聴予約を削除しますか？"), 10_000) }
+        compose.onNodeWithText("削除する").performClick()
+        compose.waitUntilDoesNotExist(hasText("長さ"), 30_000)
+        compose.waitUntilDoesNotExist(hasText("視聴予約"), 30_000)
+
+        compose.onAllNodesWithText("04:00")[0].performClick()
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(reserveToWatch and isEnabled(), 30_000) }
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.waitUntilDoesNotExist(hasText("長さ"), 10_000)
+    }
+
+    /**
      * The settings say the demo's recorder on its row, and the stations' page opens from them: a station turned off,
      * and the back key going back to the settings. Writes only to the demo's guide, which leaving the demo deletes.
      */

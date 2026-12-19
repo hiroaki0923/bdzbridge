@@ -246,8 +246,17 @@ fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean 
         if (sheet == null) {
             Working("")
         } else {
-            // Under the programme it switches to, before the reservations, as on iOS.
-            if (sheet.offersWatching) Watch(sheet, free) { act { watch() } }
+            // Under the programme it switches to, before the reservations, as on iOS: テレビで見る while it is on the
+            // air, and before it begins the viewing reservation's place, never the two together.
+            val viewingWaiting = sheet.viewingWaiting
+            when {
+                sheet.offersWatching -> Watch(sheet, free) { act { watch() } }
+                sheet.viewing -> Viewing(sheet, free) { act { deleteViewing() } }
+                viewingWaiting != null -> ViewingWaiting(viewingWaiting, sheet, free,
+                                                         sendAgain = { act { sendAgain("viewing") } },
+                                                         delete = { act { deleteWaiting("viewing") } })
+                sheet.offersAViewingReservation -> ReserveToWatch(sheet, free) { act { reserveToWatch() } }
+            }
             sheet.recorders?.let { held ->
                 HeldSection(held, sheet, enabled = free, change = { opened.editing = "recorder" }, delete = { act { delete("recorder") } })
             }
@@ -267,8 +276,8 @@ fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean 
         sheet?.extended?.takeIf { it.isNotEmpty() }?.let { Part(words.detailsHeading, it) }
         sheet?.problem?.takeIf { it.isNotEmpty() }?.let { Problem(it) }
     }
-    // A question or an answer of a reservation, or the question before a television in standby is switched on to
-    // watch, with 電源を入れる and キャンセル.
+    // A question or an answer of a reservation, the question before a television in standby is switched on to
+    // watch, with 電源を入れる and キャンセル, or the one before a viewing reservation is made, with 予約する.
     sheet?.asked?.let { asked -> AskDialog(asked, act = { act { act(asked.key) } }, closeAsked = { act { closeAsked(asked.key) } }) }
     // A sheet over the sheet or the pane, as on iOS: it is the reservation's own.
     opened.change?.let { change ->
@@ -289,6 +298,39 @@ private fun Watch(sheet: ProgrammeSheetScreen, free: Boolean, watch: () -> Unit)
     HorizontalDivider(Modifier.padding(top = 8.dp))
     OutlinedButton(onClick = watch, enabled = free && !sheet.watchHeld,
                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) { Text(sheet.watchLabel) }
+}
+
+/**
+ * 視聴予約する, in テレビで見る's place for a programme not yet begun, as on iOS, and held as テレビで見る is. It asks
+ * first, the sheet's one question.
+ */
+@Composable
+private fun ReserveToWatch(sheet: ProgrammeSheetScreen, free: Boolean, reserve: () -> Unit) {
+    HorizontalDivider(Modifier.padding(top = 8.dp))
+    OutlinedButton(onClick = reserve, enabled = free && !sheet.watchHeld,
+                   modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Text(sheet.reserveToWatchLabel)
+    }
+}
+
+/** The viewing reservation the television holds of the programme: its line, and its delete, which asks first. */
+@Composable
+private fun Viewing(sheet: ProgrammeSheetScreen, free: Boolean, delete: () -> Unit) {
+    HorizontalDivider(Modifier.padding(top = 8.dp))
+    Line(sheet.viewingReservedLine)
+    Box(Modifier.padding(horizontal = 24.dp)) { Destructive(sheet.deleteViewingLabel, free && !sheet.viewingDeleteHeld, delete) }
+}
+
+/**
+ * A viewing reservation waiting on this device: its line and a waiting row's buttons, as on iOS. It records nothing,
+ * so it says no mode or repeat, and it is not in the television's waiting section, which is a recording's.
+ */
+@Composable
+private fun ViewingWaiting(waiting: WaitingReservation, sheet: ProgrammeSheetScreen, enabled: Boolean,
+                           sendAgain: () -> Unit, delete: () -> Unit) {
+    HorizontalDivider(Modifier.padding(top = 8.dp))
+    Line(waiting.heading)
+    WaitingButtons(waiting, sheet, enabled, sendAgain, delete)
 }
 
 /** 録画予約: where it goes, the recorder's disk, the mode, the repeat, what it would clash with, and the button. */
@@ -374,6 +416,16 @@ private fun WaitingSection(waiting: WaitingReservation, sheet: ProgrammeSheetScr
     Value(words.quality, waiting.quality)
     Value(words.repeating, waiting.repeating)
     if (waiting.disk.isNotEmpty()) Value(words.disk, waiting.disk)
+    WaitingButtons(waiting, sheet, enabled, sendAgain, delete)
+}
+
+/**
+ * What a waiting row says of its sending -- the reason the device refused it, or when it goes -- and its buttons:
+ * もう一度送る for a refused one, and its delete.
+ */
+@Composable
+private fun WaitingButtons(waiting: WaitingReservation, sheet: ProgrammeSheetScreen, enabled: Boolean,
+                           sendAgain: () -> Unit, delete: () -> Unit) {
     if (waiting.problem.isNotEmpty()) Problem(waiting.problem) else Footnote(waiting.notYet, Modifier.padding(horizontal = 24.dp))
     Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (waiting.problem.isNotEmpty()) {
@@ -401,6 +453,12 @@ fun ReservationSheetView(title: String, window: Opened<RecBridge.ReservationShee
 
     SheetOrPane(inPane, held, done = sheet?.done ?: false,
                 gone = (window.missing || !listed) && !held && sheet?.asked == null, close = close) {
+        // The sheet has no bar to carry what it is of, which the iOS sheet's title says: a viewing reservation is told
+        // from a recording above its title.
+        if (sheet?.isViewing == true) {
+            Mark(sheet.sheetTitle, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
+                 Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp))
+        }
         Title(sheet?.title ?: title)
         if (sheet == null) return@SheetOrPane Working("")
         // Not on the pane, under the strip that says it already.
@@ -408,16 +466,19 @@ fun ReservationSheetView(title: String, window: Opened<RecBridge.ReservationShee
         Value(words.station, sheet.station)
         Value(words.starts, sheet.starts)
         Value(words.length, sheet.length)
-        if (sheet.settled) {
-            if (sheet.qualityValue.isNotEmpty()) Value(words.quality, sheet.qualityValue)
-            Value(words.repeating, sheet.repeatValue)
-        } else {
-            if (sheet.qualities.isNotEmpty()) Pick(words.quality, sheet.qualities, sheet.quality, free) { act { chooseQuality(it) } }
-            else if (sheet.qualityValue.isNotEmpty()) Value(words.quality, sheet.qualityValue)
-            Pick(words.repeating, sheet.repeats, sheet.repeating, free) { act { chooseRepeat(it) } }
+        // A viewing reservation records nothing: no mode, no repeat, no disk, and no change, as on iOS.
+        if (!sheet.isViewing) {
+            if (sheet.settled) {
+                if (sheet.qualityValue.isNotEmpty()) Value(words.quality, sheet.qualityValue)
+                Value(words.repeating, sheet.repeatValue)
+            } else {
+                if (sheet.qualities.isNotEmpty()) Pick(words.quality, sheet.qualities, sheet.quality, free) { act { chooseQuality(it) } }
+                else if (sheet.qualityValue.isNotEmpty()) Value(words.quality, sheet.qualityValue)
+                Pick(words.repeating, sheet.repeats, sheet.repeating, free) { act { chooseRepeat(it) } }
+            }
+            if (sheet.disks.isNotEmpty()) Pick(words.disk, sheet.disks, sheet.disk, free) { act { chooseDisk(it) } }
+            else if (sheet.diskAlone.isNotEmpty()) Value(words.disk, sheet.diskAlone)
         }
-        if (sheet.disks.isNotEmpty()) Pick(words.disk, sheet.disks, sheet.disk, free) { act { chooseDisk(it) } }
-        else if (sheet.diskAlone.isNotEmpty()) Value(words.disk, sheet.diskAlone)
         if (sheet.follows.isNotEmpty()) Value(sheet.followsLabel, sheet.follows)
         if (sheet.madeBy.isNotEmpty()) Value(sheet.madeByLabel, sheet.madeBy)
         if (sheet.size.isNotEmpty()) Value(sheet.sizeLabel, sheet.size)
@@ -442,7 +503,7 @@ fun ReservationSheetView(title: String, window: Opened<RecBridge.ReservationShee
             Footnote(sheet.changeFooter, Modifier.padding(horizontal = 24.dp))
         }
         Box(Modifier.padding(horizontal = 24.dp)) {
-            Destructive(words.deleteReservationLabel, free && !sheet.buttonsHeld) { act { delete() } }
+            Destructive(sheet.deleteLabel, free && !sheet.buttonsHeld) { act { delete() } }
         }
         if (sheet.problem.isNotEmpty()) Problem(sheet.problem)
     }
@@ -557,6 +618,13 @@ internal fun Title(text: String) {
 private fun SectionHeading(text: String) {
     HorizontalDivider(Modifier.padding(top = 8.dp))
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+         modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp))
+}
+
+/** A line of the sheet's own, said in place of a section where there is no heading: what is held, or waits. */
+@Composable
+private fun Line(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyLarge,
          modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp))
 }
 
