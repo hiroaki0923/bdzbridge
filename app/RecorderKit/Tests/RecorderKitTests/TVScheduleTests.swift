@@ -53,17 +53,23 @@ final class TVScheduleTests: XCTestCase {
         XCTAssertEqual(row(quality: "なし").reservation()?.qualityCode, 0)
     }
 
-    /// A reminder to watch is a viewing reservation (視聴予約): read as any row is, of the viewing kind, at the
-    /// start the television lists it at, with no mode, and never recording whatever its status says, so that
-    /// the screens can say it and nothing takes it for a recording. A recording's row is of the recording kind,
-    /// and a row of a type no television has listed is none.
+    /// A reminder to watch is a viewing reservation (視聴予約): read as any row is, of the viewing kind, at its
+    /// programme's start though the television lists it a second or two before, with no mode, and never
+    /// recording whatever its status says, so that the screens can say it and nothing takes it for a recording.
+    /// The row is kept as the television wrote it. A recording's row is of the recording kind, and a row of a
+    /// type no television has listed is none.
     func testAReminderIsAViewingReservation() throws {
         let reminder = row(id: "reminder.23", type: "reminder", start: "2026-11-01T20:59:59+0900",
                            recordingStatus: "recording", quality: nil)
         let viewing = try XCTUnwrap(reminder.reservation(now: start.addingTimeInterval(60)))
         XCTAssertEqual(viewing.kind, .viewing)
         XCTAssertEqual(viewing.id, "reminder.23")
-        XCTAssertEqual(viewing.start, start.addingTimeInterval(-1))
+        XCTAssertEqual(viewing.start, start, "the screens read the programme's start")
+        XCTAssertEqual(viewing.tvRow?.startDateTime, "2026-11-01T20:59:59+0900", "the row is as it was written")
+        let twoEarly = try XCTUnwrap(row(id: "reminder.24", type: "reminder", start: "2026-11-01T20:59:58+0900",
+                                         quality: nil).reservation())
+        XCTAssertEqual(twoEarly.start, start)
+        XCTAssertEqual(twoEarly.tvRow?.startDateTime, "2026-11-01T20:59:58+0900")
         XCTAssertEqual(viewing.eventID, 12345)
         XCTAssertEqual(viewing.qualityCode, 0)
         XCTAssertFalse(viewing.recording, "a reminder records nothing")

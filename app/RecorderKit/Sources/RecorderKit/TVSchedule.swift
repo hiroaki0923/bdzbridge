@@ -145,8 +145,10 @@ public struct TVScheduleRow: Sendable, Equatable {
     /// The reservation in the terms the screens read, the recorder's: a recording, or a reminder to watch as a
     /// viewing reservation (`Reservation.Kind.viewing`), which records nothing and has no mode. Nil for a row of
     /// any other type, which no television has listed, and for a start that is no time, which no row that was
-    /// read has. A reminder is kept with the start the television lists it at, a second or two before its
-    /// programme's: it is the row as the television holds it, and what a delete sends back.
+    /// read has. A reminder is read at the whole minute nearest the start the television lists it at, which is
+    /// a second or two before its programme's, so that the screens show the programme's start; a recording is
+    /// read at its listed start to the second. The reservation keeps the row as the television wrote it
+    /// (`tvRow`), which is what a delete sends back.
     ///
     /// A uri that cannot be read leaves the channel at type 0 and service 0: the row is still listed, under
     /// the television's own name for the station, and can still be deleted, which goes by the row. A
@@ -165,7 +167,8 @@ public struct TVScheduleRow: Sendable, Equatable {
     /// lose, and what a television does at its time beside a recording has not been seen. What making one says
     /// of the mark is the round's (`ScalarClient.remark`).
     public func reservation(now: Date = Date()) -> Reservation? {
-        guard let kind = Self.kinds[type], let start = RecorderTime.parse(startDateTime) else { return nil }
+        guard let kind = Self.kinds[type], let listed = RecorderTime.parse(startDateTime) else { return nil }
+        let start = kind == .viewing ? Self.nearestMinute(listed) : listed
         let channel = Self.channel(of: uri)
         let underWay = start <= now && now < start.addingTimeInterval(TimeInterval(durationSec))
         return Reservation(
@@ -188,6 +191,13 @@ public struct TVScheduleRow: Sendable, Equatable {
             tvRow: self,
             kind: kind
         )
+    }
+
+    /// The whole minute nearest a time. A television lists a reminder a second or two before its programme's
+    /// start, and what the screens read is the programme's start; the row itself keeps what the television
+    /// wrote, which is what a delete sends back. Whole minutes are the same in every time zone the app meets.
+    static func nearestMinute(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: ((date.timeIntervalSince1970 + 30) / 60).rounded(.down) * 60)
     }
 
     /// The kind of reservation behind each type a television lists, and the type it is sent as.

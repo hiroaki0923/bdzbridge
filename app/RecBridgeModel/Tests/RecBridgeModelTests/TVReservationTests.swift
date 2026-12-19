@@ -103,6 +103,7 @@ final class TVReservationTests: XCTestCase {
         await model.loadReservations(of: .tv)
         let viewing = try XCTUnwrap(model.allReservations.first { $0.id == "reminder.31" })
         XCTAssertEqual(viewing.kind, .viewing)
+        XCTAssertEqual(viewing.start, program.start, "the list shows the programme's start, not the second before")
 
         model.reservationKind = .all
         XCTAssertTrue(model.shownReservations.contains(viewing))
