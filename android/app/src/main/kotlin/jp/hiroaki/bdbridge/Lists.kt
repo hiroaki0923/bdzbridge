@@ -249,6 +249,8 @@ internal fun ReservationRow(item: ReservationItem, logo: ImageBitmap?, current: 
                 Text("${item.time} · ${item.length}")
                 if (item.recording) Mark(RecBridge.listWords.recordingMark, colors.errorContainer, colors.onErrorContainer)
                 if (item.conflict) Mark(RecBridge.listWords.conflictMark, marks.reserved, marks.onReserved)
+                // In the accent's colour, as the iOS row marks it: a viewing reservation records nothing.
+                if (item.viewing) Mark(RecBridge.listWords.viewingMark, colors.primaryContainer, colors.onPrimaryContainer)
                 if (item.byTheRecorder) Mark(RecBridge.listWords.recorderMadeMark, colors.surfaceContainerHighest, colors.onSurfaceVariant)
             }
         },

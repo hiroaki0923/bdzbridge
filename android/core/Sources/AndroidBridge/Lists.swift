@@ -16,14 +16,15 @@ public struct ListWordsText: Sendable {
     public var sortHeading: String
     public var recordingMark: String
     /// The reservations' list: its title, the way to the keyword conditions, the menu's button and the heading of its
-    /// kinds, what a row marks (a clash, or made by the recorder's own conditions) and the button that sends a
-    /// waiting row again.
+    /// kinds, what a row marks (a clash, made by the recorder's own conditions, or a viewing reservation) and the
+    /// button that sends a waiting row again.
     public var reservationsTitle: String
     public var conditionsLabel: String
     public var menuLabel: String
     public var kindHeading: String
     public var conflictMark: String
     public var recorderMadeMark: String
+    public var viewingMark: String
     public var sendAgainLabel: String
     /// The recordings' list: the button that changes the view, and the headings of the disk, the genre and the watch
     /// state in the menu that narrows.
@@ -38,6 +39,7 @@ public struct ListWordsText: Sendable {
         reservationsTitle: ReservationsState.title, conditionsLabel: ReservationsState.conditionsLabel,
         menuLabel: ReservationsState.menuLabel, kindHeading: ReservationsState.kindHeading,
         conflictMark: ReservationsState.conflictMark, recorderMadeMark: ReservationsState.recorderMadeMark,
+        viewingMark: ReservationsState.viewingMark,
         sendAgainLabel: ReservationsState.sendAgainLabel, viewMenuLabel: RecordingsState.viewMenuLabel,
         destinationHeading: RecordingsState.destinationHeading, genreHeading: RecordingsState.genreHeading,
         viewingHeading: RecordingsState.viewingHeading)
@@ -113,8 +115,10 @@ public struct ReservationRow: Sendable {
     public var conflict: Bool
     /// Made by the recorder's own keyword conditions (おまかせ).
     public var byTheRecorder: Bool
+    /// A viewing reservation (視聴予約), marked as such beside the time as the iOS row marks it.
+    public var viewing: Bool
     public var title: String
-    /// The device and the disk where they are said, the station, the mode or 視聴予約, the repeat and the genre.
+    /// The device and the disk where they are said, the station, the mode, the repeat and the genre.
     public var details: String
     /// Its delete is held while its own device works.
     public var deleteHeld: Bool
@@ -296,13 +300,12 @@ public final class ReservationsWindow: Sendable {
         let channel = model.channelName(for: reservation)
         if !channel.isEmpty { parts.append(channel) }
         if let quality = reservation.qualityName { parts.append(quality) }
-        // A viewing reservation has no mode, and is told from a recording by its name, as the iOS row marks it.
-        if reservation.kind == .viewing { parts.append(ReservationsState.viewingMark) }
         if let name = reservation.repeatName, name != "none" { parts.append(Codes.repeatLabel[name] ?? name) }
         if let genre = reservation.genreCode.flatMap({ Codes.genreLabel[$0 / 16] }) { parts.append(genre) }
         return ReservationRow(id: reservation.listKey, time: Format.time.string(from: reservation.start),
                               length: Format.duration(reservation.durationSec), recording: reservation.recording,
                               conflict: reservation.conflict, byTheRecorder: reservation.createdByRecorder,
+                              viewing: reservation.kind == .viewing,
                               title: reservation.title, details: parts.joined(separator: " · "),
                               deleteHeld: model.isBusy(for: reservation.device),
                               logo: shelf?.key(model.logo(for: reservation),
