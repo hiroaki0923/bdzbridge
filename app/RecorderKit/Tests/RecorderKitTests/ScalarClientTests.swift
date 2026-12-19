@@ -1302,7 +1302,7 @@ final class ScalarClientTests: XCTestCase {
         XCTAssertEqual(ScalarError.rpc(method: "setPlayContent", version: "1.0", code: 40005, message: "").failure,
                        .needsPower)
         XCTAssertEqual(ScalarError.rpc(method: "setPlayContent", version: "1.0", code: 12, message: "").explanation,
-                       "このテレビは、RecBridge が使う方式での再生に対応していません")
+                       "このテレビは、RecBridge が使う方式での録画の再生と局の切り替えに対応していません")
     }
 
     // MARK: - the remote

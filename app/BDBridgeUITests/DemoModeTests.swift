@@ -500,6 +500,18 @@ final class DemoModeTests: XCTestCase {
         scroll(app, to: held)
         XCTAssertTrue(held.exists, "the television's own recording was not listed as the television's")
 
+        // A programme on the air is watched on it from its sheet. The demo's television is on, so the press asks
+        // nothing and says nothing, and the sheet stays as it was.
+        app.tab(.guide).tap()
+        inView(app, "放送中").tap()
+        let watch = app.buttons["テレビで見る"]
+        XCTAssertTrue(watch.waitForExistence(timeout: 20), "a programme on the air offered no テレビで見る")
+        watch.tap()
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 5), "a television that is on was asked about")
+        XCTAssertTrue(watch.isEnabled, "テレビで見る stayed held once the television had answered")
+        closeOf(app, "番組").tap()
+        XCTAssertTrue(watch.waitForNonExistence(timeout: 10), "the programme did not close")
+
         // A programme of the guide reserved on it, ahead of now: one under way could not have its repeat changed.
         app.tab(.search).tap()
         let field = openTheSearch(app)

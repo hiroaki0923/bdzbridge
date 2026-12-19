@@ -432,6 +432,30 @@ import XCTest
 ///
 ///     TV_HOST=… TV_JAR=… TV_RECORDING=<its place, 1 for the newest> TV_WRITE=testSwitchingOnToPlayARecording \
 ///         swift test --filter LiveTVTests/testSwitchingOnToPlayARecording
+///
+/// ## A station switched to
+///
+/// One check **switches the television to a station**, by the driver's own step, as テレビで見る on a programme's
+/// sheet asks it (`TVDriver.tune`), over a link made as for a recording played, with the same registration. Its
+/// command is written out whole, as above. `TV_STATION` is a kind of broadcast as the guide writes it -- `td`,
+/// `bs`, `cs`, `bs4k` or `cs4k` -- and the station's place in the television's own list of that kind, 1 for the
+/// first: `td:1`. The check reads that list, makes up a programme on the air now on the station at that place, and
+/// has the driver switch to it, which reads the list again and sends the station's uri as listed. A check with no
+/// place, or with one past the end of the list, switches nothing. It says how many stations the kind lists and the
+/// place chosen, every request the driver sent, as it was answered, with the seconds since the check began, the
+/// power by its word, and what the step came to: never a uri, a station's name or number, an address or a cookie,
+/// since the stations a house receives say where it is.
+///
+/// It is run on a television that is on, the owner at it watching the panel, showing a broadcast, an input, an
+/// app or a recording:
+///
+///     TV_HOST=… TV_JAR=… TV_STATION=<kind>:<place, 1 for the first> TV_WRITE=testTuningToAStationThroughTheDriver \
+///         swift test --filter LiveTVTests/testTuningToAStationThroughTheDriver
+///
+/// On a television in standby it is to send nothing but the question of the power and the list the check reads
+/// itself, and to come to the sheet's question (`Pressed.inStandby`); that is run too, once, the panel and the
+/// lamp watched. The yes after it is the same steps as a recording's, by the same wait (`show`), and is measured
+/// by `testSwitchingOnToPlayARecording`.
 final class LiveTVTests: XCTestCase {
     func testWhatIsAtTheAddress() async throws {
         let client = try liveClient(MemoryTVCredentials())
@@ -1887,12 +1911,12 @@ extension LiveTVTests {
     }
 }
 
-// MARK: - a recording played
+// MARK: - a recording played, a station switched to
 
-/// A recording played on the television by the driver's own steps, over a link made as the app makes its own. What
-/// they say is the requests by their methods and the kinds of their answers, the power by its word, seconds and
-/// what a step came to: never a uri, a title, an address or a cookie. Their commands are in the header, under a
-/// recording played.
+/// A recording played on the television, or a station switched to, by the driver's own steps, over a link made as
+/// the app makes its own. What they say is the requests by their methods and the kinds of their answers, the power
+/// by its word, seconds and what a step came to: never a uri, a title, a station's name or number, an address or a
+/// cookie. Their commands are in the header, under a recording played and a station switched to.
 extension LiveTVTests {
     /// **Plays a recording on the television**, by `TVDriver.play`: the recording at the place `TV_RECORDING` names
     /// in the list the driver reads, newest first. Skipped with nothing sent unless `TV_WRITE` is the name of this
@@ -1914,46 +1938,22 @@ extension LiveTVTests {
         }
     }
 
-    /// The steps both checks share: the link made and connected as the app makes its own, the list read through
-    /// the driver and the recording found in it, the power said, and then `step`, every request it sends said as
-    /// it is answered (`TimedLine`), with what it came to.
+    /// The steps both checks of a play share: the link connected (`connectedToShow`), the list read through the
+    /// driver and the recording found in it, the power said, and then `step`, with what it came to.
     @MainActor
     private func playing(_ test: String, inStandby: Bool = false,
                          _ step: @MainActor (TVDriver, RecordedTitle, @MainActor () -> Void) async
                             -> TVDriver.Played) async throws {
-        guard TVSitting.mayWrite(Self.environment("TV_WRITE"), running: test) else {
-            throw XCTSkip("Set TV_WRITE to the name of this test to let it play a recording on the television.")
-        }
-        guard let host = Self.environment("TV_HOST") else {
-            throw XCTSkip("Set TV_HOST to a television's address to run this.")
-        }
+        let host = try Self.hostToShowOn(test, letting: "play a recording")
         guard let place = Self.environment("TV_RECORDING").flatMap(Int.init), place >= 1 else {
             throw XCTSkip("Set TV_RECORDING to the place of the recording to play, newest first, 1 for the newest.")
         }
-        let jar = try liveJar()
-        guard jar.load()?.cookie != nil else { throw XCTSkip("Nothing is registered in the jar yet.") }
-        let say = Self.sayAtOnce
-        let began = ContinuousClock.now
-        let line = TimedLine(URLSessionTransport.withoutCookies(), since: began, say: say)
-        let world = LinkWorld()
-        world.devices[host] = line
-        let nickname = ProcessInfo.processInfo.environment["TV_NICKNAME"] ?? "BD Bridge (test)"
-        let driver = TVDriver(credentials: jar, nickname: nickname, inFront: { true })
-        let link = DeviceLink(host: host, session: SessionState(device: nil), driver: driver,
-                              environment: world.environment)
-        link.owner = world
-        // A sentence of the driver's or of the line's, with the television's address taken out of it.
-        let said = { (sentence: String?) in
-            (sentence ?? "nothing said").replacingOccurrences(of: host, with: "<the television>")
-        }
-
-        say("connecting")
-        await link.connect()
-        guard driver.canBeAsked else { return XCTFail("not connected: \(said(world.problem))") }
+        let check = try await connectedToShow(on: host)
+        let (driver, say) = (check.driver, check.say)
         say("reading the list")
         var rows: [RecordedTitle] = []
         guard await driver.titles(keep: { rows = $0.rows }) else {
-            return XCTFail("the list was not read: \(said(world.problem))")
+            return XCTFail("the list was not read: \(check.said(check.world.problem))")
         }
         let newestFirst = rows.sorted { $0.start > $1.start }
         guard place <= newestFirst.count else {
@@ -1962,47 +1962,164 @@ extension LiveTVTests {
         let title = newestFirst[place - 1]
         say("the recording named starts \(TVSitting.when(title.start)), \(title.durationSec / 60) minutes;"
             + " played before: \(title.isNew ? "no" : "yes"), being recorded: \(title.recording ? "yes" : "no")")
-        // Read on a client of its own, with no cookie as the method needs none, so that the driver knows nothing
-        // of the power the step does not read itself.
-        let client = ScalarClient(host: host, transport: URLSessionTransport.withoutCookies(),
-                                  credentials: MemoryTVCredentials())
-        let power: String
-        do {
-            power = try await client.powerStatus()
-        } catch {
-            return XCTFail("the power before the step: \(TVSitting.said(error)): nothing was played")
-        }
-        say("  power before the step: \(power)")
-        if inStandby, power != "standby" {
-            throw XCTSkip("The television says \(power): this check is for one in standby, and has sent nothing.")
-        }
+        let power = try await check.powerBefore(inStandby: inStandby, sent: "nothing was played")
 
         say("the step")
         var kept = false
         let came = await step(driver, title) { kept = true }
-        let words: String = switch came.pressed {
-        case .pressed: "taken"
-        case .inStandby: "in standby: the sheet would ask"
-        case .switchedOn: "switched on"
-        case .notListed: "not listed"
-        case .notDone(let why): "not done: \(said(why))"
-        }
-        say("it came to: \(words), the row kept as played: \(kept ? "yes" : "no"),"
+        say("it came to: \(check.words(for: came.pressed)), the row kept as played: \(kept ? "yes" : "no"),"
             + " the list to be read again: \(came.readAgain ? "yes" : "no")")
-        say("the line: \(said(world.problem))")
-        await Self.sayingPower(of: client, say, "after it")
+        await check.after()
         if !inStandby, power == "standby" {
             XCTAssertEqual(came.pressed, .inStandby, "a television in standby was not left for the sheet to ask")
         } else {
             XCTAssertEqual(came.pressed, .pressed, "the play was not taken")
         }
     }
+
+    /// **Switches the television to a station**, by `TVDriver.tune`, as テレビで見る on a programme's sheet does: the
+    /// station at the place `TV_STATION` names in the television's own list of its kind of broadcast, for a
+    /// programme made up here, on the air now. The driver reads that list again itself and sends the station's uri
+    /// as listed. Skipped with nothing sent unless `TV_WRITE` is the name of this test and `TV_STATION` a kind and a
+    /// place; a place past the end of the list is skipped with nothing switched. On a television in standby it is to
+    /// send nothing but the question of the power, and to come to the sheet's question (`Pressed.inStandby`).
+    @MainActor
+    func testTuningToAStationThroughTheDriver() async throws {
+        let test = #function
+        let host = try Self.hostToShowOn(test, letting: "switch the television to a station")
+        let named = Self.environment("TV_STATION")?.split(separator: ":").map(String.init) ?? []
+        guard named.count == 2, let type = Codes.broadcasting[named[0]], let place = Int(named[1]), place >= 1 else {
+            throw XCTSkip("Set TV_STATION to a kind of broadcast and a place in its list, 1 for the first: td:1.")
+        }
+        let check = try await connectedToShow(on: host)
+        let (driver, say) = (check.driver, check.say)
+        say("reading the stations of \(named[0])")
+        guard let client = check.link.client as? ScalarClient else { return XCTFail("the link has no client") }
+        let stations: [TVStation]
+        do {
+            stations = try await client.stations(of: type)
+        } catch {
+            return XCTFail("the stations were not read: \(TVSitting.said(error)): nothing was switched")
+        }
+        guard place <= stations.count else {
+            throw XCTSkip("There are \(stations.count) stations listed, fewer than TV_STATION: nothing was switched.")
+        }
+        say("the station named is the \(place) of \(stations.count) listed")
+        // A programme of the guide on that station, made up and on the air now: the driver goes by its kind of
+        // broadcast and its service id alone. Its title and its station's name are invented, and never said.
+        let start = Date().addingTimeInterval(-600)
+        let program = GuideProgramRow(broadcasting: named[0], serviceID: stations[place - 1].serviceID,
+                                      serviceName: "サンプル放送", eventID: 1, start: start,
+                                      end: start.addingTimeInterval(3600), title: "サンプル番組", summary: "",
+                                      extended: "", genres: [], copyControl: 0, parental: 0, isReference: false,
+                                      referenceServiceID: nil, referenceEventID: nil)
+        let power = try await check.powerBefore(inStandby: false, sent: "nothing was switched")
+
+        say("the step")
+        let came = await driver.tune(to: program)
+        say("it came to: \(check.words(for: came))")
+        await check.after()
+        if power == "standby" {
+            XCTAssertEqual(came, .inStandby, "a television in standby was not left for the sheet to ask")
+        } else {
+            XCTAssertEqual(came, .pressed, "the station was not taken")
+        }
+    }
+
+    /// The address of the television a check of something shown on it is run against, once `TV_WRITE` names the
+    /// test: the rest is skipped with nothing sent otherwise.
+    private static func hostToShowOn(_ test: String, letting what: String) throws -> String {
+        guard TVSitting.mayWrite(environment("TV_WRITE"), running: test) else {
+            throw XCTSkip("Set TV_WRITE to the name of this test to let it \(what) on the television.")
+        }
+        guard let host = environment("TV_HOST") else {
+            throw XCTSkip("Set TV_HOST to a television's address to run this.")
+        }
+        return host
+    }
+
+    /// The link made and connected as the app makes its own, with the registration the jar keeps, every request
+    /// the driver sends said as it is answered (`TimedLine`), with the seconds since the check began.
+    @MainActor
+    private func connectedToShow(on host: String) async throws -> ShowingCheck {
+        let jar = try liveJar()
+        guard jar.load()?.cookie != nil else { throw XCTSkip("Nothing is registered in the jar yet.") }
+        let say = Self.sayAtOnce
+        let line = TimedLine(URLSessionTransport.withoutCookies(), since: ContinuousClock.now, say: say)
+        let world = LinkWorld()
+        world.devices[host] = line
+        let nickname = ProcessInfo.processInfo.environment["TV_NICKNAME"] ?? "BD Bridge (test)"
+        let driver = TVDriver(credentials: jar, nickname: nickname, inFront: { true })
+        let link = DeviceLink(host: host, session: SessionState(device: nil), driver: driver,
+                              environment: world.environment)
+        link.owner = world
+        // Read on a client of its own, with no cookie as the method needs none, so that the driver knows nothing
+        // of the power the step does not read itself.
+        let power = ScalarClient(host: host, transport: URLSessionTransport.withoutCookies(),
+                                 credentials: MemoryTVCredentials())
+        let check = ShowingCheck(host: host, link: link, driver: driver, world: world, power: power, say: say)
+        say("connecting")
+        await link.connect()
+        guard driver.canBeAsked else { throw TVSitting.Stopped(what: "not connected: \(check.said(world.problem))") }
+        return check
+    }
 }
 
-/// The line the driver's requests go over in a check of a recording played: the transport the app sends with,
-/// saying each request as it is answered, by its method and the kind of its answer as `TVLine` tells them, with
-/// the seconds since the check began, and the power by its word where the request asked for it. Nothing else of
-/// a request or an answer is said.
+/// What a check of something shown on the television goes by once it is connected (`connectedToShow`): the link
+/// and its driver, the world the link says its line on, and a client of its own for the power.
+@MainActor
+private struct ShowingCheck {
+    let host: String
+    /// Held for as long as the check runs: the driver holds its link weakly.
+    let link: DeviceLink
+    let driver: TVDriver
+    let world: LinkWorld
+    let power: ScalarClient
+    let say: @Sendable (String) -> Void
+
+    /// A sentence of the driver's or of the line's, with the television's address taken out of it.
+    func said(_ sentence: String?) -> String {
+        (sentence ?? "nothing said").replacingOccurrences(of: host, with: "<the television>")
+    }
+
+    /// The power before the step, said; skipped where the check is for a television in standby and it says it is
+    /// on, `sent` saying what was not done.
+    func powerBefore(inStandby: Bool, sent: String) async throws -> String {
+        let power: String
+        do {
+            power = try await self.power.powerStatus()
+        } catch {
+            throw TVSitting.Stopped(what: "the power before the step: \(TVSitting.said(error)): \(sent)")
+        }
+        say("  power before the step: \(power)")
+        if inStandby, power != "standby" {
+            throw XCTSkip("The television says \(power): this check is for one in standby, and has sent nothing.")
+        }
+        return power
+    }
+
+    /// What a step came to, in the words the checks say it in.
+    func words(for came: Pressed) -> String {
+        switch came {
+        case .pressed: "taken"
+        case .inStandby: "in standby: the sheet would ask"
+        case .switchedOn: "switched on"
+        case .notListed: "not listed"
+        case .notDone(let why): "not done: \(said(why))"
+        }
+    }
+
+    /// The line, and the power after the step.
+    func after() async {
+        say("the line: \(said(world.problem))")
+        await LiveTVTests.sayingPower(of: power, say, "after it")
+    }
+}
+
+/// The line the driver's requests go over in a check of something shown on the television, a recording played or a
+/// station switched to: the transport the app sends with, saying each request as it is answered, by its method and
+/// the kind of its answer as `TVLine` tells them, with the seconds since the check began, and the power by its word
+/// where the request asked for it. Nothing else of a request or an answer is said.
 private actor TimedLine: HTTPTransport {
     private let transport: any HTTPTransport
     private let began: ContinuousClock.Instant

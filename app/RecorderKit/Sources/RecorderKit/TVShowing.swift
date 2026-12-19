@@ -2,13 +2,18 @@ import Foundation
 
 /// What is put on the television's screen by `avContent.setPlayContent` (`ScalarClient.setPlayContent`): the steps
 /// every such request goes through, whatever it shows. A recording of the television's disk is played so
-/// (`TVDriver.play`, in `TVRecordings.swift`); a station switched to from the guide would be sent the same request
-/// with a station's uri, and would go through the same steps with a `find` of its own.
+/// (`TVDriver.play`, in `TVRecordings.swift`), and a station is switched to so from a programme of the guide that
+/// is on the air (`TVDriver.tune`, in `TVTuning.swift`): the same request with a station's uri, through the same
+/// steps with a `find` of its own.
 ///
 /// A television in standby answers the request 40005 and stays dark (`docs/bravia-api.md`), and the app does not
 /// light a panel the reader did not ask to have lit: the power is read first, and one in standby is sent nothing,
 /// for the screen to ask. Only the reader's yes switches it on, by its power key, as the remote does.
 extension TVDriver {
+    /// The line on screen while the television is switched on, once the reader has said yes, to show what was
+    /// asked for: a recording played or a station switched to. It says which device, beside the recorder's own.
+    public static let switchingOnLine = "テレビの電源を入れています"
+
     /// Said where a television in standby lists no power key: nothing here can switch it on, so nothing is asked.
     public nonisolated static let cannotSwitchOn = "テレビの電源が切れています。このテレビは RecBridge から電源を"
         + "入れられないため、テレビのリモコンで電源を入れてから、もう一度お試しください。"

@@ -151,7 +151,7 @@ extension ScalarError {
         case "getContentList", "getContentCount": "録画一覧の読み取り"
         case "deleteContent": "録画の削除"
         case "setDeleteProtection": "録画の保護"
-        case "setPlayContent": "再生"
+        case "setPlayContent": "録画の再生と局の切り替え"
         case "getRecordingStatus": "録画中かどうかの確認"
         case "getStorageList": "USB HDD の確認"
         case "X_SendIRCC": "リモコンの操作"

@@ -570,6 +570,30 @@ final class DemoTVTests: XCTestCase {
         await television.turn("standby")
         expectEqual(await tv.presence(), .standby(model: DemoTV.model))
     }
+
+    /// The uri of a station it receives, as its list gives it, is taken by the request that plays a recording, as a
+    /// real one took one: answered 40005 in standby, and on, taken with nothing given back and nothing else changed
+    /// -- it stays on, receives what it did, and its recordings are as they were. A uri of a station it does not
+    /// receive, or one's spelled otherwise, is answered with the invented error, as a recording it does not hold
+    /// is: what a real one answers either has not been seen.
+    func testAStationsURIIsTakenAsARealOneTookIt() async throws {
+        let (made, tv) = await television(DemoTV(recordings: [DemoTV.Recording(contentID: 1, start: Self.start)]))
+        let uri = Self.stations[1].uri
+
+        expectEqual(await code { try await tv.setPlayContent(uri: uri) }, 40005)
+
+        await made.turn("active")
+        try await tv.setPlayContent(uri: uri)
+        expectEqual(await made.power, "active")
+        expectEqual(await made.stations, Self.stations)
+        expectEqual(await made.recordings.map(\.played), [false])
+
+        let elsewhere = DemoTV.uri(scheme: "isdbt", serviceID: 1599, station: "サンプル放送9")
+        expectEqual(await code { try await tv.setPlayContent(uri: elsewhere) }, DemoTV.inventedError)
+        let otherwise = DemoTV.uri(scheme: "isdbbs", serviceID: 1502, station: "サンプル放送2")
+        expectEqual(await code { try await tv.setPlayContent(uri: otherwise) }, DemoTV.inventedError)
+        expectEqual(await made.recordings.map(\.played), [false])
+    }
 }
 
 // MARK: - its remote
