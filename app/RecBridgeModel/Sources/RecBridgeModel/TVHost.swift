@@ -34,11 +34,17 @@ final class TVHost: LinkHost {
     /// What the television is set to record, as last read from it: its rows only, and never among the
     /// recorder's (`RecorderSaid.reservations`), whose reads replace that list whole.
     private(set) var reservations: [Reservation] = [] {
-        didSet { reservationsByProgram = ByProgram.of(reservations) }
+        didSet {
+            reservationsByProgram = ByProgram.of(reservations)
+            viewingByProgram = ByProgram.of(reservations, kind: .viewing)
+        }
     }
     /// The same by the programme each follows, for the guide to mark, as the recorder's host keeps the recorder's
-    /// (`RecorderSaid.reservationsByProgram`).
+    /// (`RecorderSaid.reservationsByProgram`): the recordings alone.
     private(set) var reservationsByProgram: [String: Reservation] = [:]
+    /// The viewing reservations (視聴予約) by their programmes, kept apart from the recordings, so that what looks a
+    /// recording up is never answered by one, and a programme can have one of each.
+    private(set) var viewingByProgram: [String: Reservation] = [:]
     /// When the list was last read from the television, or nil when it has not been: a television that cannot
     /// be asked leaves the last list standing, and this says how old it is.
     private(set) var reservationsRead: Date?
@@ -83,6 +89,18 @@ final class TVHost: LinkHost {
     /// disk to choose (`DeviceHost.change`, `DeviceHost.reserve`).
     func update(_ reservation: Reservation, repeating: String) async -> Altered? {
         await change(reservation, .changing(quality: TVDriver.recordsIn, repeating: repeating, disk: nil))
+    }
+
+    /// A viewing reservation of `program` (`TVDriver.reserveToWatch`), kept and followed as a reservation is by the
+    /// entry both devices share (`DeviceHost.reserve`): the list read back is kept, and what follows a reservation is
+    /// done. Only a television has one, so it goes by its own entry here.
+    func reserveToWatch(_ program: GuideProgramRow) async -> Reserved {
+        await openCache()
+        guard let driver else { return .notDone(TVDriver.notConnected) }
+        let came = await driver.reserveToWatch(program)
+        if let list = came.list { keep(list) }
+        await afterAReservation(came.reserved)
+        return came.reserved
     }
 
     func reserve(_ program: GuideProgramRow, repeating: String) async -> Reserved {

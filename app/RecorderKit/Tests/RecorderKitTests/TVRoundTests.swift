@@ -43,8 +43,9 @@ final class TVRoundTests: XCTestCase {
     /// with `faults`, and the client to it.
     private func bench(holding schedules: [DemoTV.Schedule] = [],
                        receiving stations: [DemoTV.Station] = TVRoundTests.stations,
-                       faults: [String: Line.Fault] = [:], registered: Bool = true) async -> Bench {
-        let television = DemoTV()
+                       faults: [String: Line.Fault] = [:], registered: Bool = true,
+                       older: Bool = false) async -> Bench {
+        let television = DemoTV(older: older)
         await television.knows(Self.kept.clientID, cookie: "kept")
         await television.receives(stations)
         await television.put(schedules)
@@ -159,7 +160,7 @@ final class TVRoundTests: XCTestCase {
         await bench.television.unmount()
         await bench.line.forget()
         expectEqual(await stop(opening: bench, for: waiting),
-                    .cannotRecord(reason: "録画用の USB HDD が見つからないため、テレビへの予約は送っていません"))
+                    .cannotRecord(reason: "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"))
         expectEqual(await bench.line.sent, [Self.disk], "something was asked with the disk away")
 
         let both = [Self.disk, Self.list]
@@ -941,6 +942,149 @@ final class TVRoundTests: XCTestCase {
         XCTAssertEqual(outcome.says(naming: "テレビ"), "送信待ちだった「サンプル劇場」をテレビに予約しました。" + cost)
     }
 
+    // MARK: - a viewing reservation
+
+    /// A row of `row`'s making, to watch the programme in place of recording it.
+    private func viewing(_ title: String, _ programme: Int?, on station: Int = 0,
+                         at offset: TimeInterval = 0) -> PendingReservation {
+        var waiting = row(title, programme, on: station, at: offset)
+        waiting.kind = .viewing
+        return waiting
+    }
+
+    /// What the last create was sent, as the television read it.
+    private func lastCreate(_ bench: Bench) async throws -> [String: Any] {
+        let bodies = await bench.television.bodies
+        let body = try XCTUnwrap(bodies.last { $0.contains("\"addSchedule\"") })
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+        return try XCTUnwrap((object["params"] as? [Any])?.first as? [String: Any])
+    }
+
+    /// A viewing reservation is sent as a reminder: the create's seven fields with `type` `reminder`, once,
+    /// with no mode, on the station's uri as the television's list gives it. Nothing is asked first of what it
+    /// would stop from recording: it records nothing. The television lists it a second before its programme,
+    /// and it is found there by its channel and its programme all the same, and made.
+    func testAViewingReservationIsSentAsAReminderWithNoQuestionFirst() async throws {
+        let bench = await bench()
+        var round = try await open(bench).round
+        let waiting = viewing("サンプル劇場", 50102, on: 1)
+
+        expectEqual(await send(waiting, in: &round, on: bench),
+                    Came(.made(saying: nil), asked: [Self.kind, Self.create, Self.list]))
+
+        let sent = try await lastCreate(bench)
+        XCTAssertEqual(Set(sent.keys),
+                       ["type", "uri", "title", "startDateTime", "durationSec", "repeatType", "eventId"])
+        XCTAssertEqual(sent["type"] as? String, "reminder")
+        XCTAssertEqual(sent["repeatType"] as? String, "1")
+        XCTAssertEqual(sent["eventId"] as? String, "50102")
+        XCTAssertEqual(sent["uri"] as? String, Self.stations[1].uri)
+        let held = await bench.television.schedules
+        XCTAssertEqual(held.map(\.type), ["reminder"])
+        XCTAssertEqual(held.first?.start, Self.start - 1)
+        XCTAssertEqual(round.listed.map(\.type), ["reminder"])
+    }
+
+    /// The opening finds a row there by its own kind: a viewing reservation by a reminder of its programme on
+    /// its channel, listed a second early; a recording by a recording. Neither stands in for the other.
+    func testTheOpeningFindsARowThereOnlyAsItsOwnKind() async throws {
+        let household = [
+            owned("reminder.12", on: 1, "サンプル劇場", at: -1, programme: 50102),
+            owned("recording.13", on: 2, "サンプル紀行", programme: 50103),
+        ]
+        let waiting = [
+            viewing("サンプル劇場", 50102, on: 1), row("サンプル劇場", 50102, on: 1),
+            viewing("サンプル紀行", 50103, on: 2), row("サンプル紀行", 50103, on: 2),
+        ]
+        let bench = await bench(holding: household)
+
+        let there = try await open(bench, for: waiting).there
+
+        XCTAssertEqual(there, [waiting[0].id, waiting[3].id])
+    }
+
+    /// A reminder of a programme the television holds one of already is answered with 41230, which says so of a
+    /// reminder's create alone: read so, and found in the list, the row is there already. Answered so with no
+    /// reminder of the programme listed -- nothing, or only a recording of it -- the row is held, in a sentence of
+    /// its own. The same code to a recording's create is no answer known here, and passes the row over.
+    func testASecondReminderOfAProgrammeIsThereAlready() async throws {
+        let bench = await bench()
+        var round = try await open(bench).round
+        // Made on the television after the round read its list: with its remote, say.
+        await bench.television.put([owned("reminder.20", on: 1, "サンプル劇場", at: -1, programme: 50102)])
+
+        expectEqual(await send(viewing("サンプル劇場", 50102, on: 1), in: &round, on: bench),
+                    Came(.alreadyThere, asked: [Self.kind, Self.create, Self.list]))
+        expectEqual(await bench.television.schedules.map(\.id), ["reminder.20"])
+
+        let notListed = "テレビはこの番組を視聴予約済みと答えましたが、予約一覧に見つかりませんでした。"
+        let recording = owned("recording.21", on: 1, "サンプル劇場", programme: 50102)
+        for (name, household) in [("nothing listed", []), ("a recording listed", [recording])] {
+            let bench = await self.bench(holding: household)
+            var round = try await open(bench).round
+            await bench.television.atTheNextCreate(.answered(code: 41230))
+            expectEqual(await send(viewing("サンプル劇場", 50102, on: 1), in: &round, on: bench),
+                        Came(.refused(reason: notListed), asked: [Self.kind, Self.create, Self.list]), name)
+            expectEqual(await bench.television.schedules, household, name)
+        }
+
+        let refused = await self.bench(faults: ["\(Self.create) 0": .answered(Self.refused(41230))])
+        var other = try await open(refused).round
+        expectEqual(await send(row("サンプル劇場", 50102, on: 1), in: &other, on: refused).sent, .passedOver)
+    }
+
+    /// A viewing reservation needs no disk. With the disk away a round that has one to send opens, the list
+    /// read, and the viewing reservations go; each recording is kept back with nothing asked about it and
+    /// nothing written on it, and the round says the disk's sentence as why. A round with only recordings to
+    /// send does not open, as before.
+    func testWithTheDiskAwayAViewingReservationGoesAndTheRecordingsAreKeptBack() async throws {
+        let bench = await bench()
+        await bench.television.unmount()
+        let recording = row("サンプル紀行", 50103, on: 2), watching = viewing("サンプル劇場", 50102, on: 1)
+        let diskAway = SendingStop.cannotRecord(reason: ScalarClient.diskNotFound)
+
+        expectEqual(await stop(opening: bench, for: [recording]), diskAway)
+        await bench.line.forget()
+        var round = try await open(bench, for: [recording, watching]).round
+        expectEqual(await bench.line.sent, [Self.disk, Self.list])
+
+        expectEqual(await send(recording, in: &round, on: bench), Came(.keptBack(diskAway), asked: []))
+        expectEqual(await send(watching, in: &round, on: bench).sent, .made(saying: nil))
+
+        let queued = await self.bench(holding: [owned("recording.13", on: 2, "サンプル紀行", programme: 50103)])
+        await queued.television.unmount()
+        let store = try temporaryStore()
+        try await store.queue(recording)
+        try await store.queue(watching)
+        let outcome = await PendingQueue.flush(client: queued.tv, store: store, now: Self.start - 86_400)
+        XCTAssertEqual(outcome.sent, [watching])
+        XCTAssertEqual(outcome.stopped, diskAway)
+        XCTAssertTrue((outcome.alreadyThere + outcome.held + outcome.deferred + outcome.refused).isEmpty,
+                      "a recording kept back for the disk was counted as something")
+        expectEqual(try await store.pendingReservations(), [recording])
+    }
+
+    /// An older television, which lists its reservations in 1.0, is sent a reservation by its times, and a
+    /// reminder by its times has not been sent to one: a viewing reservation is held with the reason for that,
+    /// and nothing is asked about it.
+    func testAnOlderTelevisionIsSentNoViewingReservation() async throws {
+        let bench = await bench(older: true)
+        var round = try await open(bench).round
+
+        expectEqual(await send(viewing("サンプル劇場", 50102, on: 1), in: &round, on: bench),
+                    Came(.refused(reason: "このテレビには、視聴予約はまだ送れません。"), asked: []))
+    }
+
+    /// A viewing reservation made and marked as sharing its time is said so in its own words: it records
+    /// nothing, so nothing is said of a recording lost.
+    func testAViewingReservationMadeAndMarkedIsSaidToOverlapOnly() {
+        let made = TVScheduleRow(id: "reminder.31", type: "reminder", uri: Self.stations[1].uri,
+                                 startDateTime: "2026-11-01T20:59:59+0900", durationSec: 3600, title: "サンプル劇場",
+                                 overlapStatus: "partlyOverlapped", eventId: "50102")
+        XCTAssertEqual(ScalarClient.remark(on: "サンプル劇場", made: made, before: [], after: [made], named: []),
+                       "視聴予約「サンプル劇場」はほかの予約と重なっています")
+    }
+
     // MARK: - the sentences
 
     /// The sentences that are kept in the phone's database, letter for letter, and how a row of the
@@ -960,7 +1104,7 @@ final class TVRoundTests: XCTestCase {
         XCTAssertEqual(ScalarClient.reservedOnFewerDays,
                        "テレビにあるこの番組の予約は、選んだ毎回録画より録画する日が少ない設定です。"
                        + "選んだ設定にするには、テレビの予約の毎回録画を変更してから「もう一度送る」を選んでください。")
-        XCTAssertEqual(ScalarClient.diskNotFound, "録画用の USB HDD が見つからないため、テレビへの予約は送っていません")
+        XCTAssertEqual(ScalarClient.diskNotFound, "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません")
         XCTAssertEqual(ScalarClient.refusals.keys.sorted(), [7])
         XCTAssertEqual(ScalarClient.slot, .tv)
 

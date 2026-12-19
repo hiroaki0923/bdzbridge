@@ -105,11 +105,12 @@ extension AppModel {
     public var allReservations: [Reservation] { reservations + (tvHost?.reservations ?? []) }
 
     /// What the list shows. A television's reservation has no creator, so it is among 通常の予約 and never
-    /// among おまかせ.
+    /// among おまかせ. A viewing reservation (視聴予約) is shown with everything, and under neither of the two: each
+    /// names a kind of recording.
     public var shownReservations: [Reservation] {
         switch reservationKind {
         case .all: allReservations
-        case .mine: allReservations.filter { !$0.createdByRecorder }
+        case .mine: allReservations.filter { !$0.createdByRecorder && $0.kind == .recording }
         case .automatic: allReservations.filter(\.createdByRecorder)
         }
     }
@@ -156,16 +157,23 @@ extension AppModel {
         return order.map { ReservationSection(title: $0, items: grouped[$0] ?? []) }
     }
 
-    /// The reservation that follows this programme, if there is one: the recorder's, or the television's when
-    /// the recorder has none, which is all the guide's mark needs to know. Time-only reservations carry no
-    /// programme id and so cannot be matched to one.
+    /// The reservation that follows this programme, if there is one, for the guide's mark (`GuideMark`): the
+    /// recorder's recording, or the television's when the recorder has none, and the television's viewing
+    /// reservation where neither records it -- a recording's mark wins. Time-only reservations carry no programme
+    /// id and so cannot be matched to one.
     public func reservation(for program: GuideProgramRow) -> Reservation? {
         guard let key = ByProgram.key(program) else { return nil }
-        return reservationsByProgram[key] ?? tvHost?.reservationsByProgram[key]
+        return reservationsByProgram[key] ?? tvHost?.reservationsByProgram[key] ?? tvHost?.viewingByProgram[key]
+    }
+
+    /// The television's viewing reservation (視聴予約) of this programme, if it holds one.
+    public func viewing(for program: GuideProgramRow) -> Reservation? {
+        ByProgram.key(program).flatMap { tvHost?.viewingByProgram[$0] }
     }
 
     /// Every reservation that follows this programme, one for each device that holds one, the recorder's
-    /// first: for whatever has to say on which device a programme is set to record.
+    /// first: for whatever has to say on which device a programme is set to record. Recordings alone: a viewing
+    /// reservation records nothing, and takes no device out of 予約先 (`destinations(for:)`).
     public func reservations(for program: GuideProgramRow) -> [Reservation] {
         guard let key = ByProgram.key(program) else { return [] }
         return [reservationsByProgram[key], tvHost?.reservationsByProgram[key]].compactMap { $0 }
@@ -175,23 +183,32 @@ extension AppModel {
     /// marks 重複, which says that something clashes but not with what. The sheet names them as reservations at
     /// the same time rather than as the clash itself: the recorder has more than one tuner, so hours in common
     /// are not by themselves what it is complaining about. Only among the reservations of the device that
-    /// holds this one: what another device records at the same hour is in nobody's way.
+    /// holds this one: what another device records at the same hour is in nobody's way. Recordings alone, of a
+    /// recording: a viewing reservation records nothing, and is in no recording's way, nor one in its own.
     public func overlapping(_ reservation: Reservation) -> [Reservation] {
-        (reservation.device == .tv ? tvHost?.reservations ?? [] : reservations)
-            .filter { $0.id != reservation.id && $0.start < reservation.end && reservation.start < $0.end }
+        guard reservation.kind == .recording else { return [] }
+        return (reservation.device == .tv ? tvHost?.reservations ?? [] : reservations)
+            .filter { $0.id != reservation.id && $0.kind == .recording }
+            .filter { $0.start < reservation.end && reservation.start < $0.end }
             .sorted { $0.start < $1.start }
     }
 
-    /// The reservation for this programme that is waiting to be sent, if there is one. Queued from the guide,
-    /// so it always carries the programme id.
+    /// The reservation for this programme that is waiting to be sent, if there is one, for the guide's mark: a
+    /// recording, and a viewing reservation where no recording of it waits. Queued from the guide, so it always
+    /// carries the programme id.
     public func pending(for program: GuideProgramRow) -> PendingReservation? {
         guard let key = ByProgram.key(program) else { return nil }
-        return pendingByProgram[key]
+        return pendingByProgram[key] ?? viewingPendingByProgram[key]
     }
 
-    /// The reservation of `program` waiting for `device`, if there is one. One programme can wait for both
+    /// The viewing reservation of this programme waiting to be sent to the television, if there is one.
+    public func viewingWaiting(for program: GuideProgramRow) -> PendingReservation? {
+        ByProgram.key(program).flatMap { viewingPendingByProgram[$0] }
+    }
+
+    /// The recording of `program` waiting for `device`, if there is one. One programme can wait for both
     /// devices, a row for each: `pending(for:)` stays the first of them, which is all the guide's mark
-    /// needs.
+    /// needs. A viewing reservation waiting is `viewingWaiting(for:)`'s.
     public func pending(for program: GuideProgramRow, on device: DeviceSlot) -> PendingReservation? {
         guard let key = ByProgram.key(program) else { return nil }
         return ByProgram.of(pending.filter { $0.target == device })[key]
@@ -264,6 +281,12 @@ extension AppModel {
         await deviceHost(for: device)?
             .reserve(program, .reserving(quality: quality, repeating: repeating, disk: disk))
             ?? .notDone(device.notConnected)
+    }
+
+    /// A viewing reservation (視聴予約) of `program` on the television, as the programme's sheet asks for one: its
+    /// host's (`TVHost.reserveToWatch`), and with no television in play, that the app is not connected to one.
+    public func reserveToWatch(_ program: GuideProgramRow) async -> Reserved {
+        await tvHost?.reserveToWatch(program) ?? .notDone(DeviceSlot.tv.notConnected)
     }
 
     // MARK: - reservations waiting for the recorder

@@ -42,6 +42,8 @@ struct TVReservationBody: Sendable, Equatable {
     var durationSec: Int
     var repeatType: String
     var eventId: String
+    /// `recording`, or `reminder` for a viewing reservation (`TVScheduleRow.type(of:)`).
+    var type: String
 
     /// Nil for a request with no programme id -- a reservation made by its times goes by another version of
     /// the method, which is not sent -- and for a repeat a television is not sent (`repeatType(for:start:)`).
@@ -49,22 +51,27 @@ struct TVReservationBody: Sendable, Equatable {
     /// service id: a programme id means something only on its own service, and what a television makes of
     /// one under another station's uri has never been sent. This is the last place that can refuse it.
     /// The mode is not looked at: a television has never been sent one, and lists what it records as DR.
-    init?(_ request: ReservationRequest, on station: TVStation) {
+    ///
+    /// A viewing reservation (`kind`) is sent once and no other way: a television was sent one for once alone,
+    /// and a reminder made with its remote was listed so. Nil for one that asks for a repeat.
+    init?(_ request: ReservationRequest, on station: TVStation, kind: Reservation.Kind = .recording) {
         guard station.broadcastingType == request.broadcastingType, station.serviceID == request.serviceID,
               let eventID = request.eventID,
-              let repeatType = Self.repeatType(for: request.repeatCode, start: request.start) else { return nil }
+              let repeatType = Self.repeatType(for: request.repeatCode, start: request.start),
+              kind == .recording || repeatType == "1" else { return nil }
         uri = station.uri
         title = request.title
         startDateTime = Self.start(request.start)
         durationSec = request.durationSec
         self.repeatType = repeatType
         eventId = String(eventID)
+        type = TVScheduleRow.type(of: kind)
     }
 
     /// What `recording.addSchedule` 1.1 is sent: the six fields here and `type`, seven and no others. No
-    /// `quality`: none was ever sent.
+    /// `quality`: none was ever sent, a viewing reservation's included, which a television took with none.
     var creating: [String: Any] {
-        asking.merging(["type": "recording", "eventId": eventId]) { $1 }
+        asking.merging(["type": type, "eventId": eventId]) { $1 }
     }
 
     /// What `recording.getConflictScheduleList` 1.0 is asked: the create without `type` and `eventId`, five

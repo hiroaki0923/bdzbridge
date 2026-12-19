@@ -74,6 +74,74 @@ final class TVReservationTests: XCTestCase {
         })
     }
 
+    // MARK: - a viewing reservation among them
+
+    /// A reminder of `program` on the invented television, as a real one lists one: a second before its start.
+    private static func reminder(_ number: Int, of program: GuideProgramRow) -> DemoTV.Schedule {
+        DemoTV.Schedule(id: "reminder.\(number)", type: "reminder",
+                        scheme: program.broadcasting == "bs" ? "isdbbs" : "isdbt", serviceID: program.serviceID,
+                        station: program.serviceName, title: program.title, start: program.start - 1,
+                        durationSec: program.durationSec, quality: nil, eventId: program.eventID)
+    }
+
+    /// A viewing reservation the television holds -- one made on its own remote as well -- is read into its list
+    /// as a viewing reservation, and every reader of the list decides on it. The list shows it with everything
+    /// and under neither 通常の予約 nor おまかせ. The guide marks it in its own word, where no recording of the
+    /// programme is held or waits; a recording of the programme on the television beside it is the mark that wins,
+    /// and the sheet then has both apart. It takes no device out of 予約先, is in no recording's way and none in
+    /// its own (`overlapping`), and a recording waiting with the disk away is what the disk is said for, never it.
+    /// Its own sheet says it by its name and its delete in its own words, and offers no change.
+    func testAViewingReservationOnTheTelevisionIsReadAndEachReaderDecidesOnIt() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let probe = bench.model(recorder: NamedRecorder(1))
+        await probe.start()
+        let program = try await aProgramme(probe), other = try await aProgramme(probe, skipping: 1)
+        let home = try await atHome([Self.reminder(31, of: program), Self.row(32, following: other),
+                                     Self.reminder(33, of: other)])
+        let model = home.model
+        await model.loadReservations(of: .tv)
+        let viewing = try XCTUnwrap(model.allReservations.first { $0.id == "reminder.31" })
+        XCTAssertEqual(viewing.kind, .viewing)
+
+        model.reservationKind = .all
+        XCTAssertTrue(model.shownReservations.contains(viewing))
+        model.reservationKind = .mine
+        XCTAssertFalse(model.shownReservations.contains { $0.kind == .viewing }, "a viewing reservation was 通常の予約")
+        model.reservationKind = .automatic
+        XCTAssertFalse(model.shownReservations.contains { $0.kind == .viewing })
+        model.reservationKind = .all
+
+        XCTAssertEqual(model.reservation(for: program), viewing)
+        XCTAssertEqual(GuideMark(reservation: model.reservation(for: program), pending: model.pending(for: program))?
+            .word, "視聴予約")
+        XCTAssertEqual(model.viewing(for: program), viewing)
+        XCTAssertTrue(model.reservations(for: program).isEmpty, "a viewing reservation was taken for a recording")
+        XCTAssertTrue(model.destinations(for: program).contains(.tv))
+        XCTAssertEqual(model.reservation(for: other)?.id, "recording.32", "the viewing reservation won the mark")
+        XCTAssertEqual(GuideMark(reservation: model.reservation(for: other), pending: model.pending(for: other))?
+            .word, "予約")
+        let sheet = ProgramSheetState(program: other, model: model)
+        XCTAssertEqual(sheet.televisions?.id, "recording.32")
+        XCTAssertEqual(sheet.viewing?.id, "reminder.33")
+        let recording = try XCTUnwrap(sheet.televisions)
+        XCTAssertFalse(model.overlapping(recording).contains { $0.kind == .viewing })
+        XCTAssertEqual(model.overlapping(viewing), [])
+
+        let own = ReservationSheetState(reservation: viewing, model: model)
+        XCTAssertTrue(own.isViewing)
+        XCTAssertEqual(own.title, "視聴予約")
+        XCTAssertEqual(own.deleteLabel, "視聴予約を削除")
+        XCTAssertEqual(own.askTitle, "この視聴予約を削除しますか？")
+        XCTAssertEqual(own.televisionsRepeats, [])
+        XCTAssertFalse(own.changed)
+        XCTAssertNil(own.qualityLabel)
+        let list = ReservationsState(model: model)
+        list.delete(viewing)
+        XCTAssertEqual(list.askTitle, "この視聴予約を削除しますか？")
+        XCTAssertEqual(ReservationSheetState(reservation: recording, model: model).title, "予約")
+    }
+
     // MARK: - each row to its own device
 
     /// One programme is set to record on both devices, each under a number of its own. A change or a delete of

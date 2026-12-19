@@ -60,6 +60,9 @@ public actor DemoTV: HTTPTransport {
     /// The titles it lists a reservation of a programme under, by the programme, as a real one lists its guide's:
     /// none unless it was made with some (`title(of:on:)`).
     private let titles: [Programme: String]
+    /// The time, for what it does by the clock: a viewing reservation is listed no more once its programme has
+    /// begun (`forgetWhatHasBegun`). None unless it is given one, and then nothing goes by the clock.
+    private var clock: (@Sendable () -> Date)?
     public private(set) var calls: [String] = []
     /// The body of each request as it came, in step with `calls`: what a test holds against what was to be
     /// sent, to the byte.
@@ -76,8 +79,9 @@ public actor DemoTV: HTTPTransport {
     /// newer one takes them at `/sony/ircc`, and answers 404 at the other (`keyPath`).
     public init(power: String = "standby", mac: String = DemoTV.mac, stations: [Station] = [],
                 holding: [Schedule] = [], titles: [Programme: String] = [:], recordings: [Recording] = [],
-                diskMB: Int = 1000, older: Bool = false) {
+                diskMB: Int = 1000, older: Bool = false, clock: (@Sendable () -> Date)? = nil) {
         self.older = older
+        self.clock = clock
         keyPath = older ? "/sony/IRCC" : "/sony/ircc"
         self.power = power
         self.mac = mac
@@ -103,6 +107,8 @@ public actor DemoTV: HTTPTransport {
 
     /// Says nothing from now on, as a television does that has left the network, or answers again.
     public func goSilent(_ value: Bool = true) { silent = value }
+    /// Goes by `clock` from now on (`clock`).
+    public func keepsTime(_ clock: @escaping @Sendable () -> Date) { self.clock = clock }
     /// Answers as another television would, with a MAC of its own.
     public func becomeAnother(mac: String) { self.mac = mac }
     /// Is switched on with its remote, or off: `active` or `standby` from now on.
@@ -481,6 +487,7 @@ public actor DemoTV: HTTPTransport {
         let object = (try? JSONSerialization.jsonObject(with: request.body ?? Data())) as? [String: Any] ?? [:]
         let method = object["method"] as? String ?? ""
         let id = object["id"] as? Int ?? 0
+        forgetWhatHasBegun()
         let cookie = request.headers["Cookie"].map { String($0.dropFirst("auth=".count)) }
         calls.append("\(method) cookie=\(cookie == nil ? "no" : "yes") pin=\(request.headers["Authorization"] == nil ? "no" : "yes")")
         bodies.append(String(decoding: request.body ?? Data(), as: UTF8.self))
@@ -818,14 +825,23 @@ public actor DemoTV: HTTPTransport {
     /// Makes a recording, for a create written as a real one has been sent it and no other way: the five
     /// fields of the question, `type` saying `recording` and the programme's id as decimal text, seven and no
     /// others -- no mode among them. Anything else is answered with the invented error, and nothing is made.
-    /// So is any create while the disk is away (`unmount`). What a test has said the next create comes to
-    /// (`atTheNextCreate`) is done in place of the rest (`make`), once.
+    /// So is any create of a recording while the disk is away (`unmount`). What a test has said the next create
+    /// comes to (`atTheNextCreate`) is done in place of the rest (`make`), once.
+    ///
+    /// A reminder to watch, `type` `reminder`, is taken in the same seven fields, as a real one took the app's
+    /// create of one, and only for once (`repeatType` `1`): a real one was sent one for once alone. Taken, not
+    /// seen: that one is taken with the disk away, and that one with a repeat is not.
     private func add(_ object: [String: Any], _ id: Int) throws -> HTTPResponse {
         let keys: Set = ["type", "uri", "title", "startDateTime", "durationSec", "repeatType", "eventId"]
         guard let sent = Self.parameter(of: object), let asked = reservation(in: sent, keys: keys),
-              sent["type"] as? String == "recording", let programme = sent["eventId"] as? String,
+              let type = sent["type"] as? String, let programme = sent["eventId"] as? String,
               !programme.isEmpty, programme.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) }),
-              let eventId = Int(programme), mounted else { return refused(id) }
+              let eventId = Int(programme) else { return refused(id) }
+        switch type {
+        case "recording": guard mounted else { return refused(id) }
+        case "reminder": guard asked.repeatType == "1" else { return refused(id) }
+        default: return refused(id)
+        }
         let once = nextCreate
         nextCreate = nil
         switch once {
@@ -834,10 +850,10 @@ public actor DemoTV: HTTPTransport {
         case .answeredAndNotKept?:
             return ok(#"[{"annotation":0}]"#, id)
         case .carriedOutAndNotAnswered?:
-            _ = make(asked, eventId: eventId, id)
+            _ = make(asked, eventId: eventId, id, type: type)
             throw RecorderError.transport("The request timed out.")
         case nil:
-            return make(asked, eventId: eventId, id)
+            return make(asked, eventId: eventId, id, type: type)
         }
     }
 
@@ -849,6 +865,11 @@ public actor DemoTV: HTTPTransport {
     /// - The same station, start and programme a second time is error 41222, whatever the repeat, and the
     ///   first stays the only one. A viewing reservation for the programme does not stand in the way: a real
     ///   one took a recording of a programme it held a viewing reservation for.
+    /// - A reminder to watch is made as a recording is, but for three things a real one did: the same
+    ///   station and programme a second time is error 41230; it is listed under `reminder.<n>`, the numbers
+    ///   being one count with the recordings', a second before the programme's start, and with no mode; and it
+    ///   marks no recording as losing, being made (`schedules`). Taken, not seen: that a recording of the
+    ///   programme does not stand in its way, as it does not in a recording's the other way round.
     /// - Anything else is taken, answered with `annotation` 0 and no id, and listed in DR, under a number of
     ///   its own (`numbered`) and under a title of the television's own (`title(of:on:)`), never the one sent.
     ///   It is taken as well when it costs another reservation its recording, which the list then shows
@@ -875,25 +896,42 @@ public actor DemoTV: HTTPTransport {
         return make(asked, eventId: nil, id)
     }
 
-    private func make(_ asked: Asked, eventId: Int?, _ id: Int) -> HTTPResponse {
+    private func make(_ asked: Asked, eventId: Int?, _ id: Int, type: String = "recording") -> HTTPResponse {
         let station = asked.station
         guard station.subscribed, Self.suitsItsDay(asked.repeatType, start: asked.start) else {
             return json(["error": [7, "not to be reserved"], "id": id])
         }
+        let reminder = type == "reminder"
+        // A reminder is listed a second early, so it is the same one again by its programme.
+        let start = reminder ? asked.start - Self.remindersEarly : asked.start
         let there = held.contains { schedule in
-            schedule.type == "recording" && schedule.uri.unicodeScalars.elementsEqual(station.uri.unicodeScalars)
-                && schedule.start == asked.start && schedule.eventId == eventId
+            schedule.type == type && schedule.uri.unicodeScalars.elementsEqual(station.uri.unicodeScalars)
+                && schedule.start == start && schedule.eventId == eventId
         }
-        guard !there else { return json(["error": [41222, "already scheduled"], "id": id]) }
+        guard !there else {
+            return json(["error": reminder ? [41230, "already reminded"] : [41222, "already scheduled"], "id": id])
+        }
         numbered += 1
-        let schedule = Schedule(id: "recording.\(numbered)", scheme: station.scheme, serviceID: station.serviceID,
-                                station: station.name,
+        let schedule = Schedule(id: "\(type).\(numbered)", type: type, scheme: station.scheme,
+                                serviceID: station.serviceID, station: station.name,
                                 title: eventId.map { title(of: $0, on: station) } ?? asked.title,
-                                start: asked.start, durationSec: asked.durationSec,
-                                repeatType: asked.repeatType, eventId: eventId)
+                                start: start, durationSec: asked.durationSec,
+                                repeatType: asked.repeatType, quality: reminder ? nil : "DR", eventId: eventId)
         held.append(schedule)
-        made.insert(schedule.id)
+        if !reminder { made.insert(schedule.id) }
         return ok(#"[{"annotation":0}]"#, id)
+    }
+
+    /// How much earlier than its programme a reminder is listed: a real one listed every one a second or two
+    /// early, and this one a second.
+    static let remindersEarly: TimeInterval = 1
+
+    /// Takes off every reminder whose programme has begun by the clock, as a real one took one off its list as
+    /// its programme began, its own and one put on it alike: the programme's start is a second after the start
+    /// it is listed with. Nothing with no clock.
+    private func forgetWhatHasBegun() {
+        guard let now = clock?() else { return }
+        held.removeAll { $0.type == "reminder" && $0.start + Self.remindersEarly <= now }
     }
 
     /// The weekly codes by the day of the week as a calendar counts it, from Sunday. Monday's is `w1`: a real
@@ -1058,6 +1096,7 @@ public actor DemoTV: HTTPTransport {
         let sent = try? XmlNode.parse(request.body ?? Data())
         let code = sent?.firstDescendantText("IRCCCode")
         let name = Self.remoteKeys.first { $0.code == code }?.name
+        forgetWhatHasBegun()
         let cookie = request.headers["Cookie"].map { String($0.dropFirst("auth=".count)) }
         calls.append("X_SendIRCC \(name ?? "?") cookie=\(cookie == nil ? "no" : "yes")"
                      + " pin=\(request.headers["Authorization"] == nil ? "no" : "yes")")

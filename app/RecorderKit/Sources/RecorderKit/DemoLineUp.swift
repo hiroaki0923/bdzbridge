@@ -294,10 +294,11 @@ public enum DemoLineUp {
     /// every station of the guide, terrestrial and BS, by the same service ids and names, so that any programme
     /// of the guide can be reserved on it; listing what it records under the guide's titles, as a real one
     /// lists its own guide's; holding one recording from the start (`heldOnTheTelevision`); and with recordings of
-    /// its own on a disk that adds up (`recordedOnTheTelevision`). It answers at once.
+    /// its own on a disk that adds up (`recordedOnTheTelevision`). It answers at once, and keeps the time, so
+    /// that a viewing reservation made on it goes from its list as its programme begins, as a real one's does.
     public static func television() -> DemoTV {
         DemoTV(power: "active", stations: tvStations, holding: [heldOnTheTelevision].compactMap { $0 },
-               titles: tvTitles, recordings: recordedOnTheTelevision, diskMB: 500_000)
+               titles: tvTitles, recordings: recordedOnTheTelevision, diskMB: 500_000, clock: { Date() })
     }
 
     private static var tvStations: [DemoTV.Station] {

@@ -62,6 +62,44 @@ final class ByProgramTests: XCTestCase {
         }
     }
 
+    /// A row is answered only by a reservation of its own kind: a viewing reservation of the programme by a
+    /// viewing reservation, never by its recording, nor a recording by a viewing reservation.
+    func testARowIsAnsweredOnlyByAReservationOfItsOwnKind() throws {
+        var recording = try listed(repeating: "1")
+        recording.device = .tv
+        var viewing = recording
+        viewing.kind = .viewing
+        var watching = waiting(repeating: "1")
+        watching.kind = .viewing
+
+        XCTAssertTrue(ByProgram.lists(watching, in: [viewing]))
+        XCTAssertFalse(ByProgram.lists(watching, in: [recording]))
+        XCTAssertFalse(ByProgram.lists(waiting(repeating: "1"), in: [viewing]))
+        XCTAssertTrue(ByProgram.lists(waiting(repeating: "1"), in: [viewing, recording]))
+    }
+
+    /// The programme's reservations and its rows that wait are looked up by kind: the recordings unless the
+    /// viewing kind is asked for, so that a viewing reservation listed first neither stands in for the
+    /// recording of the programme nor hides it.
+    func testTheLookupsByProgrammeGoByKind() throws {
+        var recording = try listed(repeating: "1")
+        recording.device = .tv
+        var viewing = recording
+        viewing.kind = .viewing
+        viewing.id = "reminder.1"
+        let toRecord = waiting(repeating: "1")
+        var watching = toRecord
+        watching.kind = .viewing
+        let key = ByProgram.key(2, 0x400, 0x311f)
+
+        XCTAssertEqual(ByProgram.of([viewing, recording])[key], recording)
+        XCTAssertEqual(ByProgram.of([viewing, recording], kind: .viewing)[key], viewing)
+        XCTAssertNil(ByProgram.of([viewing])[key])
+        XCTAssertEqual(ByProgram.of([watching, toRecord])[key], toRecord)
+        XCTAssertEqual(ByProgram.of([watching, toRecord], kind: .viewing)[key], watching)
+        XCTAssertNil(ByProgram.of([watching])[key])
+    }
+
     /// A row made by its times carries no programme id and is answered by nothing, whatever stands listed.
     func testARowWithNoProgrammeIdIsAnsweredByNothing() throws {
         var row = waiting(repeating: "1")

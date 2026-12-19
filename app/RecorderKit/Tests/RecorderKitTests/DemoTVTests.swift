@@ -317,6 +317,71 @@ final class DemoTVTests: XCTestCase {
         expectEqual(await television.schedules.map(\.id), ["recording.1"])
     }
 
+    // MARK: - a viewing reservation
+
+    /// `body` sent as a viewing reservation: `type` `reminder`.
+    private func reminding(_ body: TVReservationBody) -> TVReservationBody {
+        var reminder = body
+        reminder.type = "reminder"
+        return reminder
+    }
+
+    /// A viewing reservation is taken as a real one took the app's create of one: the create's seven fields
+    /// with `type` `reminder`, once, and no mode. It is listed after the recordings as `reminder.<n>` under the
+    /// next number, a second before its programme, with no mode, under the television's own title. The same
+    /// again is error 41230, and the first stays the only one; one with a repeat is answered with the invented
+    /// error. It is deleted as a recording is, and taken with the disk away too.
+    func testAViewingReservationIsTakenListedAndDeletedAsARealOnesWas() async throws {
+        let (television, tv) = await television()
+        try await tv.addSchedule(try body(on: 0, programme: 50101))
+        let watching = reminding(try body(on: 1, programme: 50102))
+
+        expectEqual(try await tv.addSchedule(watching), 0)
+        let listed = try await tv.schedules()
+        XCTAssertEqual(listed.map(\.id), ["recording.1", "reminder.2"])
+        let reminder = try XCTUnwrap(listed.last)
+        XCTAssertEqual(reminder.type, "reminder")
+        XCTAssertEqual(reminder.startDateTime, "2026-11-01T20:59:59+0900")
+        XCTAssertNil(reminder.quality)
+        XCTAssertEqual(reminder.eventId, "50102")
+        XCTAssertEqual(reminder.repeatType, "1")
+        XCTAssertEqual(reminder.title, DemoTV.title(ofProgramme: 50102))
+
+        expectEqual(await code { try await tv.addSchedule(watching) }, 41230)
+        expectEqual(await television.schedules.map(\.id), ["recording.1", "reminder.2"])
+        let repeating = reminding(try body(on: 2, programme: 50103, repeating: "d"))
+        expectEqual(await code { try await tv.addSchedule(repeating) }, DemoTV.inventedError)
+
+        try await tv.deleteSchedule(reminder)
+        expectEqual(await television.schedules.map(\.id), ["recording.1"])
+
+        await television.unmount()
+        expectEqual(try await tv.addSchedule(watching), 0)
+        expectEqual(await television.schedules.map(\.id), ["recording.1", "reminder.3"])
+    }
+
+    /// A television takes a viewing reservation off its list once its programme has begun, as a real one did.
+    /// With a clock, one whose programme has begun is listed no more at the next request, one put on it as
+    /// well; a recording stays. With no clock, as in most tests, what it holds stays whatever its time.
+    func testAViewingReservationIsListedNoMoreOnceItsProgrammeHasBegun() async throws {
+        let (television, tv) = await television()
+        await television.put([DemoTV.Schedule(id: "reminder.9", type: "reminder", serviceID: 1504,
+                                              station: "サンプル放送4", title: "サンプル音楽館", start: Self.start - 1,
+                                              quality: nil, eventId: 50109)])
+        try await tv.addSchedule(try body(on: 0, programme: 50101))
+        try await tv.addSchedule(reminding(try body(on: 1, programme: 50102, at: Self.start + 3600)))
+        let all = ["recording.10", "reminder.11", "reminder.9"]
+        expectEqual(try await tv.schedules().map(\.id), all)
+
+        await television.keepsTime { DemoTVTests.start - 60 }
+        expectEqual(try await tv.schedules().map(\.id), all)
+        await television.keepsTime { DemoTVTests.start }
+        expectEqual(try await tv.schedules().map(\.id), ["recording.10", "reminder.11"])
+        await television.keepsTime { DemoTVTests.start + 3600 }
+        expectEqual(try await tv.schedules().map(\.id), ["recording.10"])
+        expectEqual(await television.schedules.map(\.id), ["recording.10"])
+    }
+
     // MARK: - a change
 
     /// The row listed under `id`, as the client reads it now.

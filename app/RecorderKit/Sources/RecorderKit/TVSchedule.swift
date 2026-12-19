@@ -142,8 +142,11 @@ public struct TVScheduleRow: Sendable, Equatable {
         return serviceID
     }
 
-    /// The reservation in the terms the screens read, the recorder's: nil for a reminder, which is not one,
-    /// and for a start that is no time, which no row that was read has.
+    /// The reservation in the terms the screens read, the recorder's: a recording, or a reminder to watch as a
+    /// viewing reservation (`Reservation.Kind.viewing`), which records nothing and has no mode. Nil for a row of
+    /// any other type, which no television has listed, and for a start that is no time, which no row that was
+    /// read has. A reminder is kept with the start the television lists it at, a second or two before its
+    /// programme's: it is the row as the television holds it, and what a delete sends back.
     ///
     /// A uri that cannot be read leaves the channel at type 0 and service 0: the row is still listed, under
     /// the television's own name for the station, and can still be deleted, which goes by the row. A
@@ -157,8 +160,12 @@ public struct TVScheduleRow: Sendable, Equatable {
     ///
     /// Every row seen said both of its statuses. One that says neither is taken for a reservation that is not
     /// recording and that loses to no other: that is a choice made here, not something a television showed.
+    /// A viewing reservation never reads as one that loses (`Reservation.conflict`), whatever it is marked: the
+    /// mark it was seen with, `partlyOverlapped`, says that a recording shares its time, it has no recording to
+    /// lose, and what a television does at its time beside a recording has not been seen. What making one says
+    /// of the mark is the round's (`ScalarClient.remark`).
     public func reservation(now: Date = Date()) -> Reservation? {
-        guard type == "recording", let start = RecorderTime.parse(startDateTime) else { return nil }
+        guard let kind = Self.kinds[type], let start = RecorderTime.parse(startDateTime) else { return nil }
         let channel = Self.channel(of: uri)
         let underWay = start <= now && now < start.addingTimeInterval(TimeInterval(durationSec))
         return Reservation(
@@ -171,23 +178,33 @@ public struct TVScheduleRow: Sendable, Equatable {
             serviceID: channel?.serviceID ?? 0,
             eventID: eventId.flatMap { Int($0) },
             qualityCode: quality.flatMap { Codes.quality[$0] } ?? 0,
-            recording: underWay && recordingStatus.map { $0 != "notStarted" } == true,
-            conflict: overlaps,
+            recording: kind == .recording && underWay && recordingStatus.map { $0 != "notStarted" } == true,
+            conflict: kind == .recording && overlaps,
             destination: "",
             sizeMB: nil,
             creator: nil,
             genreCode: nil,
             device: .tv,
-            tvRow: self
+            tvRow: self,
+            kind: kind
         )
     }
 
-    /// Whether `other`, read later under the same id, is still this reservation: the same channel and the
-    /// same programme, by the television's own values. A reservation that follows a programme is that
-    /// programme's wherever its start has moved to; one made by its times is its start. One that has gained
-    /// a programme id since, or lost the one it had, is not what was held, whatever its start.
+    /// The kind of reservation behind each type a television lists, and the type it is sent as.
+    static let kinds: [String: Reservation.Kind] = ["recording": .recording, "reminder": .viewing]
+
+    /// The type a television lists, and is sent, a reservation of `kind` as.
+    static func type(of kind: Reservation.Kind) -> String {
+        kind == .viewing ? "reminder" : "recording"
+    }
+
+    /// Whether `other`, read later under the same id, is still this reservation: the same type, channel and
+    /// programme, by the television's own values. A reservation that follows a programme is that programme's
+    /// wherever its start has moved to; one made by its times is its start. One that has gained a programme id
+    /// since, or lost the one it had, is not what was held, whatever its start, and a reminder to watch is
+    /// never the recording of the same programme, nor the other way round.
     func isStill(_ other: TVScheduleRow) -> Bool {
-        guard uri == other.uri, eventId == other.eventId else { return false }
+        guard type == other.type, uri == other.uri, eventId == other.eventId else { return false }
         return eventId != nil || startDateTime == other.startDateTime
     }
 
@@ -209,9 +226,10 @@ public struct TVScheduleRow: Sendable, Equatable {
 }
 
 extension Array where Element == TVScheduleRow {
-    /// The recording the television holds for what `request` asks, when this list of its rows has one: a row
-    /// to record, on the request's channel (`TVScheduleRow.channel(of:)`), for the request's programme id as
-    /// a create writes one. What says that a reservation need not be sent, or that one sent was made.
+    /// The reservation of `kind` the television holds for what `request` asks, when this list of its rows has
+    /// one: a row of that kind's type -- to record, or a reminder to watch -- on the request's channel
+    /// (`TVScheduleRow.channel(of:)`), for the request's programme id as a create writes one. What says that a
+    /// reservation need not be sent, or that one sent was made.
     ///
     /// Nothing else is held against the request. Not the title: a television lists a reservation under a
     /// title of its own and not under the one it was sent. Not the start: a reservation that follows its
@@ -220,23 +238,33 @@ extension Array where Element == TVScheduleRow {
     /// request asks for is another question (`TVScheduleRow.fallsShort`), for whoever reads the answer as
     /// a reservation that need not be sent.
     ///
-    /// A reminder to watch the programme is no match: it records nothing. A request with no programme id
-    /// matches nothing, whatever stands at its time: its channel alone does not say which row is its own.
+    /// A row of another kind is no match: a reminder to watch the programme records nothing, and a recording
+    /// of it switches the television to nothing (`kind`). A request with no programme id matches nothing,
+    /// whatever stands at its time: its channel alone does not say which row is its own.
     ///
     /// A row an older television listed, in `getScheduleList` 1.0 (`listedByTimes`), has no programme id to go by:
     /// it is the request's when it records the request's times on its channel -- the same start and length --
-    /// which is how such a television is sent one (`ScalarClient.addSchedule(byTime:quality:)`).
-    func holding(_ request: ReservationRequest) -> TVScheduleRow? {
+    /// which is how such a television is sent one (`ScalarClient.addSchedule(byTime:quality:)`). Never a
+    /// reminder, which such a television is not sent: a television lists one a second or two before its
+    /// programme, so its times are not the programme's.
+    func holding(_ request: ReservationRequest, kind: Reservation.Kind = .recording) -> TVScheduleRow? {
         let programme = request.eventID.map { String($0) }
+        let type = TVScheduleRow.type(of: kind)
         return first { row in
-            guard row.type == "recording", let channel = TVScheduleRow.channel(of: row.uri),
+            guard row.type == type, let channel = TVScheduleRow.channel(of: row.uri),
                   channel.broadcastingType == request.broadcastingType,
                   channel.serviceID == request.serviceID else { return false }
             if row.listedByTimes {
-                return RecorderTime.parse(row.startDateTime) == request.start && row.durationSec == request.durationSec
+                return kind == .recording && RecorderTime.parse(row.startDateTime) == request.start
+                    && row.durationSec == request.durationSec
             }
             return programme != nil && row.eventId == programme
         }
+    }
+
+    /// The row the television holds for a row that waits, of the row's own kind (`holding(_:kind:)`).
+    func holding(_ waiting: PendingReservation) -> TVScheduleRow? {
+        holding(waiting.request, kind: waiting.kind)
     }
 }
 

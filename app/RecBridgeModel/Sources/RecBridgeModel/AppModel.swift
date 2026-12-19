@@ -479,12 +479,18 @@ public final class AppModel {
 
     /// Reservations made while the recorder could not be reached, waiting for it to answer.
     public var pending: [PendingReservation] = [] {
-        didSet { pendingByProgram = ByProgram.of(pending) }
+        didSet {
+            pendingByProgram = ByProgram.of(pending)
+            viewingPendingByProgram = ByProgram.of(pending, kind: .viewing)
+        }
     }
 
     /// The same by the programme each is for, so that the guide, the search results and the programme's
-    /// sheet can say it is waiting.
+    /// sheet can say it is waiting: the recordings alone.
     var pendingByProgram: [String: PendingReservation] = [:]
+    /// The viewing reservations waiting, by their programmes, kept apart as the television's host keeps the ones
+    /// it holds (`TVHost.viewingByProgram`).
+    var viewingPendingByProgram: [String: PendingReservation] = [:]
 
     /// The ids of the waiting rows a delete is under way for, either device's, so that a row has one delete at
     /// a time (`deleteWaiting`).

@@ -24,7 +24,10 @@ import RecorderKit
 ///
 /// With a television saved, a programme on the air can be watched on it (テレビで見る): the television is switched to
 /// the programme's station (`TVDriver.tune`). Nothing is sent as the sheet opens; the press is what reads the
-/// television's power, and a television in standby is asked about before it is switched on.
+/// television's power, and a television in standby is asked about before it is switched on. A programme not yet
+/// begun can be reserved to watch instead (視聴予約), in the same place and never beside テレビで見る: at its start
+/// the television switches itself to the station (`TVDriver.reserveToWatch`). It is asked about first, and goes
+/// as a reservation goes, by the queue; one held is said with its delete, and one waiting as a waiting row is.
 @MainActor
 @Observable
 public final class ProgramSheetState {
@@ -60,6 +63,8 @@ public final class ProgramSheetState {
         /// テレビで見る found the television in standby and sent it nothing: whether to switch it on and then to the
         /// station.
         case switchOnToWatch
+        /// 視聴予約する: whether to reserve the programme to watch, said with what the television will do then.
+        case reserveToWatch
 
         public var isFailure: Bool {
             if case .failed = self { return true }
@@ -97,9 +102,9 @@ public final class ProgramSheetState {
     /// is one, nor one to the recorder. As it ends, such a request closes the sheet, or puts up its own answer
     /// and takes `asking` down, and one begun first would do that under the other's: the sheet gone while that
     /// answer is still out, or left open to be pressed and closed while its round runs -- a reservation on the
-    /// recorder waits for the same queue's turn as the delete. Read by the television's four buttons --
-    /// 録画予約する, もう一度送る, the way to change its reservation, whose sheet would send a request of its own, and
-    /// テレビで見る -- by the recorder's 録画予約する, もう一度送る, 予約を変更する and 予約を削除 for the same reason, and by
+    /// recorder waits for the same queue's turn as the delete. Read by the television's five buttons --
+    /// 録画予約する, もう一度送る, the way to change its reservation, whose sheet would send a request of its own,
+    /// テレビで見る and 視聴予約する -- by the recorder's 録画予約する, もう一度送る, 予約を変更する and 予約を削除 for the same reason, and by
     /// the sheet's close, as `asking` is: the sheet is held for such a delete as for its other requests.
     private var others = 0
 
@@ -231,9 +236,27 @@ public final class ProgramSheetState {
     /// (`TVDriver.whyNot(tuningTo:)`). Not before it begins, nor once it is over: the station would show another.
     public var offersWatching: Bool { model.tv != nil && TVDriver.whyNot(tuningTo: program) == nil }
 
-    /// テレビで見る is held back by the television's work, and by a request of this sheet's own that is still out
-    /// (`others`), as the television's other buttons are.
+    /// テレビで見る and 視聴予約する are held back by the television's work, and by a request of this sheet's own that is
+    /// still out (`others`), as the television's other buttons are.
     public var holdsWatching: Bool { model.isBusy(for: .tv) || others > 0 }
+
+    /// Whether the viewing reservation's place is the sheet's at all: a television is saved and the programme has
+    /// not begun, by the rule the driver's door goes by (`TVDriver.whyNot(watching:)`). Where テレビで見る is offered
+    /// it is not, so the two are never side by side; a programme that is over has neither. A television takes a
+    /// viewing reservation off its list as its programme begins.
+    private var watchingAhead: Bool { model.tv != nil && TVDriver.whyNot(watching: program) == nil }
+
+    /// The television's viewing reservation of the programme, said with its delete, while the programme is ahead.
+    public var viewing: Reservation? { watchingAhead ? model.viewing(for: program) : nil }
+    /// The viewing reservation waiting on this phone, said as a waiting row is, while the programme is ahead.
+    public var viewingWaiting: PendingReservation? { watchingAhead ? model.viewingWaiting(for: program) : nil }
+
+    /// Whether 視聴予約する is offered: the programme is ahead, with a television saved, connected or not -- the press
+    /// says why at the door, and a reservation the television cannot be sent waits -- and none is held or waits.
+    /// Opening the sheet sends nothing.
+    public var offersAViewingReservation: Bool {
+        watchingAhead && model.viewing(for: program) == nil && model.viewingWaiting(for: program) == nil
+    }
 
     /// What the recorder answers when asked what a new reservation would clash with: the reservations whose hours
     /// it shares (`docs/xsrs-api.md`). Said as that rather than as 重複, the recorder's own mark: it has more than
@@ -267,6 +290,17 @@ public final class ProgramSheetState {
     public static let switchOnQuestion = "テレビの電源を入れて切り替えますか？"
     public static let switchOnLabel = RemoteState.confirmLabel
 
+    /// 視聴予約する, the question before it with what the television will do, and its yes; the line of one held, and
+    /// its delete, with the question before that; and the line of one waiting, whose buttons are a waiting row's.
+    public static let reserveToWatchLabel = "視聴予約する"
+    public static let reserveToWatchQuestion = "視聴予約しますか？"
+    public static let reserveToWatchMessage = "開始時刻になると、テレビがこの番組に切り替わります。"
+        + "テレビの電源が切れているときは、開始の約 1 分前に電源が入ります。"
+    public static let reserveToWatchAction = "予約する"
+    public static let viewingReservedLine = "視聴予約済みです"
+    public static let deleteViewingLabel = SheetWords.deleteViewingLabel
+    public static let viewingWaitingLine = "視聴予約は送信待ちです"
+
     /// The mode of the recorder's reservation as its section says it: by its name, and - where its code is none the
     /// tables know. Not the words a picker offers it in, which the reservation's own sheet says
     /// (`ReservationSheetState.qualityShown`).
@@ -290,6 +324,7 @@ public final class ProgramSheetState {
     /// 削除 throughout, as in the rest of the app, and not 取り消す beside the question's own キャンセル.
     public var askTitle: String {
         switch ask {
+        case .cancel(let reservation) where reservation.kind == .viewing: SheetWords.deleteViewingQuestion
         case .cancel: "この予約を削除しますか？"
         case .cancelPending: "送信待ちの予約を削除しますか？"
         case .failed: "エラー"
@@ -297,6 +332,7 @@ public final class ProgramSheetState {
         case .said(_, let device): "\(device.label)の予約"
         case .wouldStop: "それでも予約しますか？"
         case .switchOnToWatch: Self.switchOnQuestion
+        case .reserveToWatch: Self.reserveToWatchQuestion
         case .reserve(.recorder, _) where model.offline: RecorderDriver.keepingTitle
         case .reserve, nil: "この番組を録画予約しますか？"
         }
@@ -328,6 +364,9 @@ public final class ProgramSheetState {
             return TVDriver.asks(of: held) ?? held.problem ?? ""
         case .switchOnToWatch:
             return ""
+        case .reserveToWatch:
+            return "\(Format.dateTime.string(from: program.start)) \(program.serviceName)\n"
+                + Self.reserveToWatchMessage
         }
     }
 
@@ -338,6 +377,7 @@ public final class ProgramSheetState {
         case .cancel, .cancelPending: (SheetWords.confirmDeleteLabel, true)
         case .wouldStop: ("それでも予約", false)
         case .switchOnToWatch: (Self.switchOnLabel, false)
+        case .reserveToWatch: (Self.reserveToWatchAction, false)
         case .failed, .kept, .said: nil
         }
     }
@@ -346,7 +386,7 @@ public final class ProgramSheetState {
     public func closingLabel(for asked: Ask) -> String {
         switch asked {
         case .kept, .said, .failed: SheetWords.okLabel
-        case .reserve, .cancel, .cancelPending, .wouldStop, .switchOnToWatch: SheetWords.cancelLabel
+        case .reserve, .cancel, .cancelPending, .wouldStop, .switchOnToWatch, .reserveToWatch: SheetWords.cancelLabel
         }
     }
 
@@ -371,13 +411,14 @@ public final class ProgramSheetState {
             Task {
                 // A row is not deleted while the device it waits for works, and stays on the sheet then: a
                 // sending begun under the question may have it in hand. One a sending made first is said as
-                // made, and the sheet closes once that is read.
+                // made, and the sheet closes once that is read. By the row itself: a recording and a viewing
+                // reservation of the programme can wait for the television side by side.
                 let instead = await model.deleteWaiting(waiting)
                 others -= 1
                 if let instead {
                     ask = .said(instead, waiting.target)
                 } else {
-                    done = model.pending(for: program, on: waiting.target) == nil
+                    done = !model.pending.contains { $0.id == waiting.id }
                 }
             }
         case .wouldStop(let held, let fresh):
@@ -386,6 +427,11 @@ public final class ProgramSheetState {
             }
         case .switchOnToWatch:
             watch(switchingOn: true)
+        case .reserveToWatch:
+            // Under the television's own line for it, the sheet held, by the queue's road as a reservation goes.
+            request(under: TVDriver.reservingToWatchLine, on: .tv, fresh: true) {
+                await self.model.reserveToWatch(self.program)
+            }
         case .failed, .kept, .said:
             break
         }
@@ -405,7 +451,7 @@ public final class ProgramSheetState {
             }
         case .reserve, .cancel, .cancelPending, .failed:
             turn = nil
-        case .switchOnToWatch:
+        case .switchOnToWatch, .reserveToWatch:
             break
         }
     }
@@ -441,6 +487,9 @@ public final class ProgramSheetState {
     /// テレビで見る: the television switched to the programme's station. One in standby is sent nothing, and the sheet
     /// asks whether to switch it on (`Ask.switchOnToWatch`), whose yes switches it on and then to the station.
     public func watchOnTheTelevision() { watch(switchingOn: false) }
+
+    /// 視聴予約する: asked first (`Ask.reserveToWatch`), and nothing sent until the yes.
+    public func reserveToWatch() { ask = .reserveToWatch }
 
     /// もう一度送る, for a row that waits with a refusal: asking again gets the same answer until whatever it names
     /// has changed, which only the reader can know.

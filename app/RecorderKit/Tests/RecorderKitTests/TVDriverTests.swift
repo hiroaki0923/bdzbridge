@@ -404,8 +404,9 @@ final class TVDriverTests: XCTestCase {
         }
     }
 
-    /// The list as it is handed over: the television's rows as reservations in its order, the reminder left
-    /// out. It is read under a line of its own, gone afterwards, and what an earlier failure left is cleared.
+    /// The list as it is handed over: the television's rows as reservations in its order, the reminder among
+    /// them as a viewing reservation. It is read under a line of its own, gone afterwards, and what an earlier
+    /// failure left is cleared.
     func testTheReservationsAreReadThroughTheDriver() async {
         let bench = await attached()
         bench.world.problem = Self.left
@@ -413,8 +414,9 @@ final class TVDriverTests: XCTestCase {
 
         let list = await bench.driver.reservations()
 
-        XCTAssertEqual(list?.map(\.id), ["recording.42", "recording.41"])
-        XCTAssertEqual(list, [Self.weather, Self.drama].compactMap { $0.row.reservation() })
+        XCTAssertEqual(list?.map(\.id), ["recording.42", "recording.41", "reminder.23"])
+        XCTAssertEqual(list?.map(\.kind), [.recording, .recording, .viewing])
+        XCTAssertEqual(list, [Self.weather, Self.drama, Self.reminder].compactMap { $0.row.reservation() })
         XCTAssertNil(bench.world.problem)
         XCTAssertEqual(bench.world.events.last, "under \(TVDriver.readingLine)")
         XCTAssertNil(bench.world.line)
@@ -429,7 +431,7 @@ final class TVDriverTests: XCTestCase {
         let second = Task { await bench.driver.reservations() }
         let lists = await [first.value, second.value]
 
-        XCTAssertEqual(lists[0]?.count, 2)
+        XCTAssertEqual(lists[0]?.count, 3)
         XCTAssertEqual(lists[0], lists[1])
         expectEqual(await bench.gate.asked.filter { $0 == Self.read }.count, 1)
         _ = await bench.driver.reservations()
@@ -609,7 +611,7 @@ final class TVDriverTests: XCTestCase {
             await self.noteTheLine(at: Self.read, on: $0)
         }
 
-        XCTAssertEqual(outcome, Outcome(deleted: true, list: ["recording.42"], problem: nil,
+        XCTAssertEqual(outcome, Outcome(deleted: true, list: ["recording.42", "reminder.23"], problem: nil,
                                         sent: [Self.read, Self.delete, Self.read]))
         XCTAssertEqual(bench.world.events.suffix(3), Array(repeating: "under \(TVDriver.deletingLine)", count: 3),
                        "the reads of a delete went under a line of their own")
@@ -702,7 +704,7 @@ final class TVDriverTests: XCTestCase {
 
         XCTAssertNil(link, "something beside the cancel held the link, which shows nothing of the cancel")
         XCTAssertEqual(cancelled.deleted, .done(saying: nil))
-        XCTAssertEqual(cancelled.list?.map(\.id), ["recording.42"])
+        XCTAssertEqual(cancelled.list?.map(\.id), ["recording.42", "reminder.23"])
         expectEqual(Array(await gate.asked.dropFirst(before)), [Self.read, Self.delete, Self.read])
         expectEqual(await television.schedules, [Self.reminder, Self.weather])
         XCTAssertNil(world.problem)
@@ -727,7 +729,9 @@ final class TVDriverTests: XCTestCase {
     /// there alone, the read having cleared the line, and the rest on the line as well.
     func testWhatACancelComesToWithSomethingInItsWay() async throws {
         let read = Self.read, delete = Self.delete
-        let both = ["recording.42", "recording.41"], later = ["recording.42"]
+        // The reminder of the drama is listed beside them, as a viewing reservation, wherever it is still held.
+        let both = ["recording.42", "recording.41", "reminder.23"], later = ["recording.42", "reminder.23"]
+        let weatherAlone = ["recording.42"], withAnother = ["recording.42", "recording.41"]
         let noAnswer = ScalarError.transport("no answer").explanation
         XCTAssertFalse(noAnswer.contains("届いている"))
         let another = DemoTV.Schedule(id: "recording.41", title: "サンプル劇場", start: Self.start, eventId: 12346)
@@ -739,11 +743,11 @@ final class TVDriverTests: XCTestCase {
             XCTAssertEqual(outcome, expected, name, line: line)
         }
 
-        try await expect("gone", .init(deleted: false, list: later, problem: nil, sent: [read],
+        try await expect("gone", .init(deleted: false, list: weatherAlone, problem: nil, sent: [read],
                                        said: TVDriver.notInList)) {
             await $0.television.put([Self.weather])
         }
-        try await expect("changed", .init(deleted: false, list: both, problem: nil, sent: [read],
+        try await expect("changed", .init(deleted: false, list: withAnother, problem: nil, sent: [read],
                                           said: TVDriver.listChanged)) {
             await $0.television.put([another, Self.weather])
         }
@@ -761,18 +765,18 @@ final class TVDriverTests: XCTestCase {
                                                             sent: [read, delete, read], connected: false)) { bench in
             await bench.gate.before(delete) { await bench.gate.silence(read) }
         }
-        try await expect("41200, the row gone", .init(deleted: false, list: later, problem: nil,
+        try await expect("41200, the row gone", .init(deleted: false, list: weatherAlone, problem: nil,
                                                       sent: [read, delete, read], said: TVDriver.notInList)) { bench in
             await bench.gate.before(delete) { await bench.television.put([Self.weather]) }
         }
-        try await expect("41200, the row still there", .init(deleted: false, list: both, problem: nil,
+        try await expect("41200, the row still there", .init(deleted: false, list: withAnother, problem: nil,
                                                              sent: [read, delete, read],
                                                              said: TVDriver.deleteRefused)) { bench in
             await bench.gate.before(delete) { await bench.television.put([retitled, Self.weather]) }
         }
         // A television a moment behind itself still lists the row at the read after: it is taken out all the same.
         try await expect("a delete the list does not show yet",
-                         .init(deleted: true, list: later, problem: nil, sent: [read, delete, read])) { bench in
+                         .init(deleted: true, list: weatherAlone, problem: nil, sent: [read, delete, read])) { bench in
             await bench.gate.before(delete) {
                 await bench.gate.before(read) { await bench.television.put([Self.drama, Self.weather]) }
             }
@@ -882,7 +886,8 @@ final class TVDriverTests: XCTestCase {
                 await self.noteTheLine(at: Self.read, on: $0)
             }
 
-            XCTAssertEqual(outcome, Changed(altered: .done(saying: nil), list: ["recording.52 1", "recording.51 d"],
+            XCTAssertEqual(outcome, Changed(altered: .done(saying: nil),
+                                            list: ["recording.52 1", "recording.51 d", "reminder.25 1"],
                                             problem: nil, sent: [Self.read, Self.change, Self.read]), way)
             XCTAssertEqual(bench.world.events.suffix(3), Array(repeating: "under \(TVDriver.changingLine)", count: 3),
                            "\(way): the reads of a change went under a line of their own")
@@ -904,7 +909,9 @@ final class TVDriverTests: XCTestCase {
     /// television refuses the change with an error no real one gives, and changes nothing.
     func testWhatAChangeComesToWithSomethingInItsWay() async throws {
         let read = Self.read, change = Self.change
-        let listed = ["recording.52 1", "recording.51 1"], withoutIt = ["recording.52 1"]
+        // The film's reminder is listed after the recordings, as a viewing reservation, wherever it is still held.
+        let listed = ["recording.52 1", "recording.51 1", "reminder.25 1"], withoutIt = ["recording.52 1"]
+        let withAnother = ["recording.52 1", "recording.51 1"]
         let noAnswer = ScalarError.transport("no answer").explanation
         let registration = ScalarError.notRegistered.explanation
         XCTAssertFalse(noAnswer.contains("届いている"))
@@ -926,7 +933,7 @@ final class TVDriverTests: XCTestCase {
         try await expect("gone", .init(altered: .notDone(TVDriver.notInList), list: withoutIt, sent: [read])) {
             await $0.television.put([Self.news])
         }
-        try await expect("changed", .init(altered: .notDone(TVDriver.listChanged), list: listed, sent: [read])) {
+        try await expect("changed", .init(altered: .notDone(TVDriver.listChanged), list: withAnother, sent: [read])) {
             await $0.television.put([another, Self.news])
         }
         try await expect("silence at the read before", .init(altered: .notDone(noAnswer), list: nil, problem: noAnswer,
@@ -939,7 +946,7 @@ final class TVDriverTests: XCTestCase {
             await $0.gate.silence(change)
         }
         try await expect("silence at the read after",
-                         .init(altered: .done(saying: nil), list: ["recording.52 1", "recording.51 d"],
+                         .init(altered: .done(saying: nil), list: ["recording.52 1", "recording.51 d", "reminder.25 1"],
                                problem: noAnswer, sent: [read, change, read], connected: false)) { bench in
             await bench.gate.before(change) { await bench.gate.silence(read) }
         }
@@ -951,7 +958,8 @@ final class TVDriverTests: XCTestCase {
         // Neither the repeat it had nor the one sent: the change is borne out only by the repeat that was sent.
         let elsewhere = { var row = Self.film; row.repeatType = "w15"; return row }()
         try await expect("answered, and a third repeat listed",
-                         .init(altered: .notDone(TVDriver.changeNotReflected), list: ["recording.52 1", "recording.51 w15"],
+                         .init(altered: .notDone(TVDriver.changeNotReflected),
+                               list: ["recording.52 1", "recording.51 w15", "reminder.25 1"],
                                sent: [read, change, read])) { bench in
             await bench.gate.answer(change, with: taken)
             await bench.gate.before(change) { await bench.television.put([elsewhere, Self.filmReminder, Self.news]) }
@@ -963,7 +971,7 @@ final class TVDriverTests: XCTestCase {
             await bench.gate.before(change) { await bench.television.put([Self.news]) }
         }
         try await expect("answered, and its id another programme's",
-                         .init(altered: .notDone(TVDriver.goneAfterAChange), list: listed,
+                         .init(altered: .notDone(TVDriver.goneAfterAChange), list: withAnother,
                                sent: [read, change, read])) { bench in
             await bench.gate.answer(change, with: taken)
             await bench.gate.before(change) { await bench.television.put([another, Self.news]) }
@@ -1191,7 +1199,7 @@ final class TVDriverTests: XCTestCase {
 
         let list = await bench.driver.refreshReservations()
 
-        XCTAssertEqual(list?.map(\.id), ["recording.42", "recording.41"])
+        XCTAssertEqual(list?.map(\.id), ["recording.42", "recording.41", "reminder.23"])
         expectEqual(Array(await bench.gate.asked.dropFirst(before)), [Self.read])
         XCTAssertEqual(bench.link.session.link.tries, tries, "connected to a television that could be asked")
         XCTAssertEqual(bench.world.count("reached"), 1)
@@ -1227,7 +1235,7 @@ final class TVDriverTests: XCTestCase {
 
         XCTAssertEqual(bench.link.session.link.tries, tries + 2)
         XCTAssertTrue(bench.driver.canBeAsked)
-        XCTAssertEqual(bench.world.events.filter { $0.hasPrefix("told") }, ["told, and read 2"])
+        XCTAssertEqual(bench.world.events.filter { $0.hasPrefix("told") }, ["told, and read 3"])
         expectEqual(Array(await bench.gate.asked.dropFirst(before)),
                     ["getSystemSupportedFunction", "getInterfaceInformation", Self.keys, "getStorageList", Self.read])
     }
@@ -1674,7 +1682,7 @@ final class TVDriverTests: XCTestCase {
     /// that is over and holds one with a reason -- has not read the disk, and leaves it away as it was
     /// known.
     func testWhatASendingSawOfTheDiskIsWrittenIntoWhatIsKnownOfTheTelevision() async throws {
-        let notFound = "録画用の USB HDD が見つからないため、テレビへの予約は送っていません"
+        let notFound = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
         let away = TVStorage(mounted: false, freeMB: nil, totalMB: nil)
         let first = waiting("サンプル天気", 50100, in: 1)
         let bench = try await queueBench([first])
@@ -2393,6 +2401,195 @@ final class TVDriverTests: XCTestCase {
 
         XCTAssertEqual(TVDriver.confirming, "テレビに予約を送ります。テレビが応答しないときはこの端末に保存し、"
                        + "次にテレビにつながったときに送ります。")
+    }
+
+    // MARK: - a viewing reservation
+
+    /// A viewing reservation the reader asks for is written to the phone's queue first -- for the television, of
+    /// the viewing kind, with no reason on it -- and then made by a round for that one row, under a line of its
+    /// own: the disk, the list, the stations, the create and the list, and the read of the list after it, with
+    /// no question of what it would stop from recording. The list handed back has it as a viewing reservation,
+    /// and nothing waits. Asked for a second time it is not made again: the round ends at its list, and the
+    /// result says the viewing reservation was there. A recording of the same programme is still made beside it,
+    /// by its own round with its question, and the television holds both; the invented television marks the
+    /// reminder as sharing its time then, and the recording's result says so of the viewing reservation.
+    func testAViewingReservationIsKeptFirstAndThenMadeByARoundForThatOneRow() async throws {
+        let bench = try await attachedQueueBench()
+        await bench.gate.before(Self.disk) { @MainActor in
+            let kept = try? await bench.store.pendingReservations().first
+            bench.world.put("kept as \(kept?.kind.rawValue ?? "nothing") for \(kept?.target.rawValue ?? "nobody"), "
+                + (kept?.problem ?? "no reason"))
+        }
+        await bench.gate.before(Self.create) { @MainActor in
+            bench.world.put("under \(bench.world.line ?? "no line")")
+        }
+        let film = programme("サンプル劇場", 50101)
+        let events = bench.world.events.count
+        var before = await bench.television.calls.count
+
+        let made = await bench.driver.reserveToWatch(film)
+
+        XCTAssertEqual(made.reserved, .made(saying: nil))
+        XCTAssertEqual(made.list?.map(\.kind), [.viewing])
+        XCTAssertEqual(made.list?.map(\.eventID), [50101])
+        expectEqual(Array(await bench.television.calls.dropFirst(before)),
+                    [Self.disk, Self.read, Self.stations, Self.create, Self.read, Self.read]
+                        .map { "\($0) cookie=yes pin=no" })
+        XCTAssertEqual(Array(bench.world.events.dropFirst(events).prefix(2)),
+                       ["kept as viewing for tv, no reason", "under テレビに視聴予約を送信中"])
+        XCTAssertNil(bench.world.line)
+        expectEqual(try await bench.store.pendingReservations(), [])
+        expectEqual(await bench.television.schedules.map(\.type), ["reminder"])
+        before = await bench.television.calls.count
+
+        let again = await bench.driver.reserveToWatch(film)
+
+        XCTAssertEqual(again.reserved, .made(saying: "テレビにはこの番組の視聴予約がすでにありました。"))
+        expectEqual(Array(await bench.television.calls.dropFirst(before)),
+                    [Self.disk, Self.read, Self.read].map { "\($0) cookie=yes pin=no" })
+
+        let recorded = await bench.driver.reserve(film, repeating: "none")
+
+        guard case .made(let remark?) = recorded.reserved else {
+            return XCTFail("the recording beside it: \(recorded.reserved)")
+        }
+        XCTAssertTrue(remark.hasPrefix("「サンプル劇場」を予約したため、視聴予約「"), remark)
+        XCTAssertTrue(remark.hasSuffix("がほかの予約と重なりました"), remark)
+        XCTAssertEqual(recorded.list?.map(\.kind), [.recording, .viewing])
+        expectEqual(await bench.television.schedules.map(\.type), ["reminder", "recording"])
+        expectEqual(try await bench.store.pendingReservations(), [])
+    }
+
+    /// What the door of a viewing reservation turns away, with nothing kept, nothing asked and no line, the
+    /// sentence in the result: a programme that has begun, at its start as well, by the rule the sheet offers
+    /// 視聴予約する by -- which lets one a second ahead through; a kind of broadcast the tables do not know; no
+    /// cache; and the link let go of. The rule is said for a screen to go by, by the moment it is handed.
+    func testWhatTheDoorOfAViewingReservationTurnsAwayIsNeitherKeptNorSent() async throws {
+        let film = programme("サンプル劇場", 50101, at: Self.start)
+        for (name, after, why) in [("a day ahead", -86_400.0, nil), ("a second before its start", -1, nil),
+                                   ("at its start", 0, TVDriver.watchingBegun),
+                                   ("half way through", 900, TVDriver.watchingBegun),
+                                   ("after its end", 1801, TVDriver.watchingBegun)] {
+            XCTAssertEqual(TVDriver.whyNot(watching: film, now: Self.start.addingTimeInterval(after)), why, name)
+        }
+        XCTAssertEqual(TVDriver.watchingBegun, "放送が始まった番組は視聴予約できません。")
+
+        var unknown = programme("サンプル劇場", 50102)
+        unknown.broadcasting = "xx"
+        let cases: [(String, GuideProgramRow, String, @MainActor (QueueBench) -> Void)] = [
+            ("begun", programme("サンプル劇場", 50101, in: -0.25), TVDriver.watchingBegun, { _ in }),
+            ("a kind of broadcast no table has", unknown, "テレビのチャンネル一覧にこの局が見つかりませんでした。", { _ in }),
+            ("no cache", programme("サンプル劇場", 50103), PendingQueue.noCache, { $0.world.cache = nil }),
+        ]
+        for (name, program, said, arrange) in cases {
+            let bench = try await attachedQueueBench()
+            let store = bench.store
+            arrange(bench)
+            bench.world.problem = Self.left
+            let asked = await bench.gate.asked
+
+            let (reserved, list) = await bench.driver.reserveToWatch(program)
+
+            XCTAssertEqual(reserved, .notDone(said), name)
+            XCTAssertNil(list, name)
+            expectEqual(try await store.pendingReservations(), [], name)
+            expectEqual(await bench.gate.asked, asked, name)
+            XCTAssertEqual(bench.world.problem, Self.left, name)
+            XCTAssertNil(bench.world.line, name)
+        }
+        let driver = TVDriver(credentials: MemoryTVCredentials(), nickname: "RecBridge", inFront: { true })
+        let (reserved, _) = await driver.reserveToWatch(programme("サンプル劇場", 50104))
+        XCTAssertEqual(reserved, .notDone(TVDriver.notConnected), "with no link")
+    }
+
+    /// With the disk away a viewing reservation is made all the same, by a round that reads the disk and goes
+    /// on, and the disk is still known as away afterwards: a viewing reservation says nothing of it. A recording
+    /// waiting beside it in a sending of what waits is kept back, with no reason written on it, and the round
+    /// says the disk; the viewing reservation in that round is made.
+    func testWithTheDiskAwayAViewingReservationIsMadeAndARecordingIsKeptBack() async throws {
+        let bench = try await attachedQueueBench()
+        await bench.television.unmount()
+        let recording = waiting("サンプル紀行", 50102, in: 3)
+        try await bench.store.queue(recording)
+        _ = await bench.driver.sendWhatWaits()
+        let away = TVStorage(mounted: false, freeMB: nil, totalMB: nil)
+        XCTAssertEqual(bench.driver.facts.storage, away)
+
+        let made = await bench.driver.reserveToWatch(programme("サンプル劇場", 50101))
+
+        XCTAssertEqual(made.reserved, .made(saying: nil))
+        XCTAssertEqual(bench.driver.facts.storage, away, "a viewing reservation said the disk was back")
+        expectEqual(try await bench.store.pendingReservations(), [recording])
+
+        var watching = waiting("サンプル天気", 50103, in: 4)
+        watching.kind = .viewing
+        try await bench.store.queue(watching)
+
+        let round = await bench.driver.sendWhatWaits()
+
+        XCTAssertEqual(round?.sent, [watching])
+        XCTAssertEqual(round?.stopped, .cannotRecord(reason: TVDriver.diskNotFound))
+        XCTAssertEqual(bench.driver.facts.storage, away)
+        expectEqual(try await bench.store.pendingReservations(), [recording], "the recording went, or was written on")
+        expectEqual(await bench.television.schedules.map(\.type), ["reminder", "reminder"])
+    }
+
+    /// A viewing reservation is deleted by its own row: where the television holds a recording of the programme
+    /// and a reminder of it, the delete of the viewing reservation sends the reminder's row and leaves the
+    /// recording, and the delete of the recording leaves the reminder. A change of a viewing reservation is
+    /// turned away at the door, with nothing read or sent, in a sentence of its own.
+    func testAViewingReservationIsDeletedByItsOwnRowAndNeverChanged() async throws {
+        let bench = await attached()
+        let viewing = try XCTUnwrap(Self.reminder.row.reservation())
+        XCTAssertEqual(viewing.kind, .viewing)
+        var before = await bench.gate.asked.count
+
+        let (changed, changedList) = await bench.driver.update(viewing, repeating: "daily")
+
+        XCTAssertEqual(changed, .notDone("視聴予約は変更できません。"))
+        XCTAssertNil(changedList)
+        expectEqual(Array(await bench.gate.asked.dropFirst(before)), [])
+        XCTAssertEqual(TVDriver.whyNot(changing: viewing), TVDriver.viewingIsNotChanged)
+        XCTAssertEqual(TVDriver.repeats(changing: viewing), [])
+        before = await bench.gate.asked.count
+
+        let (deleted, list) = await bench.driver.cancel(viewing)
+
+        XCTAssertEqual(deleted, .done(saying: nil))
+        XCTAssertEqual(list?.map(\.id), ["recording.42", "recording.41"])
+        expectEqual(Array(await bench.gate.asked.dropFirst(before)), [Self.read, Self.delete, Self.read])
+        expectEqual(await bench.television.schedules, [Self.drama, Self.weather])
+
+        let both = await attached()
+        let (gone, _) = await both.driver.cancel(try XCTUnwrap(Self.drama.row.reservation()))
+        XCTAssertEqual(gone, .done(saying: nil))
+        expectEqual(await both.television.schedules, [Self.reminder, Self.weather])
+    }
+
+    /// What a round for one viewing row came to, where it differs from a recording's: found there, in the
+    /// viewing reservation's sentence; dropped as its programme began, and said so; and, gone from the queue, made
+    /// only where the list has a reminder of the programme -- a recording of it is not the viewing reservation --
+    /// and otherwise said to have begun once its start has passed.
+    func testWhatARoundForOneViewingRowCameToIsReadByItsKind() {
+        let driver = TVDriver(credentials: MemoryTVCredentials(), nickname: "RecBridge", inFront: { true })
+        var row = waiting("サンプル劇場", 50101)
+        row.kind = .viewing
+        let reminder = DemoTV.Schedule(id: "reminder.31", type: "reminder", start: row.request.start - 1,
+                                       quality: nil, eventId: 50101)
+        let recording = DemoTV.Schedule(id: "recording.32", start: row.request.start, eventId: 50101)
+        let reminded = [reminder.row.reservation()].compactMap { $0 }
+        let recorded = [recording.row.reservation()].compactMap { $0 }
+        let none = PendingQueue.Outcome(slot: .tv)
+        let unconfirmed = "予約できたか確かめられませんでした。予約タブで確かめてください。"
+
+        XCTAssertEqual(driver.reserved(row, by: PendingQueue.Outcome(slot: .tv, alreadyThere: [row]), listing: nil),
+                       .made(saying: "テレビにはこの番組の視聴予約がすでにありました。"))
+        XCTAssertEqual(driver.reserved(row, by: PendingQueue.Outcome(slot: .tv, expired: [row]), listing: nil),
+                       .notDone("放送が始まった番組は視聴予約できません。"))
+        XCTAssertEqual(driver.reserved(row, by: none, listing: reminded), .made(saying: nil))
+        XCTAssertEqual(driver.reserved(row, by: none, listing: recorded), .notDone(unconfirmed))
+        XCTAssertEqual(driver.reserved(row, by: none, listing: [], now: row.request.start.addingTimeInterval(1)),
+                       .notDone(TVDriver.watchingBegun))
     }
 
     // MARK: - sending a waiting row again

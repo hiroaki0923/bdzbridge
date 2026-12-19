@@ -65,6 +65,17 @@ final class ReservationsWordsTests: XCTestCase {
                        "USB HDD · 11/23(月) 21:00 · サンプルテレビ · DR(高画質) · 時刻指定")
     }
 
+    /// A viewing reservation that waits says 視聴予約 in the mode's place: its row carries the television's mode,
+    /// which it is not sent with. Its row's mark, held or waiting, is the same word.
+    func testAWaitingViewingReservationSaysSoInTheModesPlace() {
+        var watching = waiting(eventID: 7)
+        watching.target = .tv
+        watching.kind = .viewing
+        XCTAssertEqual(ReservationsState.waitingDetails(watching, device: "テレビ", disk: nil),
+                       "テレビ · 11/23(月) 21:00 · サンプルテレビ · 視聴予約")
+        XCTAssertEqual(ReservationsState.viewingMark, "視聴予約")
+    }
+
     /// A mode the tables do not know is left out, and one they know is said by its label there; a station with no
     /// name is still a part, as it always was.
     func testAWaitingRowSaysTheModeOnlyWhereTheTablesKnowIt() {

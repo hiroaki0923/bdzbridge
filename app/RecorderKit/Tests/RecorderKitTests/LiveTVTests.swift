@@ -456,6 +456,10 @@ import XCTest
 /// itself, and to come to the sheet's question (`Pressed.inStandby`); that is run too, once, the panel and the
 /// lamp watched. The yes after it is the same steps as a recording's, by the same wait (`show`), and is measured
 /// by `testSwitchingOnToPlayARecording`.
+///
+/// A viewing reservation is made through the driver, read back and deleted by
+/// `testAViewingReservationThroughTheDriver`, of a programme among the picks the owner names by its kind of broadcast
+/// and its start; its own head says the command, and what it says and does not.
 final class LiveTVTests: XCTestCase {
     func testWhatIsAtTheAddress() async throws {
         let client = try liveClient(MemoryTVCredentials())
@@ -2023,6 +2027,108 @@ extension LiveTVTests {
             XCTAssertEqual(came, .inStandby, "a television in standby was not left for the sheet to ask")
         } else {
             XCTAssertEqual(came, .pressed, "the station was not taken")
+        }
+    }
+
+    /// A viewing reservation made through the television's driver as the programme's sheet makes one
+    /// (`TVDriver.reserveToWatch`), read back, and deleted as the reservation's sheet deletes one (`TVDriver.cancel`).
+    /// The programme is the one among the picks (`TV_PICKS`) of the kind of broadcast `TV_KIND` names -- `td`, `bs`
+    /// or `cs` -- that starts at `TV_REMINDER`, in Japan's time as `2026-12-20 21:00`; it is not made unless the
+    /// programme is one, and still ahead. The queue is a cache in memory, thrown away with the check. It says every
+    /// request the driver sent, as it was answered, with the seconds since the check began; what the step came to
+    /// by its kind; how the row reads in the list -- its kind, how many seconds before the programme's start it is
+    /// listed, whether its length and its programme id are the ones sent, and whether it has a mode -- and what the
+    /// delete came to: never a uri, a station's name or number, a title, an id or an address, since the stations a
+    /// house receives say where it is. Whatever stops it once the reservation may be on the television, it deletes
+    /// what it made, and says in capitals where it could not.
+    ///
+    ///     TV_HOST=… TV_JAR=… TV_PICKS=… TV_KIND=td TV_REMINDER='…' TV_WRITE=testAViewingReservationThroughTheDriver \
+    ///         swift test --filter LiveTVTests/testAViewingReservationThroughTheDriver
+    @MainActor
+    func testAViewingReservationThroughTheDriver() async throws {
+        let test = #function
+        let host = try Self.hostToShowOn(test, letting: "make a viewing reservation")
+        guard let kind = Self.environment("TV_KIND"), let type = Codes.broadcasting[kind],
+              let start = try Self.start("TV_REMINDER") else {
+            throw XCTSkip("Set TV_KIND to a kind of broadcast and TV_REMINDER to the programme's start.")
+        }
+        guard let file = try Self.file("TV_PICKS") else {
+            throw XCTSkip("Set TV_PICKS to the file testWritingThePicks wrote.")
+        }
+        let picks = try TVPicks.read(file, namedBy: "TV_PICKS")
+        guard let pick = picks.programmes.first(where: { $0.broadcastingType == type && $0.start == start }) else {
+            throw XCTSkip("No programme among the picks is of that kind and starts then: nothing was made.")
+        }
+        // Two minutes or more ahead: the question and the lists around the create are over in seconds.
+        guard pick.start > Date().addingTimeInterval(120) else {
+            throw XCTSkip("The programme starts too soon, or has begun: nothing was made.")
+        }
+        // The guide's programme the sheet would hold: its title and its station's name are invented, and never said.
+        let program = GuideProgramRow(broadcasting: kind, serviceID: pick.serviceID, serviceName: "サンプル放送",
+                                      eventID: pick.eventID, start: pick.start, end: pick.end, title: "サンプル番組",
+                                      summary: "", extended: "", genres: [], copyControl: 0, parental: 0,
+                                      isReference: false, referenceServiceID: nil, referenceEventID: nil)
+        let check = try await connectedToShow(on: host)
+        let (driver, say) = (check.driver, check.say)
+        check.world.cache = try GuideStore(path: ":memory:")
+        func isIt(_ row: Reservation) -> Bool {
+            row.kind == .viewing && row.broadcastingType == type && row.serviceID == pick.serviceID
+                && row.eventID == pick.eventID
+        }
+        let before = await driver.reservations()
+        guard let before, !before.contains(where: isIt) else {
+            throw XCTSkip("The list was not read, or holds a viewing reservation of the programme: nothing was made.")
+        }
+        let viewing = before.filter { $0.kind == .viewing }.count
+        say("the list before: \(before.count) rows, \(viewing) viewing reservations")
+
+        say("the step")
+        let came = await driver.reserveToWatch(program)
+        say("it came to: \(Self.kind(of: came.reserved))")
+        let made = came.list?.first(where: isIt)
+        if let made {
+            say("the row read back: \(made.kind.rawValue), listed \(Int(pick.start.timeIntervalSince(made.start))) s"
+                + " before the programme's start; its length the one sent: \(made.durationSec == pick.durationSec);"
+                + " a mode: \(made.qualityName != nil)")
+        } else {
+            say("the row read back: not in the list read after the step")
+        }
+        let waiting = (try? await check.world.cache?.pendingReservations())?.count ?? -1
+        say("rows left waiting on the phone: \(waiting)")
+
+        say("the delete")
+        var left: Reservation? = made
+        if left == nil { left = await driver.reservations()?.first(where: isIt) }
+        if let left {
+            let deleted = await driver.cancel(left)
+            say("it came to: \(deleted.deleted.map(Self.kind(of:)) ?? "nothing")")
+            let after = await driver.reservations()
+            if after?.contains(where: isIt) != false {
+                say("THE VIEWING RESERVATION MAY STILL BE ON THE TELEVISION: delete it with the television's remote")
+            }
+            XCTAssertEqual(after?.contains(where: isIt), false, "the viewing reservation was not deleted")
+        }
+        await check.after()
+        XCTAssertEqual(came.reserved, .made(saying: nil), "the viewing reservation was not made, or made with a remark")
+        XCTAssertNotNil(made, "the viewing reservation was not in the list read after it")
+        XCTAssertEqual(waiting, 0, "a row was left waiting on the phone")
+    }
+
+    /// What a reservation came to, by its kind alone: a sentence of the driver's can carry the title the television
+    /// lists, which is not said.
+    private static func kind(of reserved: Reserved) -> String {
+        switch reserved {
+        case .made(let saying): saying == nil ? "made" : "made, with a remark"
+        case .wouldStop: "held, as it would stop others"
+        case .waiting(_, let saying): "kept waiting: \(saying == TVDriver.createMetSilence ? "silence" : "a reason")"
+        case .notDone: "not done"
+        }
+    }
+
+    private static func kind(of altered: Altered) -> String {
+        switch altered {
+        case .done: "done"
+        case .notDone: "not done"
         }
     }
 

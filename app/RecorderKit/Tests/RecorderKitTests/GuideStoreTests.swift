@@ -1212,16 +1212,47 @@ final class GuideStoreTests: XCTestCase {
         _ = try GuideStore(path: path)
 
         XCTAssertEqual(try queueColumns(db), once)
-        XCTAssertEqual(once.count, 14)
+        XCTAssertEqual(once.count, 15)
         XCTAssertEqual(once.filter { $0 == "target" }.count, 1)
         XCTAssertEqual(once.filter { $0 == "destination" }.count, 1)
-        // As they are declared: never empty, the recorder's unless a row says otherwise, and to its own disk
-        // unless a row says otherwise, which is what an earlier version's rows and its queueing both rely on.
+        XCTAssertEqual(once.filter { $0 == "kind" }.count, 1)
+        // As they are declared: never empty, the recorder's unless a row says otherwise, to its own disk unless a
+        // row says otherwise, and a recording unless a row says otherwise, which is what an earlier version's
+        // rows and its queueing both rely on.
         let declared = try db.query("PRAGMA table_info(pending_reservations)") {
             [$0.string("name"), $0.string("type"), String($0.int("notnull")), $0.string("dflt_value")]
         }
         XCTAssertEqual(declared.first { $0[0] == "target" }, ["target", "TEXT", "1", "'recorder'"])
         XCTAssertEqual(declared.first { $0[0] == "destination" }, ["destination", "TEXT", "1", "'HDD'"])
+        XCTAssertEqual(declared.first { $0[0] == "kind" }, ["kind", "TEXT", "1", "'recording'"])
+    }
+
+    /// The update that has a row say whether it records or reminds meets a queue filled before it, by the
+    /// version before: every row in it is a recording, there having been nothing else to queue, and is read so
+    /// under the name it was queued under. That version's queueing still runs on the table as it is now, and
+    /// what it queues is a recording.
+    func testAQueueFromBeforeKindsIsRecordingsRowForRow() async throws {
+        let path = temporaryPath()
+        let db = try cacheFromBeforeDisks(at: path)
+        try db.execute("ALTER TABLE pending_reservations ADD COLUMN destination TEXT NOT NULL DEFAULT 'HDD'")
+        let nine = Int(jst("2026-09-20T21:00:00+09:00").timeIntervalSince1970)
+        let queuedBeforeKinds = """
+        INSERT OR REPLACE INTO pending_reservations
+          (id, title, start, duration_sec, repeat_code, bt, service_id, service_name, quality_code, event_id,
+           queued_at, problem, target, destination)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """
+        try db.run(queuedBeforeKinds, ["tv|2/1064/12576", "サンプル劇場", .integer(nine), 1800, "1", 2, 1064,
+                                       "サンプルテレビ", 240, 12576, .integer(nine - 3600), nil, "tv", "HDD"])
+        XCTAssertEqual(try queueColumns(db).count, 14)
+
+        let store = try GuideStore(path: path)
+        try db.run(queuedBeforeKinds, ["2/1064/12575", "サンプル番組", .integer(nine), 3600, "1", 2, 1064,
+                                       "サンプルテレビ", 240, 12575, .integer(nine - 86_400), nil, "recorder", "HDD"])
+
+        let waiting = try await store.pendingReservations()
+        XCTAssertEqual(waiting.map(\.id).sorted(), ["2/1064/12575", "tv|2/1064/12576"])
+        XCTAssertEqual(waiting.map(\.kind), [.recording, .recording])
     }
 
     // MARK: - a queue from before a reservation said which disk it records to

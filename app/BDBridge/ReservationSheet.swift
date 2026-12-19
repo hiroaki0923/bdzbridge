@@ -26,7 +26,7 @@ struct ReservationSheet: View {
     var body: some View {
         NavigationStack {
             ReservationDetails(sheet: sheet)
-                .navigationTitle(ReservationSheetState.sheetTitle)
+                .navigationTitle(sheet.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { SheetCloseButton().disabled(sheet.asking != nil) }
                 .onChange(of: sheet.done) { if $1 { dismiss() } }
@@ -45,7 +45,7 @@ struct ReservationColumn: View {
 
     var body: some View {
         ReservationDetails(sheet: sheet)
-            .columnTitle(ReservationSheetState.sheetTitle, held: sheet.asking != nil, close: close)
+            .columnTitle(sheet.title, held: sheet.asking != nil, close: close)
             .onChange(of: sheet.done) { if $1 { close() } }
             .closesWithItsDevice(sheet.reservation.device, close: close)
     }
@@ -74,9 +74,10 @@ private struct ReservationDetails: View {
                 LabeledContent(SheetWords.station, value: model.channelName(for: reservation))
                 LabeledContent(SheetWords.starts, value: Format.dateTime.string(from: reservation.start))
                 LabeledContent(SheetWords.length, value: Format.duration(reservation.durationSec))
-                if sheet.onTelevision {
+                // A viewing reservation records nothing: its title says what it is, and nothing of how it records.
+                if sheet.onTelevision, !sheet.isViewing {
                     televisionsValues
-                } else {
+                } else if !sheet.onTelevision {
                     recordersValues
                 }
             }
@@ -119,7 +120,7 @@ private struct ReservationDetails: View {
             }
 
             Section {
-                Button(SheetWords.deleteReservationLabel, role: .destructive) { sheet.delete() }
+                Button(sheet.deleteLabel, role: .destructive) { sheet.delete() }
                     .disabled(sheet.holdsItsButtons)
             }
 

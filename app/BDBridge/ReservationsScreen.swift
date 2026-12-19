@@ -280,6 +280,9 @@ struct ReservationRowView: View {
             line = line + Text.rowGap
                 + Text(ReservationsState.conflictMark).fontWeight(.semibold).foregroundStyle(Color.legibleOrange)
         }
+        if reservation.kind == .viewing {
+            line = line + Text.rowGap + Text(ReservationsState.viewingMark).fontWeight(.semibold).foregroundStyle(.tint)
+        }
         return line.font(.caption2)
     }
 

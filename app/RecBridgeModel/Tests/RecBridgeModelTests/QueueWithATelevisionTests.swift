@@ -1130,11 +1130,12 @@ final class QueueWithATelevisionTests: XCTestCase {
     ///
     /// Only a reservation of the television's with no reason on it waits for the disk: with that row held
     /// for the reader, and a row of the recorder's waiting beside it, neither the strip nor the tab says
-    /// the disk. A television given up on is said ahead of its disk. With the disk back, pulling the
+    /// the disk, nor with a viewing reservation waiting, which goes with the disk away. A television given up on is
+    /// said ahead of its disk. With the disk back, pulling the
     /// reservations down sends the row, and the disk is not said again of the next row to wait: that
     /// sending saw it there, and no connect has read it since.
     func testTheStripAndTheTabSayTheDiskIsAwayWhileAReservationWaitsForIt() async throws {
-        let notFound = "録画用の USB HDD が見つからないため、テレビへの予約は送っていません"
+        let notFound = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
         let televisions = "テレビにまだ届いていない予約です。次にテレビにつながったときに送ります。"
         let both = "レコーダーやテレビにまだ届いていない予約です。それぞれ、次につながったときに送ります。"
         let reasons = "理由が付いているものは自動では送り直しません。右にスワイプすると、もう一度送れます。"
@@ -1156,6 +1157,19 @@ final class QueueWithATelevisionTests: XCTestCase {
         XCTAssertEqual(TVDriver.diskNotFound, notFound)
         XCTAssertEqual(model.whatWaitsSays, televisions + notFound + "。")
         XCTAssertNil(model.problem(for: .tv), "a disk that is away went on the television's line")
+
+        // A viewing reservation is sent with the disk away: one waiting, beside the row held for the reader, is
+        // no reservation waiting for the disk.
+        var watching = forTheTelevision(waiting("サンプル映画", startingIn: 150, programme: 4403))
+        watching.kind = .viewing
+        try await store.queue(watching)
+        try await store.setPendingProblem(row.id, "前に断られた理由")
+        await model.loadPending()
+        XCTAssertNil(model.strip(), "a viewing reservation was said to wait for the disk")
+        try await store.removePending(watching.id)
+        try await store.setPendingProblem(row.id, nil)
+        await model.loadPending()
+        XCTAssertEqual(model.strip(), .tvDiskAway)
 
         // Put there for the recorder and never sent: nothing here has the recorder's queue sent.
         try await store.queue(waiting("朝の番組", startingIn: 121, programme: 4321))
@@ -1259,7 +1273,7 @@ final class QueueWithATelevisionTests: XCTestCase {
                 + "追加したテレビとは別の機器が応答しました。設定の「テレビ」で「テレビを外す」を選んでから、"
                 + "もう一度追加してください。"),
             ("the television's disk away", .nothingWaiting, diskAway,
-             "録画用の USB HDD が見つからないため、テレビへの予約は送っていません。"),
+             "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません。"),
             ("no registration kept", .nothingWaiting, unregistered,
              "テレビへの登録が必要です。設定の「テレビ」から登録してください。"),
             ("a television alone, made", .noRecorder, televisions, made.tv + "。"),

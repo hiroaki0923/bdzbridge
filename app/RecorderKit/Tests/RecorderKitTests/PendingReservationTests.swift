@@ -33,6 +33,26 @@ final class PendingReservationTests: XCTestCase {
         expectEqual(try await store.pendingReservations(), [recorders])
     }
 
+    /// A viewing reservation of a programme waits beside the television's recording of it, each kept, found and
+    /// removed by itself, and comes back as the kind it went in. The recording's id is the one it always had.
+    func testAViewingReservationWaitsBesideTheRecordingOfTheSameProgramme() async throws {
+        let store = try temporaryStore()
+        let recording = pending(target: .tv)
+        var viewing = pending(target: .tv)
+        viewing.kind = .viewing
+        try await store.queue(recording)
+        try await store.queue(viewing)
+
+        XCTAssertEqual(recording.id, "tv|2/1064/12575")
+        XCTAssertEqual(viewing.id, "tv|viewing|2/1064/12575")
+        let back = try await store.pendingReservations()
+        XCTAssertEqual(back.sorted { $0.id < $1.id }, [recording, viewing].sorted { $0.id < $1.id })
+        XCTAssertEqual(Set(back.map(\.kind)), [.recording, .viewing])
+
+        try await store.removePending(viewing.id)
+        expectEqual(try await store.pendingReservations(), [recording])
+    }
+
     func testAReservationWithoutAProgrammeIdIsKeptByItsTime() async throws {
         let store = try temporaryStore()
         let nine = Date(timeIntervalSince1970: 1_790_000_000)
@@ -910,6 +930,30 @@ final class QueueTargetTests: XCTestCase {
         expectEqual(await device.asked.count, 2, "the television was asked nothing by the recorder's flush")
     }
 
+    /// A viewing reservation lapses as its programme begins, where a recording lapses as its programme ends:
+    /// a television takes a reminder off its list then, and what it does with one sent later has not been seen.
+    /// A round drops one begun, unsent, and hands the device only the rest; one a second from its start goes.
+    /// Whether there is anything worth sending goes by the same rule.
+    func testAViewingReservationLapsesAsItsProgrammeBegins() async throws {
+        var begun = row("始まった番組を見る", 1, startingIn: -0.25)
+        begun.kind = .viewing
+        var ahead = row("これから見る番組", 2, startingIn: 1.0 / 3600)
+        ahead.kind = .viewing
+        let recording = row("始まった番組を録る", 3, startingIn: -0.25)
+        let store = try await store(with: [begun, ahead, recording])
+        let device = FakeTarget(store)
+
+        let outcome = await PendingQueue.flush(client: device, store: store, now: now)
+
+        expectEqual(await device.asked.first, .open(["始まった番組を録る", "これから見る番組"]))
+        expectEqual(try await came(outcome, store),
+                    Came(sent: ["始まった番組を録る", "これから見る番組"], expired: ["始まった番組を見る"]))
+        XCTAssertEqual(begun.lapses, begun.request.start)
+        XCTAssertEqual(recording.lapses, recording.request.end)
+        XCTAssertFalse(PendingQueue.hasSomethingToSend([begun], for: .tv, now: now))
+        XCTAssertTrue(PendingQueue.hasSomethingToSend([ahead], for: .tv, now: now))
+    }
+
     // MARK: - what the tests put in the queue, and read back
 
     /// A row waiting for the television unless said, for the programme numbered `number`, which starts
@@ -954,6 +998,9 @@ final class QueueSentenceTests: XCTestCase {
     /// sentence, and no other stop is said at all. What was held before, and nothing at all, say nothing.
     func testEachSentenceWithNoDeviceNamedAndWithOne() {
         let silent = SendingStop.silent(afterSending: true)
+        var watching = pending("夜の番組", eventID: 4, target: .tv)
+        watching.kind = .viewing
+        let watched = [watching]
         let sentences: [(name: String, outcome: PendingQueue.Outcome, unnamed: String?, named: String?)] = [
             ("sent", PendingQueue.Outcome(slot: .tv, sent: one),
              "送信待ちだった「朝の番組」を予約しました", "送信待ちだった「朝の番組」をテレビに予約しました"),
@@ -965,6 +1012,11 @@ final class QueueSentenceTests: XCTestCase {
             ("over", PendingQueue.Outcome(slot: .tv, expired: one),
              "「朝の番組」は放送が終わっていたため、送らずに削除しました",
              "テレビ宛の「朝の番組」は放送が終わっていたため、送らずに削除しました"),
+            ("a viewing reservation begun, beside one over", PendingQueue.Outcome(slot: .tv, expired: watched + one),
+             "「朝の番組」は放送が終わっていたため、送らずに削除しました。"
+                + "視聴予約「夜の番組」は放送が始まっていたため、送らずに削除しました",
+             "テレビ宛の「朝の番組」は放送が終わっていたため、送らずに削除しました。"
+                + "テレビ宛の視聴予約「夜の番組」は放送が始まっていたため、送らずに削除しました"),
             ("refused now", PendingQueue.Outcome(slot: .tv, refused: one),
              "「朝の番組」はレコーダーに予約できませんでした。理由は予約タブにあります",
              "「朝の番組」はテレビに予約できませんでした。理由は予約タブにあります"),
