@@ -41,7 +41,7 @@
 保存してある MAC と比べ（`SessionState.recognition(of:knownAs:)`。保存が無い、答えに無いときは別のテレビと
 しません）、別のテレビなら何も送りません。あとは画面の送信と同じ回です。ディスク、一覧、行の放送の種類
 ごとに 1 回の局の一覧、問い合わせ、作成、一覧。送らないもの: 登録の更新（`actRegister`。点いた画面に PIN が
-出ることがあるので、更新は画面のある接続だけです）、`setPowerStatus`、`getPowerStatus`、
+出ることがあるので（`../bravia-api.md` の「登録」）、更新は画面のある接続だけです）、`setPowerStatus`、`getPowerStatus`、
 `getInterfaceInformation`、削除、マジックパケット（テレビのドライバーには無く、起こしません）、別のテレビへの
 Cookie。キーチェーンには何も書きません。理由の付いた行は送らず、録れなくなる予約がある行にも、同意する人は
 いません。
