@@ -115,7 +115,7 @@ BackgroundWork、Notify、SendWaitingIntent の 3 ファイル（合わせて約
   targetSdk 37 のアプリで必須で、LAN への直接の TCP と UDP も対象です。ネイティブのソケットからの送信は、権限が
   無いと EPERM で失敗するとされています。Google Play が targetSdk 37 を求める時期はまだ発表されていませんが、
   例年どおりなら 2027 年 8 月ごろで、実質的に必須になります。
-  `design/local-network.md` の「Android に移植する場合の権限」（平文の許可と MulticastLock だけ）は、この点で古くなりつつあります。
+  `design/local-network.md` の「Android に移植する場合の権限」は、この点で古くなりつつあります。
 - 平文 HTTP の許可（`usesCleartextTraffic`）。Swift の URLSession は libcurl を使うので Java 側のポリシーは通りませんが、
   宣言はしておきます。
 - 通知と、帰宅時に送信待ちを送る仕組み。
