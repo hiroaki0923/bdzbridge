@@ -71,7 +71,7 @@ public struct RemoteScreen: Sendable {
     public var longestStandbyNote: String
     /// The buttons other than the power's cannot be pressed, and are drawn faint for that alone: a television known to
     /// be in standby, and the wait after 電源を入れる (`RemoteState.subdued`). `holdsKeys`: none of them, the power's
-    /// among them, can be pressed, while the recorder is switched on after 電源を入れる.
+    /// among them, can be pressed, while the recorder is switched on after 電源を入れる and while 録画リスト is out.
     public var subdued: Bool
     public var holdsKeys: Bool
     /// The question before the recorder is switched on, while it is up, in its words and its two buttons'.

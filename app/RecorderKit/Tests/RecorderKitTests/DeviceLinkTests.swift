@@ -185,6 +185,20 @@ final class DeviceLinkTests: XCTestCase {
         }
     }
 
+    /// An attach tells the host what the recorder it took up says it is, as its description says it
+    /// (`RecorderDescription.product`): for what is offered for it before the next connect.
+    func testAnAttachTellsTheHostWhatTheRecorderSaysItIs() async {
+        let world = LinkWorld()
+        world.devices[Stub.host] = Recorder(at: Stub.host, udn: Self.udn, world: world)
+        let link = makeLink(world)
+        XCTAssertNil(world.product)
+
+        await link.connect()
+
+        XCTAssertTrue(link.session.connected)
+        XCTAssertEqual(world.product, "BDZ-FBT4100")
+    }
+
     // MARK: - the local network permission
 
     /// After a silent first ask the permission is asked about, and when it is what is in the way the app waits

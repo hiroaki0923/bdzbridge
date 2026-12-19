@@ -95,7 +95,9 @@ extension AppModel {
     /// lists must not stand over a client that points elsewhere. That includes the same recorder at an
     /// address the router has moved it to, at the cost of reading its lists again. The address in use, chosen
     /// again, forgets nothing and connects as 再接続 does. Only memory goes here; what the phone keeps is
-    /// decided by who answers (`RecorderDriver.attach`).
+    /// decided by who answers (`RecorderDriver.attach`) -- but for what the last one said it is, which would
+    /// otherwise offer the next the last one's buttons until it answered (`RecorderHost.forgetWhatItIs`). So too
+    /// from inside the demo, unless the one chosen is the recorder from before it.
     ///
     /// The televisions the scan found stay listed (`foundTelevisions`): one the tutorial found before a
     /// recorder was chosen there is still to be registered from the settings.
@@ -108,13 +110,17 @@ extension AppModel {
         found = []
         // The demo's own recorder, chosen from its search, ends nothing and forgets nothing.
         if demo, !RecorderAddress.same(chosen, DemoRecorder.host) {
-            _ = endDemo()
+            // What the recorder from before the demo said it is stays only for that recorder chosen again.
+            if !RecorderAddress.same(chosen, endDemo()) { recorderHost.forgetWhatItIs() }
             host = chosen
             await openStore()
         } else if !demo {
             // Before the address is set, and with nothing awaited between this and the connect: no screen
-            // gets a turn in which the last recorder's lists stand over the new address.
-            if !RecorderAddress.same(chosen, host) { forgetTheRecorder() }
+            // gets a turn in which the last recorder's lists stand over the new address, nor its button.
+            if !RecorderAddress.same(chosen, host) {
+                forgetTheRecorder()
+                recorderHost.forgetWhatItIs()
+            }
             host = chosen
         }
         await connect()

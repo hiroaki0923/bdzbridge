@@ -2151,15 +2151,24 @@ there is no room beside the button, the line goes under that row. The remote has
 has: the strip says whatever the app is doing, and came and went above the keys. Its own line says the recorder's
 line while
 the remote waits on the recorder for what takes seconds -- for it to come on, after 電源を入れる or the power's
-button, or for a press whose check met silence and which waits while the recorder is woken. A press out to a
-connected recorder says nothing, whatever else the app is doing with the recorder.
+button, for 録画リスト to open the recorder's recordings list, or for a press whose check met silence and which waits
+while the recorder is woken. A press out to a connected recorder says nothing, whatever else the app is doing with
+the recorder.
 
 A button is faint exactly when it cannot be pressed (`RemoteState.subdued`, `holdsKeys`), so that what the remote
 shows is what a press does. A television known to be in standby has its power's button alone: the others are faint
 and held back, since a television in standby is sent nothing but its power key. A recorder in standby keeps its
 buttons as they are, under the line that says it is in standby, since a press of one asks before the recorder is
-switched on. While the keys are held after 電源を入れる, every button is faint and held back, the power's too. A
-screen reader hears that a button is held back from the system, in no words of the app's.
+switched on. While the keys are held after 電源を入れる, and while 録画リスト is out, every button is faint and held
+back, the power's too. A screen reader hears that a button is held back from the system, in no words of the app's.
+
+The recorder has no key that opens its recordings list, so its 録画リスト, last on the basic page, is a way through
+its home screen that the driver takes, a few keys and reads (`RecorderDriver.openTheRecordings`): HOME, DOWN and EXEC,
+each only once what the recorder says it shows allows it, and nothing more once it does not
+(`docs/design/screens.md`, レコーダーの録画リスト). It is offered only where the recorder said it is one whose home
+has two rows (`AppModel.remoteOpensTheRecordings`), and so not in the demo, whose recorder says only its make. What
+the recorder said is kept on the phone as an attach takes it up, so that the button stands before a connect and
+through silence; it goes when another recorder is chosen or answers in its place.
 
 A screen that showed a television in standby while it was on would leave the power's button as the only one to
 press, and a television's power key switches it on and off by turns. Two rules keep that from happening. What the

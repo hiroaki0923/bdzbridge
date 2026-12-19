@@ -33,6 +33,26 @@ extension AppModel {
         await recorderHost.switchOnAndPress(key)
     }
 
+    /// Whether the recorder's remote offers 録画リスト, the way to the recorder's recordings list through its home
+    /// screen (`RecorderDriver.opensTheRecordingsFromItsHome`): by what the recorder in play said it is, and while
+    /// none is described -- before a connect, and through silence -- by what the real one said when it was last
+    /// taken up (`savedRecorderProduct`), so that the button, and the width of its row, does not come and go with
+    /// the connection. In the demo by the invented recorder's description alone, which says only its make.
+    public var remoteOpensTheRecordings: Bool {
+        RecorderDriver.opensTheRecordingsFromItsHome(info?.product ?? (demo ? nil : savedRecorderProduct))
+    }
+
+    /// The recorder's recordings list opened on it, for the remote's 録画リスト (`RecorderHost.openTheRecordings`).
+    public func openTheRecordingsOnTheRecorder() async -> Pressed {
+        await recorderHost.openTheRecordings()
+    }
+
+    /// The recorder switched on and then its recordings list opened, once the reader has said yes to switching it on
+    /// (`RecorderHost.switchOnAndOpenTheRecordings`).
+    public func switchOnAndOpenTheRecordingsOnTheRecorder() async -> Pressed {
+        await recorderHost.switchOnAndOpenTheRecordings()
+    }
+
     /// A key of the television's remote (`TVHost.press`), with what the reader wants of the power where it is the
     /// power key, as for the recorder (`TVDriver.press(_:wanting:)`), handed to the host of the television in play:
     /// with none, nothing is sent, and the result says that the app is not connected.

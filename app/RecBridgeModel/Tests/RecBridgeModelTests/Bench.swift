@@ -591,6 +591,8 @@ actor NamedRecorder: HTTPTransport {
     private var hasACopy = false
     /// Whether its description says it gives a guide (`describeItself(givingAGuide:)`), as the demo's does.
     private var givesAGuide = true
+    /// The model its description says it is besides the demo's make (`describeItself(as:)`); none unless told.
+    private var product: String?
 
     /// With `usbDisk` it answers the slot, and lists that disk's recordings, as the demo's recorder does with one.
     init(_ last: Int, usbDisk: Bool = false) {
@@ -628,6 +630,12 @@ actor NamedRecorder: HTTPTransport {
     /// client that has read the description asks it for none of them (`RecorderClient.guide`).
     func describeItself(givingAGuide gives: Bool) {
         givesAGuide = gives
+    }
+
+    /// From now on its description says it is `product` (`RecorderDescription.product`), which the demo's does not:
+    /// what it becomes (`become`) says the same, until it is told another.
+    func describeItself(as product: String) {
+        self.product = product
     }
 
     func hold(only what: String? = nil) {
@@ -809,6 +817,10 @@ actor NamedRecorder: HTTPTransport {
         if !givesAGuide {
             described = described.replacingOccurrences(of: "<av:EPG_CAP>03</av:EPG_CAP>",
                                                        with: "<av:EPG_CAP>00</av:EPG_CAP>")
+        }
+        if let product {
+            let named = "<s-bras:productName xmlns:s-bras=\"urn:s-bras-org:s-bras\">\(product)</s-bras:productName>"
+            described = described.replacingOccurrences(of: "</device>", with: named + "</device>")
         }
         return HTTPResponse(statusCode: 200, body: Data(described.utf8))
     }

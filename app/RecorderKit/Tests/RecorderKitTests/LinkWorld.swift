@@ -32,6 +32,12 @@ final class LinkWorld: RecorderLinkHost {
     var televisionSaved = false
     /// What the link's recorder clients call this device: none unless a test gives one. Read as the link is made.
     var clientName: String?
+    /// Whether each pause the link's waits ask for between two looks (`LinkEnvironment.pauseBetweenLooks`) is over
+    /// at once, put down in `pausesBetweenLooks`, for a test that counts the looks and has no seconds to give them;
+    /// otherwise a sleep of the time asked, as in the app. Read as the link is made.
+    var looksPassAtOnce = false
+    /// The pauses asked for between two looks while they pass at once, by how long each asked for, in order.
+    private(set) var pausesBetweenLooks: [Duration] = []
 
     var problem: String?
     var macReadAt: String?
@@ -61,8 +67,14 @@ final class LinkWorld: RecorderLinkHost {
             },
             slotReadAgainAfter: slotReadAgainAfter,
             slotSettling: slotSettling,
+            pauseBetweenLooks: looksPassAtOnce ? { try await self.pass($0) } : { try await Task.sleep(for: $0) },
             wireWaitLimit: wireWaitLimit,
             clientName: clientName)
+    }
+
+    /// A pause between two looks that is over at once, put down.
+    private func pass(_ pause: Duration) async throws {
+        pausesBetweenLooks.append(pause)
     }
 
     func put(_ event: String) { events.append(event) }
@@ -138,6 +150,9 @@ final class LinkWorld: RecorderLinkHost {
     /// `events` and not among them, which tests compare whole.
     private(set) var givesAGuide: Bool?
     func keepWhetherItGivesAGuide(_ givesAGuide: Bool) { self.givesAGuide = givesAGuide }
+    /// What the last attach that took a recorder up said it is; nil before any. Beside `events`, as above.
+    private(set) var product: String?
+    func keepWhatItIs(_ product: String) { self.product = product }
     func anotherDeviceDescribedItself(wasConnected: Bool) { events.append("another device") }
     func cacheMadeOver() async {}
     func cacheCouldNotBeMadeOver() {}

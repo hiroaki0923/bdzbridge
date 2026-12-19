@@ -443,6 +443,25 @@ extension RecorderClientTests {
         expectEqual(await silent.requests.count, 1, "a key met by silence was sent again")
     }
 
+    /// What the recorder shows of the broadcast is asked by `X_GetWatchingChInfo` posted to the PVR service with no
+    /// argument, and is its `NumberReturned` as it came; nil for an answer without it.
+    func testWhatTheRecorderShowsIsItsCountOfStations() async throws {
+        let transport = StubTransport(always: Stub.soap("X_GetWatchingChInfo", result: "",
+                                                        extra: "<NumberReturned>1</NumberReturned>"))
+        let count = try await RecorderClient(host: Stub.host, transport: transport).watching()
+        XCTAssertEqual(count, "1")
+        let requests = await transport.requests
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.url.absoluteString, "http://192.0.2.10:64220/X_PvrControl")
+        XCTAssertEqual(request.headers["SOAPACTION"], "\"\(Upnp.pvrService)#X_GetWatchingChInfo\"")
+        let action = try XCTUnwrap(try XmlNode.parse(XCTUnwrap(request.body)).firstDescendant("X_GetWatchingChInfo"))
+        XCTAssertEqual(action.children.map(\.name), [])
+
+        let none = StubTransport(always: Stub.soap("X_GetWatchingChInfo", result: ""))
+        let nothing = try await RecorderClient(host: Stub.host, transport: none).watching()
+        XCTAssertNil(nothing)
+    }
+
     /// The keys are the 53 names Sony's own app was seen to send, in the order its buttons were pressed, each once;
     /// the number keys by their buttons, 1 to 12, the tenth sending `10KEY_0`.
     func testTheRecordersKeysAreTheNamesSonysAppSent() {

@@ -37,6 +37,13 @@ public enum DefaultsKey {
     /// read by the screens before a connect and by the overnight run. Never written in the demo, whose recorder is
     /// nobody's: what is kept of the real one stays through it.
     static let recorderGivesAGuide = "recorderGivesAGuide"
+    /// What it said it is (`RecorderDescription.product`): written at every attach that takes a recorder up
+    /// (`RecorderHost.keepWhatItIs`), so that what the remote offers for it, 録画リスト, is known before a connect
+    /// and stands through silence (`AppModel.remoteOpensTheRecordings`). Unlike whether it gives a guide, it goes
+    /// when the reader chooses another recorder, and when another answers where it was before that one has been
+    /// taken up (`RecorderHost.forgetWhatItIs`), so that nothing is offered for a recorder by another's name. Never
+    /// written in the demo, whose recorder is nobody's: what is kept of the real one stays through it.
+    static let recorderProduct = "recorderProduct"
     /// What the runs with no screen have told of it (`ToldOnce`, in the recorder's words), as JSON: the stop told
     /// last, which for a recorder is another one answering, and the reservations warned of as not having
     /// reached it in time. Read and written by the overnight run and the Shortcuts action

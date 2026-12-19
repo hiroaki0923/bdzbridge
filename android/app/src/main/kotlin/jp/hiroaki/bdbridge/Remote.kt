@@ -397,7 +397,7 @@ private fun Line(remote: Remote) {
 /** How faint a button is drawn while it is held back, which is the only time it is drawn faint. */
 private const val HeldAlpha = 0.4f
 
-/** The power's button: round, in red, held back, and faint, only while the recorder is switched on (`holdsKeys`). */
+/** The power's button: round, in red, held back, and faint, only while the keys are held (`holdsKeys`). */
 @Composable
 private fun PowerKey(power: RemoteKey, enabled: Boolean, press: () -> Unit) {
     val red = MaterialTheme.colorScheme.error

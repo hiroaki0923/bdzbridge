@@ -263,3 +263,178 @@ extension RecorderDriver {
         return Date().timeIntervalSince(heard.at) < powerKnownFor
     }
 }
+
+/// The way to the recorder's recordings list, which no key opens: the recorder answered every name tried for one
+/// with 803, so the list is reached through the home screen, with HOME, DOWN and EXEC (docs/xsrs-api.md, 録画リストを
+/// 開く道). HOME both opens and closes the home screen, and where the cursor is cannot be read; what can be read is
+/// whether the recorder shows a broadcast (`RecorderClient.watching`), and the home screen HOME has just opened over
+/// one has its cursor on 視聴する, with 録画タイトルを視聴 the first item of the row under it. So the keys go only as
+/// that count says: DOWN and EXEC only once HOME has been seen to take it from 1 to 0, and HOME first, to bring the
+/// broadcast back, where the recorder starts off it. Begun as a key is (`press`), and kept to its rules.
+extension RecorderDriver {
+    /// The line while the way is taken.
+    public nonisolated static let openingTheRecordingsLine = "録画リストを開いています…"
+    /// Said when the recorder's screen never said what the way waited for, and nothing more was sent: what it
+    /// shows is then not known, and is for the reader to look at.
+    public nonisolated static let recordingsNotOpened = "録画リストを開けませんでした。レコーダーの画面を確かめてください。"
+
+    /// How long the way waits before each read of what the recorder shows, and how many reads it waits through:
+    /// for the home screen to open after HOME, about three seconds with the reads' own time, where a BDZ-FBT4100
+    /// took under one; for the broadcast to come back after HOME, about two, where it took 0.6 seconds. And the
+    /// pause before DOWN and before EXEC, which 0.2 seconds was seen to be enough for. Counted in reads, as the
+    /// waits for a connect are (`waitForAConnectOrACheck`), the pause being the link's (`pauseBetweenLooks`).
+    static let screenLookEvery = Duration.milliseconds(250)
+    static let looksForTheHome = 8
+    static let looksForTheBroadcast = 5
+    static let keyGap = Duration.milliseconds(200)
+    /// How many HOMEs the way sends to bring the broadcast back before it gives up: one from the home screen, two
+    /// from the recordings list or a recording played, which the first takes to the home screen.
+    static let mostHomesToTheBroadcast = 2
+
+    /// Whether the way fits the recorder that said it is `product` (`RecorderDescription.product`): one whose name
+    /// begins BDZ-Z or BDZ-F. Those are the models of 2016 on, whose home screen has two rows, 視聴する above and
+    /// 録画タイトルを視聴 the first under it, in every manual from 2016 to 2024; the earlier BDZ-E and BDZ-A models
+    /// have a home of another layout, where the same keys would choose something else. No recorder heard, or one
+    /// that says only its make, is not taken: the way is not tried on a home it may not fit.
+    public nonisolated static func opensTheRecordingsFromItsHome(_ product: String?) -> Bool {
+        guard let product = product?.uppercased() else { return false }
+        return product.hasPrefix("BDZ-Z") || product.hasPrefix("BDZ-F")
+    }
+
+    /// Opens the recordings list on the recorder, for the remote's 録画リスト. What it came to, for the screen to
+    /// say: opened (`Pressed.pressed`, its EXEC taken), in standby, or not, and why.
+    ///
+    /// Begun as a key is (`press`): turned away at the same door, then the power, read unless the recorder was
+    /// heard to be on within `powerKnownFor`, and a recorder that is not on sent nothing and not switched on, for the
+    /// screen to ask and to call `switchOnAndOpenTheRecordings` on a yes; so too a key of the way answered 880. A
+    /// recorder the way does not fit, by what it said it is (`opensTheRecordingsFromItsHome`), is sent nothing, and
+    /// it is said that the list was not opened. Everything goes under the way's line.
+    ///
+    /// Then what the recorder shows is read (`RecorderClient.watching`). Off the broadcast, HOME is sent and the
+    /// count read until it says the broadcast is back, twice at most. On it, HOME is sent and the count read until it
+    /// goes to 0, the home screen open with its cursor where the way needs it; then DOWN and EXEC, a moment apart.
+    /// A count that never says what is waited for, or is neither 1 nor 0, ends the way with nothing more sent, and
+    /// that is said (`recordingsNotOpened`): never an EXEC on a screen the way has not seen open. HOME stops a
+    /// recording played, which is the way's to do.
+    ///
+    /// Each request goes as a key's does: to the recorder in play as it was asked for, and silence on anything
+    /// once a key has gone said in the playback's sentence (`instructionMayHaveArrived`), ending the way with
+    /// nothing sent again. Silence before any key is a read's.
+    ///
+    /// The fit is asked after the door, of what the recorder in play has said it is: a screen offers the way by what
+    /// the recorder said when it was last taken up, before a connect and through silence too, and a press while
+    /// none is described -- not connected yet, lost to silence, being woken -- is turned away as a key is then,
+    /// and not said to be a way given up on.
+    public func openTheRecordings() async -> Pressed {
+        guard let link else { return .notDone(Self.notConnected) }
+        guard link.client is RecorderClient, !link.session.unreachable, canBeAsked(on: link) else {
+            return .notDone(whyNotConnected)
+        }
+        guard Self.opensTheRecordingsFromItsHome(link.session.info?.product) else {
+            return .notDone(Self.recordingsNotOpened)
+        }
+        return await openingTheRecordings(on: link, since: link.generation)
+    }
+
+    /// Switches the recorder on and then opens the recordings list, for the screen to call once the reader has said
+    /// yes to switching it on: as `switchOnAndPress` switches it on, and then the way, from its first read, once the
+    /// recorder has said it is on, and only then. A recorder that has not by the end of the wait is in standby still,
+    /// with nothing more sent. Turned away at the door as `openTheRecordings` is.
+    public func switchOnAndOpenTheRecordings() async -> Pressed {
+        guard let link else { return .notDone(Self.notConnected) }
+        guard link.client is RecorderClient, !link.session.unreachable, canBeAsked(on: link) else {
+            return .notDone(whyNotConnected)
+        }
+        guard Self.opensTheRecordingsFromItsHome(link.session.info?.product) else {
+            return .notDone(Self.recordingsNotOpened)
+        }
+        let began = link.generation
+        let switched = await switchOn(then: nil, on: link, since: began)
+        guard switched == .switchedOn else { return switched }
+        return await openingTheRecordings(on: link, since: began)
+    }
+
+    /// The way, past its door, under its line: the power and the first count, which are reads, and then the keys.
+    private func openingTheRecordings(on link: DeviceLink, since began: Int) async -> Pressed {
+        await link.underALine(Self.openingTheRecordingsLine) { _ in
+            let knowsItIsOn = isHeardOn(link)
+            let first = await asked(nil, .aWrite(sending: nil), on: link, since: began) { _, client -> String?? in
+                if !knowsItIsOn {
+                    guard try await client.playStatus()["powerstatus"] == Self.powerOnStatus else {
+                        self.heardOnAt = nil
+                        return .none
+                    }
+                    self.heardOn(link, since: began)
+                }
+                return .some(try await client.watching())
+            }
+            guard case .went(let read) = first else { return notPressed(first, on: link) }
+            guard case .some(let count) = read else { return .inStandby }
+            let came = await asked(nil, .aWrite(sending: Self.instructionMayHaveArrived), on: link,
+                                   since: began) { _, client -> Pressed in
+                try await self.homeDownAndExec(from: count, on: client, link, since: began)
+            }
+            guard case .went(let opened) = came else { return notPressed(came, on: link) }
+            return opened
+        }
+    }
+
+    /// The keys of the way, from a recorder that said it shows `count` stations of the broadcast.
+    private func homeDownAndExec(from first: String?, on client: RecorderClient, _ link: DeviceLink,
+                                 since began: Int) async throws -> Pressed {
+        var count = first
+        var homes = 0
+        while count != "1" {
+            guard count == "0", homes < Self.mostHomesToTheBroadcast else { return .notDone(Self.recordingsNotOpened) }
+            guard try await send(.home, on: client, link, since: began) else { return .inStandby }
+            homes += 1
+            count = try await look(until: "1", Self.looksForTheBroadcast, on: client, link)
+        }
+        guard try await send(.home, on: client, link, since: began) else { return .inStandby }
+        guard try await look(until: "0", Self.looksForTheHome, on: client, link) == "0" else {
+            return .notDone(Self.recordingsNotOpened)
+        }
+        for key in [RecorderRemoteKey.down, .confirm] {
+            try await pause(Self.keyGap, link)
+            guard try await send(key, on: client, link, since: began) else { return .inStandby }
+        }
+        return .pressed
+    }
+
+    /// Sends one key of the way, to the recorder the way began with and only while it may be written to
+    /// (`mayGoOn`): whether it took it, false for an 880, after which it is not known to be on.
+    private func send(_ key: RecorderRemoteKey, on client: RecorderClient, _ link: DeviceLink,
+                      since began: Int) async throws -> Bool {
+        try mayGoOn(link, since: began)
+        do {
+            try await client.sendKey(key)
+        } catch let error as any DeviceError where error.failure == .needsPower {
+            heardOnAt = nil
+            return false
+        }
+        heardOn(link, since: began)
+        return true
+    }
+
+    /// Reads what the recorder shows, a pause before each read, until it says `wanted` or `looks` reads have gone
+    /// by: the count last read.
+    private func look(until wanted: String, _ looks: Int, on client: RecorderClient,
+                      _ link: DeviceLink) async throws -> String? {
+        var count: String?
+        for _ in 0..<looks {
+            try await pause(Self.screenLookEvery, link)
+            count = try await client.watching()
+            if count == wanted { break }
+        }
+        return count
+    }
+
+    /// The link's pause between two looks. One cut short ends the way, with nothing more sent.
+    private func pause(_ time: Duration, _ link: DeviceLink) async throws {
+        do {
+            try await link.environment.pauseBetweenLooks(time)
+        } catch {
+            throw TurnedAway(why: Self.recordingsNotOpened)
+        }
+    }
+}
