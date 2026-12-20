@@ -155,27 +155,12 @@ struct RemoteView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { SheetCloseButton() }
             .sensoryFeedback(.impact(weight: .light), trigger: presses)
-            .alert(RemoteState.askTitle, isPresented: asking) {
-                Button(RemoteState.confirmLabel) { state.confirmSwitchOn() }
-                Button(SheetWords.cancelLabel, role: .cancel) { state.askClosed() }
-            } message: {
-                Text(RemoteState.askMessage)
-            }
+            .asks(state.asked, act: state.act(on:), closed: state.askClosed)
             .task { await state.opened() }
             // Closed, a television's power is read no more from here, rather than from whenever the sheet or the
             // popover lets go of the state.
             .onDisappear { state.closed() }
         }
-    }
-
-    /// The question, up while the state asks it. SwiftUI takes the alert down before it runs the button pressed, and
-    /// 電源を入れる needs the question still up as it runs, so the close is seen to a moment later; by then either
-    /// button has answered it, and what is left is an alert closed some other way, which is a no.
-    private var asking: Binding<Bool> {
-        Binding(get: { state.isAsking }, set: { shown in
-            guard !shown else { return }
-            Task { @MainActor in state.askClosed() }
-        })
     }
 
     // MARK: - the device, its power and what is said

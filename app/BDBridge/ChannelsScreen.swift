@@ -52,12 +52,8 @@ struct ChannelsScreen: View {
         .navigationTitle(ChannelsState.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: channels.source) { await channels.load() }
-        .alert(ChannelsState.failureTitle, isPresented: Binding(get: { channels.failure != nil },
-                                                           set: { if !$0 { channels.failure = nil } })) {
-            Button(SheetWords.okLabel) { channels.failure = nil }
-        } message: {
-            Text(channels.failure?.asABody ?? "")
-        }
+        // The one report whose OK has no role.
+        .asks(channels.asked, closingRole: nil, closed: channels.failureClosed)
     }
 
     private var typePicker: some View {

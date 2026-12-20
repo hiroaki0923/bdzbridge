@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -157,11 +156,7 @@ private fun ConditionFormPage(page: RecBridge.ConditionsHandle, close: () -> Uni
     // model has, which is what the next press sends.
     val typed = remember { mutableStateMapOf<String, String>() }
     LaunchedEffect(held) { if (!held) typed.clear() }
-    form?.failure?.takeIf { it.isNotEmpty() }?.let { said ->
-        AlertDialog(onDismissRequest = { handle.failureClosed() },
-                    confirmButton = { TextButton(onClick = { handle.failureClosed() }) { Text(sheetWords.okLabel) } },
-                    title = { Text(words.failureTitle) }, text = { Text(said) })
-    }
+    form?.asked?.let { asked -> AskDialog(asked, act = {}, closeAsked = { handle.failureClosed() }) }
     Scaffold(topBar = {
         Column {
             TopAppBar(

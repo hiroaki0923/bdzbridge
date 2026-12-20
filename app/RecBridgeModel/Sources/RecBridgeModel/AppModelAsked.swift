@@ -1,11 +1,12 @@
 import Foundation
 
 extension AppModel {
-    /// One question or report up on a screen, as every state that puts one up answers it (`asked`): its title, what it
-    /// says under that ("" where nothing), the button that does something with its role and whether it is held, the
-    /// word of the button that closes it, and what tells it from the next (`key`). `subject` is what a press acts on,
-    /// handed back to the state's `act(on:)`: SwiftUI takes an alert down, and what the state holds of it, before it
-    /// runs the button pressed.
+    /// One question or report up on a screen, as each state that puts its own up as this value answers it (`asked`):
+    /// its title, what it says under that ("" where nothing), the button that does something with its role and
+    /// whether it is held, the word of the button that closes it, and what tells it from the next (`key`). `subject`
+    /// is what a press acts on, handed back to the state's `act(on:)` where there is a button that does something:
+    /// SwiftUI takes an alert down, and what the state holds of it, before it runs the button pressed. A report alone
+    /// has only the button that closes it, which its state's own close answers.
     public struct Asked<Subject> {
         public var subject: Subject
         public var key: String
@@ -27,7 +28,8 @@ extension AppModel.Asked: Equatable where Subject: Equatable {}
 extension AppModel.Asked: Sendable where Subject: Sendable {}
 
 extension AppModel.Asked {
-    /// Made from what a state's own functions say, the action as they give it (`actionLabel(for:)`).
+    /// Made from a state's own words: the action as its word and whether it is drawn as destructive, with whether it
+    /// is held apart (`held`), or nil for a report alone.
     init(_ subject: Subject, key: String, title: String, message: String,
          action: (label: String, destructive: Bool)?, held: Bool = false, closing: String) {
         self.init(subject: subject, key: key, title: title, message: message,

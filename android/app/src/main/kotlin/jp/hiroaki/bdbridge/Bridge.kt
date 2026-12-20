@@ -929,7 +929,7 @@ data class ConditionForm(
     val scopes: List<Labelled>, val scope: String, val times: List<Labelled>, val time: String,
     val qualities: List<Labelled>, val quality: String, val disks: List<Labelled>, val disk: String,
     val diskAlone: String, val narrowingFooter: String, val registerHeld: Boolean, val asking: Boolean,
-    val failure: String, val done: Boolean,
+    val asked: Asked?, val done: Boolean,
 )
 
 data class Word(val id: String, val text: String)
@@ -941,7 +941,7 @@ private fun ConditionForm(it: jp.hiroaki.bdbridge.bridge.ConditionForm) = Condit
     labelled(it.getGenres(arena)), it.genre, labelled(it.getSubGenres(arena)), it.subGenre,
     labelled(it.getScopes(arena)), it.scope, labelled(it.getTimes(arena)), it.time,
     labelled(it.getQualities(arena)), it.quality, labelled(it.getDisks(arena)), it.disk, it.diskAlone,
-    it.narrowingFooter, it.isRegisterHeld, it.isAsking, it.failure, it.isDone,
+    it.narrowingFooter, it.isRegisterHeld, it.isAsking, asked(it.isHasAsked, it.getAsked(arena)), it.isDone,
 )
 
 /** The recordings that look like copies of one broadcast (`DuplicatesWindow`). */
@@ -1141,8 +1141,8 @@ private fun Remote(it: jp.hiroaki.bdbridge.bridge.RemoteScreen) = Remote(
     },
     if (it.isHasPower) RemoteKey(it.getPower(arena)) else null, it.progress, it.failure, it.note,
     it.longestStandbyNote, it.isSubdued, it.isHoldsKeys,
-    // The question as the sheets put theirs up (`AskDialog`): 電源を入れる, and キャンセル that closes it.
-    if (it.isAsking) Asked("", it.askTitle, it.askMessage, it.confirmLabel, false, it.cancelLabel) else null,
+    // The question before the recorder is switched on, in the model's value, as the sheets' are (`AskDialog`).
+    asked(it.isHasAsked, it.getAsked(arena)),
 )
 
 /**
@@ -1356,9 +1356,9 @@ private fun RecordingsWords(it: jp.hiroaki.bdbridge.bridge.RecordingsWordsText) 
 /**
  * The words of the keyword conditions' page and of its form that never change, as the model words them
  * (`ConditionsWordsText`). Kept from the model's start (`RecBridge.conditionsWords`). A row's swipe is the lists'
- * word (`ListWords`), and the form's genre, mode, disk, キャンセル and OK are the sheets' (`SheetWords`). `addLabel` is
- * the form's title as well as the + button's name, and `failureTitle` the title of the form's alert as of the
- * page's: each is one word in the model.
+ * word (`ListWords`), and the form's genre, mode, disk and キャンセル are the sheets' (`SheetWords`). `addLabel` is
+ * the form's title as well as the + button's name, one word in the model. The page's and the form's alerts come in
+ * their own words (`Asked`), so no screen here reads `failureTitle`.
  */
 data class ConditionsWords(
     val title: String, val addLabel: String, val failureTitle: String, val registerLabel: String,
@@ -1535,7 +1535,9 @@ data class CapabilityLine(val label: String, val value: String, val note: String
 data class Channels(
     val types: List<Labelled>, val broadcasting: String, val stations: List<ArrangedStation>, val loaded: Boolean,
     val emptyTitle: String, val emptyDetail: String, val customised: Boolean, val footer: String,
-    val resetLabel: String, val resetQuestion: String, val confirmResetLabel: String, val failure: String,
+    val resetLabel: String, val resetQuestion: String, val confirmResetLabel: String,
+    /** The report of a save that did not go through, while it is up, as the sheets' are (`AskDialog`). */
+    val asked: Asked?,
 )
 
 /** A station of the list, with the logo the recorder sent for it as an image file (empty when it never had one). */
@@ -1546,6 +1548,6 @@ private fun Channels(it: jp.hiroaki.bdbridge.bridge.ChannelsScreen) = it.getEmpt
         labelled(it.getTypes(arena)), it.broadcasting,
         it.getStations(arena).map { station -> ArrangedStation(station.id, station.name, station.logo, station.isShown) },
         it.isLoaded, empty.title, empty.detail, it.isCustomised, it.footer, it.resetLabel, it.resetQuestion,
-        it.confirmResetLabel, it.failure,
+        it.confirmResetLabel, asked(it.isHasAsked, it.getAsked(arena)),
     )
 }

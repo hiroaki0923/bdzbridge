@@ -13,7 +13,7 @@ public final class DuplicatesState {
     @ObservationIgnored private let model: AppModel
 
     /// Whether the delete's question is up.
-    public var confirming = false
+    public private(set) var confirming = false
 
     public init(model: AppModel) {
         self.model = model
@@ -146,13 +146,37 @@ public final class DuplicatesState {
         confirming = true
     }
 
-    /// One alert for both, since two on the same view is not something SwiftUI promises to honour: the question,
-    /// or, while a set would lose every copy, that it would.
-    public var askTitle: String {
+    /// What the one alert is for, since two on the same view is not something SwiftUI promises to honour: the
+    /// question, or, while a set would lose every copy, the answer that says it would.
+    public enum Ask: Equatable, Sendable {
+        case delete
+        case emptied
+    }
+
+    public var ask: Ask? { confirming ? (emptied.isEmpty ? .delete : .emptied) : nil }
+
+    /// The question or the answer up, as the screens draw it: N 件を削除する, held while a run may not be started,
+    /// with キャンセル under the question; OK alone under the answer.
+    public var asked: AppModel.Asked<Ask>? {
+        ask.map { asked in
+            AppModel.Asked(asked, key: key, title: askTitle, message: askMessage,
+                           action: actionLabel.map { ($0, true) }, held: holdsTheAction, closing: closingLabel)
+        }
+    }
+
+    /// What tells the question from the next, for a press that comes back with it: what it would delete, or the
+    /// sets it names.
+    var key: String {
+        emptied.isEmpty ? "delete-" + chosen.map(\.id).joined(separator: ",")
+            : "emptied-" + emptied.map(\.id).joined(separator: ",")
+    }
+
+    /// The title: the question, or, while a set would lose every copy, that it would.
+    var askTitle: String {
         emptied.isEmpty ? "重複した \(Format.count(chosen.count)) 件を削除しますか？" : "1 本も残らない組があります"
     }
 
-    public var askMessage: String {
+    var askMessage: String {
         guard emptied.isEmpty else { return emptiedMessage }
         let chosen = chosen
         return "合計 \(Format.gigabytes(Gigabytes.of(chosen)))。チェックの無いものは残ります。\n"
@@ -169,14 +193,20 @@ public final class DuplicatesState {
     }
 
     /// The button that deletes: none while a set would lose every copy.
-    public var actionLabel: String? { emptied.isEmpty ? "\(Format.count(chosen.count)) 件を削除する" : nil }
+    var actionLabel: String? { emptied.isEmpty ? "\(Format.count(chosen.count)) 件を削除する" : nil }
 
-    public var closingLabel: String { emptied.isEmpty ? SheetWords.cancelLabel : SheetWords.okLabel }
+    var closingLabel: String { emptied.isEmpty ? SheetWords.cancelLabel : SheetWords.okLabel }
 
-    public var holdsTheAction: Bool { !model.canStartARun }
+    var holdsTheAction: Bool { !model.canStartARun }
 
-    /// N 件を削除する: the run over what is ticked now.
-    public func act() {
-        model.startBulk(.delete, ids: chosen.map(\.id))
+    /// N 件を削除する, under the question: the run over what is ticked now. The answer that names a set has no button
+    /// that does something.
+    public func act(on asked: Ask) {
+        if asked == .delete { model.startBulk(.delete, ids: chosen.map(\.id)) }
+    }
+
+    /// The question or the answer has been closed, whichever it was.
+    public func askClosed() {
+        confirming = false
     }
 }

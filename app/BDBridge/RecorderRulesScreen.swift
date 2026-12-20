@@ -192,12 +192,7 @@ struct RecorderRuleSheet: View {
             }
             .interactiveDismissDisabled(sheet.requestOut)
             .onChange(of: sheet.done) { if sheet.done { dismiss() } }
-            .alert(RecorderRuleSheetState.failureTitle,
-                   isPresented: Binding(get: { sheet.failureMessage != nil }, set: { if !$0 { sheet.failureClosed() } })) {
-                Button(SheetWords.okLabel, role: .cancel) {}
-            } message: {
-                Text(sheet.failureMessage ?? "")
-            }
+            .asks(sheet.asked, closed: sheet.failureClosed)
         }
     }
 }

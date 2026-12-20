@@ -21,7 +21,6 @@ struct DuplicatesView: View {
     }
 
     var body: some View {
-        @Bindable var state = state
         Group {
             if model.duplicates.isEmpty {
                 prompt
@@ -30,15 +29,7 @@ struct DuplicatesView: View {
             }
         }
         // One alert for both, since two on the same view is not something SwiftUI promises to honour.
-        .alert(state.askTitle, isPresented: $state.confirming) {
-            if let action = state.actionLabel {
-                Button(action, role: .destructive) { state.act() }
-                    .disabled(state.holdsTheAction)
-            }
-            Button(state.closingLabel, role: .cancel) {}
-        } message: {
-            Text(state.askMessage)
-        }
+        .asks(state.asked, act: state.act(on:), closed: state.askClosed)
     }
 
     private var prompt: some View {

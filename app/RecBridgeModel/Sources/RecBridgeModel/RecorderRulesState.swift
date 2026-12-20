@@ -178,7 +178,8 @@ public final class RecorderRuleSheetState {
     /// (`ProgramSheetState.chosenDisk`): nil until a disk is picked, and the internal disk after one was refused for
     /// being no longer offered.
     public var chosenDisk: String?
-    public private(set) var failure: String?
+    /// What a registration turned down had to say, until its report is closed (`asked`, `failureClosed`).
+    private(set) var failure: String?
     /// Whether the registration is out: the sheet is held open until it is answered -- the wait for the recorder
     /// and for the USB slot among it -- so that what it came to is said here rather than lost with a closed sheet;
     /// and レコーダーに登録 is held from the press, before the recorder's line is up, so that a second press makes no
@@ -198,7 +199,7 @@ public final class RecorderRuleSheetState {
     public static let title = "条件を追加"
 
     /// The title of the alert that says why a registration was turned down: the list's (`RecorderRulesState`).
-    public static let failureTitle = RecorderRulesState.failureTitle
+    static let failureTitle = RecorderRulesState.failureTitle
 
     /// The button that sends the condition.
     public static let registerLabel = "レコーダーに登録"
@@ -295,8 +296,15 @@ public final class RecorderRuleSheetState {
     }
 
     /// What a registration turned down is said as.
-    public var failureMessage: String? { failure?.asABody }
+    var failureMessage: String? { failure?.asABody }
 
+    /// Why レコーダーに登録 did not go through, as the form's one report: エラー, what was said, OK.
+    public var asked: AppModel.Asked<String>? {
+        failure.map { AppModel.Asked($0, key: "failed-\($0)", title: Self.failureTitle, message: $0.asABody,
+                                     action: nil, closing: SheetWords.okLabel) }
+    }
+
+    /// The report has been closed: the form stays as it was.
     public func failureClosed() {
         failure = nil
     }

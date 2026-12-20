@@ -21,7 +21,8 @@ public final class ChannelsState {
     /// in between belongs to the list on screen, not to the type just picked.
     public private(set) var listed: String
     public private(set) var loaded = false
-    public var failure: String?
+    /// What a save or a read that failed had to say, until its report is closed (`asked`, `failureClosed`).
+    var failure: String?
 
     public init(broadcasting: String, model: AppModel) {
         self.model = model
@@ -66,6 +67,15 @@ public final class ChannelsState {
     public var resetQuestion: String {
         "\(Codes.broadcastingInSentence(listed))の局をすべて表示して、\(model.guideDeviceName)の順に戻しますか？"
     }
+
+    /// What went wrong with a save or a read, as the screen's one report: 保存できませんでした, what was said, OK.
+    public var asked: AppModel.Asked<String>? {
+        failure.map { AppModel.Asked($0, key: "failed-\($0)", title: Self.failureTitle, message: $0.asABody,
+                                     action: nil, closing: SheetWords.okLabel) }
+    }
+
+    /// The report has been closed.
+    public func failureClosed() { failure = nil }
 
     /// What an empty list says: the type has no channels, and where they come from.
     public var empty: AppModel.ScreenSays {

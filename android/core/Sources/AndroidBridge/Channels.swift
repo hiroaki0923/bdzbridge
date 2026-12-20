@@ -22,8 +22,9 @@ public struct ChannelsScreen: Sendable {
     public var resetLabel: String
     public var resetQuestion: String
     public var confirmResetLabel: String
-    /// What a save that did not go through had to say.
-    public var failure: String
+    /// The report of a save that did not go through, while it is up (`hasAsked`), in its words and its OK's.
+    public var hasAsked: Bool
+    public var asked: Asked
 }
 
 public struct ArrangedStation: Sendable {
@@ -102,7 +103,7 @@ public final class ChannelsWindow: Sendable {
 
     /// The report of a save that did not go through has been closed.
     public func failureClosed() async {
-        await MainActor.run { channels.failure = nil }
+        await MainActor.run { channels.failureClosed() }
     }
 
     @MainActor
@@ -116,6 +117,6 @@ public final class ChannelsWindow: Sendable {
             loaded: channels.loaded, empty: Said(channels.empty), customised: channels.customised,
             footer: ChannelsState.footer, resetLabel: channels.resetLabel, resetQuestion: channels.resetQuestion,
             confirmResetLabel: channels.confirmResetLabel,
-            failure: channels.failure?.asABody ?? "")
+            hasAsked: channels.asked != nil, asked: Asked(channels.asked))
     }
 }

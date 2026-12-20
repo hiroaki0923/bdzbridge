@@ -74,12 +74,10 @@ public struct RemoteScreen: Sendable {
     /// among them, can be pressed, while the recorder is switched on after 電源を入れる and while 録画リスト is out.
     public var subdued: Bool
     public var holdsKeys: Bool
-    /// The question before the recorder is switched on, while it is up, in its words and its two buttons'.
-    public var asking: Bool
-    public var askTitle: String
-    public var askMessage: String
-    public var confirmLabel: String
-    public var cancelLabel: String
+    /// The question before the recorder is switched on, while it is up (`hasAsked`), in its words and its two
+    /// buttons': 電源を入れる and キャンセル.
+    public var hasAsked: Bool
+    public var asked: Asked
 }
 
 public final class RemoteWindow: Sendable {
@@ -126,9 +124,10 @@ public final class RemoteWindow: Sendable {
         await MainActor.run { if let face = Self.face(id, of: remote) { remote.press(face) } }
     }
 
-    /// 電源を入れる, under the question.
+    /// 電源を入れる, under the question. With none up -- it was closed, or 電源を入れる has answered it already -- it does
+    /// nothing.
     public func confirmSwitchOn() async {
-        await MainActor.run { remote.confirmSwitchOn() }
+        await MainActor.run { if let ask = remote.ask { remote.act(on: ask) } }
     }
 
     /// The question closed without 電源を入れる: its キャンセル, or put away. After 電源を入れる it finds nothing up, and
@@ -159,8 +158,7 @@ public final class RemoteWindow: Sendable {
             progress: remote.progress ?? "", failure: remote.failure?.asABody ?? "", note: remote.note?.asABody ?? "",
             longestStandbyNote: RemoteState.longestStandbyNote.asABody,
             subdued: remote.subdued, holdsKeys: remote.holdsKeys,
-            asking: remote.isAsking, askTitle: RemoteState.askTitle, askMessage: RemoteState.askMessage,
-            confirmLabel: RemoteState.confirmLabel, cancelLabel: SheetWords.cancelLabel)
+            hasAsked: remote.asked != nil, asked: Asked(remote.asked))
     }
 }
 

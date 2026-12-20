@@ -200,8 +200,9 @@ public struct ConditionForm: Sendable {
     /// the form is held whole while it is out (`asking`).
     public var registerHeld: Bool
     public var asking: Bool
-    /// What a registration turned down is said as, or nothing.
-    public var failure: String
+    /// Why a registration was turned down, while its report is up (`hasAsked`), in its words and its OK's.
+    public var hasAsked: Bool
+    public var asked: Asked
     /// The condition was registered: the form closes.
     public var done: Bool
 }
@@ -314,7 +315,7 @@ public final class ConditionFormWindow: Sendable {
             quality: draft.quality,
             disks: labelled(disk), disk: disk.picked, diskAlone: disk.alone ?? "",
             narrowingFooter: RecorderRuleSheetState.narrowingFooter,
-            registerHeld: sheet.holdsRegistering, asking: sheet.requestOut, failure: sheet.failureMessage ?? "",
-            done: sheet.done)
+            registerHeld: sheet.holdsRegistering, asking: sheet.requestOut,
+            hasAsked: sheet.asked != nil, asked: Asked(sheet.asked), done: sheet.done)
     }
 }

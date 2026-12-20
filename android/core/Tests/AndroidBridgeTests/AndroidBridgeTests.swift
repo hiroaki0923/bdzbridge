@@ -635,6 +635,8 @@ final class AndroidBridgeTests: XCTestCase {
         XCTAssertTrue(asking.asked.title.hasPrefix("重複した "), asking.asked.title)
         XCTAssertTrue(asking.asked.action.hasSuffix(" 件を削除する"), asking.asked.action)
         XCTAssertEqual(asking.asked.closing, "キャンセル")
+        XCTAssertTrue(asking.asked.destructive, "the delete was not drawn as one")
+        XCTAssertFalse(asking.actionHeld, "the delete was held with the recorder at rest")
         await duplicates.act("another question")
         let still = await duplicates.read()
         XCTAssertTrue(still.hasAsked)
@@ -714,7 +716,7 @@ final class AndroidBridgeTests: XCTestCase {
 
         await form.register()
         let made = await until(form.read) { $0.done }
-        XCTAssertEqual(made.failure, "")
+        XCTAssertFalse(made.hasAsked)
         await form.closed()
         let more = await until(conditions.read) { $0.rows.count == fewer.rows.count + 1 }
         XCTAssertTrue(more.rows.contains { $0.details.contains("ためしの言葉") })
@@ -881,6 +883,39 @@ extension AndroidBridgeTests {
                         GroupSheetState.selectNothingLabel, GroupSheetState.protectLabel,
                         GroupSheetState.unprotectLabel, GroupSheetState.protectAllLabel,
                         GroupSheetState.unprotectAllLabel, GroupSheetState.protectAllMenuLabel])
+    }
+
+    /// A condition turned down -- here for a disk the demo's recorder does not have -- is said in the form's one
+    /// report, in the model's words, and closed from there; the form stays, gone back to the internal disk.
+    @MainActor
+    func testTheKeywordConditionFormSaysWhyARegistrationWasTurnedDown() async throws {
+        let app = await demo()
+        let reservations = await app.reservations()
+        _ = await until(reservations.read) { !$0.conditionsHeld }
+        let conditions = await app.conditions()
+        await conditions.load()
+        let form = await conditions.newCondition()
+        defer { Task { await form.closed(); await conditions.closed() } }
+        let blank = await form.read()
+        XCTAssertFalse(blank.hasAsked)
+        let first = try XCTUnwrap(blank.keywords.first)
+        await form.typeKeyword(first.id, "ためしの言葉")
+        await form.chooseDisk("USBHDD2")
+        _ = await until(form.read) { !$0.registerHeld }
+        await form.register()
+        let refused = await until(form.read) { $0.hasAsked }
+        XCTAssertFalse(refused.done)
+        XCTAssertEqual(refused.asked.key, "failed-USBHDD2 はいま使えません。別の録画先を選んでください。")
+        XCTAssertEqual(refused.asked.title, "エラー")
+        XCTAssertEqual(refused.asked.message, "USBHDD2 はいま使えません。別の録画先を選んでください。")
+        XCTAssertEqual(refused.asked.action, "")
+        XCTAssertEqual(refused.asked.closing, "OK")
+        XCTAssertEqual(refused.disk, "HDD", "the form did not go back to the internal disk")
+
+        await form.failureClosed()
+        let closed = await until(form.read) { !$0.hasAsked }
+        XCTAssertFalse(closed.done)
+        XCTAssertEqual(closed.keywords.map(\.text), ["ためしの言葉"], "closing the report changed the form")
     }
 
     /// The words of the keyword conditions' page and of its form that never change, as Kotlin keeps them, are the
@@ -2320,6 +2355,7 @@ extension AndroidBridgeTests {
                        ["レコーダーの順に戻して、すべて表示", "地上デジタルの局をすべて表示して、レコーダーの順に戻しますか？",
                         "レコーダーの順に戻す"])
         XCTAssertTrue(listed.types.contains { $0.code == "bs" })
+        XCTAssertFalse(listed.hasAsked)
         let first = listed.stations[0], third = listed.stations[2]
 
         await channels.show(first.id, false)
@@ -2601,11 +2637,7 @@ extension AndroidBridgeTests {
         XCTAssertEqual(shown.power.spoken, power.spoken)
         XCTAssertFalse(keys.contains { $0.id == power.id }, "the power's button was on a page")
 
-        XCTAssertFalse(shown.asking)
-        XCTAssertEqual(shown.askTitle, RemoteState.askTitle)
-        XCTAssertEqual(shown.askMessage, RemoteState.askMessage)
-        XCTAssertEqual(shown.confirmLabel, RemoteState.confirmLabel)
-        XCTAssertEqual(shown.cancelLabel, SheetWords.cancelLabel)
+        XCTAssertFalse(shown.hasAsked)
         let quiet = await until(window.read) { $0.note.isEmpty && !$0.subdued }
         XCTAssertTrue(quiet.progress.isEmpty)
         XCTAssertTrue(quiet.failure.isEmpty)
@@ -2643,19 +2675,24 @@ extension AndroidBridgeTests {
         XCTAssertFalse(standby.holdsKeys, "the keys were held for a recorder in standby")
 
         await window.press("home")
-        _ = await until(window.read, tries: 400) { $0.asking }
+        let asking = await until(window.read, tries: 400) { $0.hasAsked }
+        XCTAssertEqual(asking.asked.title, "レコーダーの電源を入れますか？")
+        XCTAssertEqual(asking.asked.message, "電源が入ってから、押したボタンを送ります。")
+        XCTAssertEqual(asking.asked.action, "電源を入れる")
+        XCTAssertFalse(asking.asked.destructive, "電源を入れる was drawn as a delete")
+        XCTAssertEqual(asking.asked.closing, "キャンセル")
         await window.askClosed()
         let declined = await window.read()
-        XCTAssertFalse(declined.asking)
+        XCTAssertFalse(declined.hasAsked)
         XCTAssertEqual(declined.note, RemoteState.recorderInStandby.asABody, "キャンセル switched the recorder on")
         XCTAssertFalse(declined.subdued)
         await window.press("home")
-        _ = await until(window.read, tries: 400) { $0.asking }
+        _ = await until(window.read, tries: 400) { $0.hasAsked }
 
         await window.confirmSwitchOn()
         await window.askClosed()
         let switching = await window.read()
-        XCTAssertFalse(switching.asking)
+        XCTAssertFalse(switching.hasAsked)
         XCTAssertTrue(switching.holdsKeys, "a close after 電源を入れる undid it")
         XCTAssertTrue(switching.subdued, "the keys held were not subdued")
         let on = await until(window.read, tries: 2400) { !$0.holdsKeys }
@@ -2666,7 +2703,7 @@ extension AndroidBridgeTests {
         await window.press("home")
         try await Task.sleep(for: .milliseconds(500))
         let pressed = await window.read()
-        XCTAssertFalse(pressed.asking, "the recorder was not on after 電源を入れる")
+        XCTAssertFalse(pressed.hasAsked, "the recorder was not on after 電源を入れる")
         XCTAssertTrue(pressed.failure.isEmpty, pressed.failure)
     }
 
