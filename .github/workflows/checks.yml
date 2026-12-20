@@ -1,7 +1,7 @@
 # What was only run by hand before a merge: the server's tests and lint (which include the freshness tests of the
 # generated documents, docs/api.md, docs/openapi.json and docs/port), the web app's tests and build, the two Swift
-# packages' tests on a Mac, and the iOS app's project and its unit tests. android.yml and helper.yml check the
-# Android side.
+# packages' tests on a Mac, the Android bridge's tests on a Mac, and the iOS app's project and its unit tests.
+# android.yml and helper.yml check the rest of the Android side.
 #
 # The iOS app's UI tests (BDBridgeUITests) are not run here: they take minutes each, and the screenshots among them
 # need a simulator set up by hand. Only the few unit tests that need the app (BDBridgeTests) are.
@@ -29,7 +29,7 @@ defaults:
     shell: bash
 
 env:
-  # The Xcode the two jobs on a Mac choose.
+  # The Xcode the jobs on a Mac choose.
   XCODE_VERSION: "27.2"
 
 jobs:
@@ -180,6 +180,52 @@ jobs:
             tail -n 15 "$RUNNER_TEMP/$log.log"
             echo "::endgroup::"
           done
+
+  bridge:
+    name: Android bridge on a Mac
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: See whether the bridge changed
+        id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+              git diff --quiet HEAD^1 HEAD -- android/core app/RecorderKit app/RecBridgeModel docs/port \
+                  .github/workflows/checks.yml; then
+            echo "bridge=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "bridge=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Choose the Xcode and show the toolchain
+        if: steps.changed.outputs.bridge == 'true'
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_$XCODE_VERSION.app"
+          swift --version
+          xcodebuild -version
+
+      # Kotlin's listeners need Java, which swift-java compiles with Gradle as the package is built: that is
+      # why the build is let out of SwiftPM's sandbox and given a JDK (android/README.md, Building and testing).
+      - name: Test the bridge
+        if: steps.changed.outputs.bridge == 'true'
+        working-directory: android/core
+        run: JAVA_HOME="$JAVA_HOME_17_arm64" swift test --disable-sandbox 2>&1 | tee "$RUNNER_TEMP/bridge.log"
+
+      - name: What failed
+        if: failure() && steps.changed.outputs.bridge == 'true'
+        run: |
+          [ -f "$RUNNER_TEMP/bridge.log" ] || exit 0
+          echo "::group::lines with error:"
+          grep 'error:' "$RUNNER_TEMP/bridge.log" | head -n 40 || true
+          echo "::endgroup::"
+          echo "::group::the end"
+          tail -n 15 "$RUNNER_TEMP/bridge.log"
+          echo "::endgroup::"
 
   app:
     name: iOS app project and unit tests

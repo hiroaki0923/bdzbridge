@@ -30,9 +30,10 @@ android {
 
 def home = System.getProperty('user.home')
 def swiftly = System.getenv('SWIFTLY_PATH') ?: "${home}/.swiftly/bin/swiftly"
+def swiftSdks = System.getenv('SWIFT_SDKS_PATH') ?: "${home}/Library/org.swift.swiftpm/swift-sdks"
 def swiftVersion = "6.4.2"
 def swiftSdk = "swift-${swiftVersion}-RELEASE_android"
-def swiftSdkPath = "${home}/Library/org.swift.swiftpm/swift-sdks/${swiftSdk}.artifactbundle"
+def swiftSdkPath = "${swiftSdks}/${swiftSdk}.artifactbundle"
 // The Swift SDK's floor is API 28, the app's too.
 def triple = "aarch64-unknown-linux-android28"
 // `-PswiftConfiguration=release` builds the Swift side optimised, for a release build of the app.
