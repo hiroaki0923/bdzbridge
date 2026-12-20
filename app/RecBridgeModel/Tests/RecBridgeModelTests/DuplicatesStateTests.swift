@@ -125,4 +125,33 @@ final class DuplicatesStateTests: XCTestCase {
         XCTAssertNil(state.actionLabel)
         XCTAssertEqual(state.closingLabel, "OK")
     }
+
+    /// もう一度調べる, among the sets, is held while the recorder works -- a read of its recordings, held at the
+    /// recorder -- and while a run is under way, its delete held there, and not once either is over
+    /// (`AppModel.canStartARun`).
+    func testScanningAgainIsHeldWhileTheRecorderWorksOrARunIsUnderWay() async throws {
+        let (recorder, model, state) = try await withACopy()
+        try await scan(model)
+        let going = try XCTUnwrap(state.chosen.first)
+        XCTAssertFalse(state.holdsScanningAgain, "held with the recorder at rest")
+
+        await recorder.hold(only: "X_GetTitleList")
+        let reading = Task { await model.loadTitles(force: true) }
+        try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
+        XCTAssertFalse(model.jobRunning, "set up wrong: a run was under way")
+        XCTAssertTrue(state.holdsScanningAgain, "not held while the recorder worked")
+        await recorder.letGo()
+        await reading.value
+        try await until("the recorder was still busy after its read") { !model.isBusy(for: .recorder) }
+        XCTAssertFalse(state.holdsScanningAgain, "still held once the recorder's work was over")
+
+        await recorder.hold(only: "X_DeleteTitle")
+        XCTAssertTrue(model.startBulk(.delete, ids: [going.id]), "the run was not started")
+        try await until("the run never came to its delete") { await recorder.asked("X_DeleteTitle") > 0 }
+        XCTAssertFalse(model.isBusy(for: .recorder), "set up wrong: the recorder was at work beside the run")
+        XCTAssertTrue(state.holdsScanningAgain, "not held while a run was under way")
+        await recorder.letGo()
+        try await until("the run never ended") { !model.jobRunning }
+        XCTAssertFalse(state.holdsScanningAgain, "still held once the run was over")
+    }
 }

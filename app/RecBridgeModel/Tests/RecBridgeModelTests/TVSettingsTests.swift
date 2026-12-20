@@ -8,6 +8,30 @@ import XCTest
 /// behind them are the model's and the package's, held elsewhere (`TVLinkTests`).
 @MainActor
 final class TVSettingsTests: XCTestCase {
+    /// A home with both devices connected, neither at work: a recorder that answers, and the demo's television,
+    /// switched on and receiving every station of the guide, behind a door that holds what a test says.
+    private func atHome() async throws -> (recorder: NamedRecorder, door: HeldTelevision, model: AppModel) {
+        let bench = try aBench()
+        bench.letTheLooksGo()
+        try await bench.cacheAGuide()
+        let recorder = NamedRecorder(1)
+        let television = DemoLineUp.television()
+        let door = HeldTelevision(television, holding: false)
+        addTeardownBlock {
+            await recorder.letGo()
+            await door.letGo()
+        }
+        let credentials = await registered(with: television)
+        let model = bench.model(recorder: recorder, television: door, credentials: credentials)
+        await model.start()
+        try await untilConnected(model)
+        try await untilTheTelevisionIsConnected(model)
+        try await until("a device was still busy after the connects") {
+            !model.isBusy(for: .tv) && !model.isBusy(for: .recorder)
+        }
+        return (recorder, door, model)
+    }
+
     /// The sheet asks for an address a URL can be built on, goes on to the PIN the television shows, says a wrong one
     /// was turned down with the field emptied, and with the right one registers and is done. The address is held once
     /// the PIN is asked for, and the button until it is four long.
@@ -274,6 +298,34 @@ final class TVSettingsTests: XCTestCase {
         XCTAssertNil(model.tv)
         XCTAssertNil(settings.standing)
         expectEqual(await model.waitingForTheTelevision(), 0, "what waited for it stayed")
+    }
+
+    /// テレビを外す is held while the television works -- a read of its reservations, held at its door -- and not by
+    /// the recorder's work, which sends nothing the question would count.
+    func testTakingTheTelevisionAwayIsHeldWhileTheTelevisionWorks() async throws {
+        let (recorder, door, model) = try await atHome()
+        let settings = TVSettingsState(model: model)
+        XCTAssertFalse(settings.holdsRemoving, "held with both devices at rest")
+
+        let host = try XCTUnwrap(model.tvHost)
+        await door.hold(only: "getScheduleList")
+        let reading = Task { await host.loadReservations() }
+        try await until("the television was never busy") { await door.isHolding && model.isBusy(for: .tv) }
+        XCTAssertTrue(settings.holdsRemoving, "not held while the television worked")
+        await door.letGo()
+        await reading.value
+        try await until("the television was still busy after its read") { !model.isBusy(for: .tv) }
+        XCTAssertFalse(settings.holdsRemoving, "still held once the television's work was over")
+
+        await recorder.hold(only: "X_GetTitleList")
+        let titles = Task { await model.loadTitles(force: true) }
+        try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
+        XCTAssertFalse(model.isBusy(for: .tv), "set up wrong: the television was at work")
+        XCTAssertFalse(settings.holdsRemoving, "held by the recorder's work")
+        await recorder.letGo()
+        await titles.value
+        try await until("the recorder was still busy after its read") { !model.isBusy(for: .recorder) }
+        XCTAssertFalse(settings.holdsRemoving, "held once both devices were at rest")
     }
 }
 
