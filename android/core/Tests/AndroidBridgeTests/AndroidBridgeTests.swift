@@ -809,13 +809,15 @@ final class AndroidBridgeTests: XCTestCase {
 // MARK: - the sheets
 
 extension AndroidBridgeTests {
-    /// A programme that has not begun and is not reserved: one the sheet offers to reserve.
+    /// A programme that begins more than an hour from now and is not reserved: one the sheet offers to reserve.
     @MainActor
     private func aProgrammeToReserve(_ guide: GuideWindow) async throws -> GuideRow {
-        // Of tomorrow's, which has programmes ahead at any hour: late in a broadcast day today has none left.
+        // Of tomorrow's, which has programmes ahead at any hour: late in a broadcast day today has none left. More
+        // than an hour ahead, since tomorrow's first begin at four, in moments just before then.
         await guide.chooseDay(1)
         let shown = await until(guide.read) { $0.day == 1 && $0.shows == "programmes" }
-        return try XCTUnwrap(shown.programmes.first { $0.mark.isEmpty })
+        let later = seconds(Date().addingTimeInterval(3600))
+        return try XCTUnwrap(shown.programmes.first { $0.mark.isEmpty && $0.starts > later })
     }
 
     /// The words the sheets say alike, as Kotlin keeps them, are the model's (`SheetWords`).
@@ -1607,16 +1609,18 @@ extension AndroidBridgeTests {
 /// Reserving a programme not yet begun to watch on the television (視聴予約), from its sheet, as on iOS: offered, made,
 /// held, waiting and deleted, and shown in the guide, the reservations' list and the reservation's own sheet.
 extension AndroidBridgeTests {
-    /// A programme of tomorrow's guide, which is ahead whatever the hour, that no device holds or has waiting: one of
-    /// the guide's own, so that the guide marks it and the reservations' list shows it.
+    /// A programme of tomorrow's guide, which is ahead whatever the hour, that begins more than an hour from now and
+    /// that no device holds or has waiting: one of the guide's own, so that the guide marks it and the reservations'
+    /// list shows it. More than an hour ahead, since tomorrow's first begin at four, in moments just before then.
     @MainActor
     private func aProgrammeAhead(_ app: RecBridgeApp) async throws -> GuideProgramRow {
         let guide = app.guide()
         await guide.chooseDay(1)
         _ = await until(guide.read) { $0.day == 1 && $0.shows == "programmes" }
         let model = app.model
+        let later = Date().addingTimeInterval(3600)
         let free = model.programs.first {
-            Date() < $0.start && model.reservation(for: $0) == nil && model.pending(for: $0) == nil
+            later < $0.start && model.reservation(for: $0) == nil && model.pending(for: $0) == nil
         }
         return try XCTUnwrap(free, "tomorrow's guide has no programme that nothing holds")
     }
