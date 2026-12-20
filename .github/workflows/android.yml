@@ -105,6 +105,11 @@ jobs:
       # What Gradle downloads is kept between runs. Both steps below fetch their plugins and libraries from Maven
       # Central and Google's repository, which answer a runner with 429 now and then; with these kept, a run asks
       # for little or nothing. A change to the build's files starts from the last ones kept.
+      #
+      # There are two Gradle homes to keep. As the bridge is built, swift-java's plugin runs Gradle once more, for
+      # the Java of Kotlin's listeners, with a home of its own inside the package's build folder, and what that
+      # one downloads is not in ~/.gradle. The key says "two-homes" so that a run saves both: a key met exactly
+      # saves nothing, and the ones kept before hold the first home alone.
       - name: Keep what Gradle downloads
         if: steps.changed.outputs.app == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -112,9 +117,11 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            android/core/.build/plugins/outputs/core/AndroidBridge/*/JExtractSwiftPlugin/gradle-user-home/caches
+            android/core/.build/plugins/outputs/core/AndroidBridge/*/JExtractSwiftPlugin/gradle-user-home/wrapper
           key: >-
-            gradle-android-app-${{ runner.os }}-${{ hashFiles('android/*.gradle.kts', 'android/app/*.gradle.kts',
-            'android/core/build.gradle', 'android/gradle.properties',
+            gradle-android-app-${{ runner.os }}-two-homes-${{ hashFiles('android/*.gradle.kts',
+            'android/app/*.gradle.kts', 'android/core/build.gradle', 'android/gradle.properties',
             'android/gradle/wrapper/gradle-wrapper.properties', 'android/core/Package.resolved') }}
           restore-keys: gradle-android-app-${{ runner.os }}-
 
