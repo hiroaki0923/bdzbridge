@@ -229,7 +229,7 @@ fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean 
     val handle = opened.programme.handle
     val sheet = handle?.let { it.shown.collectAsState().value }
     val act = { work: suspend RecBridge.ProgrammeSheetHandle.() -> Unit -> handle?.let { scope.launch { it.work() } }; Unit }
-    val free = sheet != null && sheet.asking.isEmpty()
+    val free = sheet != null && sheet.requestLine.isEmpty()
     val held = sheet?.held ?: false
     // Up over it, the reservation's own sheet counts as its own: it may have a request out.
     val gone = (opened.programme.missing || !listed) && !held && sheet?.asked == null && opened.editing == null
@@ -269,7 +269,7 @@ fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean 
             sheet.waitingForTheTelevision?.let { waiting ->
                 WaitingSection(waiting, sheet, free, sendAgain = { act { sendAgain("tv") } }, delete = { act { deleteWaiting("tv") } })
             }
-            if (sheet.asking.isNotEmpty()) Working(sheet.asking)
+            if (sheet.requestLine.isNotEmpty()) Working(sheet.requestLine)
             if (sheet.offer.isNotEmpty()) Offer(sheet, free, act)
         }
         (sheet?.summary ?: row.summary).takeIf { it.isNotEmpty() }?.let { Part(words.summaryHeading, it) }
@@ -447,8 +447,8 @@ fun ReservationSheetView(title: String, window: Opened<RecBridge.ReservationShee
     val handle = window.handle
     val sheet = handle?.let { it.shown.collectAsState().value }
     val act = { work: suspend RecBridge.ReservationSheetHandle.() -> Unit -> handle?.let { scope.launch { it.work() } }; Unit }
-    val free = sheet != null && sheet.asking.isEmpty()
-    val held = sheet?.asking?.isNotEmpty() ?: false
+    val free = sheet != null && sheet.requestLine.isEmpty()
+    val held = sheet?.requestLine?.isNotEmpty() ?: false
     val words = RecBridge.sheetWords
 
     SheetOrPane(inPane, held, done = sheet?.done ?: false,
@@ -496,7 +496,7 @@ fun ReservationSheetView(title: String, window: Opened<RecBridge.ReservationShee
         if (sheet.madeByItself.isNotEmpty()) Footnote(sheet.madeByItself, Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         if (sheet.summary.isNotEmpty()) Part(words.summaryHeading, sheet.summary)
         if (sheet.extended.isNotEmpty()) Part(words.detailsHeading, sheet.extended)
-        if (sheet.asking.isNotEmpty()) Working(sheet.asking)
+        if (sheet.requestLine.isNotEmpty()) Working(sheet.requestLine)
         if (sheet.changed) {
             Button(onClick = { act { sendTheChange() } }, enabled = free && !sheet.buttonsHeld,
                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) { Text(sheet.changeLabel) }
@@ -527,7 +527,7 @@ fun TitleSheetView(row: RecordingItem, window: Opened<RecBridge.TitleSheetHandle
     val handle = window.handle
     val sheet = handle?.let { it.shown.collectAsState().value }
     val act = { work: suspend RecBridge.TitleSheetHandle.() -> Unit -> handle?.let { scope.launch { it.work() } }; Unit }
-    val held = sheet?.asking ?: false
+    val held = sheet?.requestOut ?: false
     val words = RecBridge.sheetWords
 
     SheetOrPane(inPane, held, done = sheet?.done ?: false,

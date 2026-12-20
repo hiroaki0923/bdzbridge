@@ -128,7 +128,7 @@ public final class RecordingsState {
         case told(String)
     }
 
-    public var ask: Ask? {
+    var ask: Ask? {
         if let failure { return .failed(failure) }
         if let told { return .told(told) }
         if let key = removing, let title = model.allTitles.first(where: { $0.listKey == key }) {

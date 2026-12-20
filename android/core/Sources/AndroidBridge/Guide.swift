@@ -18,18 +18,17 @@ public struct GuideWordsText: Sendable {
     public var onAirLabel: String
     public var detailsPrefix: String
     public var channelsLabel: String
-    /// The stations' screen: its title, and the title of the alert that says a change was not saved. The button at
-    /// its foot and the one of the question it asks name the device the guide comes from, and come with the read of
-    /// the screen (`ChannelsScreen`).
+    /// The stations' screen's title. The button at its foot and the one of the question it asks name the device the
+    /// guide comes from, and come with the read of the screen (`ChannelsScreen`), and the alert that says a change was
+    /// not saved comes in its own words (`Asked`).
     public var channelsTitle: String
-    public var channelsFailureTitle: String
 
     static let all = GuideWordsText(
         nowLabel: GuideWords.nowLabel, previousDayLabel: GuideWords.previousDayLabel,
         nextDayLabel: GuideWords.nextDayLabel, allStationsLabel: GuideWords.allStationsLabel,
         showAllStationsLabel: GuideWords.showAllStationsLabel, onAirLabel: GuideWords.onAirLabel,
         detailsPrefix: GuideWords.detailsPrefix, channelsLabel: GuideWords.channelsLabel,
-        channelsTitle: ChannelsState.title, channelsFailureTitle: ChannelsState.failureTitle)
+        channelsTitle: ChannelsState.title)
 }
 
 /// The guide's screen as the iOS app shows it (`GuideScreen`): one broadcasting type and one broadcast day, from the

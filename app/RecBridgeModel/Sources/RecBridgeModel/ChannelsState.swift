@@ -53,7 +53,7 @@ public final class ChannelsState {
     public static let title = SettingsWords.channelsLabel
 
     /// The title of the alert that says a change could not be saved.
-    public static let failureTitle = "保存できませんでした"
+    static let failureTitle = "保存できませんでした"
 
     /// The button at the foot of the list that asks the question before the reset, and that question's own button.
     /// The order gone back to is that of the device this home's guide is fetched from, which they name

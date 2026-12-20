@@ -17,7 +17,7 @@ public final class GroupSheetState {
 
     public private(set) var selecting = false
     /// The rows ticked, by key (`RecordedTitle.listKey`).
-    public private(set) var selected: Set<String> = []
+    private(set) var selected: Set<String> = []
     private var confirmingDelete = false
     /// The row swiped, by key, read back out of the model when the question asks.
     private var removing: String?

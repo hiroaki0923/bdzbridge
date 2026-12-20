@@ -67,6 +67,10 @@ final class ReservationsStateTests: XCTestCase {
         try press(state, acting: false)
         XCTAssertEqual(shown(state), "nothing")
         XCTAssertNotNil(model.reservation(listKey: row.listKey), "キャンセル deleted the reservation")
+        let itsOwn = try XCTUnwrap(model.reservations.first(where: \.createdByRecorder), "none was the recorder's own")
+        state.delete(itsOwn)
+        XCTAssertTrue(try XCTUnwrap(state.asked).message.hasSuffix("\n" + RecorderDriver.mayComeBackFromTheList))
+        state.askClosed()
 
         state.delete(row)
         try press(state, acting: true)

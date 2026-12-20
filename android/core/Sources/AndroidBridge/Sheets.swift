@@ -147,7 +147,7 @@ public struct ProgrammeSheetScreen: Sendable {
     public var waitingForTheTelevision: WaitingReservation
     /// The line of a request of the sheet's own while it is out: nothing on the sheet can be pressed then, and it
     /// cannot be closed (`holdsTheSheet`).
-    public var asking: String
+    public var requestLine: String
     public var held: Bool
     /// 録画予約 for `recorder` or `tv`, or nothing.
     public var offer: String
@@ -225,7 +225,7 @@ public struct ReservationSheetScreen: Sendable {
     public var madeByItself: String
     public var summary: String
     public var extended: String
-    public var asking: String
+    public var requestLine: String
     public var changed: Bool
     public var changeLabel: String
     public var changeFooter: String
@@ -559,7 +559,7 @@ public final class ProgrammeSheetWindow: Sendable {
             hasTelevisions: televisions != nil, televisions: televisions ?? none,
             hasWaitingForTheRecorder: sheet.waiting(on: .recorder) != nil, waitingForTheRecorder: waiting(.recorder),
             hasWaitingForTheTelevision: sheet.waiting(on: .tv) != nil, waitingForTheTelevision: waiting(.tv),
-            asking: sheet.requestLine ?? "", held: sheet.holdsTheSheet,
+            requestLine: sheet.requestLine ?? "", held: sheet.holdsTheSheet,
             offer: offer?.device.rawValue ?? "",
             destinations: (offer?.destinations ?? []).map { Labelled(code: $0.rawValue, label: $0.label) },
             destinationAlone: offer?.destinationAlone ?? "",
@@ -700,7 +700,7 @@ public final class ReservationSheetWindow: Sendable {
             noneOverlapping: ReservationSheetState.noneOverlapping,
             madeByItself: reservation.createdByRecorder ? RecorderDriver.madeByItself : "",
             summary: sheet.program?.summary ?? "", extended: sheet.program?.extended ?? "",
-            asking: sheet.requestLine ?? "", changed: sheet.changed, changeLabel: sheet.changeLabel,
+            requestLine: sheet.requestLine ?? "", changed: sheet.changed, changeLabel: sheet.changeLabel,
             changeFooter: sheet.changeFooter, buttonsHeld: sheet.holdsItsButtons,
             problem: model.problem(for: reservation.device)?.asABody ?? "",
             hasAsked: asked != nil, asked: Asked(asked),
@@ -754,7 +754,7 @@ public struct TitleSheetScreen: Sendable {
     public var summary: String
     public var details: [String]
     public var problem: String
-    public var asking: Bool
+    public var requestOut: Bool
     /// The one question or report up: the question before a delete, with 削除する and キャンセル; the one before a
     /// television in standby is switched on to play the recording, with 電源を入れる and キャンセル; or a report, with OK.
     public var hasAsked: Bool
@@ -843,9 +843,9 @@ public final class TitleSheetWindow: Sendable {
         }
     }
 
-    /// The button of the question shown with `key` that does something, and the question closed with it, in the order
-    /// the iOS alert takes them: 削除する under the question before a delete, held as the model holds it, or 電源を入れる
-    /// under the one before a television in standby is switched on, which switches it on and plays the recording.
+    /// The button of the question shown with `key` that does something, and then the question closed: 削除する under the
+    /// question before a delete, held as the model holds it, or 電源を入れる under the one before a television in
+    /// standby is switched on, which switches it on and plays the recording.
     public func act(_ key: String) async {
         await MainActor.run {
             guard let asked = sheet.asked, asked.key == key, !sheet.requestOut, let action = asked.action,
@@ -887,7 +887,7 @@ public final class TitleSheetWindow: Sendable {
             deleteHeld: sheet.holdsDelete, whyNotDeleted: sheet.whyNotDeleted?.asABody ?? "",
             summary: sheet.detail?.summary ?? "", details: (sheet.detail?.details ?? []).filter { !$0.isEmpty },
             problem: model.problem(for: current.device)?.asABody ?? "",
-            asking: sheet.requestOut, hasAsked: asked != nil, asked: Asked(asked),
+            requestOut: sheet.requestOut, hasAsked: asked != nil, asked: Asked(asked),
             actionHeld: asked?.action?.held ?? false, done: sheet.done || letGo.happened)
     }
 }

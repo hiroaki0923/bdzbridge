@@ -65,11 +65,11 @@ internal fun paneBeside(beside: Boolean): Dp = if (twoPanes() && beside) DetailW
 
 /**
  * Whether what is open in the pane is held: a request of its own is out. It is the model's rule, the one by which the
- * same content on a sheet refuses to be put away (`held` of `ProgrammeSheetScreen`, `asking` of the reservation's and
- * the recording's), told here by the pane (`DetailPane`). One for the app, as one screen is on at a time. While it is
- * held, nothing that would replace or take away what is open is taken: another row, the list's and the top app bar's
- * controls, the navigation, the back key. A sheet gets that from covering them; beside a live list, whatever went
- * would take the request's answer with it, and it would be said nowhere.
+ * same content on a sheet refuses to be put away (`held` of `ProgrammeSheetScreen`, `requestLine` of the reservation's
+ * and `requestOut` of the recording's), told here by the pane (`DetailPane`). One for the app, as one screen is on at
+ * a time. While it is held, nothing that would replace or take away what is open is taken: another row, the list's
+ * and the top app bar's controls, the navigation, the back key. A sheet gets that from covering them; beside a live
+ * list, whatever went would take the request's answer with it, and it would be said nowhere.
  */
 internal object PaneHold {
     var held by mutableStateOf(false)

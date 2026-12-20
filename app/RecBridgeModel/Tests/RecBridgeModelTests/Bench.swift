@@ -1226,6 +1226,31 @@ extension XCTestCase {
                                                  cookieMaxAge: 1_209_600))
     }
 
+    /// A home with both devices connected, neither at work: a recorder that answers, and the demo's television,
+    /// switched on and receiving every station of the guide, behind a door that holds what a test says.
+    @MainActor
+    func atHomeWithBothDevices() async throws -> (recorder: NamedRecorder, door: HeldTelevision, model: AppModel) {
+        let bench = try aBench()
+        bench.letTheLooksGo()
+        try await bench.cacheAGuide()
+        let recorder = NamedRecorder(1)
+        let television = DemoLineUp.television()
+        let door = HeldTelevision(television, holding: false)
+        addTeardownBlock {
+            await recorder.letGo()
+            await door.letGo()
+        }
+        let credentials = await registered(with: television)
+        let model = bench.model(recorder: recorder, television: door, credentials: credentials)
+        await model.start()
+        try await untilConnected(model)
+        try await untilTheTelevisionIsConnected(model)
+        try await until("a device was still busy after the connects") {
+            !model.isBusy(for: .tv) && !model.isBusy(for: .recorder)
+        }
+        return (recorder, door, model)
+    }
+
     /// A programme from the cached guide that starts an hour or more from now and that the model knows no
     /// reservation of: the first, or the one after as many as `skipping`. Which programmes the demo's devices hold
     /// goes by the clock, so a model that has read a recorder's or a television's list is never handed one of

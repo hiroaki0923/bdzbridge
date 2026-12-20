@@ -572,7 +572,9 @@ final class AndroidBridgeTests: XCTestCase {
         let one = await until(page.read) { $0.hasAsked }
         XCTAssertEqual(one.asked.title, "この録画を削除しますか？")
         await page.act(one.asked.key)
-        let fewer = await until(page.read) { shown in !shown.rows.contains { $0.row.id == going.row.id } && !shown.asking }
+        let fewer = await until(page.read) { shown in
+            !shown.rows.contains { $0.row.id == going.row.id } && !shown.requestOut
+        }
         XCTAssertFalse(fewer.hasAsked, "a delete that went through said something: \(fewer.asked.message)")
 
         // The bulk delete of one ticked row: asked with how many, and the run takes it.
@@ -847,8 +849,7 @@ extension AndroidBridgeTests {
                        [GuideWords.nowLabel, GuideWords.previousDayLabel, GuideWords.nextDayLabel,
                         GuideWords.allStationsLabel, GuideWords.showAllStationsLabel, GuideWords.onAirLabel,
                         GuideWords.detailsPrefix, GuideWords.channelsLabel])
-        XCTAssertEqual([words.channelsTitle, words.channelsFailureTitle],
-                       [ChannelsState.title, ChannelsState.failureTitle])
+        XCTAssertEqual(words.channelsTitle, ChannelsState.title)
     }
 
     /// The lists' words that never change, as Kotlin keeps them, are the model's (`ListWords`, `ReservationsState`,
@@ -928,9 +929,8 @@ extension AndroidBridgeTests {
     func testTheConditionsWordsAreTheModels() {
         let app = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path, version: "0.1 (1)")
         let words = app.conditionsWords()
-        XCTAssertEqual([words.title, words.addLabel, words.failureTitle],
-                       [RecorderRulesState.title, RecorderRulesState.addLabel, RecorderRulesState.failureTitle])
-        XCTAssertEqual([words.title, words.addLabel, words.failureTitle], ["おまかせ・まる録", "条件を追加", "エラー"])
+        XCTAssertEqual([words.title, words.addLabel], [RecorderRulesState.title, RecorderRulesState.addLabel])
+        XCTAssertEqual([words.title, words.addLabel], ["おまかせ・まる録", "条件を追加"])
         XCTAssertEqual([words.registerLabel, words.keywordHeading, words.keywordPlaceholder, words.addKeywordLabel,
                         words.excludedHeading, words.excludedPlaceholder, words.addExclusionLabel, words.logicLabel,
                         words.narrowingHeading, words.subGenreLabel, words.scopeLabel, words.timeLabel,
@@ -1211,7 +1211,7 @@ extension AndroidBridgeTests {
         _ = await until(sheet.read) { $0.changed }
         await sheet.sendTheChange()
         let sending = await sheet.read()
-        XCTAssertFalse(sending.asking.isEmpty, "the change is out")
+        XCTAssertFalse(sending.requestLine.isEmpty, "the change is out")
         await sheet.delete()
         let after = await sheet.read()
         XCTAssertFalse(after.hasAsked, "no question to delete while the change is out")
@@ -1281,7 +1281,7 @@ extension AndroidBridgeTests {
         XCTAssertEqual(opened.quality, sheet.sheet.qualityLabel ?? "")
 
         await sheet.setProtected(true)
-        let protected = await until(sheet.read) { $0.protected && !$0.asking }
+        let protected = await until(sheet.read) { $0.protected && !$0.requestOut }
         XCTAssertEqual(protected.whyNotDeleted, RecorderDriver.protectedCannotBeDeleted.asABody)
         XCTAssertTrue(protected.deleteHeld)
         await sheet.delete()
@@ -1289,7 +1289,7 @@ extension AndroidBridgeTests {
         XCTAssertFalse(refused.hasAsked, "a protected recording was asked to be deleted")
 
         await sheet.setProtected(false)
-        let unprotected = await until(sheet.read) { !$0.protected && !$0.asking && !$0.deleteHeld }
+        let unprotected = await until(sheet.read) { !$0.protected && !$0.requestOut && !$0.deleteHeld }
         XCTAssertEqual(unprotected.whyNotDeleted, "")
         await sheet.delete()
         let question = await until(sheet.read) { $0.hasAsked }
@@ -1374,12 +1374,12 @@ extension AndroidBridgeTests {
 
         await sheet.play("play")
         XCTAssertTrue(sheet.sheet.requestOut, "再生 sent nothing")
-        let played = await until(sheet.read, tries: 400) { !$0.asking }
+        let played = await until(sheet.read, tries: 400) { !$0.requestOut }
         XCTAssertFalse(played.hasAsked, "something was asked or said of a play: \(played.asked.title)")
         XCTAssertEqual(played.viewing, "視聴済み", "the recording was not played")
         await sheet.play("pause")
         XCTAssertTrue(sheet.sheet.requestOut, "一時停止 / 再開 sent nothing")
-        let paused = await until(sheet.read, tries: 400) { !$0.asking }
+        let paused = await until(sheet.read, tries: 400) { !$0.requestOut }
         XCTAssertFalse(paused.hasAsked, paused.asked.message)
 
         let recorders = titleSheet(try XCTUnwrap(app.model.titles.first { !$0.recording }), app)
@@ -1410,7 +1410,7 @@ extension AndroidBridgeTests {
         XCTAssertFalse(sheet.sheet.requestOut, "a key was sent to a television in standby")
 
         await sheet.play("play")
-        let question = await until(sheet.read, tries: 400) { $0.hasAsked && !$0.asking }
+        let question = await until(sheet.read, tries: 400) { $0.hasAsked && !$0.requestOut }
         XCTAssertEqual(question.asked.title, TitleSheetState.switchOnQuestion)
         XCTAssertEqual(question.asked.message, "")
         XCTAssertEqual([question.asked.action, question.asked.closing],
@@ -1430,12 +1430,12 @@ extension AndroidBridgeTests {
         XCTAssertFalse(sheet.sheet.requestOut, "a yes to a question put away was taken")
 
         await sheet.play("play")
-        let again = await until(sheet.read, tries: 400) { $0.hasAsked && !$0.asking }
+        let again = await until(sheet.read, tries: 400) { $0.hasAsked && !$0.requestOut }
         await sheet.act(again.asked.key)
         XCTAssertTrue(sheet.sheet.requestOut, "電源を入れる sent nothing")
         let answered = await sheet.read()
         XCTAssertFalse(answered.hasAsked, "the question stayed up after 電源を入れる")
-        let played = await until(sheet.read, tries: 1200) { !$0.asking }
+        let played = await until(sheet.read, tries: 1200) { !$0.requestOut }
         XCTAssertFalse(played.hasAsked, "something was said of the play: \(played.asked.message)")
         XCTAssertEqual(played.viewing, "視聴済み", "the recording was not played")
         XCTAssertFalse(played.pauseAndStopHeld, "the pause and the stop stayed held on a television switched on")
@@ -1541,7 +1541,7 @@ extension AndroidBridgeTests {
         await sheet.watch()
         XCTAssertEqual(sheet.sheet.requestLine, TVDriver.tuningLine, "テレビで見る sent nothing")
         XCTAssertTrue(sheet.sheet.holdsTheSheet, "the sheet was not held while the request was out")
-        let switched = await until(sheet.read, tries: 400) { $0.asking.isEmpty }
+        let switched = await until(sheet.read, tries: 400) { $0.requestLine.isEmpty }
         XCTAssertFalse(switched.hasAsked, "something was asked or said: \(switched.asked.title)")
         XCTAssertFalse(switched.done, "the sheet closed")
         XCTAssertFalse(switched.held)
@@ -1572,7 +1572,7 @@ extension AndroidBridgeTests {
         _ = await until(sheet.read, tries: 400) { $0.offersWatching && !$0.watchHeld }
 
         await sheet.watch()
-        let question = await until(sheet.read, tries: 400) { $0.hasAsked && $0.asking.isEmpty }
+        let question = await until(sheet.read, tries: 400) { $0.hasAsked && $0.requestLine.isEmpty }
         XCTAssertEqual(question.asked.title, ProgramSheetState.switchOnQuestion)
         XCTAssertEqual(question.asked.message, "")
         XCTAssertEqual([question.asked.action, question.asked.closing],
@@ -1593,14 +1593,14 @@ extension AndroidBridgeTests {
         XCTAssertNil(sheet.sheet.requestLine, "a yes to a question put away was taken")
 
         await sheet.watch()
-        let again = await until(sheet.read, tries: 400) { $0.hasAsked && $0.asking.isEmpty }
+        let again = await until(sheet.read, tries: 400) { $0.hasAsked && $0.requestLine.isEmpty }
         await sheet.act(again.asked.key)
         XCTAssertEqual(sheet.sheet.requestLine, TVDriver.switchingOnLine, "電源を入れる sent nothing")
         await sheet.watch()
         XCTAssertEqual(sheet.sheet.requestLine, TVDriver.switchingOnLine, "a press while the yes was out was taken")
         let answered = await sheet.read()
         XCTAssertFalse(answered.hasAsked, "the question stayed up after 電源を入れる")
-        let switched = await until(sheet.read, tries: 1200) { $0.asking.isEmpty }
+        let switched = await until(sheet.read, tries: 1200) { $0.requestLine.isEmpty }
         XCTAssertFalse(switched.hasAsked, "something was said of the switch: \(switched.asked.message)")
         let switchedOn = await app.model.power(of: .tv)
         XCTAssertEqual(switchedOn, .on)

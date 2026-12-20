@@ -32,8 +32,8 @@ public final class ReservationSheetState {
     @ObservationIgnored private let model: AppModel
 
     /// The question before a delete is up.
-    public private(set) var confirming = false
-    public private(set) var failure: String?
+    private(set) var confirming = false
+    private(set) var failure: String?
     /// The programme of the guide the reservation is of, once it has been looked up, for what it is about.
     public private(set) var program: GuideProgramRow?
     /// Set once the sheet is to close: the screen closes it.
@@ -44,9 +44,9 @@ public final class ReservationSheetState {
     /// The disk the reader moved it to, nil while it is left on its own, kept as picked: a move to a disk let go
     /// of since is refused when it is sent, not sent to another. Moved back, it is nil again, so that what the
     /// recorder holds it on is kept (`RecorderDriver.update`).
-    public private(set) var movedTo: String?
+    private var movedTo: String?
     /// A change made, and what its device added to it, said before the sheet closes.
-    public private(set) var said: String?
+    private var said: String?
     /// A change of the recorder's not sent because the disk it goes to cannot be had: its report leaves the sheet
     /// open, the sentence asking for another disk on this sheet's picker, which offers what is left.
     @ObservationIgnored private var anotherDiskWanted = false
@@ -69,7 +69,7 @@ public final class ReservationSheetState {
 
     /// A recorder's row the change's door would turn away -- being recorded, or over -- by its driver's rule
     /// (`RecorderDriver.whyNot(changing:)`): it is shown as values, and no change is offered.
-    public var settled: Bool { RecorderDriver.whyNot(changing: reservation) != nil }
+    var settled: Bool { RecorderDriver.whyNot(changing: reservation) != nil }
     public var onTelevision: Bool { reservation.device == .tv }
     /// A viewing reservation: said by that name, its mode, its repeat and its marks left out.
     public var isViewing: Bool { reservation.kind == .viewing }
@@ -80,7 +80,7 @@ public final class ReservationSheetState {
 
     /// What a television's row can be changed to, the row's own repeat among them: none once its programme has
     /// begun, and none for a repeat that has no name here.
-    public var televisionsRepeats: [String] { TVDriver.repeats(changing: reservation) }
+    var televisionsRepeats: [String] { TVDriver.repeats(changing: reservation) }
 
     /// Whether the change is offered: for a television's row, only the repeat, and only while it has a picker,
     /// the one mode it records in being no choice made; for the recorder's, any of its pickers.
@@ -93,7 +93,7 @@ public final class ReservationSheetState {
 
     /// The disks it can be moved between, while it can still be changed: none for a television's row, and none in
     /// a home with no USB disk, where no picker is drawn.
-    public var diskChoices: [RecorderDisk] {
+    var diskChoices: [RecorderDisk] {
         settled ? [] : model.diskChoices(for: reservation)
     }
 
@@ -108,10 +108,10 @@ public final class ReservationSheetState {
 
     /// 録画先 as a value, where there is no disk to move it between: the one moved to, still named once it is no
     /// longer offered, or its own when that is off the internal disk. Nil in a home with no USB disk.
-    public var diskShown: String? { movedTo.map(model.diskLabel) ?? model.diskShown(reservation) }
+    var diskShown: String? { movedTo.map(model.diskLabel) ?? model.diskShown(reservation) }
 
     /// 録画先: a picker while there is a disk to move it to, and otherwise its disk as a value.
-    public var diskRow: AppModel.DiskRow {
+    var diskRow: AppModel.DiskRow {
         let choices = diskChoices.map(AppModel.DiskRow.Choice.init)
         return AppModel.DiskRow(choices: choices, picked: disk, alone: choices.isEmpty ? diskShown : nil)
     }
@@ -202,7 +202,7 @@ public final class ReservationSheetState {
 
     /// The reservation's mode in the words a picker offers it in: nil where its row carries none the tables know,
     /// which a television's need not, and its row is left out.
-    public var qualityLabel: String? { reservation.qualityName.map(SheetWords.qualityLabel) }
+    var qualityLabel: String? { reservation.qualityName.map(SheetWords.qualityLabel) }
 
     /// The recorder's mode as a value, on a row no longer changed: those words, and - where there are none.
     public var qualityShown: String { qualityLabel ?? "-" }

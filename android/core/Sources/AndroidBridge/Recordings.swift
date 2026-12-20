@@ -140,7 +140,7 @@ public struct GroupScreen: Sendable {
     public var asked: Asked
     public var actionHeld: Bool
     /// A request of the page's own is out: it is not left until that is answered.
-    public var asking: Bool
+    public var requestOut: Bool
     /// The recorder whose recordings these were has been let go of: the page closes.
     public var done: Bool
     /// The logos of the stations the rows are of, each once.
@@ -301,7 +301,7 @@ public final class GroupWindow: Sendable {
             count: GroupSheetState.countLine(chosen), offersActions: sheet.offersActions(on: chosen),
             deleteLabel: GroupSheetState.deleteLabel(chosen), actionsHeld: sheet.holdsActions(on: chosen),
             hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
-            asking: sheet.requestOut, done: gone.happened, logos: shelf.logos)
+            requestOut: sheet.requestOut, done: gone.happened, logos: shelf.logos)
     }
 }
 

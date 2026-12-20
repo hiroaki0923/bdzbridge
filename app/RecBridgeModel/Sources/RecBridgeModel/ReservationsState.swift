@@ -46,7 +46,7 @@ public final class ReservationsState {
 
     /// What the alert is up for. A failure wins: it is the answer to what was just asked. So is what a waiting
     /// reservation sent again came to.
-    public var ask: Ask? {
+    var ask: Ask? {
         if let failure { return .failed(failure) }
         if let said { return .said(said) }
         if let removing, let reservation = model.reservation(listKey: removing.listKey) {

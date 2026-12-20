@@ -13,7 +13,7 @@ public final class DuplicatesState {
     @ObservationIgnored private let model: AppModel
 
     /// Whether the delete's question is up.
-    public private(set) var confirming = false
+    private(set) var confirming = false
 
     public init(model: AppModel) {
         self.model = model
@@ -153,7 +153,7 @@ public final class DuplicatesState {
         case emptied
     }
 
-    public var ask: Ask? { confirming ? (emptied.isEmpty ? .delete : .emptied) : nil }
+    private var ask: Ask? { confirming ? (emptied.isEmpty ? .delete : .emptied) : nil }
 
     /// The question or the answer up, as the screens draw it, told from the next by what it would delete or by the
     /// sets it names: N 件を削除する, held while a run may not be started, under the question; OK alone under the

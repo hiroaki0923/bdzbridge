@@ -110,6 +110,8 @@ final class ProgramSheetTests: XCTestCase {
         let when = "\(Format.dateTime.string(from: program.start)) \(program.serviceName)\n"
         XCTAssertTrue(value.message.hasPrefix(when), value.message)
         XCTAssertTrue(value.message.hasSuffix(RecorderDriver.confirming(away: false)), value.message)
+        let how = "\(SheetWords.qualityLabel(sheet.quality)) · \(SheetWords.repeatLabel(sheet.repeating))\n"
+        XCTAssertTrue(value.message.contains("\n" + how), "the mode and the repeat were not said: \(value.message)")
         XCTAssertEqual(value.action, .init(label: "予約する", destructive: false, held: false))
         XCTAssertEqual(value.closing, "キャンセル")
 
@@ -147,6 +149,7 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(kept.title, "送信待ちにしました")
         XCTAssertTrue(kept.message.hasPrefix("\(Format.dateTime.string(from: program.start)) \(program.serviceName)\n"),
                       kept.message)
+        XCTAssertTrue(kept.message.contains("\n" + RecorderDriver.keptUnsent), "why it waits was not said under it")
         XCTAssertNil(kept.action, "what says the reservation waits was given a button that does something")
         XCTAssertEqual(kept.closing, "OK")
         try press(sheet, acting: false)
@@ -252,6 +255,8 @@ final class ProgramSheetTests: XCTestCase {
         sheet.delete(reservation)
         let question = try XCTUnwrap(sheet.asked)
         XCTAssertEqual(question.title, "この予約を削除しますか？")
+        XCTAssertEqual(question.message, "\(Format.dateTime.string(from: reservation.start)) \(reservation.title)\n"
+                       + "レコーダーから削除されます。")
         XCTAssertEqual(question.action, .init(label: "削除する", destructive: true, held: false))
         XCTAssertEqual(question.closing, "キャンセル")
         try press(sheet, acting: true)
