@@ -24,8 +24,8 @@ public final class RecordingsState {
 
     // MARK: - which view
 
-    /// The screen's three views of the same recordings, as the screens keep the reader's pick
-    /// (`DefaultsKey.recordingsMode`, `AppModel.recordingsMode`): every recording, the recordings gathered into
+    /// The screen's three views of the same recordings, as the model keeps the reader's pick
+    /// (`AppModel.recordingsMode`, `DefaultsKey.recordingsMode`): every recording, the recordings gathered into
     /// programmes, and the ones recorded more than once. Anything else kept there is the list.
     public enum Mode: String, CaseIterable, Sendable {
         case list, groups, dups

@@ -199,46 +199,23 @@ final class Typing {
     }
 }
 
-/// The mode the settings hold for a new reservation, kept where the iOS screen keeps it, under its key in the model's
-/// settings (`DefaultsKey.defaultQuality`), which are touched on the main actor alone, as the model touches them; and
-/// here for the screen to be told when it changes.
-@MainActor @Observable
-final class ChosenQuality {
-    @ObservationIgnored let defaults: WrittenDefaults
-    private(set) var code: String
-
-    init(_ defaults: WrittenDefaults) {
-        self.defaults = defaults
-        code = DefaultQuality.current(in: defaults)
-    }
-
-    /// One the recorder records in.
-    func choose(_ code: String) {
-        guard RecorderDriver.recordsIn.contains(code) else { return }
-        defaults.set(code, forKey: DefaultsKey.defaultQuality)
-        self.code = code
-    }
-}
-
 public final class SettingsWindow: Sendable {
     let model: AppModel
     let recorder: RecorderSettingsState
     let television: TVSettingsState
-    private let quality: ChosenQuality
     private let typing = Typing()
     private let shown: Watched<SettingsScreen>
     private let follows = Follows()
 
     @MainActor
-    init(_ model: AppModel, quality: ChosenQuality, version: String) {
+    init(_ model: AppModel, version: String) {
         self.model = model
         let recorder = RecorderSettingsState(model: model)
         let television = TVSettingsState(model: model)
         let typing = typing
         self.recorder = recorder
         self.television = television
-        self.quality = quality
-        shown = Watched { SettingsWindow.screen(model, recorder, television, quality, typing, version) }
+        shown = Watched { SettingsWindow.screen(model, recorder, television, typing, version) }
         // As the iOS screen follows them: `onChange(of: recorder.macShown, initial: true)` and
         // `onChange(of: model.host)`.
         typing.counting(recorder) { recorder.macMoved() }
@@ -299,9 +276,9 @@ public final class SettingsWindow: Sendable {
         await choosing?.value
     }
 
-    /// 既定の録画モード, one the recorder records in.
+    /// 既定の録画モード, one the recorder records in (`AppModel.choose(defaultQuality:)`).
     public func chooseQuality(_ code: String) async {
-        await MainActor.run { quality.choose(code) }
+        await MainActor.run { model.choose(defaultQuality: code) }
     }
 
     /// 再接続, for the television.
@@ -382,7 +359,7 @@ public final class SettingsWindow: Sendable {
 
     @MainActor
     private static func screen(_ model: AppModel, _ recorder: RecorderSettingsState, _ television: TVSettingsState,
-                               _ quality: ChosenQuality, _ typing: Typing, _ version: String) -> SettingsScreen {
+                               _ typing: Typing, _ version: String) -> SettingsScreen {
         let facts = recorder.facts.map { Fact(label: $0.label, value: $0.value) }
         var guide = GuideRefresh.offeredTypes(model.counts).map { broadcasting in
             Fact(label: Codes.broadcastingLabel[broadcasting] ?? broadcasting,
@@ -407,7 +384,7 @@ public final class SettingsWindow: Sendable {
             offersConnect: recorder.offersConnect, connectHeld: recorder.holdsConnect,
             offersReconnect: recorder.offersReconnect, reconnectHeld: recorder.holdsReconnect,
             qualities: RecorderDriver.recordsIn.map { Labelled(code: $0, label: SheetWords.qualityLabel($0)) },
-            quality: quality.code, television: TelevisionPart(model, television),
+            quality: model.defaultQuality, television: TelevisionPart(model, television),
             searchHeld: model.holdsTheSearchButton,
             searched: Int64(scanning?.done ?? 0), toSearch: Int64(scanning?.total ?? 0),
             searchingLine: scanning.map(SettingsWords.searchingLine) ?? "",

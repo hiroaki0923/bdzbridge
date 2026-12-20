@@ -217,7 +217,7 @@ public final class GuideWindow: Sendable {
         await model.goToNow()
     }
 
-    /// The list, or the grid: kept, as the iOS screen keeps it (`AppModel.guideMode`).
+    /// The list, or the grid: kept by the model, as on iOS (`AppModel.guideMode`).
     public func showAs(grid: Bool) async {
         await MainActor.run { model.guideMode = grid ? .grid : .list }
     }

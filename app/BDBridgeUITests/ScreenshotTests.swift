@@ -295,7 +295,7 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         // The demo's own strip is off here: these are pictures of the app as it looks with a recorder. The
         // broadcasting type, the orders and the default recording mode are kept from one launch to the next,
-        // so they are pinned too. The mode only here: the demo's tests change it, which a pin would stop.
+        // so they are pinned too. The mode only here: the demo's tests choose it in the settings themselves.
         app.launchArguments = ["-demoData", "1", "-demoBanner", "0", "-defaultQuality", "LSR"] + Self.pinned
             + arguments
         if onAnIPad { XCUIDevice.shared.orientation = .landscapeLeft }

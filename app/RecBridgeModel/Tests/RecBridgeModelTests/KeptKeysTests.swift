@@ -3,7 +3,7 @@ import RecorderKit
 import XCTest
 @testable import RecBridgeModel
 
-/// What the screens keep between launches as it is kept on the reader's phone, byte for byte: the names it is kept
+/// What the reader chooses on the screens as it is kept on the phone, byte for byte: the names it is kept
 /// under, the text kept for each choice, and what is read back of a value missing or unknown where the model reads
 /// it. A key renamed or a value spelt otherwise forgets what the reader chose.
 @MainActor

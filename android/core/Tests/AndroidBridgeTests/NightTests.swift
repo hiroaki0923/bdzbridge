@@ -1,8 +1,8 @@
 import Foundation
-import RecBridgeModel
 import RecorderKit
 import XCTest
 @testable import AndroidBridge
+@testable import RecBridgeModel
 
 /// The overnight run on Android (`NightRun`): Android's own rule that it goes only on the network of a device saved,
 /// decided by the interfaces handed in; that it does nothing in the demo or off that network; that a run with the
@@ -149,7 +149,7 @@ final class NightTests: XCTestCase {
     func testARunOnTheNetworkWritesTheTimeWhereTheSettingsReadIt() async throws {
         defaults.set(DemoRecorder.host, forKey: DefaultsKey.recorderHost)
         let app = RecBridgeApp.made(files: files, kept: kept, version: "0.1 (1)")
-        XCTAssertTrue(app.quality.defaults === defaults, "the run and the screens would have two defaults objects")
+        XCTAssertTrue(app.model.defaults === defaults, "the run and the screens would have two defaults objects")
         let settings = await app.settings()
         let before = await settings.read()
         XCTAssertFalse(before.guide.contains { $0.label == "最終自動更新" }, "said before any run")

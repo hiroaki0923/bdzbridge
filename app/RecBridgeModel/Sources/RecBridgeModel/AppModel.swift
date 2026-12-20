@@ -553,7 +553,7 @@ public final class AppModel {
     public var days: [Date]
 }
 
-// MARK: - what the screens keep between launches
+// MARK: - what the reader chooses on the screens, kept between launches
 
 /// The two kept choices that are checked as they are written, the grid's scale and the default mode, and set nowhere
 /// else: what is `private(set)` can be set in this file alone.

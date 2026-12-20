@@ -447,7 +447,7 @@ public final class RecordingsWindow: Sendable {
         await MainActor.run { model.titleState = WatchState(rawValue: code) }
     }
 
-    /// 一覧, まとめ or 重複, kept as the iOS screen keeps it (`AppModel.recordingsMode`).
+    /// 一覧, まとめ or 重複, kept by the model, as on iOS (`AppModel.recordingsMode`).
     public func chooseMode(_ code: String) async {
         await MainActor.run { if let chosen = RecordingsState.Mode(rawValue: code) { model.recordingsMode = chosen } }
     }

@@ -836,6 +836,11 @@ in the search box and `-searchScope guide|reservations|recordings` picks which l
 argument domain, which outranks what the app saves, so the address typed into Settings appears to do
 nothing while `-recorderHost` is in force. Launch without the flag to use the app normally.
 
+What the reader chooses on the screens is read once, as the app starts: the broadcasting type, the two orders,
+the guide's form, the grid's scale, the recordings' view and the default recording mode. An argument for one
+of these is where the run starts, a pick made during the run is followed, and the argument is back at the
+next launch.
+
 The overnight guide refresh is not one of these. Pause the app in Xcode and, in the console,
 
 ```

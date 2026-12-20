@@ -1,12 +1,12 @@
 import Foundation
-import RecorderKit
 import XCTest
 @testable import RecBridgeModel
+@testable import RecorderKit
 
-/// The choices the screens keep between launches as the model holds them (`AppModel.guideMode`, `gridScale`,
-/// `recordingsMode`, `defaultQuality`, `guideOpensAt`): read from what was saved before the model was made, a value
-/// missing or unknown read as nothing chosen and left as it was, and each written as the text the screens have
-/// always kept, where the next model made reads it.
+/// The choices the reader makes on the screens as the model keeps them between launches (`AppModel.guideMode`,
+/// `gridScale`, `recordingsMode`, `defaultQuality`, `guideOpensAt`): read once, from what was saved before the model
+/// was made, a value missing or unknown read as nothing chosen and left as it was, and each written as the text the
+/// screens have always kept, where the next model made reads it.
 @MainActor
 final class KeptChoicesTests: XCTestCase {
     /// Nothing saved: the list, the standard scale, every recording, LSR and now; and nothing written as the model is
@@ -152,6 +152,45 @@ final class KeptChoicesTests: XCTestCase {
         XCTAssertEqual(bench.defaults.string(forKey: "defaultQuality"), "ER")
     }
 
+    /// 既定の録画モード chosen in the settings is where the next programme's sheet and the next condition's form start,
+    /// and a mode chosen after it is where the ones after those start.
+    func testTheDefaultModeChosenIsWhereTheNextSheetAndFormStart() throws {
+        let model = try aBench().modelWithNoRecorder()
+        model.choose(defaultQuality: "DR")
+        XCTAssertEqual(ProgramSheetState(program: aProgramme(), model: model).quality, "DR")
+        XCTAssertEqual(RecorderRuleSheetState(model: model).draft.quality, "DR")
+        model.choose(defaultQuality: "XSR")
+        XCTAssertEqual(ProgramSheetState(program: aProgramme(), model: model).quality, "XSR")
+        XCTAssertEqual(RecorderRuleSheetState(model: model).draft.quality, "XSR")
+    }
+
+    /// A mode saved before the model was made is where the programme's sheet and the condition's form start, and one
+    /// the recorder does not record in starts both at LSR.
+    func testWhatWasSavedIsWhereBothStartAndAnUnknownModeStartsThemAtLSR() throws {
+        let saved = try aBench()
+        saved.defaults.set("XSR", forKey: "defaultQuality")
+        let model = saved.modelWithNoRecorder()
+        XCTAssertEqual(ProgramSheetState(program: aProgramme(), model: model).quality, "XSR")
+        XCTAssertEqual(RecorderRuleSheetState(model: model).draft.quality, "XSR")
+
+        let unknown = try aBench()
+        unknown.defaults.set("知らない画質", forKey: "defaultQuality")
+        let other = unknown.modelWithNoRecorder()
+        XCTAssertEqual(ProgramSheetState(program: aProgramme(), model: other).quality, "LSR")
+        XCTAssertEqual(RecorderRuleSheetState(model: other).draft.quality, "LSR")
+    }
+
+    /// The default mode is read once, as the model is made, as the other choices are: a mode written to the settings
+    /// behind the model's back afterwards is where neither the sheet nor the form starts.
+    func testTheDefaultModeIsReadOnce() throws {
+        let bench = try aBench()
+        let model = bench.modelWithNoRecorder()
+        bench.defaults.set("DR", forKey: "defaultQuality")
+        XCTAssertEqual(model.defaultQuality, "LSR")
+        XCTAssertEqual(ProgramSheetState(program: aProgramme(), model: model).quality, "LSR")
+        XCTAssertEqual(RecorderRuleSheetState(model: model).draft.quality, "LSR")
+    }
+
     /// The time the guide opens at is read once, as the model is made: a value written after that is not read.
     func testTheTimeTheGuideOpensAtIsReadOnce() throws {
         let bench = try aBench()
@@ -159,5 +198,14 @@ final class KeptChoicesTests: XCTestCase {
         let model = bench.modelWithNoRecorder()
         bench.defaults.set("22:00", forKey: "guideOpenAt")
         XCTAssertEqual(model.guideOpensAt, "05:30")
+    }
+
+    /// A programme two hours ahead, half an hour long: what a sheet is opened on.
+    private func aProgramme() -> GuideProgramRow {
+        let start = Date().addingTimeInterval(2 * 3600)
+        return GuideProgramRow(broadcasting: "td", serviceID: 0x400, serviceName: "サンプル総合", eventID: 0x311f,
+                               start: start, end: start.addingTimeInterval(1800), title: "サンプル番組", summary: "",
+                               extended: "", genres: [], copyControl: 0, parental: 0, isReference: false,
+                               referenceServiceID: nil, referenceEventID: nil)
     }
 }

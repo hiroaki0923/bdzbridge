@@ -1233,7 +1233,7 @@ final class DemoModeTests: XCTestCase {
     /// to be able to turn the demo on itself. The broadcasting type and the orders are pinned, since the app
     /// keeps them between launches and a test that switched to CS would otherwise start the next one there.
     /// `textSize` is a content size category's name, for the reader's text size. `guideMode` is the guide's form, `list`
-    /// or `grid`, pinned for the run as the rest are.
+    /// or `grid`, pinned at the start as the rest are: the app reads it once, as it starts.
     private func launchWithoutARecorder(textSize: String? = nil, guideMode: String = "list") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-recorderHost", "", "-recorderMac", "", "-tvHost", "", "-tvMac", "",

@@ -2062,10 +2062,16 @@ extension AndroidBridgeTests {
         XCTAssertEqual(shown.quality, "LSR", "the mode before any was chosen")
         await settings.chooseQuality("DR")
         _ = await until(settings.read) { $0.quality == "DR" }
-        XCTAssertEqual(app.quality.defaults.string(forKey: DefaultsKey.defaultQuality), "DR", "the mode was not kept")
+        let written = WrittenDefaults.android(files: folder.path)
+        XCTAssertEqual(written.string(forKey: DefaultsKey.defaultQuality), "DR", "the mode was not kept")
         await settings.chooseQuality("not a mode")
         let kept = await settings.read()
         XCTAssertEqual(kept.quality, "DR")
+        XCTAssertEqual(written.string(forKey: DefaultsKey.defaultQuality), "DR", "a mode not offered was kept")
+        let again = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
+                                      version: "0.1 (1)")
+        let next = await again.settings().read()
+        XCTAssertEqual(next.quality, "DR", "the mode kept was not where the next start began")
 
         let disclaimer = settings.disclaimer()
         XCTAssertEqual(disclaimer.title, Disclaimer.title)

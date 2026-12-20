@@ -69,15 +69,16 @@ final class ProgramSheetTests: XCTestCase {
         sheet.askClosed()
     }
 
-    /// The sheet starts at the mode the settings hold, and at LSR when what they hold is no mode the recorder
-    /// records in.
+    /// The sheet starts at the mode chosen in the settings, and the next one at a mode chosen after it. That one saved
+    /// that the recorder does not record in starts it at LSR is held where the choice is read
+    /// (`KeptChoicesTests.testWhatWasSavedIsWhereBothStartAndAnUnknownModeStartsThemAtLSR`).
     func testItStartsAtTheSettingsMode() async throws {
-        let (bench, model) = try await connected()
+        let (_, model) = try await connected()
         let program = try await aProgramme(model)
-        bench.defaults.set("DR", forKey: DefaultsKey.defaultQuality)
+        model.choose(defaultQuality: "DR")
         XCTAssertEqual(ProgramSheetState(program: program, model: model).quality, "DR")
-        bench.defaults.set("知らない画質", forKey: DefaultsKey.defaultQuality)
-        XCTAssertEqual(ProgramSheetState(program: program, model: model).quality, DefaultQuality.fallback)
+        model.choose(defaultQuality: "XSR")
+        XCTAssertEqual(ProgramSheetState(program: program, model: model).quality, "XSR")
     }
 
     /// With the recorder alone, 録画予約 is the recorder's and says nothing of where it goes. 録画予約する asks
