@@ -100,6 +100,22 @@ public final class AppModel {
         didSet { defaults.set(titleSort.rawValue, forKey: DefaultsKey.recordingsSort) }
     }
     public var serviceFilter: Int?
+    /// The guide's form, the list or the grid, kept across launches as the type is.
+    public var guideMode = GuideMode.list {
+        didSet { defaults.set(guideMode.rawValue, forKey: DefaultsKey.guideMode) }
+    }
+    /// The grid's scale, in points a minute: kept, and held to its bounds, by `keep(gridScale:)` alone.
+    public private(set) var gridScale = GuideGridScale.standard
+    /// The recordings' view, kept across launches as their order is.
+    public var recordingsMode = RecordingsState.Mode.list {
+        didSet { defaults.set(recordingsMode.rawValue, forKey: DefaultsKey.recordingsMode) }
+    }
+    /// 既定の録画モード: what a new reservation and a new keyword condition start at, a mode the recorder records in
+    /// (`DefaultQuality`), chosen in the settings alone (`choose(defaultQuality:)`).
+    public private(set) var defaultQuality = DefaultQuality.fallback
+    /// The time of day the guide opens at in place of now, as `HH:mm`, or empty for now: set only from the command
+    /// line (`DefaultsKey.guideOpenAt`), and read once, as the model is made.
+    public let guideOpensAt: String
 
     /// What is known of the recorder and of the link to it: whether it is described, unreachable, given up
     /// on, being woken, and the rest. It changes only by what happened to it (`SessionState`), and the screens
@@ -336,6 +352,14 @@ public final class AppModel {
         if let saved = defaults.string(forKey: DefaultsKey.recordingsSort).flatMap(TitleSort.init(rawValue:)) {
             titleSort = saved
         }
+        guideMode = GuideMode(kept: defaults.string(forKey: DefaultsKey.guideMode))
+        recordingsMode = RecordingsState.Mode(kept: defaults.string(forKey: DefaultsKey.recordingsMode))
+        // As the screens have read it: what was written, or the standard where nothing was.
+        if defaults.object(forKey: DefaultsKey.gridPointsPerMinute) != nil {
+            gridScale = defaults.double(forKey: DefaultsKey.gridPointsPerMinute)
+        }
+        defaultQuality = DefaultQuality.current(in: defaults)
+        guideOpensAt = defaults.string(forKey: DefaultsKey.guideOpenAt) ?? ""
         day = days.first ?? Date()
         recorder.environment = linkEnvironment()
         recorderHost.model = self
@@ -526,6 +550,31 @@ public final class AppModel {
     /// in the morning is yesterday's. Kept rather than worked out each time they are read, and replaced by
     /// `followTheClock` only when that first day changes, so that the day strip keeps its chips and its place.
     public var days: [Date]
+}
+
+// MARK: - what the screens keep between launches
+
+/// The two kept choices that are checked as they are written, the grid's scale and the default mode, and set nowhere
+/// else: what is `private(set)` can be set in this file alone.
+extension AppModel {
+    /// Keeps the grid's scale, held to its bounds: what a pinch comes to.
+    public func keep(gridScale scale: Double) {
+        let held = GuideGridScale.clamped(scale)
+        gridScale = held
+        defaults.set(held, forKey: DefaultsKey.gridPointsPerMinute)
+    }
+
+    /// A zoom button: the scale kept a step larger (`growing`) or smaller, held to its bounds.
+    public func zoomGrid(growing: Bool) {
+        keep(gridScale: gridScale * (growing ? GuideGridScale.step : 1 / GuideGridScale.step))
+    }
+
+    /// 既定の録画モード chosen: kept where the recorder records in it, and nothing done otherwise.
+    public func choose(defaultQuality code: String) {
+        guard RecorderDriver.recordsIn.contains(code) else { return }
+        defaultQuality = code
+        defaults.set(code, forKey: DefaultsKey.defaultQuality)
+    }
 }
 
 extension AppModel {
