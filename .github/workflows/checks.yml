@@ -1,0 +1,258 @@
+# What was only run by hand before a merge: the server's tests and lint (which include the freshness tests of the
+# generated documents, docs/api.md, docs/openapi.json and docs/port), the web app's tests and build, the two Swift
+# packages' tests on a Mac, and the iOS app's project and its unit tests. android.yml and helper.yml check the
+# Android side.
+#
+# The iOS app's UI tests (BDBridgeUITests) are not run here: they take minutes each, and the screenshots among them
+# need a simulator set up by hand. Only the few unit tests that need the app (BDBridgeTests) are.
+#
+# Every job runs for every pull request and goes no further, passing, when nothing it is built or checked from has
+# changed, as android.yml does, so that any of them can become a check a merge waits for. On a push to main and
+# on a manual run, everything runs.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  server:
+    name: Server tests and lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request is checked out as its merge, whose first parent is the base.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: See whether the server changed
+        id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+              git diff --quiet HEAD^1 HEAD -- server docs/port docs/api.md docs/openapi.json \
+                  .github/workflows/checks.yml; then
+            echo "server=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "server=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The version is pinned, to the one the server is developed with, so that a new uv does not change what a
+      # pull request is checked with. The runner's Python is 3.12, which is what the package asks for at least.
+      - name: Install uv
+        if: steps.changed.outputs.server == 'true'
+        run: |
+          python3 --version
+          pipx install uv==0.13.15
+          uv --version
+
+      # --locked fails, and changes nothing, where uv.lock no longer matches pyproject.toml.
+      - name: Install the server's packages
+        if: steps.changed.outputs.server == 'true'
+        working-directory: server
+        run: uv sync --group dev --locked
+
+      # The documents the server generates are compared with the files in docs/ by tests, which is why a change
+      # to docs/api.md, docs/openapi.json or docs/port counts as a change here.
+      - name: Test
+        if: steps.changed.outputs.server == 'true'
+        working-directory: server
+        run: uv run pytest -q
+
+      - name: Lint
+        if: steps.changed.outputs.server == 'true'
+        working-directory: server
+        run: uv run ruff check bdzbridge tests
+
+  web:
+    name: Web tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: See whether the web app changed
+        id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+              git diff --quiet HEAD^1 HEAD -- web .github/workflows/checks.yml; then
+            echo "web=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "web=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The runner's own Node is used. Printed first, so that a failure that comes of its version is seen at once.
+      - name: Show the Node in use
+        if: steps.changed.outputs.web == 'true'
+        run: |
+          node --version
+          npm --version
+
+      - name: Install the web app's packages
+        if: steps.changed.outputs.web == 'true'
+        working-directory: web
+        run: npm ci
+
+      - name: Test
+        if: steps.changed.outputs.web == 'true'
+        working-directory: web
+        run: npm test
+
+      - name: Build
+        if: steps.changed.outputs.web == 'true'
+        working-directory: web
+        run: npm run build
+
+  packages:
+    name: RecorderKit and RecBridgeModel on a Mac
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: See whether the packages changed
+        id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+              git diff --quiet HEAD^1 HEAD -- app/RecorderKit app/RecBridgeModel docs/port \
+                  .github/workflows/checks.yml; then
+            echo "packages=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "packages=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Show the toolchain
+        if: steps.changed.outputs.packages == 'true'
+        run: |
+          swift --version
+          xcodebuild -version
+
+      # Each run's output is shown as it comes and kept, for the step below that picks out what failed.
+      - name: Test RecorderKit
+        if: steps.changed.outputs.packages == 'true'
+        working-directory: app/RecorderKit
+        run: swift test 2>&1 | tee "$RUNNER_TEMP/recorderkit.log"
+
+      - name: Test RecBridgeModel
+        if: steps.changed.outputs.packages == 'true'
+        working-directory: app/RecBridgeModel
+        run: swift test 2>&1 | tee "$RUNNER_TEMP/recbridgemodel.log"
+
+      # What the pre-commit hook shows of a failed run: the lines that say error first, then the end, since a
+      # failing test's own line is in the middle of the output and the last lines say only how many failed.
+      - name: What failed
+        if: failure() && steps.changed.outputs.packages == 'true'
+        run: |
+          for log in recorderkit recbridgemodel; do
+            [ -f "$RUNNER_TEMP/$log.log" ] || continue
+            echo "::group::$log: lines with error:"
+            grep 'error:' "$RUNNER_TEMP/$log.log" | head -n 40 || true
+            echo "::endgroup::"
+            echo "::group::$log: the end"
+            tail -n 15 "$RUNNER_TEMP/$log.log"
+            echo "::endgroup::"
+          done
+
+  app:
+    name: iOS app project and unit tests
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: See whether the app changed
+        id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+              git diff --quiet HEAD^1 HEAD -- app docs/port .github/workflows/checks.yml; then
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Not ci_scripts/ci_post_clone.sh, which is Xcode Cloud's and writes a signing file. A build for a simulator
+      # needs no team, so nothing of signing is set up here.
+      - name: Install XcodeGen
+        if: steps.changed.outputs.app == 'true'
+        run: |
+          brew install xcodegen
+          xcodegen --version
+          xcodebuild -version
+
+      # The Xcode project is generated from project.yml and committed all the same, so the two have to agree:
+      # this is the pre-commit hook's comparison, which regenerates in place because XcodeGen writes paths
+      # relative to where it put the project. One group's identifier is random on every run, which is why the
+      # lines with TEMP_ are left out.
+      - name: See that the committed project is what project.yml generates
+        if: steps.changed.outputs.app == 'true'
+        run: |
+          (cd app && xcodegen generate)
+          if ! git diff --ignore-matching-lines=TEMP_ --quiet -- app/BDBridge.xcodeproj app/BDBridge/Info.plist; then
+            echo "app/BDBridge.xcodeproj or app/BDBridge/Info.plist no longer matches app/project.yml;" \
+                 "run 'xcodegen generate' in app/ and commit them" >&2
+            git diff --ignore-matching-lines=TEMP_ -- app/BDBridge.xcodeproj app/BDBridge/Info.plist
+            exit 1
+          fi
+
+      # An iPhone simulator of the newest iOS the image has, by its id, so that no name a later image may drop is
+      # relied on.
+      - name: Choose a simulator
+        if: steps.changed.outputs.app == 'true'
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for device in devices:
+                  if device["name"].startswith("iPhone") and device["isAvailable"]:
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
+          echo "simulator: $udid"
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+
+      # Signed as Xcode signs for a simulator by itself: with signing switched off, the Keychain answers the app
+      # nothing, and the tests of what the app keeps there fail.
+      - name: Build and run the unit tests that need the app
+        if: steps.changed.outputs.app == 'true'
+        working-directory: app
+        run: |
+          xcodebuild test -project BDBridge.xcodeproj -scheme BDBridge \
+              -destination "id=$SIMULATOR_UDID" -only-testing:BDBridgeTests \
+              -collect-test-diagnostics never 2>&1 | tee "$RUNNER_TEMP/app.log"
+
+      - name: What failed
+        if: failure() && steps.changed.outputs.app == 'true'
+        run: |
+          [ -f "$RUNNER_TEMP/app.log" ] || exit 0
+          echo "::group::lines with error:"
+          grep -E 'error:|\*\* TEST FAILED' "$RUNNER_TEMP/app.log" | head -n 40 || true
+          echo "::endgroup::"
+          echo "::group::the end"
+          tail -n 20 "$RUNNER_TEMP/app.log"
+          echo "::endgroup::"
