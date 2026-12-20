@@ -62,6 +62,8 @@ final class TVWordsTests: XCTestCase {
         try await untilTheTelevisionIsConnected(model)
         try await until("the television's disk was never read") { model.tvDriver?.facts.storage != nil }
         let settings = TVSettingsState(model: model)
+        // The labels the screens put beside the two, in the order they put them.
+        XCTAssertEqual([TVSettingsState.productLabel, TVSettingsState.storageLabel], ["機種", "USB ハードディスク"])
         XCTAssertEqual(settings.productName, DemoTV.model)
         let storage = try XCTUnwrap(model.tvDriver?.facts.storage)
         XCTAssertEqual(settings.storageLine, Format.storage(mounted: storage.mounted, freeBytes: storage.freeBytes,

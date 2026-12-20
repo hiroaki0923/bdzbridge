@@ -231,6 +231,49 @@ final class AndroidBridgeTests: XCTestCase {
         XCTAssertEqual(back.broadcasting, "bs", "going to now keeps the type")
     }
 
+    /// The day's ends, as the arrows beside the day meet them: the first day has none before it and the last none
+    /// after it, and a day asked for past either end changes nothing.
+    @MainActor
+    func testTheFirstDayHasNoneBeforeItAndTheLastNoneAfterIt() async throws {
+        let guide = await demo().guide()
+        let first = await until(guide.read) { $0.shows == "programmes" }
+        XCTAssertEqual(first.day, 0)
+        await guide.chooseDay(-1)
+        let before = await guide.read()
+        XCTAssertEqual(before.day, 0, "a day before the first was chosen")
+        XCTAssertEqual(before.programmes.map(\.id), first.programmes.map(\.id))
+
+        let last = Int64(first.days.count - 1)
+        await guide.chooseDay(last)
+        let end = await until(guide.read) { $0.day == last }
+        await guide.chooseDay(last + 1)
+        let after = await guide.read()
+        XCTAssertEqual(after.day, last, "a day after the last was chosen")
+        XCTAssertEqual(after.programmes.map(\.id), end.programmes.map(\.id))
+    }
+
+    /// A station chosen narrows the list to it and leaves the grid showing every station, the choice kept for the
+    /// list.
+    @MainActor
+    func testAStationChosenNarrowsTheListAndNotTheGrid() async throws {
+        let guide = await demo().guide()
+        let every = await until(guide.read) { $0.shows == "programmes" }
+        XCTAssertEqual(every.station, -1)
+        let station = try XCTUnwrap(every.stations.last)
+        await guide.chooseStation(station.serviceID)
+        let list = await until(guide.read) { $0.station == station.serviceID }
+        XCTAssertEqual(list.heading, station.name)
+        XCTAssertFalse(list.programmes.isEmpty)
+        XCTAssertTrue(list.programmes.allSatisfy { $0.serviceID == station.serviceID })
+        XCTAssertLessThan(list.programmes.count, every.programmes.count)
+
+        await guide.showAs(grid: true)
+        let grid = await until(guide.read) { $0.grid && !$0.layout.columns.isEmpty }
+        XCTAssertEqual(grid.station, station.serviceID, "the choice was not kept for the list")
+        XCTAssertEqual(grid.heading, "地デジ")
+        XCTAssertTrue(grid.layout.columns.contains { $0.serviceID != station.serviceID })
+    }
+
     @MainActor
     func testAWindowTellsItsListenerOfAChange() async throws {
         let guide = await demo().guide()
@@ -1048,6 +1091,8 @@ extension AndroidBridgeTests {
         XCTAssertEqual(shown.guide.first { $0.label == Codes.broadcastingLabel["td"] }?.value,
                        SettingsWords.countsLine(app.model.counts["td"]))
         XCTAssertTrue(shown.guide.contains { $0.label == SettingsWords.lastRefreshLabel && !$0.value.isEmpty })
+        // The demo's types, the 4K one it has no guide of left out, then when the guide was fetched.
+        XCTAssertEqual(shown.guide.map(\.label), ["地上デジタル", "BS", "CS", "最終更新"])
         XCTAssertEqual(shown.searchFooter, SettingsWords.searchFooter(inDemo: true))
         XCTAssertEqual(shown.demoFooter, SettingsWords.demoFooter(inDemo: true))
         XCTAssertEqual(shown.guideSourceFooter, "", "a footer of a choice was said with no choice to make")
@@ -2173,7 +2218,7 @@ extension AndroidBridgeTests {
             $0.television.facts.contains { $0.label == TVSettingsState.storageLabel }
         }
         let part = TVSettingsState(model: app.model)
-        XCTAssertEqual(said.television.facts.map(\.label), [TVSettingsState.productLabel, TVSettingsState.storageLabel])
+        XCTAssertEqual(said.television.facts.map(\.label), ["機種", "USB ハードディスク"])
         XCTAssertEqual(said.television.facts.map(\.value), [part.productName, part.storageLine].compactMap { $0 })
         XCTAssertEqual(said.television.standing, part.standing)
         XCTAssertEqual(said.television.helperShown, part.helperShown)
