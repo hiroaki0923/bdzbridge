@@ -2053,13 +2053,13 @@ extension AndroidBridgeTests {
         XCTAssertEqual(held.hostSet, unusable.hostSet)
         await settings.typeHost("192.0.2.10:64220", seen: shown.hostSet)
 
-        let other = try XCTUnwrap(shown.qualities.first { $0.code != shown.quality })
-        await settings.chooseQuality(other.code)
-        _ = await until(settings.read) { $0.quality == other.code }
-        XCTAssertEqual(DefaultQuality.current(in: app.quality.defaults), other.code, "the mode chosen was not kept")
+        XCTAssertEqual(shown.quality, "LSR", "the mode before any was chosen")
+        await settings.chooseQuality("DR")
+        _ = await until(settings.read) { $0.quality == "DR" }
+        XCTAssertEqual(app.quality.defaults.string(forKey: DefaultsKey.defaultQuality), "DR", "the mode was not kept")
         await settings.chooseQuality("not a mode")
         let kept = await settings.read()
-        XCTAssertEqual(kept.quality, other.code)
+        XCTAssertEqual(kept.quality, "DR")
 
         let disclaimer = settings.disclaimer()
         XCTAssertEqual(disclaimer.title, Disclaimer.title)
@@ -2504,7 +2504,7 @@ extension AndroidBridgeTests {
         let app = await demo()
         let guide = app.guide()
         let first = await until(guide.read) { $0.shows == "programmes" }
-        XCTAssertEqual(first.layout.scale, GuideGridScale.standard)
+        XCTAssertEqual(first.layout.scale, 3)
         XCTAssertEqual(first.layout.smallest, GuideGridScale.smallest)
         XCTAssertEqual(first.layout.largest, GuideGridScale.largest)
         XCTAssertEqual(first.layout.growLabel, GuideGridScale.growLabel)
@@ -2512,19 +2512,19 @@ extension AndroidBridgeTests {
         XCTAssertTrue(first.layout.canGrow && first.layout.canShrink)
 
         await guide.zoom(growing: true)
-        let grown = await until(guide.read) { $0.layout.scale != GuideGridScale.standard }
-        XCTAssertEqual(grown.layout.scale, GuideGridScale.standard * GuideGridScale.step, accuracy: 1e-9)
+        let grown = await until(guide.read) { $0.layout.scale != 3 }
+        XCTAssertEqual(grown.layout.scale, 4.2, accuracy: 1e-9)
         await guide.zoom(growing: false)
-        let back = await until(guide.read) { abs($0.layout.scale - GuideGridScale.standard) < 1e-9 }
+        let back = await until(guide.read) { abs($0.layout.scale - 3) < 1e-9 }
         XCTAssertTrue(back.layout.canGrow)
 
         await guide.keepScale(100)
-        let largest = await until(guide.read) { $0.layout.scale == GuideGridScale.largest }
+        let largest = await until(guide.read) { $0.layout.scale == 8 }
         XCTAssertFalse(largest.layout.canGrow)
         XCTAssertTrue(largest.layout.canShrink)
         await guide.zoom(growing: true)
         let still = await guide.read()
-        XCTAssertEqual(still.layout.scale, GuideGridScale.largest, "not past the bound")
+        XCTAssertEqual(still.layout.scale, 8, "not past the bound")
 
         await guide.keepScale(4.2)
         _ = await until(guide.read) { $0.layout.scale == 4.2 }
@@ -2535,7 +2535,7 @@ extension AndroidBridgeTests {
         XCTAssertEqual(kept.layout.scale, 4.2, "kept for the next start")
 
         await guide.keepScale(0)
-        let smallest = await until(guide.read) { $0.layout.scale == GuideGridScale.smallest }
+        let smallest = await until(guide.read) { $0.layout.scale == 1.5 }
         XCTAssertFalse(smallest.layout.canShrink)
         XCTAssertTrue(smallest.layout.canGrow)
     }
