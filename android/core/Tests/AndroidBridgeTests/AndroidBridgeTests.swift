@@ -307,6 +307,27 @@ final class AndroidBridgeTests: XCTestCase {
         XCTAssertEqual(hidden.offers, "arrange")
     }
 
+    /// 番組表を更新 pressed while it is held starts nothing, on the guide's tab as in the settings: what Compose shows
+    /// comes a turn after the model, and the model's own hold is what the window goes by. With nothing saved, it is
+    /// held for want of a recorder.
+    @MainActor
+    func testARefreshPressedWhileItIsHeldStartsNothing() async throws {
+        let app = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
+                                    version: "0.1 (1)")
+        await app.start()
+        let guide = app.guide()
+        let shown = await guide.read()
+        XCTAssertFalse(shown.canRefresh, "set up wrong: 番組表を更新 was live with no recorder")
+        let fromTheGuide = await guide.refreshByHand()
+        XCTAssertEqual(fromTheGuide, "")
+
+        let settings = await app.settings()
+        let held = await settings.read().refreshHeld
+        XCTAssertTrue(held, "set up wrong: 番組表を更新 was live with no recorder")
+        let fromTheSettings = await settings.refreshGuide()
+        XCTAssertEqual(fromTheSettings, "")
+    }
+
     @MainActor
     func testAWindowTellsItsListenerOfAChange() async throws {
         let guide = await demo().guide()

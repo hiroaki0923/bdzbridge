@@ -233,9 +233,14 @@ public final class GuideWindow: Sendable {
         await MainActor.run { model.zoomGrid(growing: growing) }
     }
 
-    /// 番組表を更新: every type, from the device the guide comes from. What there is to say of it, or nothing.
+    /// 番組表を更新: every type, from the device the guide comes from. What there is to say of it, or nothing. Nothing
+    /// while the model holds the button back, as the iOS button is then, checked and begun in one turn (`pressed`):
+    /// what Compose shows comes a turn after the model.
     public func refreshByHand() async -> String {
-        await model.refreshGuideByHandFromSource()?.asABody ?? ""
+        let refreshing = await MainActor.run {
+            pressed(model.canRefreshGuideByHand) { await self.model.refreshGuideByHandFromSource() }
+        }
+        return (await refreshing?.value ?? nil)?.asABody ?? ""
     }
 
     /// The sheet of the programme whose row has `id`, while the day on screen has it: a window of its own, ended

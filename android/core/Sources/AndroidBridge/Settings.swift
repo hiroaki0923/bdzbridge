@@ -336,9 +336,8 @@ public final class SettingsWindow: Sendable {
 
     /// 番組表を更新: what it had to say, for the question that says it, or nothing.
     public func refreshGuide() async -> String {
-        let refreshing = await MainActor.run { () -> Task<String?, Never>? in
-            guard model.canRefreshGuideByHand else { return nil }
-            return Task.immediate { await self.model.refreshGuideByHandFromSource() }
+        let refreshing = await MainActor.run {
+            pressed(model.canRefreshGuideByHand) { await self.model.refreshGuideByHandFromSource() }
         }
         return (await refreshing?.value ?? nil)?.asABody ?? ""
     }
@@ -432,8 +431,9 @@ public struct DisclaimerText: Sendable {
 }
 
 /// Begins `work` now, on the main actor and up to its first wait, if `may` lets it: a press checked and begun in one
-/// turn, so that a second press checks what the first has held by then -- a connect under way, a host changed.
+/// turn, so that a second press checks what the first has held by then -- a connect under way, a host changed. The
+/// task's value is what the work came to.
 @MainActor
-func pressed(_ may: Bool, _ work: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
+func pressed<Done: Sendable>(_ may: Bool, _ work: @escaping @MainActor () async -> Done) -> Task<Done, Never>? {
     may ? Task.immediate { await work() } : nil
 }
