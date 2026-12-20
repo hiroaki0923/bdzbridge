@@ -716,7 +716,7 @@ final class AndroidBridgeTests: XCTestCase {
 
         await form.register()
         let made = await until(form.read) { $0.done }
-        XCTAssertEqual(made.failure, "")
+        XCTAssertFalse(made.hasAsked)
         await form.closed()
         let more = await until(conditions.read) { $0.rows.count == fewer.rows.count + 1 }
         XCTAssertTrue(more.rows.contains { $0.details.contains("ためしの言葉") })
@@ -883,6 +883,39 @@ extension AndroidBridgeTests {
                         GroupSheetState.selectNothingLabel, GroupSheetState.protectLabel,
                         GroupSheetState.unprotectLabel, GroupSheetState.protectAllLabel,
                         GroupSheetState.unprotectAllLabel, GroupSheetState.protectAllMenuLabel])
+    }
+
+    /// A condition turned down -- here for a disk the demo's recorder does not have -- is said in the form's one
+    /// report, in the model's words, and closed from there; the form stays, gone back to the internal disk.
+    @MainActor
+    func testTheKeywordConditionFormSaysWhyARegistrationWasTurnedDown() async throws {
+        let app = await demo()
+        let reservations = await app.reservations()
+        _ = await until(reservations.read) { !$0.conditionsHeld }
+        let conditions = await app.conditions()
+        await conditions.load()
+        let form = await conditions.newCondition()
+        defer { Task { await form.closed(); await conditions.closed() } }
+        let blank = await form.read()
+        XCTAssertFalse(blank.hasAsked)
+        let first = try XCTUnwrap(blank.keywords.first)
+        await form.typeKeyword(first.id, "ためしの言葉")
+        await form.chooseDisk("USBHDD2")
+        _ = await until(form.read) { !$0.registerHeld }
+        await form.register()
+        let refused = await until(form.read) { $0.hasAsked }
+        XCTAssertFalse(refused.done)
+        XCTAssertEqual(refused.asked.key, "failed-USBHDD2 はいま使えません。別の録画先を選んでください。")
+        XCTAssertEqual(refused.asked.title, "エラー")
+        XCTAssertEqual(refused.asked.message, "USBHDD2 はいま使えません。別の録画先を選んでください。")
+        XCTAssertEqual(refused.asked.action, "")
+        XCTAssertEqual(refused.asked.closing, "OK")
+        XCTAssertEqual(refused.disk, "HDD", "the form did not go back to the internal disk")
+
+        await form.failureClosed()
+        let closed = await until(form.read) { !$0.hasAsked }
+        XCTAssertFalse(closed.done)
+        XCTAssertEqual(closed.keywords.map(\.text), ["ためしの言葉"], "closing the report changed the form")
     }
 
     /// The words of the keyword conditions' page and of its form that never change, as Kotlin keeps them, are the

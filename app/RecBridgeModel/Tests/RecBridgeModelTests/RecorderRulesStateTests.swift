@@ -193,8 +193,18 @@ final class RecorderRulesStateTests: XCTestCase {
         try await until("the registration never came back") { !refused.requestOut }
         XCTAssertFalse(refused.done)
         XCTAssertTrue(refused.failureMessage?.hasSuffix("。") == true, "\(refused.failureMessage ?? "nothing said")")
+        // The same as the form's one report: エラー, what was said, and OK alone.
+        let report = try XCTUnwrap(refused.asked)
+        XCTAssertEqual(report.subject, "レコーダーがこの要求を受け付けませんでした (402: X_CreatePrefRecSetting)")
+        XCTAssertEqual(report.key, "failed-レコーダーがこの要求を受け付けませんでした (402: X_CreatePrefRecSetting)")
+        XCTAssertEqual(report.title, "エラー")
+        XCTAssertEqual(report.message, "レコーダーがこの要求を受け付けませんでした (402: X_CreatePrefRecSetting)。")
+        XCTAssertNil(report.action)
+        XCTAssertEqual(report.closing, "OK")
         refused.failureClosed()
         XCTAssertNil(refused.failureMessage)
+        XCTAssertNil(refused.asked)
+        XCTAssertEqual(refused.draft.keywords.map(\.text), ["ためしの言葉"], "closing the report changed the form")
 
         let sheet = RecorderRuleSheetState(model: model)
         sheet.draft.keywords[0].text = "ためしの言葉"
@@ -202,6 +212,7 @@ final class RecorderRulesStateTests: XCTestCase {
         try await until("the registration never came back") { !sheet.requestOut }
         XCTAssertTrue(sheet.done, "a condition made did not close the form: \(sheet.failureMessage ?? "")")
         XCTAssertNil(sheet.failureMessage)
+        XCTAssertNil(sheet.asked)
         XCTAssertEqual(model.recorderRules.count, before + 1)
     }
 
