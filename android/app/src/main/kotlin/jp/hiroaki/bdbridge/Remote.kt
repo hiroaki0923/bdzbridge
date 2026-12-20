@@ -316,8 +316,8 @@ private fun RemoteContent(handle: RecBridge.RemoteHandle?, modifier: Modifier, p
     }
     // The question in the model's words, as the sheets put theirs up. Each of its buttons answers it and does nothing
     // more: pressed, a button does not also put the dialog away (`onDismissRequest`), so 電源を入れる is not followed by
-    // a close, which the iOS alert does and its screen has to see to a moment later (`asking` in RemoteView.swift). What
-    // the reader does goes to the state in turn, and a close made after 電源を入れる finds nothing up.
+    // a close, where the iOS alert closes first and then runs the button with what the question was for. What the
+    // reader does goes to the state in turn, and a close made after 電源を入れる finds nothing up.
     if (handle != null) remote?.asked?.let { asked ->
         AskDialog(asked, act = { handle.confirmSwitchOn() }, closeAsked = { handle.askClosed() })
     }

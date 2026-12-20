@@ -1141,8 +1141,8 @@ private fun Remote(it: jp.hiroaki.bdbridge.bridge.RemoteScreen) = Remote(
     },
     if (it.isHasPower) RemoteKey(it.getPower(arena)) else null, it.progress, it.failure, it.note,
     it.longestStandbyNote, it.isSubdued, it.isHoldsKeys,
-    // The question as the sheets put theirs up (`AskDialog`): 電源を入れる, and キャンセル that closes it.
-    if (it.isAsking) Asked("", it.askTitle, it.askMessage, it.confirmLabel, false, it.cancelLabel) else null,
+    // The question before the recorder is switched on, in the model's value, as the sheets' are (`AskDialog`).
+    asked(it.isHasAsked, it.getAsked(arena)),
 )
 
 /**

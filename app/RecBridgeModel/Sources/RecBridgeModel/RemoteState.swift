@@ -256,21 +256,42 @@ public final class RemoteState {
 
     // MARK: - the question
 
+    /// What the question before the recorder is switched on is for: the recorder's button that was pressed.
+    public struct Ask: Equatable, Sendable {
+        let button: RemoteLayout.RecorderButton
+    }
+
+    public var ask: Ask? { askingFor.map { Ask(button: $0) } }
+
+    /// The question up, as the screens draw it: 電源を入れる, never held, and キャンセル. What tells it from the next
+    /// is the button it is for: the key by the name the recorder is sent, or 録画リスト.
+    public var asked: AppModel.Asked<Ask>? {
+        ask.map { asked in
+            let key = switch asked.button {
+            case .key(let key): "key-\(key.name)"
+            case .recordings: "recordings"
+            }
+            return AppModel.Asked(asked, key: key, title: Self.askTitle, message: Self.askMessage,
+                                  action: (Self.confirmLabel, false), closing: SheetWords.cancelLabel)
+        }
+    }
+
     /// Whether the question before the recorder is switched on is up.
-    public var isAsking: Bool { askingFor != nil }
+    var isAsking: Bool { askingFor != nil }
 
     /// 電源を入れる, under the question: the keys are held, and the recorder is switched on and then pressed the key
     /// the question was for (`AppModel.switchOnAndPress`), or taken the way of 録画リスト
     /// (`AppModel.switchOnAndOpenTheRecordingsOnTheRecorder`). Taken, the recorder is on; still in standby by the end
-    /// of the wait, the sheet says it did not come on; anything else is said as the driver says it.
-    public func confirmSwitchOn() {
-        guard let button = askingFor else { return }
+    /// of the wait, the sheet says it did not come on; anything else is said as the driver says it. The button is the
+    /// one `asked` carries, since SwiftUI takes the alert down, and with it what the question was for, before it runs
+    /// the button pressed.
+    public func act(on asked: Ask) {
         askingFor = nil
         waitingForPower = true
         let turn = self.turn
         Task {
             let came: Pressed
-            switch button {
+            switch asked.button {
             case .key(let key): came = await model.switchOnAndPress(key)
             case .recordings: came = await model.switchOnAndOpenTheRecordingsOnTheRecorder()
             }
@@ -290,7 +311,8 @@ public final class RemoteState {
         }
     }
 
-    /// The question has been closed without 電源を入れる: nothing is sent.
+    /// The question has been closed, by キャンセル or otherwise: nothing is sent for it. 電源を入れる closed first is
+    /// answered all the same (`act(on:)`).
     public func askClosed() {
         askingFor = nil
     }
@@ -518,9 +540,9 @@ public final class RemoteState {
     public static let noKeys = "このテレビからは、ボタンの一覧を読めませんでした。"
 
     /// The question before the recorder is switched on for a key, and its button that does it.
-    public static let askTitle = "レコーダーの電源を入れますか？"
-    public static let askMessage = "電源が入ってから、押したボタンを送ります。"
-    public static let confirmLabel = "電源を入れる"
+    static let askTitle = "レコーダーの電源を入れますか？"
+    static let askMessage = "電源が入ってから、押したボタンを送ります。"
+    static let confirmLabel = "電源を入れる"
 
     /// Said when the recorder had not said it was on by the end of the wait after 電源を入れる, or after the power's
     /// button that switched it on.

@@ -655,7 +655,7 @@ final class RemoteStateTests: XCTestCase {
         try press("down", on: remote)
 
         let before = await recorder.heard.count
-        remote.confirmSwitchOn()
+        remote.act(on: try XCTUnwrap(remote.ask))
         XCTAssertFalse(remote.isAsking)
         XCTAssertTrue(remote.holdsKeys)
         XCTAssertTrue(remote.subdued, "the keys held were not subdued")
@@ -690,6 +690,12 @@ final class RemoteStateTests: XCTestCase {
         try await until("the question never went up") { remote.isAsking }
         XCTAssertEqual([RemoteState.askTitle, RemoteState.askMessage, RemoteState.confirmLabel, SheetWords.cancelLabel],
                        ["レコーダーの電源を入れますか？", "電源が入ってから、押したボタンを送ります。", "電源を入れる", "キャンセル"])
+        let value = try XCTUnwrap(remote.asked)
+        XCTAssertEqual(value.title, "レコーダーの電源を入れますか？")
+        XCTAssertEqual(value.message, "電源が入ってから、押したボタンを送ります。")
+        XCTAssertEqual(value.action, .init(label: "電源を入れる", destructive: false, held: false))
+        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.key, "key-HOME")
         remote.askClosed()
         XCTAssertFalse(remote.isAsking)
         expectFalse(await recorder.heard.contains(Self.power), "the recorder was switched on with the question closed")
@@ -698,7 +704,7 @@ final class RemoteStateTests: XCTestCase {
         try press("home", on: remote)
         try await until("the question never went up again") { remote.isAsking }
         await recorder.answerNext(Self.key, with: .fault(880))
-        remote.confirmSwitchOn()
+        remote.act(on: try XCTUnwrap(remote.ask))
         try await until("the recorder never answered") { !remote.holdsKeys }
         XCTAssertEqual(remote.failure, RemoteState.didNotComeOn)
 
@@ -706,10 +712,33 @@ final class RemoteStateTests: XCTestCase {
         try press("home", on: remote)
         try await until("the question never went up a third time") { remote.isAsking }
         await recorder.answerNext(Self.power, with: .fault(501))
-        remote.confirmSwitchOn()
+        remote.act(on: try XCTUnwrap(remote.ask))
         try await until("the recorder never answered") { !remote.holdsKeys }
         XCTAssertNotNil(remote.failure)
         XCTAssertEqual(remote.failure, model.problem(for: .recorder))
+    }
+
+    /// 電源を入れる answered once the question has closed, as SwiftUI runs it, the alert taken down first: the
+    /// recorder is switched on and then sent the key the question was for, which what was up carries.
+    func testTheYesSwitchesTheRecorderOnWhenTheQuestionHasClosedFirst() async throws {
+        let recorder = KeyedRecorder()
+        let model = try await connected(recorder)
+        expectEqual(await model.press(.power), .pressed, "the recorder was not put into standby")
+        let remote = RemoteState(model: model)
+
+        try press("guide", on: remote)
+        try await until("the question never went up") { remote.isAsking }
+        let asked = try XCTUnwrap(remote.ask)
+        remote.askClosed()
+        XCTAssertNil(remote.asked, "the question stayed up once closed")
+        let before = await recorder.heard.count
+        remote.act(on: asked)
+        XCTAssertTrue(remote.holdsKeys, "the keys were not held after 電源を入れる")
+        try await until("the recorder never answered") { !remote.holdsKeys }
+        XCTAssertNil(remote.failure)
+        let heard = await recorder.heard.dropFirst(before).filter { [Self.power, Self.key].contains($0) }
+        XCTAssertEqual(heard, [Self.power, Self.key], "the key went before the recorder was switched on")
+        expectEqual(await recorder.keys, ["POWER", "PROGRAM_LIST"], "the key the question was for was not sent")
     }
 
     /// What the recorder's keys come to: one turned down says why and drops what waited behind it; one that goes
@@ -1268,7 +1297,8 @@ final class RemoteStateTests: XCTestCase {
         try press("recordings", on: remote)
         try await until("the question never went up") { remote.isAsking }
         XCTAssertFalse(remote.holdsKeys)
-        remote.confirmSwitchOn()
+        XCTAssertEqual(remote.asked?.key, "recordings")
+        remote.act(on: try XCTUnwrap(remote.ask))
         XCTAssertTrue(remote.holdsKeys)
         try await until("the recorder never answered") { !remote.holdsKeys }
         XCTAssertNil(remote.failure)

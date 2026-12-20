@@ -2603,11 +2603,7 @@ extension AndroidBridgeTests {
         XCTAssertEqual(shown.power.spoken, power.spoken)
         XCTAssertFalse(keys.contains { $0.id == power.id }, "the power's button was on a page")
 
-        XCTAssertFalse(shown.asking)
-        XCTAssertEqual(shown.askTitle, RemoteState.askTitle)
-        XCTAssertEqual(shown.askMessage, RemoteState.askMessage)
-        XCTAssertEqual(shown.confirmLabel, RemoteState.confirmLabel)
-        XCTAssertEqual(shown.cancelLabel, SheetWords.cancelLabel)
+        XCTAssertFalse(shown.hasAsked)
         let quiet = await until(window.read) { $0.note.isEmpty && !$0.subdued }
         XCTAssertTrue(quiet.progress.isEmpty)
         XCTAssertTrue(quiet.failure.isEmpty)
@@ -2645,19 +2641,24 @@ extension AndroidBridgeTests {
         XCTAssertFalse(standby.holdsKeys, "the keys were held for a recorder in standby")
 
         await window.press("home")
-        _ = await until(window.read, tries: 400) { $0.asking }
+        let asking = await until(window.read, tries: 400) { $0.hasAsked }
+        XCTAssertEqual(asking.asked.title, "レコーダーの電源を入れますか？")
+        XCTAssertEqual(asking.asked.message, "電源が入ってから、押したボタンを送ります。")
+        XCTAssertEqual(asking.asked.action, "電源を入れる")
+        XCTAssertFalse(asking.asked.destructive, "電源を入れる was drawn as a delete")
+        XCTAssertEqual(asking.asked.closing, "キャンセル")
         await window.askClosed()
         let declined = await window.read()
-        XCTAssertFalse(declined.asking)
+        XCTAssertFalse(declined.hasAsked)
         XCTAssertEqual(declined.note, RemoteState.recorderInStandby.asABody, "キャンセル switched the recorder on")
         XCTAssertFalse(declined.subdued)
         await window.press("home")
-        _ = await until(window.read, tries: 400) { $0.asking }
+        _ = await until(window.read, tries: 400) { $0.hasAsked }
 
         await window.confirmSwitchOn()
         await window.askClosed()
         let switching = await window.read()
-        XCTAssertFalse(switching.asking)
+        XCTAssertFalse(switching.hasAsked)
         XCTAssertTrue(switching.holdsKeys, "a close after 電源を入れる undid it")
         XCTAssertTrue(switching.subdued, "the keys held were not subdued")
         let on = await until(window.read, tries: 2400) { !$0.holdsKeys }
@@ -2668,7 +2669,7 @@ extension AndroidBridgeTests {
         await window.press("home")
         try await Task.sleep(for: .milliseconds(500))
         let pressed = await window.read()
-        XCTAssertFalse(pressed.asking, "the recorder was not on after 電源を入れる")
+        XCTAssertFalse(pressed.hasAsked, "the recorder was not on after 電源を入れる")
         XCTAssertTrue(pressed.failure.isEmpty, pressed.failure)
     }
 
