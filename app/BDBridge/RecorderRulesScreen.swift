@@ -49,17 +49,7 @@ struct RecorderRulesScreen: View {
         .task(id: model.connected && !model.offline) { await model.loadRecorderRules() }
         .sheet(isPresented: $adding) { RecorderRuleSheet(model: model) }
         .onChange(of: model.timesForgotten) { state.recordersListsLetGo() }
-        .alert(state.askTitle,
-               isPresented: Binding(get: { state.ask != nil }, set: { if !$0 { state.askClosed() } }),
-               presenting: state.ask) { asked in
-            if let action = state.actionLabel(for: asked) {
-                Button(action.label, role: action.destructive ? .destructive : nil) { state.act(on: asked) }
-                    .disabled(state.holdsTheAction(for: asked))
-            }
-            Button(state.closingLabel(for: asked), role: .cancel) {}
-        } message: { asked in
-            Text(state.message(for: asked))
-        }
+        .asks(state.asked, act: state.act(on:), closed: state.askClosed)
     }
 
     /// Above the conditions, what the list is (`RecorderRulesState.listSays`).

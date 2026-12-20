@@ -79,6 +79,12 @@ final class RecorderRulesStateTests: XCTestCase {
         XCTAssertEqual(state.actionLabel(for: asked)?.destructive, true)
         XCTAssertEqual(state.closingLabel(for: asked), "キャンセル")
         XCTAssertFalse(state.holdsTheAction(for: asked))
+        let value = try XCTUnwrap(state.asked)
+        XCTAssertEqual(value.title, state.askTitle)
+        XCTAssertEqual(value.message, state.message(for: asked))
+        XCTAssertEqual(value.action, .init(label: "削除する", destructive: true, held: false))
+        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.key, "confirm-\(rule.id)")
 
         try press(state, acting: false)
         XCTAssertEqual(shown(state), "nothing")
@@ -104,6 +110,11 @@ final class RecorderRulesStateTests: XCTestCase {
         let asked = try XCTUnwrap(state.ask)
         XCTAssertNil(state.actionLabel(for: asked))
         XCTAssertEqual(state.closingLabel(for: asked), "OK")
+        let report = try XCTUnwrap(state.asked)
+        XCTAssertEqual(report.title, "エラー")
+        XCTAssertEqual(report.message, state.message(for: asked))
+        XCTAssertNil(report.action, "a report was given a button that does something")
+        XCTAssertEqual(report.closing, "OK")
         state.delete(rule)
         XCTAssertEqual(shown(state), "failed", "a question went over the failure")
         state.askClosed()
@@ -111,6 +122,27 @@ final class RecorderRulesStateTests: XCTestCase {
         state.delete(rule)
         state.recordersListsLetGo()
         XCTAssertEqual(shown(state), "nothing", "the recorder's lists went and its condition stayed picked")
+    }
+
+    /// 削除する under the question is held while the recorder works -- a read of its recordings, held at the
+    /// recorder -- as the question up says, and free again once the read is over.
+    func testTheDeleteUnderTheQuestionIsHeldWhileTheRecorderWorks() async throws {
+        let (_, recorder, model) = try await withConditions()
+        addTeardownBlock { await recorder.letGo() }
+        let rule = try XCTUnwrap(model.recorderRules.first)
+        let state = RecorderRulesState(model: model)
+        state.delete(rule)
+
+        await recorder.hold(only: "X_GetTitleList")
+        let reading = Task { await model.loadTitles(force: true) }
+        try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
+        let asked = try XCTUnwrap(state.ask)
+        XCTAssertTrue(state.holdsTheAction(for: asked))
+        XCTAssertEqual(state.asked?.action, .init(label: "削除する", destructive: true, held: true))
+        await recorder.letGo()
+        await reading.value
+        try await until("the recorder was still busy after its read") { !model.isBusy(for: .recorder) }
+        XCTAssertEqual(state.asked?.action?.held, false, "削除する stayed held once the recorder was done")
     }
 
     /// The form starts at the mode the settings hold; it says why it cannot be sent in place of the hint, and holds

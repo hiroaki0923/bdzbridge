@@ -63,6 +63,12 @@ final class ReservationsStateTests: XCTestCase {
         XCTAssertEqual(state.actionLabel(for: asked)?.label, "削除する")
         XCTAssertEqual(state.actionLabel(for: asked)?.destructive, true)
         XCTAssertEqual(state.closingLabel(for: asked), "キャンセル")
+        let value = try XCTUnwrap(state.asked)
+        XCTAssertEqual(value.title, state.askTitle)
+        XCTAssertEqual(value.message, state.message(for: asked))
+        XCTAssertEqual(value.action, .init(label: "削除する", destructive: true, held: false))
+        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.key, "confirm-\(row.listKey)")
 
         try press(state, acting: false)
         XCTAssertEqual(shown(state), "nothing")
@@ -171,6 +177,11 @@ final class ReservationsStateTests: XCTestCase {
         XCTAssertEqual(state.message(for: asked), Said.madeBeforeItsDelete(made.request.title).asABody)
         XCTAssertNil(state.actionLabel(for: asked))
         XCTAssertEqual(state.closingLabel(for: asked), "OK")
+        let report = try XCTUnwrap(state.asked)
+        XCTAssertEqual(report.title, "送信待ちの予約")
+        XCTAssertEqual(report.message, state.message(for: asked))
+        XCTAssertNil(report.action, "a report was given a button that does something")
+        XCTAssertEqual(report.closing, "OK")
 
         // What a sending came to wins over a question put up since, of a reservation or of a waiting row.
         state.delete(reserved)

@@ -119,6 +119,13 @@ final class GroupSheetTests: XCTestCase {
         XCTAssertTrue(sheet.message(for: asked, chosen: chosen).hasPrefix("合計 "))
         XCTAssertTrue(sheet.message(for: asked, chosen: chosen).contains("保護された録画と録画中のものは削除されません。"))
         XCTAssertFalse(sheet.holdsTheAction(for: asked, chosen: chosen))
+        let value = try XCTUnwrap(sheet.asked(among: sheet.members, chosen: chosen))
+        XCTAssertEqual(value.title, "選択した \(asATextShowsIt(chosen.count)) 件を削除しますか？")
+        XCTAssertEqual(value.message, sheet.message(for: asked, chosen: chosen))
+        XCTAssertEqual(value.action, .init(label: "\(asATextShowsIt(chosen.count)) 件を削除する", destructive: true,
+                                           held: false))
+        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.key, "bulk-" + chosen.map(\.listKey).joined(separator: ","))
 
         try press(sheet, acting: false)
         XCTAssertEqual(shown(sheet), "nothing")
@@ -157,6 +164,7 @@ final class GroupSheetTests: XCTestCase {
         sheet.deleteChosen()
         let asked = try XCTUnwrap(sheet.ask(among: members))
         XCTAssertTrue(sheet.holdsTheAction(for: asked, chosen: chosen))
+        XCTAssertEqual(sheet.asked(among: members, chosen: chosen)?.action?.held, true)
         sheet.act(on: asked, chosen: chosen)
         sheet.askClosed()
         XCTAssertTrue(sheet.selecting, "a press that started nothing ended the selection")
@@ -194,6 +202,11 @@ final class GroupSheetTests: XCTestCase {
         try await until("the delete never came back") { !sheet.requestOut }
         XCTAssertEqual(shown(sheet), "failed")
         XCTAssertEqual(sheet.askTitle(sheet.ask(among: members), chosen: []), "エラー")
+        let report = try XCTUnwrap(sheet.asked(among: members, chosen: []))
+        XCTAssertEqual(report.title, "エラー")
+        XCTAssertEqual(report.message, sheet.message(for: report.subject, chosen: []))
+        XCTAssertNil(report.action, "a report was given a button that does something")
+        XCTAssertEqual(report.closing, "OK")
         sheet.toggleSelecting()
         sheet.toggle(title)
         sheet.deleteChosen()

@@ -135,17 +135,7 @@ struct RecordingsScreen: View {
             // the other device's stays picked.
             .onChange(of: model.timesForgotten) { state.recordersListsLetGo() }
             .onChange(of: model.tvTimesForgotten) { state.televisionsListsLetGo() }
-            .alert(state.askTitle,
-                   isPresented: Binding(get: { state.ask != nil }, set: { if !$0 { state.askClosed() } }),
-                   presenting: state.ask) { asked in
-                if let action = state.actionLabel(for: asked) {
-                    Button(action.label, role: action.destructive ? .destructive : nil) { state.act(on: asked) }
-                        .disabled(state.holdsTheAction(for: asked))
-                }
-                Button(state.closingLabel(for: asked), role: .cancel) {}
-            } message: { asked in
-                Text(state.message(for: asked))
-            }
+            .asks(state.asked, act: state.act(on:), closed: state.askClosed)
         }
         .welcomesHere($welcoming, model: model)
     }
@@ -374,7 +364,7 @@ struct GroupSheet: View {
         // this programme's out of them, and every tick in the selection draws the sheet again.
         let members = sheet.members
         let chosen = sheet.chosen(among: members)
-        let asked = sheet.ask(among: members)
+        let asked = sheet.asked(among: members, chosen: chosen)
         NavigationStack {
             VStack(spacing: 0) {
                 JobBarView()
@@ -404,19 +394,7 @@ struct GroupSheet: View {
             .safeAreaInset(edge: .bottom) { if sheet.offersActions(on: chosen) { actions(chosen) } }
             .sheet(item: $opened) { TitleSheet(title: $0, model: model) }
             .closesWithItsRecorder()
-            .alert(sheet.askTitle(asked, chosen: chosen),
-                   isPresented: Binding(get: { asked != nil }, set: { if !$0 { sheet.askClosed() } }),
-                   presenting: asked) { asked in
-                if let action = sheet.actionLabel(for: asked, chosen: chosen) {
-                    Button(action.label, role: action.destructive ? .destructive : nil) {
-                        sheet.act(on: asked, chosen: chosen)
-                    }
-                    .disabled(sheet.holdsTheAction(for: asked, chosen: chosen))
-                }
-                Button(sheet.closingLabel(for: asked), role: .cancel) {}
-            } message: { asked in
-                Text(sheet.message(for: asked, chosen: chosen))
-            }
+            .asks(asked, act: { sheet.act(on: $0, chosen: chosen) }, closed: sheet.askClosed)
         }
     }
 

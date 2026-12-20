@@ -146,16 +146,7 @@ private struct ProgramDetails: View {
         .onChange(of: model.usbDisk) { sheet.usbDiskChanged() }
         .onChange(of: model.tvTimesForgotten) { sheet.televisionsListsLetGo() }
         .onChange(of: model.timesAttached) { sheet.recorderAttached() }
-        .alert(sheet.askTitle, isPresented: Binding(get: { sheet.ask != nil },
-                                                    set: { if !$0 { sheet.askClosed() } }),
-               presenting: sheet.ask) { asked in
-            if let action = sheet.actionLabel(for: asked) {
-                Button(action.label, role: action.destructive ? .destructive : nil) { sheet.act(on: asked) }
-            }
-            Button(sheet.closingLabel(for: asked), role: .cancel) { sheet.close(asked) }
-        } message: { asked in
-            Text(sheet.message(for: asked))
-        }
+        .asks(sheet.asked, act: sheet.act(on:), close: sheet.close(_:), closed: sheet.askClosed)
     }
 
     /// 録画予約 as the model offers it (`ProgramSheetState.NewReservation`), for the one device it goes to: the

@@ -113,6 +113,12 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertTrue(message.hasPrefix("\(Format.dateTime.string(from: program.start)) \(program.serviceName)\n"),
                       message)
         XCTAssertTrue(message.hasSuffix(RecorderDriver.confirming(away: false)), message)
+        let value = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(value.title, "この番組を録画予約しますか？")
+        XCTAssertEqual(value.message, message)
+        XCTAssertEqual(value.action, .init(label: "予約する", destructive: false, held: false))
+        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.key, String(describing: asked))
 
         try press(sheet, acting: false)
         XCTAssertEqual(shown(sheet), "nothing")
@@ -514,6 +520,11 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(sheet.actionLabel(for: asked)?.label, ProgramSheetState.switchOnLabel)
         XCTAssertEqual(sheet.actionLabel(for: asked)?.destructive, false)
         XCTAssertEqual(sheet.closingLabel(for: asked), SheetWords.cancelLabel)
+        let value = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(value.title, ProgramSheetState.switchOnQuestion)
+        XCTAssertEqual(value.message, "")
+        XCTAssertEqual(value.action, .init(label: ProgramSheetState.switchOnLabel, destructive: false, held: false))
+        XCTAssertEqual(value.closing, "キャンセル")
         expectEqual(Array(await sentToSwitch(television).dropFirst(before)), ["getPowerStatus"])
 
         try press(sheet, acting: false)
@@ -550,6 +561,11 @@ final class ProgramSheetTests: XCTestCase {
         let asked = try XCTUnwrap(sheet.ask)
         XCTAssertEqual(sheet.message(for: asked), TVDriver.stationNotListed.asABody)
         XCTAssertEqual(sheet.closingLabel(for: asked), SheetWords.okLabel)
+        let report = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(report.title, "エラー")
+        XCTAssertEqual(report.message, TVDriver.stationNotListed.asABody)
+        XCTAssertNil(report.action, "a report was given a button that does something")
+        XCTAssertEqual(report.closing, "OK")
         expectFalse(await television.calls.contains { $0.hasPrefix("setPlayContent") }, "sent all the same")
         try press(sheet, acting: false)
 

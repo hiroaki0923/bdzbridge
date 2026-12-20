@@ -83,26 +83,44 @@ public final class RecorderRulesState {
         return nil
     }
 
-    public var askTitle: String {
+    /// The question or the answer up, as the screens draw it.
+    public var asked: AppModel.Asked<Ask>? {
+        ask.map { asked in
+            AppModel.Asked(asked, key: Self.key(asked), title: askTitle, message: message(for: asked),
+                           action: actionLabel(for: asked), held: holdsTheAction(for: asked),
+                           closing: closingLabel(for: asked))
+        }
+    }
+
+    /// What tells one question or answer from another, for a press that comes back with it: the condition it is
+    /// about, or what it says.
+    static func key(_ asked: Ask) -> String {
+        switch asked {
+        case .confirm(let rule): "confirm-\(rule.id)"
+        case .failed(let said): "failed-\(said)"
+        }
+    }
+
+    var askTitle: String {
         if case .failed = ask { return Self.failureTitle }
         return "この条件を削除しますか？"
     }
 
-    public func message(for asked: Ask) -> String {
+    func message(for asked: Ask) -> String {
         switch asked {
         case .confirm(let rule): "「\(rule.name)」をレコーダーから削除します。本体で設定した対象チャンネルの指定も削除されます。"
         case .failed(let text): text.asABody
         }
     }
 
-    public func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
+    func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
         switch asked {
         case .confirm: (SheetWords.confirmDeleteLabel, true)
         case .failed: nil
         }
     }
 
-    public func closingLabel(for asked: Ask) -> String {
+    func closingLabel(for asked: Ask) -> String {
         switch asked {
         case .confirm: SheetWords.cancelLabel
         case .failed: SheetWords.okLabel
@@ -110,7 +128,7 @@ public final class RecorderRulesState {
     }
 
     /// 削除する is held while the recorder works.
-    public func holdsTheAction(for asked: Ask) -> Bool {
+    func holdsTheAction(for asked: Ask) -> Bool {
         switch asked {
         case .confirm: model.isBusy(for: .recorder)
         case .failed: false

@@ -57,6 +57,16 @@ public struct Asked: Sendable {
     public var closing: String
 }
 
+extension Asked {
+    /// The model's question or report (`AppModel.Asked`) as Kotlin reads it: the empty value where none is up, and
+    /// `action` empty where there is only the closing button.
+    init<Subject>(_ asked: AppModel.Asked<Subject>?) {
+        self.init(key: asked?.key ?? "", title: asked?.title ?? "", message: asked?.message ?? "",
+                  action: asked?.action?.label ?? "", destructive: asked?.action?.destructive ?? false,
+                  closing: asked?.closing ?? "")
+    }
+}
+
 /// A device's reservation of the programme, as the programme's sheet shows it.
 public struct HeldReservation: Sendable {
     public var heading: String
@@ -485,12 +495,12 @@ public final class ProgrammeSheetWindow: Sendable {
     }
 
     /// The button of the question or answer shown with `key` that does something, in the words the model gives it
-    /// (`actionLabel(for:)`): 予約する, 削除する, それでも予約, or 電源を入れる under the question before a television in
+    /// (`asked`): 予約する, 削除する, それでも予約, or 電源を入れる under the question before a television in
     /// standby is switched on to watch, which switches it on and then to the station.
     public func act(_ key: String) async {
         await MainActor.run {
-            guard let asked = sheet.ask, Self.key(asked) == key else { return }
-            sheet.act(on: asked)
+            guard let asked = sheet.asked, asked.key == key, !(asked.action?.held ?? false) else { return }
+            sheet.act(on: asked.subject)
             sheet.askClosed()
         }
     }
@@ -498,14 +508,11 @@ public final class ProgrammeSheetWindow: Sendable {
     /// The button of the question or answer shown with `key` that closes it.
     public func closeAsked(_ key: String) async {
         await MainActor.run {
-            guard let asked = sheet.ask, Self.key(asked) == key else { return }
-            sheet.close(asked)
+            guard let asked = sheet.asked, asked.key == key else { return }
+            sheet.close(asked.subject)
             sheet.askClosed()
         }
     }
-
-    /// What tells one question or answer from another: all of it, as it is described.
-    static func key(_ asked: ProgramSheetState.Ask) -> String { String(describing: asked) }
 
     @MainActor
     private static func screen(_ sheet: ProgramSheetState, _ model: AppModel) -> ProgrammeSheetScreen {
@@ -531,12 +538,7 @@ public final class ProgrammeSheetWindow: Sendable {
         let televisions = sheet.televisions.map { said(sheet.heldRow($0)) }
         let offer = sheet.newReservation
         let clash = sheet.clashRow
-        let asked = sheet.ask.map { asked in
-            let action = sheet.actionLabel(for: asked)
-            return Asked(key: Self.key(asked), title: sheet.askTitle, message: sheet.message(for: asked),
-                         action: action?.label ?? "",
-                         destructive: action?.destructive ?? false, closing: sheet.closingLabel(for: asked))
-        }
+        let asked = sheet.asked
         return ProgrammeSheetScreen(
             watchLabel: ProgramSheetState.watchLabel,
             reserveToWatchLabel: ProgramSheetState.reserveToWatchLabel,
@@ -575,8 +577,7 @@ public final class ProgrammeSheetWindow: Sendable {
             conflictsLine: clash?.line ?? "", clashes: clash?.clashes ?? false, conflicts: clash?.others ?? [],
             reserveHeld: offer?.held ?? sheet.holdsReservingOnTheRecorder,
             problem: model.problem(for: .recorder)?.asABody ?? "",
-            hasAsked: asked != nil,
-            asked: asked ?? Asked(key: "", title: "", message: "", action: "", destructive: false, closing: ""),
+            hasAsked: asked != nil, asked: Asked(asked),
             done: sheet.done)
     }
 }
