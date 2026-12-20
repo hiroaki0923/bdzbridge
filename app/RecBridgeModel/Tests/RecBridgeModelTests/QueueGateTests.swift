@@ -1045,8 +1045,10 @@ final class QueueGateTests: XCTestCase {
         await recorder.hold()
         await model.start()
         let written = [Said.heldForAnotherRecorder, Said.heldForAnotherRecorder, "受信できないチャンネルです"]
+        var picked: [GuideProgramRow] = []
         for (skipping, reason) in written.enumerated() {
-            try await store.queue(waiting(for: aProgramme(model, skipping: skipping), problem: reason))
+            picked.append(try await aProgramme(model, skipping: skipping))
+            try await store.queue(waiting(for: picked[skipping], problem: reason))
         }
         await recorder.letGo()
         try await untilConnected(model)
@@ -1066,9 +1068,13 @@ final class QueueGateTests: XCTestCase {
         XCTAssertEqual(model.flushReport, Said.heldBack(3))
         expectEqual(await recorder.asked(Kind.create), 0, "what waited for the first recorder went to the second")
 
-        let first = try XCTUnwrap(model.pending.first)
-        await model.resend(first)
-        XCTAssertEqual(model.flushReport, Said.heldBack(2) + "。" + Said.sent(first.request.title))
+        // One the recorder in play holds no reservation of: one it holds it finds there and does not make. Picked
+        // before any list was read, one of the three can be, and at some hours all three begin at the same moment
+        // and come out of the queue in no set order.
+        let free = try XCTUnwrap(picked.first { model.reservation(for: $0) == nil }, "every one picked is reserved")
+        let again = try XCTUnwrap(model.pending(for: free))
+        await model.resend(again)
+        XCTAssertEqual(model.flushReport, Said.heldBack(2) + "。" + Said.sent(again.request.title))
         expectEqual(await recorder.asked(Kind.create), 1, "the one asked for again did not go to the recorder in play")
         XCTAssertEqual(model.pending.count, 2)
     }

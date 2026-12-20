@@ -209,7 +209,11 @@ extension WhichRecorderTests {
         // the one the app has just turned away from: there is nobody to ask, and it waits with the rest.
         writer.letGo()
         XCTAssertTrue(model.offline, "the recorder turned away from is still there to be asked")
-        let program = try await aProgramme(model, skipping: 1)
+        // Another than the one waiting, and not by `skipping` alone: that one was picked with the first recorder's
+        // list read, whose reservations are left out, and the list has gone with it, so the count can come to it.
+        let queued = try await store(bench).pendingReservations().map(\.request.eventID)
+        var program = try await aProgramme(model)
+        if queued.contains(program.eventID) { program = try await aProgramme(model, skipping: 1) }
         expectTrue(await reserveOnTheRecorder(model, program, quality: "DR", repeating: "none"),
                    model.problem(for: .recorder) ?? "no reason given")
         expectEqual(await second.asked("X_CreateRecordSchedule"), 0,

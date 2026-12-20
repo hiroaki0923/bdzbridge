@@ -1226,18 +1226,22 @@ extension XCTestCase {
                                                  cookieMaxAge: 1_209_600))
     }
 
-    /// A programme from the cached guide that starts an hour or more from now: the first, or the one after
-    /// as many as `skipping`.
+    /// A programme from the cached guide that starts an hour or more from now and that the model knows no
+    /// reservation of: the first, or the one after as many as `skipping`. Which programmes the demo's devices hold
+    /// goes by the clock, so a model that has read a recorder's or a television's list is never handed one of
+    /// theirs; a model that has read none knows of none. What waits is not left out: tests queue rows of their
+    /// picks and then ask again with `skipping`, which counts them.
     @MainActor
     func aProgramme(_ model: AppModel, skipping: Int = 0) async throws -> GuideProgramRow {
         let later = Date().addingTimeInterval(3600)
-        let found = await model.search("サンプル").hits.filter { $0.program.start > later }.dropFirst(skipping).first
-        return try XCTUnwrap(found?.program, "the cached guide had nothing more an hour or more ahead")
+        let found = await model.search("サンプル").hits.map(\.program)
+            .filter { $0.start > later && model.reservation(for: $0) == nil }.dropFirst(skipping).first
+        return try XCTUnwrap(found, "the cached guide had nothing more an hour or more ahead that is not reserved")
     }
 
     /// `count` programmes of the cached guide, an hour or more ahead, that the recorder holds no reservation of
-    /// and none waits for: for a test that looks at whether one was made. (`aProgramme` can hand back one the demo
-    /// has reserved already.)
+    /// and none waits for: for a test that looks at whether one was made. (`aProgramme` leaves out what the model
+    /// knows to be reserved, but not what waits.)
     @MainActor
     func programmesNotReserved(_ model: AppModel, _ count: Int) async throws -> [GuideProgramRow] {
         let later = Date().addingTimeInterval(3600)
