@@ -178,7 +178,7 @@ struct RecorderRuleSheet: View {
                             Text(Codes.qualityLabel[code] ?? code).tag(code)
                         }
                     }
-                    NewDiskRow(chosen: $sheet.chosenDisk)
+                    DiskRowView(row: model.newDiskRow(chosen: sheet.chosenDisk)) { sheet.chosenDisk = $0 }
                 } header: {
                     Text(RecorderRuleSheetState.narrowingHeading)
                 } footer: {

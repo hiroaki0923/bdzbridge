@@ -68,6 +68,9 @@ final class USBDiskChoiceTests: XCTestCase {
         let (bench, recorder, model) = try await connectedHome()
         XCTAssertNil(model.usbDisk)
         XCTAssertEqual(model.diskChoices, [])
+        XCTAssertEqual(model.newDiskRow(chosen: nil),
+                       AppModel.DiskRow(choices: [], picked: RecorderDisk.internalID, alone: nil),
+                       "a home with no USB disk was said a disk")
         XCTAssertFalse(model.reservations.isEmpty)
         for reservation in model.reservations {
             XCTAssertEqual(model.diskChoices(for: reservation), [], reservation.title)
@@ -113,6 +116,14 @@ final class USBDiskChoiceTests: XCTestCase {
         let onTheSlot = try XCTUnwrap(model.reservation(for: program))
         XCTAssertEqual(model.diskShown(onTheSlot), "録画用ディスク")
         XCTAssertEqual(model.diskChoices(for: onTheSlot), [RecorderDisk.internalDisk, unplugged])
+
+        // Its sheet's 録画先 is a picker over the two, standing on the disk it is on, and moved by a pick.
+        let sheet = ReservationSheetState(reservation: onTheSlot, model: model)
+        XCTAssertEqual(sheet.diskRow, AppModel.DiskRow(
+            choices: [.init(destination: "HDD", label: "HDD"), .init(destination: "USBHDD", label: "録画用ディスク")],
+            picked: "USBHDD", alone: nil))
+        sheet.pick(disk: RecorderDisk.internalID)
+        XCTAssertEqual(sheet.diskRow.picked, RecorderDisk.internalID, "the pick was not shown")
     }
 
     /// The clashes asked for while the sheet shows the USB disk are the ones on it: the clash check carries the
@@ -1829,6 +1840,37 @@ final class USBDiskChoiceTests: XCTestCase {
         try await until("the disk was not let go") { model.usbDisk == nil }
         XCTAssertEqual(model.diskOffered("USBHDD"), "HDD", "a disk let go of was still shown")
         XCTAssertEqual(model.diskOffered(nil), "HDD", "nothing picked, the disk let go of")
+    }
+
+    /// 録画先 on a sheet that makes something new, while a USB disk that takes recordings is known: a picker over the
+    /// internal disk and that disk, each by its name, standing on the internal disk until the USB disk is picked,
+    /// and no value beside it, whatever was picked.
+    func testANewDiskRowOffersTheDisksWhileAUSBDiskTakesRecordings() async throws {
+        let (_, _, model) = try await connected()
+        let usb = try XCTUnwrap(model.usbDisk)
+        let row = model.newDiskRow(chosen: nil)
+        XCTAssertEqual(row.choices.map(\.destination), [RecorderDisk.internalID, usb.destination])
+        XCTAssertEqual(row.choices.map(\.label),
+                       model.diskChoices.map { RecorderDisk.label($0.destination, named: $0.name) })
+        XCTAssertEqual(row.choices.map(\.label), ["HDD", "録画用ディスク"])
+        XCTAssertEqual(row.picked, RecorderDisk.internalID, "nothing picked")
+        XCTAssertNil(row.alone, "a value was said beside the picker")
+
+        let picked = model.newDiskRow(chosen: usb.destination)
+        XCTAssertEqual(picked.picked, usb.destination, "the disk picked was not shown")
+        XCTAssertNil(picked.alone, "a value was said beside the picker")
+    }
+
+    /// Once the USB disk has been let go of, 録画先 is no picker: the disk the reader had picked is named as a value,
+    /// as it is known now, and the row stands on the internal disk; with nothing picked, nothing is said.
+    func testANewDiskRowNamesTheDiskPickedOnceItIsNoLongerOffered() async throws {
+        let (_, _, model) = try await connectedWithTheDiskGone()
+        let picked = model.newDiskRow(chosen: USBDiskTests.disk.destination)
+        XCTAssertEqual(picked.choices, [], "a disk let go of was still offered")
+        XCTAssertEqual(picked.alone, model.diskLabel(USBDiskTests.disk.destination))
+        XCTAssertEqual(picked.alone, "USBHDD", "the disk let go of was not named by the slot's id")
+        XCTAssertEqual(picked.picked, RecorderDisk.internalID)
+        XCTAssertNil(model.newDiskRow(chosen: nil).alone, "a disk was named with none picked")
     }
 
     /// A move to a disk let go of is refused, and said by what the reservation's sheet has left to offer. One on

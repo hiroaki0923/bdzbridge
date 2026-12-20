@@ -417,16 +417,20 @@ final class ProgramSheetTests: XCTestCase {
         let sheet = ProgramSheetState(program: program, model: model)
         await sheet.opened()
         XCTAssertTrue(sheet.offersWatching)
+        XCTAssertEqual(sheet.watchingPlace, .watch)
         XCTAssertFalse(sheet.holdsWatching)
         let ahead = try await onTheAir(model, begun: -3600), over = try await onTheAir(model, begun: 3600)
         XCTAssertFalse(ProgramSheetState(program: ahead, model: model).offersWatching, "offered before it began")
         XCTAssertFalse(ProgramSheetState(program: over, model: model).offersWatching, "offered once it was over")
+        XCTAssertNil(ProgramSheetState(program: over, model: model).watchingPlace, "something stood there once over")
         expectEqual(await sentToSwitch(television), before, "the television was sent something as the sheet opened")
 
         let (_, alone) = try await connected()
         let onTheRecorders = try await onTheAir(alone)
         XCTAssertFalse(ProgramSheetState(program: onTheRecorders, model: alone).offersWatching,
                        "offered with no television")
+        XCTAssertNil(ProgramSheetState(program: onTheRecorders, model: alone).watchingPlace,
+                     "something stood there with no television")
 
         let bench = try aBench()
         try await bench.cacheAGuide()
@@ -559,6 +563,7 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertFalse(sheet.offersWatching)
         XCTAssertNil(sheet.viewing)
         XCTAssertNil(sheet.viewingWaiting)
+        XCTAssertEqual(sheet.watchingPlace, .reserveToWatch)
         XCTAssertFalse(sheet.holdsWatching)
         let watching = ProgramSheetState(program: onAir, model: model)
         XCTAssertTrue(watching.offersWatching)
@@ -616,6 +621,7 @@ final class ProgramSheetTests: XCTestCase {
         let held = try XCTUnwrap(again.viewing)
         XCTAssertEqual(held.kind, .viewing)
         XCTAssertFalse(again.offersAViewingReservation)
+        XCTAssertEqual(again.watchingPlace, .viewingHeld(held))
         XCTAssertNil(again.televisions, "the viewing reservation was taken for the television's recording")
         XCTAssertTrue(model.destinations(for: program).contains(.tv), "a viewing reservation took the television away")
 
@@ -644,6 +650,7 @@ final class ProgramSheetTests: XCTestCase {
         let sheet = ProgramSheetState(program: program, model: model)
         XCTAssertEqual(sheet.viewingWaiting, row)
         XCTAssertFalse(sheet.offersAViewingReservation)
+        XCTAssertEqual(sheet.watchingPlace, .viewingWaiting(row))
         XCTAssertNil(sheet.waiting(on: .tv), "the viewing reservation was taken for the television's recording")
         XCTAssertEqual(ProgramSheetState.viewingWaitingLine, "視聴予約は送信待ちです")
         XCTAssertEqual(GuideMark(reservation: model.reservation(for: program), pending: model.pending(for: program)),
@@ -662,6 +669,30 @@ final class ProgramSheetTests: XCTestCase {
         try await until("the waiting row was never deleted") { sheet.done }
         XCTAssertNil(model.viewingWaiting(for: program))
         XCTAssertEqual(model.pending(for: program, on: .tv)?.id, recording.id)
+    }
+
+    /// A viewing reservation the television holds and one waiting on this phone for the same programme -- one the
+    /// television refused, which no sending takes up on its own -- stand in one place, and it is the one held's.
+    func testTheViewingReservationHeldStandsInThePlaceBeforeOneThatWaits() async throws {
+        let (_, _, model) = try await atHomeWithTheTelevision()
+        let program = try await onTheAir(model, begun: -3600)
+        let sheet = ProgramSheetState(program: program, model: model)
+        sheet.reserveToWatch()
+        try press(sheet, acting: true)
+        try await until("the viewing reservation never came back") { sheet.done }
+        let held = try XCTUnwrap(model.viewing(for: program), "the television did not hold it")
+
+        let request = try XCTUnwrap(ReservationRequest(program: program, quality: TVDriver.recordsIn,
+                                                       repeating: "none"))
+        try await XCTUnwrap(model.store).queue(PendingReservation(
+            request: request, serviceName: program.serviceName, problem: "断られました", target: .tv, kind: .viewing))
+        await model.loadPending()
+        let row = try XCTUnwrap(model.viewingWaiting(for: program), "the viewing reservation did not wait")
+
+        let both = ProgramSheetState(program: program, model: model)
+        XCTAssertEqual(both.viewing, held)
+        XCTAssertEqual(both.viewingWaiting, row)
+        XCTAssertEqual(both.watchingPlace, .viewingHeld(held), "the one waiting stood before the one held")
     }
 
     /// The words of the viewing reservation on the programme's sheet, byte for byte.

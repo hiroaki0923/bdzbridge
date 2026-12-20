@@ -351,25 +351,20 @@ struct WakingSection: View {
     }
 }
 
-/// 録画先 on a sheet that makes something new on the recorder: which of its disks it records to, as a picker
-/// while a USB disk that takes recordings is known (`AppModel.diskChoices`), starting on the internal disk. Once
-/// the picker has gone, the disk the reader picked, as a value: one let go of since is still named, and refused
-/// when it is sent rather than swapped for another. Nothing in a home with no USB disk, where nothing is picked.
-struct NewDiskRow: View {
-    @Environment(AppModel.self) private var model
-    /// What the reader picked, kept as picked; nil until they pick.
-    @Binding var chosen: String?
+/// 録画先 as the model says it (`AppModel.DiskRow`): a picker while there is a disk to choose, and otherwise the
+/// disk as a value, or nothing, as in a home with no USB disk. A new reservation's and a keyword condition's row is
+/// the model's `newDiskRow(chosen:)`, a reservation's its sheet's `diskRow`; what a pick does is the sheet's own.
+struct DiskRowView: View {
+    let row: AppModel.DiskRow
+    let pick: (String) -> Void
 
     var body: some View {
-        let offered = model.diskChoices
-        if !offered.isEmpty {
-            Picker(SheetWords.disk, selection: Binding(get: { model.diskOffered(chosen) }, set: { chosen = $0 })) {
-                ForEach(offered, id: \.destination) { choice in
-                    Text(RecorderDisk.label(choice.destination, named: choice.name)).tag(choice.destination)
-                }
+        if !row.choices.isEmpty {
+            Picker(SheetWords.disk, selection: Binding(get: { row.picked }, set: { pick($0) })) {
+                ForEach(row.choices, id: \.destination) { Text($0.label).tag($0.destination) }
             }
-        } else if let chosen {
-            LabeledContent(SheetWords.disk, value: model.diskLabel(chosen))
+        } else if let alone = row.alone {
+            LabeledContent(SheetWords.disk, value: alone)
         }
     }
 }

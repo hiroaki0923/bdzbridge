@@ -110,6 +110,12 @@ public final class ReservationSheetState {
     /// longer offered, or its own when that is off the internal disk. Nil in a home with no USB disk.
     public var diskShown: String? { movedTo.map(model.diskLabel) ?? model.diskShown(reservation) }
 
+    /// 録画先: a picker while there is a disk to move it to, and otherwise its disk as a value.
+    public var diskRow: AppModel.DiskRow {
+        let choices = diskChoices.map(AppModel.DiskRow.Choice.init)
+        return AppModel.DiskRow(choices: choices, picked: disk, alone: choices.isEmpty ? diskShown : nil)
+    }
+
     /// The button that sends the change, to the device that holds the row.
     public var changeLabel: String { "変更を\(reservation.device.label)に送る" }
 

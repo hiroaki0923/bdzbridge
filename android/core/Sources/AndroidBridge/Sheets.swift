@@ -298,6 +298,25 @@ private func labelled(_ codes: [String], _ label: (String) -> String) -> [Labell
     codes.map { Labelled(code: $0, label: label($0)) }
 }
 
+/// 録画先's picker as the model says it (`AppModel.DiskRow`), for the sheets and the keyword condition's form.
+func labelled(_ row: AppModel.DiskRow) -> [Labelled] {
+    row.choices.map { Labelled(code: $0.destination, label: $0.label) }
+}
+
+/// A section of the programme's sheet as the model says it (`ProgramSheetState.HeldRow`, `WaitingRow`), with `""`
+/// for what it does not say.
+private func said(_ row: ProgramSheetState.HeldRow) -> HeldReservation {
+    HeldReservation(heading: row.heading, quality: row.quality ?? "", repeating: row.repeating, disk: row.disk ?? "",
+                    recording: row.recording, offersChanging: row.offersChanging, changeHeld: row.changingHeld,
+                    deleteHeld: row.deletingHeld, problem: row.problem ?? "")
+}
+
+private func said(_ row: ProgramSheetState.WaitingRow) -> WaitingReservation {
+    WaitingReservation(heading: row.heading, quality: row.quality ?? "", repeating: row.repeating ?? "",
+                       disk: row.disk ?? "", problem: row.refusal ?? "", notYet: row.notYet,
+                       sendAgainHeld: row.sendingAgainHeld, deleteHeld: row.deletingHeld)
+}
+
 /// The line at the sheet's top, as the model says it (`AppModel.wakingLine`); empty when it says none.
 @MainActor
 private func waking(_ model: AppModel) -> String {
@@ -383,22 +402,21 @@ public final class ProgrammeSheetWindow: Sendable {
     /// 予約を削除, for the reservation the device (`recorder` or `tv`) holds of the programme.
     public func delete(_ code: String) async {
         await MainActor.run {
-            guard !sheet.holdsTheSheet, sheet.ask == nil else { return }
-            if code == "tv", let reservation = sheet.televisions, !sheet.holdsDeletingTheTelevisions {
-                sheet.delete(reservation)
-            } else if code == "recorder", let reservation = sheet.reservation, !sheet.holdsTheRecordersButtons {
-                sheet.delete(reservation)
-            }
+            guard !sheet.holdsTheSheet, sheet.ask == nil,
+                  let reservation = code == "tv" ? sheet.televisions : code == "recorder" ? sheet.reservation : nil,
+                  !sheet.heldRow(reservation).deletingHeld else { return }
+            sheet.delete(reservation)
         }
     }
 
     /// 予約を変更する: the reservation's own sheet, for the reservation the device holds of the programme.
     public func change(_ code: String) async -> ReservationSheetWindow? {
         await MainActor.run {
-            guard !sheet.holdsTheSheet,
-                  let reservation = code == "tv" ? sheet.televisions : sheet.reservation,
-                  sheet.offersChanging(reservation),
-                  !(code == "tv" ? sheet.holdsChangingTheTelevisions : sheet.holdsTheRecordersButtons) else { return nil }
+            guard !sheet.holdsTheSheet, let reservation = code == "tv" ? sheet.televisions : sheet.reservation else {
+                return nil
+            }
+            let row = sheet.heldRow(reservation)
+            guard row.offersChanging, !row.changingHeld else { return nil }
             sheet.change(reservation)
             return ReservationSheetWindow(ReservationSheetState(reservation: reservation, model: model), model: model)
         }
@@ -413,8 +431,9 @@ public final class ProgrammeSheetWindow: Sendable {
     /// (`viewing`): offered only for a row the device refused.
     public func sendAgain(_ code: String) async {
         await MainActor.run {
-            guard !sheet.holdsTheSheet, sheet.ask == nil, let waiting = waiting(code),
-                  waiting.problem != nil, !sheet.holdsSendingAgain(waiting) else { return }
+            guard !sheet.holdsTheSheet, sheet.ask == nil, let waiting = waiting(code) else { return }
+            let row = sheet.waitingRow(waiting)
+            guard row.offersSendingAgain, !row.sendingAgainHeld else { return }
             sheet.sendAgain(waiting)
         }
     }
@@ -423,7 +442,7 @@ public final class ProgrammeSheetWindow: Sendable {
     public func deleteWaiting(_ code: String) async {
         await MainActor.run {
             guard !sheet.holdsTheSheet, sheet.ask == nil, let waiting = waiting(code),
-                  !sheet.holdsDeletingWaiting(waiting) else { return }
+                  !sheet.waitingRow(waiting).deletingHeld else { return }
             sheet.deleteWaiting(waiting)
         }
     }
@@ -497,38 +516,24 @@ public final class ProgrammeSheetWindow: Sendable {
         let nothingWaits = WaitingReservation(heading: "", quality: "", repeating: "", disk: "", problem: "",
                                               notYet: "", sendAgainHeld: false, deleteHeld: false)
         func waiting(_ device: DeviceSlot) -> WaitingReservation {
-            guard let row = sheet.waiting(on: device) else { return nothingWaits }
-            return WaitingReservation(
-                heading: sheet.waitingHeading(device), quality: ProgramSheetState.qualityShown(row),
-                repeating: ProgramSheetState.repeatShown(row), disk: model.diskShown(row) ?? "",
-                problem: row.problem?.asABody ?? "",
-                notYet: PendingQueue.notYetAt(device), sendAgainHeld: sheet.holdsSendingAgain(row),
-                deleteHeld: sheet.holdsDeletingWaiting(row))
+            sheet.waiting(on: device).map { said(sheet.waitingRow($0)) } ?? nothingWaits
         }
-        // Said as iOS says it, under its line and with no mode, repeat or disk: a viewing reservation records nothing.
-        let viewingWaiting = sheet.viewingWaiting.map { row in
-            WaitingReservation(
-                heading: ProgramSheetState.viewingWaitingLine, quality: "", repeating: "", disk: "",
-                problem: row.problem?.asABody ?? "", notYet: PendingQueue.notYetAt(row.target),
-                sendAgainHeld: sheet.holdsSendingAgain(row), deleteHeld: sheet.holdsDeletingWaiting(row))
+        // What stands in テレビで見る's place, one at most. A viewing reservation waiting is said as iOS says it, under
+        // its line and with no mode, repeat or disk: it records nothing.
+        let place = sheet.watchingPlace
+        var hasViewing = false
+        var viewingWaiting: WaitingReservation?
+        switch place {
+        case .viewingHeld: hasViewing = true
+        case .viewingWaiting(let row): viewingWaiting = said(sheet.waitingRow(row))
+        default: break
         }
-        let recorders = sheet.reservation.map { held in
-            HeldReservation(heading: sheet.recordersHeading, quality: ProgramSheetState.qualityName(held),
-                            repeating: SheetWords.repeatShown(held), disk: model.diskShown(held) ?? "",
-                            recording: held.recording,
-                            offersChanging: sheet.offersChanging(held), changeHeld: sheet.holdsTheRecordersButtons,
-                            deleteHeld: sheet.holdsTheRecordersButtons, problem: "")
-        }
-        let televisions = sheet.televisions.map { held in
-            HeldReservation(heading: DeviceSlot.tv.label, quality: "", repeating: SheetWords.repeatShown(held),
-                            disk: "", recording: held.recording, offersChanging: sheet.offersChanging(held),
-                            changeHeld: sheet.holdsChangingTheTelevisions, deleteHeld: sheet.holdsDeletingTheTelevisions,
-                            problem: model.problem(for: .tv)?.asABody ?? "")
-        }
+        let recorders = sheet.reservation.map { said(sheet.heldRow($0)) }
+        let televisions = sheet.televisions.map { said(sheet.heldRow($0)) }
         let offer: DeviceSlot? = sheet.offersAReservation(on: .recorder) ? .recorder
             : sheet.offersAReservation(on: .tv) ? .tv : nil
-        let offered = model.diskChoices
-        let conflicts = sheet.conflicts
+        let disk = model.newDiskRow(chosen: sheet.chosenDisk)
+        let clash = sheet.clashRow
         let asked = sheet.ask.map { asked in
             let action = sheet.actionLabel(for: asked)
             return Asked(key: Self.key(asked), title: sheet.askTitle, message: sheet.message(for: asked),
@@ -547,10 +552,10 @@ public final class ProgrammeSheetWindow: Sendable {
             title: program.title, station: program.serviceName, starts: Format.dateTime.string(from: program.start),
             length: Format.duration(program.durationSec), genre: program.genre?.label ?? "", summary: program.summary,
             extended: program.extended, waking: waking(model),
-            offersWatching: sheet.offersWatching, watchHeld: sheet.holdsWatching,
-            hasViewing: sheet.viewing != nil, viewingDeleteHeld: sheet.holdsDeletingTheTelevisions,
+            offersWatching: place == .watch, watchHeld: sheet.holdsWatching,
+            hasViewing: hasViewing, viewingDeleteHeld: sheet.holdsDeletingTheTelevisions,
             hasViewingWaiting: viewingWaiting != nil, viewingWaiting: viewingWaiting ?? nothingWaits,
-            offersAViewingReservation: sheet.offersAViewingReservation,
+            offersAViewingReservation: place == .reserveToWatch,
             hasRecorders: recorders != nil, recorders: recorders ?? none,
             hasTelevisions: televisions != nil, televisions: televisions ?? none,
             hasWaitingForTheRecorder: sheet.waiting(on: .recorder) != nil, waitingForTheRecorder: waiting(.recorder),
@@ -560,20 +565,16 @@ public final class ProgrammeSheetWindow: Sendable {
             destinations: (sheet.destinationChoices ?? []).map { Labelled(code: $0.rawValue, label: $0.label) },
             destinationAlone: sheet.showsTheDestinationAlone ? offer?.label ?? "" : "",
             device: sheet.device?.rawValue ?? "",
-            disks: offer == .recorder
-                ? offered.map { Labelled(code: $0.destination, label: RecorderDisk.label($0.destination, named: $0.name)) } : [],
-            disk: model.diskOffered(sheet.chosenDisk),
-            diskAlone: offer == .recorder && offered.isEmpty ? sheet.chosenDisk.map(model.diskLabel) ?? "" : "",
+            disks: offer == .recorder ? labelled(disk) : [], disk: disk.picked,
+            diskAlone: offer == .recorder ? disk.alone ?? "" : "",
             qualities: offer == .recorder ? labelled(RecorderDriver.recordsIn, SheetWords.qualityLabel) : [],
             quality: sheet.quality,
             qualityAlone: offer == .tv ? ProgramSheetState.televisionsQuality : "",
             repeats: labelled(offer == .tv ? sheet.televisionRepeatOptions : sheet.repeatOptions, SheetWords.repeatLabel),
             repeating: sheet.repeating,
-            // Under the recorder's 録画予約 only, as on iOS: the television is asked nothing of what it would clash with.
-            checking: offer == .recorder && sheet.checking, checkingLine: ProgramSheetState.checkingLine,
-            conflictsLine: offer == .recorder ? conflicts.map(ProgramSheetState.conflictsLine) ?? "" : "",
-            clashes: offer == .recorder && !(conflicts?.isEmpty ?? true),
-            conflicts: offer == .recorder ? (conflicts ?? []).map { "\(Format.dateTime.string(from: $0.start)) \($0.title)" } : [],
+            // Under the recorder's 録画予約 only (`clashRow`): the television is asked nothing of what it would clash with.
+            checking: clash?.checking ?? false, checkingLine: ProgramSheetState.checkingLine,
+            conflictsLine: clash?.line ?? "", clashes: clash?.clashes ?? false, conflicts: clash?.others ?? [],
             reserveHeld: offer == .tv ? sheet.holdsReservingOnTheTelevision : sheet.holdsReservingOnTheRecorder,
             problem: model.problem(for: .recorder)?.asABody ?? "",
             hasAsked: asked != nil,
@@ -685,7 +686,7 @@ public final class ReservationSheetWindow: Sendable {
     @MainActor
     private static func screen(_ sheet: ReservationSheetState, _ model: AppModel, _ letGo: LetGo) -> ReservationSheetScreen {
         let reservation = sheet.reservation
-        let offered = sheet.diskChoices
+        let disk = sheet.diskRow
         let televisions = sheet.televisionsRepeats
         return ReservationSheetScreen(
             followsLabel: ReservationSheetState.followsLabel, madeByLabel: ReservationSheetState.madeByLabel,
@@ -702,8 +703,7 @@ public final class ReservationSheetWindow: Sendable {
             quality: sheet.quality,
             repeats: labelled(sheet.onTelevision ? televisions : sheet.repeatOptions, SheetWords.repeatLabel),
             repeating: sheet.repeating,
-            disks: offered.map { Labelled(code: $0.destination, label: RecorderDisk.label($0.destination, named: $0.name)) },
-            disk: sheet.disk, diskAlone: offered.isEmpty ? sheet.diskShown ?? "" : "",
+            disks: labelled(disk), disk: disk.picked, diskAlone: disk.alone ?? "",
             follows: sheet.onTelevision ? "" : reservation.followsItsProgramme ?? "",
             madeBy: sheet.onTelevision ? "" : reservation.madeBy,
             size: sheet.onTelevision ? "" : reservation.sizeMB.map { Format.gigabytes(megabytes: $0, on: reservation.device) } ?? "",
@@ -826,7 +826,7 @@ public final class TitleSheetWindow: Sendable {
         await MainActor.run {
             guard sheet.offersPlayback, !sheet.holdsPlayback else { return }
             switch operation {
-            case "play": guard sheet.whyNotPlayed == nil else { return }
+            case "play": guard !sheet.holdsPlaying else { return }
             case "pause": guard sheet.offersPause, !sheet.holdsPauseAndStop else { return }
             case "stop": guard sheet.offersStop, !sheet.holdsPauseAndStop else { return }
             default: return
@@ -915,7 +915,7 @@ public final class TitleSheetWindow: Sendable {
             quality: sheet.qualityLabel ?? "",
             disk: model.diskShown(current) ?? "", viewing: sheet.viewing, genre: current.genre?.label ?? "",
             offersPlayback: sheet.offersPlayback, playLabel: sheet.playLabel,
-            playHeld: sheet.whyNotPlayed != nil || sheet.holdsPlayback, playbackHeld: sheet.holdsPlayback,
+            playHeld: sheet.holdsPlaying, playbackHeld: sheet.holdsPlayback,
             offersPause: sheet.offersPause, offersStop: sheet.offersStop, pauseAndStopHeld: sheet.holdsPauseAndStop,
             offersPower: sheet.offersPower, playbackNote: sheet.playbackNote.asABody,
             protected: current.protected, protectLabel: sheet.protectLabel, protectHeld: sheet.holdsProtect,

@@ -165,7 +165,7 @@ private struct ReservationDetails: View {
                 }
             }
         }
-        diskRow
+        DiskRowView(row: sheet.diskRow) { sheet.pick(disk: $0) }
         if let follows = reservation.followsItsProgramme {
             LabeledContent(ReservationSheetState.followsLabel, value: follows)
         }
@@ -173,21 +173,6 @@ private struct ReservationDetails: View {
         if let size = reservation.sizeMB {
             LabeledContent(ReservationSheetState.sizeLabel,
                            value: Format.gigabytes(megabytes: size, on: reservation.device))
-        }
-    }
-
-    /// 録画先: a picker while there is a disk to move it between, and otherwise its disk as a value.
-    @ViewBuilder
-    private var diskRow: some View {
-        let offered = sheet.diskChoices
-        if !offered.isEmpty {
-            Picker(SheetWords.disk, selection: Binding(get: { sheet.disk }, set: { sheet.pick(disk: $0) })) {
-                ForEach(offered, id: \.destination) { choice in
-                    Text(RecorderDisk.label(choice.destination, named: choice.name)).tag(choice.destination)
-                }
-            }
-        } else if let shown = sheet.diskShown {
-            LabeledContent(SheetWords.disk, value: shown)
         }
     }
 

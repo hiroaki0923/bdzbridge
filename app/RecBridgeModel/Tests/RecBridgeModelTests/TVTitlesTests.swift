@@ -290,6 +290,7 @@ final class TVTitlesTests: XCTestCase {
 
         sheet.play("play")
         XCTAssertTrue(sheet.holdsPlayback, "the playback was not held while the play was out")
+        XCTAssertTrue(sheet.holdsPlaying, "再生 was not held while the play was out")
         try await until("the play never came back") { !sheet.asking }
         XCTAssertFalse(sheet.isAsking, "something was said of a play taken: \(sheet.failure ?? "the question")")
         expectEqual(await home.television.recordings.map(\.played), [true, false])
@@ -313,6 +314,7 @@ final class TVTitlesTests: XCTestCase {
         let sheet = TitleSheetState(title: try tvRow(home.model), model: home.model)
         XCTAssertEqual(sheet.whyNotPlayed, TVDriver.notPlayedWhileRecording)
         XCTAssertEqual(sheet.playbackNote, TVDriver.notPlayedWhileRecording)
+        XCTAssertTrue(sheet.holdsPlaying, "再生 was not held for a row being recorded")
     }
 
     /// A television in standby is sent no play: the sheet asks whether to switch it on, in its own words, with 電源を
@@ -328,6 +330,7 @@ final class TVTitlesTests: XCTestCase {
         await sheet.opened()
         XCTAssertTrue(sheet.holdsPauseAndStop, "the pause and the stop were pressable on a television in standby")
         XCTAssertFalse(sheet.holdsPlayback, "再生 was held on a television in standby")
+        XCTAssertFalse(sheet.holdsPlaying, "再生 was held on a television in standby")
 
         sheet.play("play")
         try await until("the play never came back") { !sheet.asking }

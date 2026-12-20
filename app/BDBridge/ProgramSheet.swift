@@ -70,49 +70,46 @@ private struct ProgramDetails: View {
                 }
             }
             // Under the programme it switches to: テレビで見る while that is on the air with a television saved, and
-            // its viewing reservation while it is ahead -- one or the other, never both.
-            if sheet.offersWatching {
-                Section {
-                    Button(ProgramSheetState.watchLabel) { sheet.watchOnTheTelevision() }
-                        .disabled(sheet.holdsWatching)
-                }
-            } else if let viewing = sheet.viewing {
-                Section {
-                    Text(ProgramSheetState.viewingReservedLine)
-                    Button(ProgramSheetState.deleteViewingLabel, role: .destructive) { sheet.delete(viewing) }
-                        .disabled(sheet.holdsDeletingTheTelevisions)
-                }
-            } else if let waiting = sheet.viewingWaiting {
-                viewingWaitingSection(waiting)
-            } else if sheet.offersAViewingReservation {
-                Section {
-                    Button(ProgramSheetState.reserveToWatchLabel) { sheet.reserveToWatch() }
-                        .disabled(sheet.holdsWatching)
+            // its viewing reservation while it is ahead -- one or the other, never both (`watchingPlace`).
+            if let place = sheet.watchingPlace {
+                switch place {
+                case .watch:
+                    Section {
+                        Button(ProgramSheetState.watchLabel) { sheet.watchOnTheTelevision() }
+                            .disabled(sheet.holdsWatching)
+                    }
+                case .viewingHeld(let viewing):
+                    Section {
+                        Text(ProgramSheetState.viewingReservedLine)
+                        Button(ProgramSheetState.deleteViewingLabel, role: .destructive) { sheet.delete(viewing) }
+                            .disabled(sheet.holdsDeletingTheTelevisions)
+                    }
+                case .viewingWaiting(let waiting):
+                    // Said as waiting, with a waiting row's buttons, under no heading.
+                    let row = sheet.waitingRow(waiting)
+                    Section {
+                        Text(row.heading)
+                        waitingButtons(row, waiting)
+                    }
+                case .reserveToWatch:
+                    Section {
+                        Button(ProgramSheetState.reserveToWatchLabel) { sheet.reserveToWatch() }
+                            .disabled(sheet.holdsWatching)
+                    }
                 }
             }
 
             if let reservation = sheet.reservation {
-                Section(sheet.recordersHeading) {
-                    LabeledContent(SheetWords.quality, value: ProgramSheetState.qualityName(reservation))
-                    LabeledContent(SheetWords.repeating, value: SheetWords.repeatShown(reservation))
-                    if let shown = model.diskShown(reservation) { LabeledContent(SheetWords.disk, value: shown) }
-                    if reservation.recording { Text(SheetWords.recordingLine).foregroundStyle(.red) }
-                    if sheet.offersChanging(reservation) {
-                        Button(ProgramSheetState.changeLabel) { sheet.change(reservation) }
-                            .disabled(sheet.holdsTheRecordersButtons)
-                    }
-                    Button(SheetWords.deleteReservationLabel, role: .destructive) { sheet.delete(reservation) }
-                        .disabled(sheet.holdsTheRecordersButtons)
-                }
+                heldSection(sheet.heldRow(reservation), reservation)
             }
             if let televisions = sheet.televisions {
-                televisionSection(televisions)
+                heldSection(sheet.heldRow(televisions), televisions)
             }
             if let waiting = sheet.waiting(on: .recorder) {
-                pendingSection(waiting)
+                waitingSection(sheet.waitingRow(waiting), waiting)
             }
             if let waiting = sheet.waiting(on: .tv) {
-                pendingSection(waiting)
+                waitingSection(sheet.waitingRow(waiting), waiting)
             }
             if let asking = sheet.asking {
                 Section {
@@ -125,7 +122,7 @@ private struct ProgramDetails: View {
             if sheet.offersAReservation(on: .recorder) {
                 Section(ProgramSheetState.reserveHeading) {
                     destinationRow(.recorder)
-                    NewDiskRow(chosen: $sheet.chosenDisk)
+                    DiskRowView(row: model.newDiskRow(chosen: sheet.chosenDisk)) { sheet.chosenDisk = $0 }
                     Picker(SheetWords.quality, selection: $sheet.quality) {
                         ForEach(RecorderDriver.recordsIn, id: \.self) { code in
                             Text(SheetWords.qualityLabel(code)).tag(code)
@@ -210,86 +207,83 @@ private struct ProgramDetails: View {
         }
     }
 
-    /// The television's reservation of this programme, under the television's name. What went wrong with the
-    /// television is said under the button that ran into it, and not at the sheet's foot, which is the recorder's.
-    private func televisionSection(_ reservation: Reservation) -> some View {
-        Section(DeviceSlot.tv.label) {
-            LabeledContent(SheetWords.repeating, value: SheetWords.repeatShown(reservation))
-            if reservation.recording { Text(SheetWords.recordingLine).foregroundStyle(.red) }
-            if sheet.offersChanging(reservation) {
+    /// A device's reservation of this programme, as its section says it (`ProgramSheetState.HeldRow`): the
+    /// recorder's, or the television's under the television's name. What went wrong with the television is said
+    /// under the button that ran into it, and not at the sheet's foot, which is the recorder's.
+    private func heldSection(_ row: ProgramSheetState.HeldRow, _ reservation: Reservation) -> some View {
+        Section(row.heading) {
+            if let quality = row.quality { LabeledContent(SheetWords.quality, value: quality) }
+            LabeledContent(SheetWords.repeating, value: row.repeating)
+            if let disk = row.disk { LabeledContent(SheetWords.disk, value: disk) }
+            if row.recording { Text(SheetWords.recordingLine).foregroundStyle(.red) }
+            if row.offersChanging {
                 Button(ProgramSheetState.changeLabel) { sheet.change(reservation) }
-                    .disabled(sheet.holdsChangingTheTelevisions)
+                    .disabled(row.changingHeld)
             }
             Button(SheetWords.deleteReservationLabel, role: .destructive) { sheet.delete(reservation) }
-                .disabled(sheet.holdsDeletingTheTelevisions)
-            if let problem = model.problem(for: .tv) {
-                Text(problem.asABody).foregroundStyle(.red).font(.callout)
+                .disabled(row.deletingHeld)
+            if let problem = row.problem {
+                Text(problem).foregroundStyle(.red).font(.callout)
             }
         }
     }
 
-    /// A reservation made while its device could not be reached: what was asked for, since the device has not
-    /// made anything of it yet, and what the device said if it refused.
-    private func pendingSection(_ waiting: PendingReservation) -> some View {
-        Section(sheet.waitingHeading(waiting.target)) {
-            LabeledContent(SheetWords.quality, value: ProgramSheetState.qualityShown(waiting))
-            LabeledContent(SheetWords.repeating, value: ProgramSheetState.repeatShown(waiting))
-            if let shown = model.diskShown(waiting) { LabeledContent(SheetWords.disk, value: shown) }
-            if let problem = waiting.problem {
-                Text(problem.asABody).foregroundStyle(.red).font(.callout)
-                Button(ProgramSheetState.sendAgainLabel) { sheet.sendAgain(waiting) }
-                    .disabled(sheet.holdsSendingAgain(waiting))
-            } else {
-                Text(PendingQueue.notYetAt(waiting.target))
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
-            }
-            Button(ProgramSheetState.deleteWaitingLabel, role: .destructive) { sheet.deleteWaiting(waiting) }
-                .disabled(sheet.holdsDeletingWaiting(waiting))
+    /// A reservation made while its device could not be reached (`ProgramSheetState.WaitingRow`): what was asked
+    /// for, since the device has not made anything of it yet, and what the device said if it refused.
+    private func waitingSection(_ row: ProgramSheetState.WaitingRow, _ waiting: PendingReservation) -> some View {
+        Section(row.heading) {
+            if let quality = row.quality { LabeledContent(SheetWords.quality, value: quality) }
+            if let repeating = row.repeating { LabeledContent(SheetWords.repeating, value: repeating) }
+            if let disk = row.disk { LabeledContent(SheetWords.disk, value: disk) }
+            waitingButtons(row, waiting)
         }
     }
 
-    /// A viewing reservation made while the television could not be reached, or that it refused: said as waiting,
-    /// with a waiting row's buttons, under no heading, in the place of 視聴予約する.
-    private func viewingWaitingSection(_ waiting: PendingReservation) -> some View {
-        Section {
-            Text(ProgramSheetState.viewingWaitingLine)
-            if let problem = waiting.problem {
-                Text(problem.asABody).foregroundStyle(.red).font(.callout)
-                Button(ProgramSheetState.sendAgainLabel) { sheet.sendAgain(waiting) }
-                    .disabled(sheet.holdsSendingAgain(waiting))
-            } else {
-                Text(PendingQueue.notYetAt(waiting.target))
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
-            }
-            Button(ProgramSheetState.deleteWaitingLabel, role: .destructive) { sheet.deleteWaiting(waiting) }
-                .disabled(sheet.holdsDeletingWaiting(waiting))
+    /// What a waiting row says of its sending -- what the device said as it refused it, or when it goes -- and its
+    /// buttons: もう一度送る once it was refused, and its delete. A viewing reservation's, in the place of 視聴予約する,
+    /// says the same.
+    @ViewBuilder
+    private func waitingButtons(_ row: ProgramSheetState.WaitingRow, _ waiting: PendingReservation) -> some View {
+        if let refusal = row.refusal {
+            Text(refusal).foregroundStyle(.red).font(.callout)
+        } else {
+            Text(row.notYet)
+                .foregroundStyle(.secondary)
+                .font(.callout)
         }
+        if row.offersSendingAgain {
+            Button(ProgramSheetState.sendAgainLabel) { sheet.sendAgain(waiting) }
+                .disabled(row.sendingAgainHeld)
+        }
+        Button(ProgramSheetState.deleteWaitingLabel, role: .destructive) { sheet.deleteWaiting(waiting) }
+            .disabled(row.deletingHeld)
     }
 
-    /// What the recorder answers when asked what a new reservation would clash with.
+    /// What the recorder answers when asked what a new reservation would clash with (`ProgramSheetState.ClashRow`).
     @ViewBuilder
     private var conflictRow: some View {
-        if sheet.checking {
-            HStack {
-                ProgressView().controlSize(.small)
-                Text(ProgramSheetState.checkingLine).foregroundStyle(.secondary)
-            }
-        } else if let conflicts = sheet.conflicts {
-            if conflicts.isEmpty {
-                Label(ProgramSheetState.conflictsLine(conflicts), systemImage: "checkmark.circle")
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label(ProgramSheetState.conflictsLine(conflicts), systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(Color.legibleOrange)
+        if let clash = sheet.clashRow {
+            if clash.checking {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(ProgramSheetState.checkingLine).foregroundStyle(.secondary)
+                }
+            } else if let line = clash.line {
+                if !clash.clashes {
+                    Label(line, systemImage: "checkmark.circle")
+                        .foregroundStyle(.secondary)
                         .font(.callout)
-                    ForEach(conflicts) { conflict in
-                        Text("\(Format.dateTime.string(from: conflict.start)) \(conflict.title)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(line, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(Color.legibleOrange)
+                            .font(.callout)
+                        // By place: two with the same start and title are two rows.
+                        ForEach(Array(clash.others.enumerated()), id: \.offset) { _, other in
+                            Text(other)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }

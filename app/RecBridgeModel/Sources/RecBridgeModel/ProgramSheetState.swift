@@ -281,6 +281,22 @@ public final class ProgramSheetState {
         watchingAhead && model.viewing(for: program) == nil && model.viewingWaiting(for: program) == nil
     }
 
+    /// What stands under the programme in テレビで見る's place, one at most and in this order: テレビで見る while it is on
+    /// the air, and before it begins its viewing reservation held, or waiting, or 視聴予約する.
+    public enum WatchingPlace: Equatable, Sendable {
+        case watch
+        case viewingHeld(Reservation)
+        case viewingWaiting(PendingReservation)
+        case reserveToWatch
+    }
+
+    public var watchingPlace: WatchingPlace? {
+        if offersWatching { return .watch }
+        if let viewing { return .viewingHeld(viewing) }
+        if let viewingWaiting { return .viewingWaiting(viewingWaiting) }
+        return offersAViewingReservation ? .reserveToWatch : nil
+    }
+
     /// What the recorder answers when asked what a new reservation would clash with: the reservations whose hours
     /// it shares (`docs/xsrs-api.md`). Said as that rather than as 重複, the recorder's own mark: it has more than
     /// one tuner, so hours in common do not by themselves mean anything will be missed.
@@ -291,6 +307,32 @@ public final class ProgramSheetState {
     /// many do.
     public static func conflictsLine(_ conflicts: [Reservation]) -> String {
         conflicts.isEmpty ? RecorderDriver.noClashes : clashes(conflicts.count)
+    }
+
+    /// What the recorder answers when asked what 録画予約 would clash with, as its row says it.
+    public struct ClashRow: Equatable, Sendable {
+        /// A question is out: `checkingLine` is said over whatever was answered before.
+        public var checking: Bool
+        /// The answer's line (`conflictsLine`), nil until there is one.
+        public var line: String?
+        /// The answer names some, said as a warning.
+        public var clashes: Bool
+        /// Each named by its start and its title.
+        public var others: [String]
+
+        /// Made on the main actor, where the sheet's words are.
+        @MainActor
+        public init(checking: Bool, answer conflicts: [Reservation]?) {
+            self.checking = checking
+            line = conflicts.map(ProgramSheetState.conflictsLine)
+            clashes = !(conflicts?.isEmpty ?? true)
+            others = (conflicts ?? []).map { "\(Format.dateTime.string(from: $0.start)) \($0.title)" }
+        }
+    }
+
+    /// Under 録画予約 on the recorder alone: the television is asked nothing of what it would clash with.
+    public var clashRow: ClashRow? {
+        offersAReservation(on: .recorder) ? ClashRow(checking: checking, answer: conflicts) : nil
     }
 
     // MARK: - the sheet's words
@@ -731,5 +773,71 @@ public enum DefaultQuality {
     public static func current(in defaults: UserDefaults) -> String {
         let saved = defaults.string(forKey: DefaultsKey.defaultQuality) ?? fallback
         return RecorderDriver.recordsIn.contains(saved) ? saved : fallback
+    }
+}
+
+// MARK: - what each section says
+
+extension ProgramSheetState {
+    /// A device's reservation of the programme as its section says it.
+    public struct HeldRow: Equatable, Sendable {
+        /// レコーダー or テレビ with a television saved; この番組は予約済みです for the recorder's in a home with none.
+        public var heading: String
+        /// The mode by its name (`qualityName`); nil on a television's, whose section says none.
+        public var quality: String?
+        public var repeating: String
+        /// The disk, only off the internal disk (`AppModel.diskShown`).
+        public var disk: String?
+        public var recording: Bool
+        public var offersChanging: Bool
+        public var changingHeld: Bool
+        public var deletingHeld: Bool
+        /// The television's line, under its section; nil on the recorder's, whose line is the sheet's foot's.
+        public var problem: String?
+    }
+
+    /// What the section of `reservation`, the recorder's (`reservation`) or the television's (`televisions`), says.
+    public func heldRow(_ reservation: Reservation) -> HeldRow {
+        let onTV = reservation.device == .tv
+        return HeldRow(
+            heading: onTV ? DeviceSlot.tv.label : recordersHeading,
+            quality: onTV ? nil : Self.qualityName(reservation),
+            repeating: SheetWords.repeatShown(reservation), disk: model.diskShown(reservation),
+            recording: reservation.recording, offersChanging: offersChanging(reservation),
+            changingHeld: onTV ? holdsChangingTheTelevisions : holdsTheRecordersButtons,
+            deletingHeld: onTV ? holdsDeletingTheTelevisions : holdsTheRecordersButtons,
+            problem: onTV ? model.problem(for: .tv)?.asABody : nil)
+    }
+
+    /// A reservation waiting on this phone, as its section says it, or a viewing reservation's in テレビで見る's place.
+    public struct WaitingRow: Equatable, Sendable {
+        /// レコーダー・送信待ち and the like (`waitingHeading`); for a viewing reservation `viewingWaitingLine`, said as
+        /// its line.
+        public var heading: String
+        /// What was asked for (`qualityShown`, `repeatShown`, the disk off the internal one); all nil for a viewing
+        /// reservation, which records nothing.
+        public var quality: String?
+        public var repeating: String?
+        public var disk: String?
+        /// What the device said as it refused it, as a body says it; nil until it is refused.
+        public var refusal: String?
+        /// When it goes (`PendingQueue.notYetAt`), said while it has not been refused.
+        public var notYet: String
+        /// もう一度送る, offered once the device has refused it.
+        public var offersSendingAgain: Bool
+        public var sendingAgainHeld: Bool
+        public var deletingHeld: Bool
+    }
+
+    /// What the section of `waiting`, or the viewing reservation's place where it is one, says.
+    public func waitingRow(_ waiting: PendingReservation) -> WaitingRow {
+        let viewing = waiting.kind == .viewing
+        return WaitingRow(
+            heading: viewing ? Self.viewingWaitingLine : waitingHeading(waiting.target),
+            quality: viewing ? nil : Self.qualityShown(waiting),
+            repeating: viewing ? nil : Self.repeatShown(waiting),
+            disk: viewing ? nil : model.diskShown(waiting), refusal: waiting.problem?.asABody,
+            notYet: PendingQueue.notYetAt(waiting.target), offersSendingAgain: waiting.problem != nil,
+            sendingAgainHeld: holdsSendingAgain(waiting), deletingHeld: holdsDeletingWaiting(waiting))
     }
 }

@@ -150,6 +150,10 @@ public final class TitleSheetState {
         holdsPlayback || (current.device == .tv && televisionPower == .standby)
     }
 
+    /// 再生 is held where the recording cannot be played (`whyNotPlayed`) and while the rest of the playback is
+    /// (`holdsPlayback`); not for a television in standby, whose press is what asks to switch it on.
+    public var holdsPlaying: Bool { whyNotPlayed != nil || holdsPlayback }
+
     /// レコーダーの電源を入れる, for a recorder's recording, while the recorder is in a standby that playing cannot
     /// reach.
     public var offersPower: Bool { current.device == .recorder && model.needsPower }

@@ -99,7 +99,7 @@ private struct TitleDetails: View {
                         } label: {
                             Label(sheet.playLabel, systemImage: "play.fill")
                         }
-                        .disabled(sheet.whyNotPlayed != nil)
+                        .disabled(sheet.holdsPlaying)
                         // Faint, and not pressable, on a television known to be in standby.
                         if sheet.offersPause {
                             Button {
