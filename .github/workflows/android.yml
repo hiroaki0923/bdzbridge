@@ -108,8 +108,8 @@ jobs:
       #
       # There are two Gradle homes to keep. As the bridge is built, swift-java's plugin runs Gradle once more, for
       # the Java of Kotlin's listeners, with a home of its own inside the package's build folder, and what that
-      # one downloads is not in ~/.gradle. The key says "two-homes" so that a run saves both: a key met exactly
-      # saves nothing, and the ones kept before hold the first home alone.
+      # one downloads is not in ~/.gradle. What is kept is told apart by the folders listed here as well as by
+      # its key, so a change to the list starts with nothing kept.
       - name: Keep what Gradle downloads
         if: steps.changed.outputs.app == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
