@@ -2322,6 +2322,7 @@ extension AndroidBridgeTests {
                        ["レコーダーの順に戻して、すべて表示", "地上デジタルの局をすべて表示して、レコーダーの順に戻しますか？",
                         "レコーダーの順に戻す"])
         XCTAssertTrue(listed.types.contains { $0.code == "bs" })
+        XCTAssertFalse(listed.hasAsked)
         let first = listed.stations[0], third = listed.stations[2]
 
         await channels.show(first.id, false)

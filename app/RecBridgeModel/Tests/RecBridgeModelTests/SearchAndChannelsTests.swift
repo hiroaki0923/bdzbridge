@@ -187,5 +187,18 @@ final class SearchAndChannelsTests: XCTestCase {
         XCTAssertEqual(channels.empty.detail, "局の一覧は、番組表と一緒にレコーダーから取得します")
         XCTAssertEqual(ChannelsState.failureTitle, "保存できませんでした")
         XCTAssertEqual(SheetWords.okLabel, "OK")
+
+        // The report of a save that failed, in the same words, until it is closed.
+        XCTAssertNil(channels.asked)
+        channels.failure = "書けませんでした"
+        let report = try XCTUnwrap(channels.asked)
+        XCTAssertEqual(report.subject, "書けませんでした")
+        XCTAssertEqual(report.key, "failed-書けませんでした")
+        XCTAssertEqual(report.title, "保存できませんでした")
+        XCTAssertEqual(report.message, "書けませんでした。")
+        XCTAssertNil(report.action)
+        XCTAssertEqual(report.closing, "OK")
+        channels.failureClosed()
+        XCTAssertNil(channels.asked)
     }
 }

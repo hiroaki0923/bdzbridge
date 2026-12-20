@@ -1535,7 +1535,9 @@ data class CapabilityLine(val label: String, val value: String, val note: String
 data class Channels(
     val types: List<Labelled>, val broadcasting: String, val stations: List<ArrangedStation>, val loaded: Boolean,
     val emptyTitle: String, val emptyDetail: String, val customised: Boolean, val footer: String,
-    val resetLabel: String, val resetQuestion: String, val confirmResetLabel: String, val failure: String,
+    val resetLabel: String, val resetQuestion: String, val confirmResetLabel: String,
+    /** The report of a save that did not go through, while it is up, as the sheets' are (`AskDialog`). */
+    val asked: Asked?,
 )
 
 /** A station of the list, with the logo the recorder sent for it as an image file (empty when it never had one). */
@@ -1546,6 +1548,6 @@ private fun Channels(it: jp.hiroaki.bdbridge.bridge.ChannelsScreen) = it.getEmpt
         labelled(it.getTypes(arena)), it.broadcasting,
         it.getStations(arena).map { station -> ArrangedStation(station.id, station.name, station.logo, station.isShown) },
         it.isLoaded, empty.title, empty.detail, it.isCustomised, it.footer, it.resetLabel, it.resetQuestion,
-        it.confirmResetLabel, it.failure,
+        it.confirmResetLabel, asked(it.isHasAsked, it.getAsked(arena)),
     )
 }

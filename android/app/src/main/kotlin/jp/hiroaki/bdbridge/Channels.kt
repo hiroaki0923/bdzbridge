@@ -107,10 +107,8 @@ fun ChannelsPage(close: () -> Unit) {
                     },
                     dismissButton = { TextButton(onClick = { resetting = false }) { Text(RecBridge.sheetWords.cancelLabel) } })
     }
-    if (shown != null && shown.failure.isNotEmpty()) {
-        AlertDialog(onDismissRequest = { scope.launch { handle.failureClosed() } },
-                    confirmButton = { TextButton(onClick = { scope.launch { handle.failureClosed() } }) { Text(RecBridge.sheetWords.okLabel) } },
-                    title = { Text(RecBridge.guideWords.channelsFailureTitle) }, text = { Text(shown.failure) })
+    shown?.asked?.let { asked ->
+        AskDialog(asked, act = {}, closeAsked = { scope.launch { handle.failureClosed() } })
     }
 }
 
