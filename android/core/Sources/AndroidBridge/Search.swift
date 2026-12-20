@@ -135,10 +135,10 @@ public final class SearchWindow: Sendable {
         let reservations: [ReservationRow] = shows == .results && search.scope == .reservations
             ? search.reservations.map { reservation in
                 // A reservation found says its day before its time: the list it is found in is not under the days'
-                // headings, as the reservations' own is.
-                var row = ReservationsWindow.row(reservation, model, shelf)
-                row.time = Format.dateTime.string(from: reservation.start)
-                return row
+                // headings, as the reservations' own is. Its delete is held by its device's work, as on that list
+                // (`ReservationsState.holdsDeleting`): the search has no state of that list to ask.
+                ReservationsWindow.row(reservation, model, shelf, dated: true,
+                                       deleteHeld: model.isBusy(for: reservation.device))
             } : []
         let recordings: [RecordingRow] = shows == .results && search.scope == .recordings
             ? search.recordings.map { RecordingsWindow.row($0, model, shelf: shelf) } : []

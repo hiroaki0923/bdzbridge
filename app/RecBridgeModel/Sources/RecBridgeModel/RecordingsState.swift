@@ -93,6 +93,32 @@ public final class RecordingsState {
             || model.titleSort != .newest
     }
 
+    /// What a recording's row says, on the list, a programme's page and in the search's results alike
+    /// (`AppModel.listRow(for:)`). How the parts are laid out and joined, and where the logo goes, is each platform's.
+    public struct Row: Equatable, Sendable {
+        /// What tells it from the other rows (`RecordedTitle.listKey`).
+        public var id: String
+        public var title: String
+        /// What is marked before the title: being recorded now (`ListWords.recordingMark`), and protected.
+        public var recording: Bool
+        public var protected: Bool
+        /// The details before the station: when, then the disk where it is said.
+        public var beforeTheStation: [String]
+        /// The station's name, empty where it has none.
+        public var station: String
+        /// The details after the station, each only where it is said: the length, the size and the mode.
+        public var afterTheStation: [String]
+        /// The station's logo, nil for a station with none (`AppModel.logo(for:)`).
+        public var logo: Data?
+        /// The watch state's word (`WatchState.label`), and whether it is 未視聴, which is in the accent colour.
+        public var watched: String
+        public var unwatched: Bool
+        /// How far one watched partway was watched, as a fraction; nil for any other, which has no bar.
+        public var resume: Double?
+        /// The genre's first level, nil where there is none the tables name.
+        public var genre: String?
+    }
+
     // MARK: - the question or the answer
 
     /// One alert does both jobs, because two on the same view is not something SwiftUI promises to honour.

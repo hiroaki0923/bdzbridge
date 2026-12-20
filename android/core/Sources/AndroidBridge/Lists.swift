@@ -258,7 +258,7 @@ public final class ReservationsWindow: Sendable {
 
     @MainActor
     private static func screen(_ state: ReservationsState, _ model: AppModel) -> ReservationsScreen {
-        let problem = model.problem(for: .recorder) ?? model.problem(for: .tv)
+        let line = state.line
         let asked = state.ask.map { asked in
             let action = state.actionLabel(for: asked)
             return Asked(key: key(asked), title: state.askTitle, message: state.message(for: asked),
@@ -267,14 +267,16 @@ public final class ReservationsWindow: Sendable {
         }
         let shelf = LogoShelf()
         let sections = model.reservationSections.map { section in
-            ReservationSection(title: section.title, rows: section.items.map { row($0, model, shelf) })
+            ReservationSection(title: section.title, rows: section.items.map {
+                row($0, model, shelf, deleteHeld: state.holdsDeleting($0))
+            })
         }
         return ReservationsScreen(
             hasNoRecorder: model.reservationsHaveNoRecorder, noRecorder: NoRecorder(model),
             isEmpty: model.reservationsAreEmpty, empty: Said(AppModel.noReservations),
             subtitle: state.subtitle,
             kinds: AppModel.ReservationKind.allCases.map { Labelled(code: $0.rawValue, label: $0.label) },
-            kind: model.reservationKind.rawValue, conditionsHeld: !model.connected,
+            kind: model.reservationKind.rawValue, conditionsHeld: state.holdsTheConditions,
             sorts: AppModel.ReservationSort.allCases.map { Labelled(code: $0.rawValue, label: $0.label) },
             sort: model.reservationSort.rawValue, filtering: state.narrowedOrSorted,
             staleKey: state.stale.map { "\($0.device.rawValue)-\(seconds($0.since))" }.joined(separator: " "),
@@ -290,26 +292,20 @@ public final class ReservationsWindow: Sendable {
             sections: sections,
             hasAsked: asked != nil,
             asked: asked ?? Asked(key: "", title: "", message: "", action: "", destructive: false, closing: ""),
-            line: model.busy ?? problem?.asABody ?? "", lineIsAProblem: model.busy == nil && problem != nil,
+            line: line?.says ?? "", lineIsAProblem: line?.isAProblem ?? false,
             loadKey: "\(model.connected && !model.offline)", logos: shelf.logos)
     }
 
+    /// A reservation's row as the model says it (`AppModel.listRow(for:dated:)`), its delete held as the caller says.
     @MainActor
-    static func row(_ reservation: Reservation, _ model: AppModel, _ shelf: LogoShelf? = nil) -> ReservationRow {
-        var parts = [model.tv != nil ? reservation.device.label : nil, model.diskShown(reservation)].compactMap { $0 }
-        let channel = model.channelName(for: reservation)
-        if !channel.isEmpty { parts.append(channel) }
-        if let quality = reservation.qualityName { parts.append(quality) }
-        if let name = reservation.repeatName, name != "none" { parts.append(Codes.repeatLabel[name] ?? name) }
-        if let genre = reservation.genreCode.flatMap({ Codes.genreLabel[$0 / 16] }) { parts.append(genre) }
-        return ReservationRow(id: reservation.listKey, time: Format.time.string(from: reservation.start),
-                              length: Format.duration(reservation.durationSec), recording: reservation.recording,
-                              conflict: reservation.conflict, byTheRecorder: reservation.createdByRecorder,
-                              viewing: reservation.kind == .viewing,
-                              title: reservation.title, details: parts.joined(separator: " · "),
-                              deleteHeld: model.isBusy(for: reservation.device),
-                              logo: shelf?.key(model.logo(for: reservation),
-                                               broadcastingType: reservation.broadcastingType,
+    static func row(_ reservation: Reservation, _ model: AppModel, _ shelf: LogoShelf? = nil, dated: Bool = false,
+                    deleteHeld: Bool) -> ReservationRow {
+        let said = model.listRow(for: reservation, dated: dated)
+        return ReservationRow(id: said.id, time: said.when, length: said.length, recording: said.recording,
+                              conflict: said.conflict, byTheRecorder: said.madeByTheRecorder, viewing: said.viewing,
+                              title: said.title, details: said.details.joined(separator: " · "),
+                              deleteHeld: deleteHeld,
+                              logo: shelf?.key(said.logo, broadcastingType: reservation.broadcastingType,
                                                serviceID: reservation.serviceID) ?? "")
     }
 }
@@ -599,26 +595,21 @@ public final class RecordingsWindow: Sendable {
     static func row(_ title: RecordedTitle, _ model: AppModel, swipe: AppModel.TitleSwipe?? = nil,
                     held: Bool? = nil, shelf: LogoShelf? = nil) -> RecordingRow {
         let offered = swipe ?? model.swipe(for: title)
-        var parts = [Format.dateTime.string(from: title.start)]
-        if let disk = model.diskShown(title) { parts.append(disk) }
-        let channel = model.channelName(for: title)
+        let said = model.listRow(for: title)
+        let parts = said.beforeTheStation + (said.station.isEmpty ? [] : [said.station]) + said.afterTheStation
         // The logo goes before the channel's name. A station with a logo but no name is a part of its own on iOS; here
         // the logo then stands before whatever follows the disk, or at the end of the line when nothing does.
-        let before = parts.count
-        if !channel.isEmpty { parts.append(channel) }
-        if title.lengthKnown { parts.append(Format.duration(title.durationSec)) }
-        if let size = Format.size(of: title) { parts.append(size) }
-        if let quality = title.qualityName { parts.append(quality) }
+        let before = said.beforeTheStation.count
         let details = parts.joined(separator: " · ")
         let lead = parts.prefix(before).joined(separator: " · ") + (parts.count > before ? " · " : "")
-        return RecordingRow(id: title.listKey, title: title.title, recording: title.recording, protected: title.protected,
+        return RecordingRow(id: said.id, title: said.title, recording: said.recording, protected: said.protected,
                             details: details,
-                            logo: shelf?.key(model.logo(for: title), broadcastingType: title.broadcastingType,
+                            logo: shelf?.key(said.logo, broadcastingType: title.broadcastingType,
                                              serviceID: title.serviceID) ?? "",
-                            logoAt: Int64(lead.utf16.count), watched: title.watchState.label,
-                            unwatched: title.watchState == .unwatched,
-                            resume: title.watchState == .partway ? Int64((title.resumeFraction * 100).rounded()) : -1,
-                            genre: title.genre?.label ?? "",
+                            logoAt: Int64(lead.utf16.count), watched: said.watched,
+                            unwatched: said.unwatched,
+                            resume: said.resume.map { Int64(($0 * 100).rounded()) } ?? -1,
+                            genre: said.genre ?? "",
                             swipe: offered == .delete ? "delete" : offered == .unprotect ? "unprotect" : "",
                             swipeLabel: offered?.label ?? "",
                             held: held ?? !model.canAlter(title))

@@ -176,8 +176,7 @@ struct RecordingsScreen: View {
             let listed = model.shownTitles
             List(listed) { title in
                 Button { open(title) } label: {
-                    TitleRowView(title: title, channel: model.channelName(for: title),
-                                 logo: model.logo(for: title), disk: model.diskShown(title)).rowHitArea()
+                    TitleRowView(row: model.listRow(for: title)).rowHitArea()
                 }
                 .buttonStyle(.plain)
                 .markedOpen(marked == title.listKey)
@@ -260,12 +259,8 @@ extension View {
 }
 
 struct TitleRowView: View {
-    let title: RecordedTitle
-    let channel: String
-    let logo: Data?
-    /// The disk it is on, said after when: only off the internal disk (`AppModel.diskShown`), so that nothing
-    /// changes in a home with no USB disk.
-    var disk: String? = nil
+    /// What the row says, the model's (`AppModel.listRow(for:)`).
+    let row: RecordingsState.Row
 
     @ScaledMetric(relativeTo: .caption2) private var logoHeight = 14.0
 
@@ -281,12 +276,12 @@ struct TitleRowView: View {
 
     /// The title after the lock and 録画中, in one text for the same reason as the line under it.
     private var heading: Text {
-        var line = Text(title.title).font(.subheadline)
-        if title.recording {
+        var line = Text(row.title).font(.subheadline)
+        if row.recording {
             line = Text(ListWords.recordingMark).font(.caption2.weight(.semibold)).foregroundStyle(.red)
                 + Text.rowGap.font(.caption2) + line
         }
-        if title.protected {
+        if row.protected {
             line = Text(Image(systemName: "lock.fill")).font(.caption2).foregroundStyle(.secondary)
                 + Text.rowGap.font(.caption2) + line
         }
@@ -296,18 +291,15 @@ struct TitleRowView: View {
     /// When, where and how big, as one line of text: as views side by side, a large text size squeezed each
     /// into a narrow column of its own.
     private var meta: Text {
-        var parts = [Text(Format.dateTime.string(from: title.start))]
-        if let disk { parts.append(Text(disk)) }
+        var parts = row.beforeTheStation.map { Text($0) }
         // No space held for a missing logo, unlike the reservations: this one sits in the middle of the line,
         // where a held gap would read as something having gone wrong.
-        if let logo = InlineLogo.text(logo, height: logoHeight) {
-            parts.append(channel.isEmpty ? logo : logo + Text.rowGap + Text(channel))
-        } else if !channel.isEmpty {
-            parts.append(Text(channel))
+        if let logo = InlineLogo.text(row.logo, height: logoHeight) {
+            parts.append(row.station.isEmpty ? logo : logo + Text.rowGap + Text(row.station))
+        } else if !row.station.isEmpty {
+            parts.append(Text(row.station))
         }
-        if title.lengthKnown { parts.append(Text(Format.duration(title.durationSec))) }
-        if let size = Format.size(of: title) { parts.append(Text(size)) }
-        if let quality = title.qualityName { parts.append(Text(quality)) }
+        parts += row.afterTheStation.map { Text($0) }
         return parts.dropFirst().reduce(parts[0]) { $0 + Text.rowGap + $1 }
     }
 
@@ -316,11 +308,11 @@ struct TitleRowView: View {
     /// hold, so when they do not fit side by side the bar goes under the words.
     @ViewBuilder
     private var watching: some View {
-        let state = Text(title.watchState.label)
-            .foregroundStyle(title.watchState == .unwatched ? Color.accentColor : Color.secondary)
-        let genre = title.genre?.label.map { Text($0).foregroundStyle(.secondary) }
-        if title.watchState == .partway {
-            let bar = ProgressView(value: title.resumeFraction).frame(width: 60)
+        let state = Text(row.watched)
+            .foregroundStyle(row.unwatched ? Color.accentColor : Color.secondary)
+        let genre = row.genre.map { Text($0).foregroundStyle(.secondary) }
+        if let resume = row.resume {
+            let bar = ProgressView(value: resume).frame(width: 60)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     state.font(.caption2)
@@ -444,8 +436,7 @@ struct GroupSheet: View {
                             .foregroundStyle(sheet.wouldBeDeleted(title) ? Color.accentColor : .secondary)
                             .accessibilityHidden(true)
                     }
-                    TitleRowView(title: title, channel: model.channelName(for: title),
-                                 logo: model.logo(for: title), disk: model.diskShown(title))
+                    TitleRowView(row: model.listRow(for: title))
                 }
                 .rowHitArea()
             }

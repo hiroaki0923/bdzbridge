@@ -196,6 +196,22 @@ extension AppModel {
             ?? ""
     }
 
+    /// What `title`'s row says (`RecordingsState.Row`): the disk only where it is said (`diskShown`), the length only
+    /// where it is known (`RecordedTitle.lengthKnown`), and how far it was watched only of one watched partway.
+    public func listRow(for title: RecordedTitle) -> RecordingsState.Row {
+        var before = [Format.dateTime.string(from: title.start)]
+        if let disk = diskShown(title) { before.append(disk) }
+        var after: [String] = []
+        if title.lengthKnown { after.append(Format.duration(title.durationSec)) }
+        if let size = Format.size(of: title) { after.append(size) }
+        if let quality = title.qualityName { after.append(quality) }
+        return RecordingsState.Row(
+            id: title.listKey, title: title.title, recording: title.recording, protected: title.protected,
+            beforeTheStation: before, station: channelName(for: title), afterTheStation: after, logo: logo(for: title),
+            watched: title.watchState.label, unwatched: title.watchState == .unwatched,
+            resume: title.watchState == .partway ? title.resumeFraction : nil, genre: title.genre?.label)
+    }
+
     /// Asked as a recording's sheet opens (`RecorderHost.detail`). A television's row says it itself, and nothing
     /// is asked.
     public func detail(of title: RecordedTitle) async -> (summary: String, details: [String])? {

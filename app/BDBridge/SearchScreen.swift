@@ -185,11 +185,7 @@ struct SearchScreen: View {
                 Button {
                     row.open { .reservation(ReservationSheetState(reservation: reservation, model: model)) }
                 } label: {
-                    ReservationRowView(reservation: reservation,
-                                       channel: model.channelName(for: reservation),
-                                       logo: model.logo(for: reservation),
-                                       device: model.tv != nil ? reservation.device.label : nil,
-                                       disk: model.diskShown(reservation), dated: true)
+                    ReservationRowView(row: model.listRow(for: reservation, dated: true))
                         .rowHitArea()
                 }
                 .buttonStyle(.plain)
@@ -199,8 +195,7 @@ struct SearchScreen: View {
         case .recordings:
             List(search.recordings) { title in
                 Button { row.open { .title(TitleSheetState(title: title, model: model)) } } label: {
-                    TitleRowView(title: title, channel: model.channelName(for: title),
-                                 logo: model.logo(for: title), disk: model.diskShown(title))
+                    TitleRowView(row: model.listRow(for: title))
                         .rowHitArea()
                 }
                 .buttonStyle(.plain)
