@@ -119,27 +119,7 @@ private struct ProgramDetails: View {
                     }
                 }
             }
-            if sheet.offersAReservation(on: .recorder) {
-                Section(ProgramSheetState.reserveHeading) {
-                    destinationRow(.recorder)
-                    DiskRowView(row: model.newDiskRow(chosen: sheet.chosenDisk)) { sheet.chosenDisk = $0 }
-                    Picker(SheetWords.quality, selection: $sheet.quality) {
-                        ForEach(RecorderDriver.recordsIn, id: \.self) { code in
-                            Text(SheetWords.qualityLabel(code)).tag(code)
-                        }
-                    }
-                    Picker(SheetWords.repeating, selection: $sheet.repeating) {
-                        ForEach(sheet.repeatOptions, id: \.self) { key in
-                            Text(SheetWords.repeatLabel(key)).tag(key)
-                        }
-                    }
-                    conflictRow
-                    Button(ProgramSheetState.reserveLabel) { sheet.reserveOnTheRecorder() }
-                        .disabled(sheet.holdsReservingOnTheRecorder)
-                }
-            } else if sheet.offersAReservation(on: .tv) {
-                televisionOffer
-            }
+            if let offer = sheet.newReservation { offerSection(offer) }
 
             if !program.summary.isEmpty {
                 Section(SheetWords.summaryHeading) { Text(program.summary) }
@@ -178,32 +158,47 @@ private struct ProgramDetails: View {
         }
     }
 
-    /// 録画予約 for the television: the one mode it records in and the repeats it is sent for this programme.
-    private var televisionOffer: some View {
+    /// 録画予約 as the model offers it (`ProgramSheetState.NewReservation`), for the one device it goes to: the
+    /// recorder's with its disks, its modes and what it would clash with; the television's with the one mode it
+    /// records in and the repeats it is sent for this programme.
+    private func offerSection(_ offer: ProgramSheetState.NewReservation) -> some View {
         @Bindable var sheet = sheet
         return Section(ProgramSheetState.reserveHeading) {
-            destinationRow(.tv)
-            LabeledContent(SheetWords.quality, value: ProgramSheetState.televisionsQuality)
+            destinationRow(offer)
+            if let disk = offer.disk {
+                DiskRowView(row: disk) { sheet.chosenDisk = $0 }
+            }
+            if !offer.qualities.isEmpty {
+                Picker(SheetWords.quality, selection: $sheet.quality) {
+                    ForEach(offer.qualities, id: \.self) { code in
+                        Text(SheetWords.qualityLabel(code)).tag(code)
+                    }
+                }
+            } else if let quality = offer.qualityAlone {
+                LabeledContent(SheetWords.quality, value: quality)
+            }
             Picker(SheetWords.repeating, selection: $sheet.repeating) {
-                ForEach(sheet.televisionRepeatOptions, id: \.self) { key in
+                ForEach(offer.repeats, id: \.self) { key in
                     Text(SheetWords.repeatLabel(key)).tag(key)
                 }
             }
-            Button(ProgramSheetState.reserveLabel) { sheet.reserveOnTheTelevision() }
-                .disabled(sheet.holdsReservingOnTheTelevision)
+            if let clash = offer.clashes { conflictRow(clash) }
+            Button(ProgramSheetState.reserveLabel) { sheet.reserve() }
+                .disabled(offer.held)
         }
     }
 
     /// 予約先: a choice with both devices free, one fixed line where the other holds the programme or has it
     /// waiting, and nothing in a home with one device.
     @ViewBuilder
-    private func destinationRow(_ device: DeviceSlot) -> some View {
-        if let free = sheet.destinationChoices {
-            Picker(ProgramSheetState.destination, selection: Binding(get: { device }, set: { sheet.choose($0) })) {
+    private func destinationRow(_ offer: ProgramSheetState.NewReservation) -> some View {
+        if let free = offer.destinations {
+            Picker(ProgramSheetState.destination,
+                   selection: Binding(get: { offer.device }, set: { sheet.choose($0) })) {
                 ForEach(free, id: \.self) { Text($0.label).tag($0) }
             }
-        } else if sheet.showsTheDestinationAlone {
-            LabeledContent(ProgramSheetState.destination, value: device.label)
+        } else if let alone = offer.destinationAlone {
+            LabeledContent(ProgramSheetState.destination, value: alone)
         }
     }
 
@@ -261,29 +256,27 @@ private struct ProgramDetails: View {
 
     /// What the recorder answers when asked what a new reservation would clash with (`ProgramSheetState.ClashRow`).
     @ViewBuilder
-    private var conflictRow: some View {
-        if let clash = sheet.clashRow {
-            if clash.checking {
-                HStack {
-                    ProgressView().controlSize(.small)
-                    Text(ProgramSheetState.checkingLine).foregroundStyle(.secondary)
-                }
-            } else if let line = clash.line {
-                if !clash.clashes {
-                    Label(line, systemImage: "checkmark.circle")
-                        .foregroundStyle(.secondary)
+    private func conflictRow(_ clash: ProgramSheetState.ClashRow) -> some View {
+        if clash.checking {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(ProgramSheetState.checkingLine).foregroundStyle(.secondary)
+            }
+        } else if let line = clash.line {
+            if !clash.clashes {
+                Label(line, systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+                    .font(.callout)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(line, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Color.legibleOrange)
                         .font(.callout)
-                } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label(line, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(Color.legibleOrange)
-                            .font(.callout)
-                        // By place: two with the same start and title are two rows.
-                        ForEach(Array(clash.others.enumerated()), id: \.offset) { _, other in
-                            Text(other)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                    // By place: two with the same start and title are two rows.
+                    ForEach(Array(clash.others.enumerated()), id: \.offset) { _, other in
+                        Text(other)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }

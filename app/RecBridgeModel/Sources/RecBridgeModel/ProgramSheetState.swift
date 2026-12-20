@@ -841,3 +841,43 @@ extension ProgramSheetState {
             sendingAgainHeld: holdsSendingAgain(waiting), deletingHeld: holdsDeletingWaiting(waiting))
     }
 }
+
+extension ProgramSheetState {
+    /// 録画予約 as the sheet offers it, for the one device it goes to.
+    public struct NewReservation: Equatable, Sendable {
+        public var device: DeviceSlot
+        /// The two devices, where both are free (`destinationChoices`).
+        public var destinations: [DeviceSlot]?
+        /// The one device, said as a value, where the other holds or waits for the programme already.
+        public var destinationAlone: String?
+        /// The recorder's disks (`AppModel.newDiskRow`); nil on a television.
+        public var disk: AppModel.DiskRow?
+        /// The modes a picker offers; on a television none, and its one mode is `qualityAlone`.
+        public var qualities: [String]
+        public var qualityAlone: String?
+        public var repeats: [String]
+        /// What it would clash with (`clashRow`); nil on a television.
+        public var clashes: ClashRow?
+        public var held: Bool
+    }
+
+    /// 録画予約, on the recorder where it is offered there and otherwise on the television; nil where neither is.
+    public var newReservation: NewReservation? {
+        guard let device = [DeviceSlot.recorder, .tv].first(where: { offersAReservation(on: $0) }) else { return nil }
+        let onTV = device == .tv
+        return NewReservation(
+            device: device, destinations: destinationChoices,
+            destinationAlone: showsTheDestinationAlone ? device.label : nil,
+            disk: onTV ? nil : model.newDiskRow(chosen: chosenDisk),
+            qualities: onTV ? [] : RecorderDriver.recordsIn,
+            qualityAlone: onTV ? Self.televisionsQuality : nil,
+            repeats: onTV ? televisionRepeatOptions : repeatOptions,
+            clashes: clashRow, held: onTV ? holdsReservingOnTheTelevision : holdsReservingOnTheRecorder)
+    }
+
+    /// 録画予約する, on the device it is offered for; nothing while it is held.
+    public func reserve() {
+        guard let offer = newReservation, !offer.held else { return }
+        if offer.device == .tv { reserveOnTheTelevision() } else { reserveOnTheRecorder() }
+    }
+}

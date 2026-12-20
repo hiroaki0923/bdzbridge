@@ -390,12 +390,11 @@ public final class ProgrammeSheetWindow: Sendable {
         await MainActor.run { if !sheet.holdsTheSheet { sheet.repeating = code } }
     }
 
-    /// 録画予約する, for the device it is offered for.
+    /// 録画予約する, for the device it is offered for (`ProgramSheetState.reserve`).
     public func reserve() async {
         await MainActor.run {
             guard !sheet.holdsTheSheet, sheet.ask == nil else { return }
-            if sheet.offersAReservation(on: .recorder), !sheet.holdsReservingOnTheRecorder { sheet.reserveOnTheRecorder() }
-            else if sheet.offersAReservation(on: .tv), !sheet.holdsReservingOnTheTelevision { sheet.reserveOnTheTelevision() }
+            sheet.reserve()
         }
     }
 
@@ -530,9 +529,7 @@ public final class ProgrammeSheetWindow: Sendable {
         }
         let recorders = sheet.reservation.map { said(sheet.heldRow($0)) }
         let televisions = sheet.televisions.map { said(sheet.heldRow($0)) }
-        let offer: DeviceSlot? = sheet.offersAReservation(on: .recorder) ? .recorder
-            : sheet.offersAReservation(on: .tv) ? .tv : nil
-        let disk = model.newDiskRow(chosen: sheet.chosenDisk)
+        let offer = sheet.newReservation
         let clash = sheet.clashRow
         let asked = sheet.ask.map { asked in
             let action = sheet.actionLabel(for: asked)
@@ -561,21 +558,22 @@ public final class ProgrammeSheetWindow: Sendable {
             hasWaitingForTheRecorder: sheet.waiting(on: .recorder) != nil, waitingForTheRecorder: waiting(.recorder),
             hasWaitingForTheTelevision: sheet.waiting(on: .tv) != nil, waitingForTheTelevision: waiting(.tv),
             asking: sheet.asking ?? "", held: sheet.holdsTheSheet,
-            offer: offer?.rawValue ?? "",
-            destinations: (sheet.destinationChoices ?? []).map { Labelled(code: $0.rawValue, label: $0.label) },
-            destinationAlone: sheet.showsTheDestinationAlone ? offer?.label ?? "" : "",
+            offer: offer?.device.rawValue ?? "",
+            destinations: (offer?.destinations ?? []).map { Labelled(code: $0.rawValue, label: $0.label) },
+            destinationAlone: offer?.destinationAlone ?? "",
             device: sheet.device?.rawValue ?? "",
-            disks: offer == .recorder ? labelled(disk) : [], disk: disk.picked,
-            diskAlone: offer == .recorder ? disk.alone ?? "" : "",
-            qualities: offer == .recorder ? labelled(RecorderDriver.recordsIn, SheetWords.qualityLabel) : [],
+            // The disk picked whatever is offered, as it always was: only the picker and the value go with the offer.
+            disks: offer?.disk.map(labelled) ?? [], disk: model.newDiskRow(chosen: sheet.chosenDisk).picked,
+            diskAlone: offer?.disk?.alone ?? "",
+            qualities: labelled(offer?.qualities ?? [], SheetWords.qualityLabel),
             quality: sheet.quality,
-            qualityAlone: offer == .tv ? ProgramSheetState.televisionsQuality : "",
-            repeats: labelled(offer == .tv ? sheet.televisionRepeatOptions : sheet.repeatOptions, SheetWords.repeatLabel),
+            qualityAlone: offer?.qualityAlone ?? "",
+            repeats: labelled(offer?.repeats ?? [], SheetWords.repeatLabel),
             repeating: sheet.repeating,
             // Under the recorder's 録画予約 only (`clashRow`): the television is asked nothing of what it would clash with.
             checking: clash?.checking ?? false, checkingLine: ProgramSheetState.checkingLine,
             conflictsLine: clash?.line ?? "", clashes: clash?.clashes ?? false, conflicts: clash?.others ?? [],
-            reserveHeld: offer == .tv ? sheet.holdsReservingOnTheTelevision : sheet.holdsReservingOnTheRecorder,
+            reserveHeld: offer?.held ?? sheet.holdsReservingOnTheRecorder,
             problem: model.problem(for: .recorder)?.asABody ?? "",
             hasAsked: asked != nil,
             asked: asked ?? Asked(key: "", title: "", message: "", action: "", destructive: false, closing: ""),
@@ -686,8 +684,7 @@ public final class ReservationSheetWindow: Sendable {
     @MainActor
     private static func screen(_ sheet: ReservationSheetState, _ model: AppModel, _ letGo: LetGo) -> ReservationSheetScreen {
         let reservation = sheet.reservation
-        let disk = sheet.diskRow
-        let televisions = sheet.televisionsRepeats
+        let how = sheet.howItRecords
         return ReservationSheetScreen(
             followsLabel: ReservationSheetState.followsLabel, madeByLabel: ReservationSheetState.madeByLabel,
             sizeLabel: ReservationSheetState.sizeLabel,
@@ -695,18 +692,18 @@ public final class ReservationSheetWindow: Sendable {
             title: reservation.title, station: model.channelName(for: reservation),
             starts: Format.dateTime.string(from: reservation.start), length: Format.duration(reservation.durationSec),
             waking: sheet.onTelevision ? "" : waking(model), onTelevision: sheet.onTelevision,
-            settled: sheet.onTelevision ? televisions.isEmpty : sheet.settled,
-            qualityValue: sheet.onTelevision ? sheet.qualityLabel ?? "" : sheet.qualityShown,
-            // A viewing reservation happens once and records nothing: no repeat is shown for it, as on iOS.
-            repeatValue: sheet.isViewing ? "" : SheetWords.repeatShown(reservation),
-            qualities: sheet.onTelevision ? [] : labelled(RecorderDriver.recordsIn, SheetWords.qualityLabel),
+            // A viewing reservation happens once and records nothing: nothing of how it records is said, as on iOS
+            // (`howItRecords` nil), and it is settled, with nothing to change.
+            settled: how?.settled ?? true,
+            qualityValue: how?.quality ?? "",
+            repeatValue: how?.repeating ?? "",
+            qualities: labelled(how?.qualities ?? [], SheetWords.qualityLabel),
             quality: sheet.quality,
-            repeats: labelled(sheet.onTelevision ? televisions : sheet.repeatOptions, SheetWords.repeatLabel),
+            repeats: labelled(how?.repeats ?? [], SheetWords.repeatLabel),
             repeating: sheet.repeating,
-            disks: labelled(disk), disk: disk.picked, diskAlone: disk.alone ?? "",
-            follows: sheet.onTelevision ? "" : reservation.followsItsProgramme ?? "",
-            madeBy: sheet.onTelevision ? "" : reservation.madeBy,
-            size: sheet.onTelevision ? "" : reservation.sizeMB.map { Format.gigabytes(megabytes: $0, on: reservation.device) } ?? "",
+            disks: how.map { labelled($0.disk) } ?? [], disk: how?.disk.picked ?? sheet.disk,
+            diskAlone: how?.disk.alone ?? "",
+            follows: how?.follows ?? "", madeBy: how?.madeBy ?? "", size: how?.size ?? "",
             recording: reservation.recording, conflict: reservation.conflict,
             clashLine: ReservationSheetState.clashLine, overlappingHeading: ReservationSheetState.overlappingHeading,
             overlapping: reservation.conflict ? sheet.overlapping.map(\.line) : [],

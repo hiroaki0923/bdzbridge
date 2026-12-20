@@ -3,10 +3,11 @@ import XCTest
 @testable import RecBridgeModel
 @testable import RecorderKit
 
-/// What each section of a programme's sheet says, and the row of what 録画予約 would clash with, as the model says them
-/// for every screen that shows them (`ProgramSheetState.HeldRow`, `WaitingRow`, `ClashRow`). When each hold holds is
-/// `SheetHoldsTests`'; here is which of the sheet's own a section takes. How the parts are laid out is each
-/// platform's, and is not here.
+/// What each section of a programme's sheet says, 録画予約 with the row of what it would clash with, and what a
+/// reservation's sheet says of how it records, as the model says them for every screen that shows them
+/// (`ProgramSheetState.HeldRow`, `WaitingRow`, `ClashRow`, `NewReservation`, `ReservationSheetState.HowItRecords`).
+/// When each hold holds is `SheetHoldsTests`'; here is which of the sheet's own a section takes. How the parts are
+/// laid out is each platform's, and is not here.
 @MainActor
 final class SheetRowsTests: XCTestCase {
     /// A model asked nothing: with a television saved where `television` says so.
@@ -238,5 +239,160 @@ final class SheetRowsTests: XCTestCase {
         sheet.choose(.tv)
         XCTAssertEqual(sheet.device, .tv, "the television was not the device chosen")
         XCTAssertNil(sheet.clashRow, "under the television's 録画予約")
+    }
+
+    // MARK: - 録画予約
+
+    /// 録画予約 goes to the recorder while it is the device a new reservation goes to, and to the television once that
+    /// is chosen; 録画予約する asks before the one it is offered for, and asks nothing while that one's button is held,
+    /// by that device's hold and not by the other's.
+    func testReservingGoesToTheDeviceOfferedAndNothingWhileItIsHeld() throws {
+        let program = aProgramme()
+        let model = try aModel(television: true)
+        let recorders = ProgramSheetState(program: program, model: model)
+        XCTAssertEqual(recorders.newReservation?.device, .recorder)
+        let working = model.activities.begin("レコーダーに接続中…")
+        XCTAssertEqual(recorders.newReservation?.held, true, "the recorder's work did not hold its 録画予約する")
+        XCTAssertEqual(recorders.newReservation?.held, recorders.holdsReservingOnTheRecorder)
+        recorders.reserve()
+        XCTAssertNil(recorders.ask, "録画予約する held back asked all the same")
+        model.activities.end(working)
+        let televisionsWork = theTelevisionWorks(model)
+        XCTAssertEqual(recorders.newReservation?.held, false, "the television's work held the recorder's 録画予約する")
+        theTelevisionRests(model, televisionsWork)
+        recorders.reserve()
+        guard case .reserve(.recorder, _)? = recorders.ask else {
+            return XCTFail("録画予約する did not ask before the recorder's reservation")
+        }
+
+        let televisions = ProgramSheetState(program: program, model: model)
+        televisions.choose(.tv)
+        XCTAssertEqual(televisions.newReservation?.device, .tv)
+        let busy = theTelevisionWorks(model)
+        XCTAssertEqual(televisions.newReservation?.held, true, "the television's work did not hold its 録画予約する")
+        XCTAssertEqual(televisions.newReservation?.held, televisions.holdsReservingOnTheTelevision)
+        televisions.reserve()
+        XCTAssertNil(televisions.ask, "録画予約する held back asked all the same")
+        theTelevisionRests(model, busy)
+        let recordersWork = model.activities.begin("レコーダーに接続中…")
+        XCTAssertEqual(televisions.newReservation?.held, false, "the recorder's work held the television's 録画予約する")
+        televisions.reserve()
+        model.activities.end(recordersWork)
+        guard case .reserve(.tv, nil)? = televisions.ask else {
+            return XCTFail("録画予約する did not ask before the television's reservation")
+        }
+    }
+
+    /// A programme that is over is offered no 録画予約, in a home with a television as with the recorder alone, and
+    /// 録画予約する pressed all the same asks nothing and sends nothing.
+    func testNothingIsOfferedForAProgrammeOver() throws {
+        var over = aProgramme()
+        over.start = Date().addingTimeInterval(-2 * 3600)
+        over.end = Date().addingTimeInterval(-3600)
+        for model in [try aModel(), try aModel(television: true)] {
+            let sheet = ProgramSheetState(program: over, model: model)
+            XCTAssertNil(sheet.newReservation, "録画予約 was offered for a programme that is over")
+            sheet.reserve()
+            XCTAssertNil(sheet.ask, "録画予約する asked for a programme that is over")
+            XCTAssertNil(sheet.asking, "録画予約する sent something for a programme that is over")
+        }
+    }
+
+    // MARK: - how a reservation records
+
+    /// The recorder's reservation still to come: its modes and its repeats offered, the mode said as its value
+    /// too, its disk, whether it follows its programme, who made it, and its size only where it has one.
+    func testARecordersReservationStillToComeOffersItsModesRepeatsAndDisk() throws {
+        let model = try aModel()
+        var reservation = aReservation(of: aProgramme())
+        let sheet = ReservationSheetState(reservation: reservation, model: model)
+        let how = try XCTUnwrap(sheet.howItRecords, "nothing of how the recorder's reservation records was said")
+        XCTAssertFalse(how.settled, "a reservation still to come was said as settled")
+        XCTAssertEqual(how.qualities, RecorderDriver.recordsIn)
+        XCTAssertEqual(how.quality, sheet.qualityShown)
+        XCTAssertEqual(how.repeats, sheet.repeatOptions)
+        XCTAssertEqual(how.repeating, SheetWords.repeatShown(reservation))
+        XCTAssertEqual(how.disk, sheet.diskRow)
+        XCTAssertNotNil(reservation.followsItsProgramme)
+        XCTAssertEqual(how.follows, reservation.followsItsProgramme)
+        XCTAssertEqual(how.madeBy, "アプリから")
+        XCTAssertNil(how.size, "a size was said where the recorder gave none")
+
+        reservation.sizeMB = 2048
+        reservation.eventID = nil
+        let sized = try XCTUnwrap(ReservationSheetState(reservation: reservation, model: model).howItRecords)
+        XCTAssertEqual(sized.size, Format.gigabytes(megabytes: 2048, on: .recorder))
+        XCTAssertNil(sized.follows, "one held to its time was said to follow its programme")
+    }
+
+    /// The recorder's reservation being recorded: its mode and its repeat said as values, nothing offered.
+    func testARecordersReservationBeingRecordedSaysItsValues() throws {
+        let model = try aModel()
+        var reservation = aReservation(of: aProgramme())
+        reservation.recording = true
+        let sheet = ReservationSheetState(reservation: reservation, model: model)
+        let how = try XCTUnwrap(sheet.howItRecords)
+        XCTAssertTrue(how.settled, "a reservation being recorded was offered its change")
+        XCTAssertEqual(how.settled, sheet.settled)
+        XCTAssertEqual(how.qualities, [], "modes were offered for a reservation being recorded")
+        XCTAssertEqual(how.repeats, [], "repeats were offered for a reservation being recorded")
+        XCTAssertEqual(how.quality, sheet.qualityShown)
+        XCTAssertEqual(how.repeating, SheetWords.repeatShown(reservation))
+        XCTAssertEqual(how.madeBy, "アプリから")
+    }
+
+    /// A television's reservation: its mode as a value, only where its row carries one, and its repeat a picker while
+    /// it can be sent one and a value once it cannot; no disk even where its row carries the USB disk's id, and
+    /// nothing of what only the recorder's says.
+    func testATelevisionsReservationSaysItsModeOnlyWhereItHasOneAndNothingOfTheRecorders() throws {
+        let model = try aModel(television: true)
+        var reservation = aReservation(of: aProgramme())
+        reservation.device = .tv
+        reservation.destination = RecorderDisk.usbID
+        reservation.sizeMB = 2048
+        let sheet = ReservationSheetState(reservation: reservation, model: model)
+        let how = try XCTUnwrap(sheet.howItRecords, "nothing of how the television's reservation records was said")
+        XCTAssertEqual(how.qualities, [], "modes were offered for the television's reservation")
+        XCTAssertEqual(how.quality, sheet.qualityLabel)
+        XCTAssertEqual(how.settled, sheet.televisionsRepeats.isEmpty)
+        XCTAssertFalse(how.settled, "one with its programme ahead was said as settled")
+        XCTAssertEqual(how.repeats, sheet.televisionsRepeats)
+        XCTAssertNil(how.follows)
+        XCTAssertNil(how.madeBy)
+        XCTAssertNil(how.size)
+        XCTAssertEqual(how.disk.choices, [])
+        XCTAssertNil(how.disk.alone)
+
+        // Made by its times, or with its programme begun, it can be sent no repeat: settled.
+        var byItsTimes = reservation
+        byItsTimes.eventID = nil
+        var begun = reservation
+        begun.start = Date().addingTimeInterval(-600)
+        for settled in [byItsTimes, begun] {
+            let theirs = ReservationSheetState(reservation: settled, model: model)
+            let said = try XCTUnwrap(theirs.howItRecords)
+            XCTAssertTrue(said.settled, "one that can be sent no repeat was offered a picker")
+            XCTAssertEqual(said.settled, theirs.televisionsRepeats.isEmpty)
+            XCTAssertEqual(said.repeats, [])
+            XCTAssertEqual(said.repeating, SheetWords.repeatShown(settled))
+            XCTAssertEqual(said.quality, theirs.qualityLabel)
+            XCTAssertNil(said.follows)
+            XCTAssertNil(said.madeBy)
+            XCTAssertNil(said.size)
+        }
+
+        var noMode = reservation
+        noMode.qualityCode = 0
+        XCTAssertNil(ReservationSheetState(reservation: noMode, model: model).howItRecords?.quality,
+                     "a mode was said of a row that carries none")
+    }
+
+    /// A viewing reservation records nothing, and its sheet says nothing of how it records.
+    func testAViewingReservationSaysNothingOfHowItRecords() throws {
+        let model = try aModel(television: true)
+        var reservation = aReservation(of: aProgramme())
+        reservation.device = .tv
+        reservation.kind = .viewing
+        XCTAssertNil(ReservationSheetState(reservation: reservation, model: model).howItRecords)
     }
 }
