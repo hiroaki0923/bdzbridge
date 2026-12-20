@@ -388,17 +388,15 @@ public struct GroupRow: Sendable {
 public final class RecordingsWindow: Sendable {
     let model: AppModel
     let state: RecordingsState
-    private let mode: ShownMode
     private let shown: Watched<RecordingsScreen>
     private let wait = TaskByID()
 
     @MainActor
-    init(_ model: AppModel, mode: ShownMode) {
+    init(_ model: AppModel) {
         self.model = model
-        self.mode = mode
         let state = RecordingsState(model: model)
         self.state = state
-        shown = Watched { RecordingsWindow.screen(state, mode.mode, model) }
+        shown = Watched { RecordingsWindow.screen(state, model) }
         // As the iOS screen follows them with `onChange`, for as long as the app runs: the screen is the app's.
         _ = onChange(of: { model.timesForgotten }) { _ in state.recordersListsLetGo() }
         _ = onChange(of: { model.tvTimesForgotten }) { _ in state.televisionsListsLetGo() }
@@ -449,9 +447,9 @@ public final class RecordingsWindow: Sendable {
         await MainActor.run { model.titleState = WatchState(rawValue: code) }
     }
 
-    /// 一覧, まとめ or 重複, kept as the iOS screen keeps it.
+    /// 一覧, まとめ or 重複, kept as the iOS screen keeps it (`AppModel.recordingsMode`).
     public func chooseMode(_ code: String) async {
-        await MainActor.run { if let chosen = RecordingsState.Mode(rawValue: code) { mode.choose(chosen) } }
+        await MainActor.run { if let chosen = RecordingsState.Mode(rawValue: code) { model.recordingsMode = chosen } }
     }
 
     // A swipe does nothing while the model holds its button back, as the iOS row's disabled button does.
@@ -509,8 +507,9 @@ public final class RecordingsWindow: Sendable {
     }
 
     @MainActor
-    private static func screen(_ state: RecordingsState, _ mode: RecordingsState.Mode, _ model: AppModel) -> RecordingsScreen {
+    private static func screen(_ state: RecordingsState, _ model: AppModel) -> RecordingsScreen {
         // Only what the view that is on shows: each read filters and sorts every recording, and まとめ groups them.
+        let mode = model.recordingsMode
         let listed = mode == .list ? model.shownTitles : []
         let groups = mode == .groups ? model.titleGroups : []
         let asked = state.asked
@@ -522,7 +521,7 @@ public final class RecordingsWindow: Sendable {
             hasNoRecorder: model.recordingsHaveNoRecorder, noRecorder: NoRecorder(model),
             isLoading: model.recordingsAreLoading, loading: Said(AppModel.loadingRecordings),
             empty: Said(model.noRecordingsSays),
-            heading: state.heading, subtitle: state.subtitle(in: mode),
+            heading: state.heading, subtitle: state.subtitle,
             destinations: model.titleDestinations.isEmpty ? []
                 : [Labelled(code: "", label: ListWords.allLabel)]
                     + model.titleDestinations.map { Labelled(code: $0.destination, label: $0.label) },

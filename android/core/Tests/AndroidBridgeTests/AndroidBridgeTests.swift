@@ -479,6 +479,12 @@ final class AndroidBridgeTests: XCTestCase {
         let again = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path, version: "0.1 (1)")
         let kept = await again.recordings().read()
         XCTAssertEqual(kept.mode, "groups")
+        XCTAssertEqual(WrittenDefaults.android(files: folder.path).string(forKey: DefaultsKey.recordingsMode), "groups")
+        // A view the model does not have is no choice at all: the one on stays, and so does what was kept.
+        await recordings.chooseMode("everything")
+        let still = await recordings.read()
+        XCTAssertEqual(still.mode, "groups")
+        XCTAssertEqual(WrittenDefaults.android(files: folder.path).string(forKey: DefaultsKey.recordingsMode), "groups")
         await recordings.chooseMode("list")
         _ = await until(recordings.read) { $0.mode == "list" && !$0.rows.isEmpty }
 

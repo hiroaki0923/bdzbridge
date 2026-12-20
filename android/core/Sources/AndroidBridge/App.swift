@@ -85,21 +85,18 @@ public final class RecBridgeApp: Sendable {
     /// The setting the settings screen writes itself, as the iOS screen writes it, and what the app's version is
     /// called, for the settings to say.
     let quality: ChosenQuality
-    /// Which view of the recordings is on, kept as the iOS screen keeps it.
-    let recordingsMode: ShownMode
     /// The minute it is, for the grid.
     let clock: MinuteClock
     let version: String
     let tiles: Tiles
     let network: NetworkReports
 
-    init(model: AppModel, quality: ChosenQuality, recordingsMode: ShownMode, clock: MinuteClock, version: String,
-         tiles: Tiles, network: NetworkReports) {
+    init(model: AppModel, quality: ChosenQuality, clock: MinuteClock, version: String, tiles: Tiles,
+         network: NetworkReports) {
         self.tiles = tiles
         self.network = network
         self.model = model
         self.quality = quality
-        self.recordingsMode = recordingsMode
         self.clock = clock
         self.version = version
     }
@@ -133,8 +130,8 @@ public final class RecBridgeApp: Sendable {
                                                 tiles: tiles, network: network)
         if let scanProbeTimeout { surroundings.scanProbeTimeout = scanProbeTimeout }
         let model = AppModel(surroundings: surroundings)
-        return RecBridgeApp(model: model, quality: ChosenQuality(defaults), recordingsMode: ShownMode(defaults),
-                            clock: MinuteClock(), version: version, tiles: tiles, network: network)
+        return RecBridgeApp(model: model, quality: ChosenQuality(defaults), clock: MinuteClock(), version: version,
+                            tiles: tiles, network: network)
     }
 
     /// Who draws the demo's station tiles. Told before `start`, which seeds the demo's guide when the demo is on.
@@ -184,7 +181,7 @@ public final class RecBridgeApp: Sendable {
         await MainActor.run { ReservationsWindow(model) }
     }
     public func recordings() async -> RecordingsWindow {
-        await MainActor.run { RecordingsWindow(model, mode: recordingsMode) }
+        await MainActor.run { RecordingsWindow(model) }
     }
 
     /// The bulk job, wherever the reader happens to be looking: on the recordings' screen and on a programme's page.

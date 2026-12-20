@@ -167,15 +167,18 @@ final class RecordingsStateTests: XCTestCase {
     func testTheSubtitleSaysWhatTheViewShows() async throws {
         let (_, model) = try await withRecordings()
         let state = RecordingsState(model: model)
-        XCTAssertEqual(state.subtitle(in: .list), "\(model.shownTitles.count) 件")
-        XCTAssertEqual(state.subtitle(in: .groups), "\(model.titleGroups.count) 番組")
-        XCTAssertEqual(state.subtitle(in: .dups), "\(model.duplicates.count) 組の重複")
+        XCTAssertEqual(state.subtitle, "\(model.shownTitles.count) 件")
+        model.recordingsMode = .groups
+        XCTAssertEqual(state.subtitle, "\(model.titleGroups.count) 番組")
+        model.recordingsMode = .dups
+        XCTAssertEqual(state.subtitle, "\(model.duplicates.count) 組の重複")
+        model.recordingsMode = .list
         XCTAssertFalse(state.filtering)
         XCTAssertTrue(state.heading.hasPrefix("残り ") || state.heading == "録画", state.heading)
 
         let genre = try XCTUnwrap(model.titleGenreCounts.keys.sorted().first)
         model.titleGenre = genre
-        XCTAssertEqual(state.subtitle(in: .list), "\(try XCTUnwrap(Codes.genreLabel[genre])) · \(model.shownTitles.count) 件")
+        XCTAssertEqual(state.subtitle, "\(try XCTUnwrap(Codes.genreLabel[genre])) · \(model.shownTitles.count) 件")
         XCTAssertTrue(state.filtering)
         model.titleGenre = nil
         model.titleSort = .oldest

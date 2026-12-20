@@ -24,9 +24,9 @@ public final class RecordingsState {
 
     // MARK: - which view
 
-    /// The screen's three views of the same recordings, as the screen keeps the reader's pick
-    /// (`DefaultsKey.recordingsMode`): every recording, the recordings gathered into programmes, and the ones
-    /// recorded more than once. Anything else kept there is the list.
+    /// The screen's three views of the same recordings, as the screens keep the reader's pick
+    /// (`DefaultsKey.recordingsMode`, `AppModel.recordingsMode`): every recording, the recordings gathered into
+    /// programmes, and the ones recorded more than once. Anything else kept there is the list.
     public enum Mode: String, CaseIterable, Sendable {
         case list, groups, dups
 
@@ -76,9 +76,10 @@ public final class RecordingsState {
         model.shownFreeBytes.map { "残り \(Format.gigabytes($0, on: model.shownFreeDevice))" } ?? "録画"
     }
 
-    /// Under the title: what the app is doing with a device, or what is being shown, since the filters live behind
-    /// a menu.
-    public func subtitle(in mode: Mode) -> String {
+    /// Under the title: what the app is doing with a device, or what is being shown in the view that is on
+    /// (`AppModel.recordingsMode`), since the filters live behind a menu.
+    public var subtitle: String {
+        let mode = model.recordingsMode
         if let busy = model.busy { return busy }
         if mode == .dups { return "\(model.duplicates.count) 組の重複" }
         let what = mode == .groups ? "\(model.titleGroups.count) 番組" : "\(model.shownTitles.count) 件"

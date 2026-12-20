@@ -1,30 +1,10 @@
 import Foundation
-import Observation
 import RecBridgeModel
 import RecorderKit
 
 // What the recordings' screen has beyond its list: the bulk job's bar, a programme's page with the selection that
 // bulk work needs, and the recordings that look like copies of one broadcast. Each lays out the model's state of it
 // (`BulkJob`, `GroupSheetState`, `DuplicatesState`), as the iOS views do.
-
-/// Which view of the recordings is on, kept where the iOS screen keeps it, under its key in the model's settings
-/// (`DefaultsKey.recordingsMode`), which are touched on the main actor alone; and here for the screen to be told
-/// when it changes.
-@MainActor @Observable
-final class ShownMode {
-    @ObservationIgnored let defaults: WrittenDefaults
-    private(set) var mode: RecordingsState.Mode
-
-    init(_ defaults: WrittenDefaults) {
-        self.defaults = defaults
-        mode = RecordingsState.Mode(kept: defaults.string(forKey: DefaultsKey.recordingsMode))
-    }
-
-    func choose(_ mode: RecordingsState.Mode) {
-        defaults.set(mode.rawValue, forKey: DefaultsKey.recordingsMode)
-        self.mode = mode
-    }
-}
 
 /// The words of the bulk job's bar, of a programme's page and of the duplicates that never change, as the model words
 /// them (`BulkJob`, `GroupSheetState`, `DuplicatesState`) -- for Kotlin to keep from the model's start. What they say
