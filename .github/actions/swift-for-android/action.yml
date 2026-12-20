@@ -1,0 +1,72 @@
+# What both Android jobs install: Swift and the Swift SDK for Android, and the NDK the SDK is set up with. It is
+# one place so that a version is changed once. The runner is the one of android.yml, Ubuntu with the Android SDK.
+name: Swift for Android
+description: Install swiftly with Swift, the Swift SDK for Android and the NDK, and set the SDK up with the NDK
+
+inputs:
+  swift-version:
+    description: The Swift toolchain; the SDK goes only with the open-source toolchain of its own version
+    default: 6.4.2
+  sdk-name:
+    description: The Swift SDK for Android, by the name swift sdk knows it by
+    default: swift-6.4.2-RELEASE_android
+  sdk-url:
+    description: Where the SDK is downloaded from
+    default: "https://download.swift.org/swift-6.4.2-release/android-sdk/swift-6.4.2-RELEASE/\
+      swift-6.4.2-RELEASE_android.artifactbundle.tar.gz"
+  sdk-checksum:
+    description: The SDK's checksum, as swift.org gives it for this release
+    default: 4d6ad63ea74becd58e123ff58b1b48c3be5ec0db0dff0ea5abe37ac007dd3233
+  ndk-version:
+    description: The NDK the SDK is set up with
+    default: 30.0.16248370
+
+outputs:
+  sdks-path:
+    description: The folder that holds the SDK's .artifactbundle
+    value: ${{ steps.setup.outputs.sdks-path }}
+  swiftly:
+    description: The swiftly executable that was installed
+    value: ${{ steps.install.outputs.swiftly }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Swift and the Swift SDK for Android
+      id: install
+      shell: bash
+      env:
+        SWIFT_VERSION: ${{ inputs.swift-version }}
+        SWIFT_ANDROID_SDK_URL: ${{ inputs.sdk-url }}
+        SWIFT_ANDROID_SDK_CHECKSUM: ${{ inputs.sdk-checksum }}
+      run: |
+        curl -fsSLO "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz"
+        tar zxf "swiftly-$(uname -m).tar.gz"
+        ./swiftly init --assume-yes --quiet-shell-followup --skip-install
+        . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
+        swiftly install --use --assume-yes --post-install-file=post-install.sh "$SWIFT_VERSION"
+        # What swiftly asks to have installed comes from apt, by the package lists the runner's image was built
+        # with: once a package in them is replaced by a newer one, the mirrors answer 404 for the old file. So
+        # the lists are read again first.
+        if [ -s post-install.sh ]; then sudo apt-get update && sudo bash post-install.sh; fi
+        bin="${SWIFTLY_BIN_DIR:-$HOME/.local/share/swiftly/bin}"
+        echo "$bin" >> "$GITHUB_PATH"
+        echo "swiftly=$bin/swiftly" >> "$GITHUB_OUTPUT"
+        swift sdk install "$SWIFT_ANDROID_SDK_URL" --checksum "$SWIFT_ANDROID_SDK_CHECKSUM"
+
+    - name: Install the NDK and set the SDK up with it
+      id: setup
+      shell: bash
+      env:
+        SWIFT_ANDROID_SDK: ${{ inputs.sdk-name }}
+        ANDROID_NDK_VERSION: ${{ inputs.ndk-version }}
+      run: |
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ANDROID_NDK_VERSION"
+        export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+        echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+        root=$(swift sdk configure --show-configuration "$SWIFT_ANDROID_SDK" x86_64-unknown-linux-android28 |
+            sed -n 's/^sdkRootPath: //p')
+        "$(dirname "$root")/scripts/setup-android-sdk.sh"
+        # The root is <bundle>/swift-android/<sysroot>, as the script's folder beside it shows, so the folder
+        # that holds the bundle is three levels up.
+        echo "sdks-path=$(dirname "$(dirname "$(dirname "$root")")")" >> "$GITHUB_OUTPUT"

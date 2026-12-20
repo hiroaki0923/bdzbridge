@@ -21,14 +21,6 @@ jobs:
     name: RecorderKit on Android
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      # The SDK goes only with the open-source toolchain of its own version.
-      SWIFT_VERSION: 6.4.2
-      SWIFT_ANDROID_SDK: swift-6.4.2-RELEASE_android
-      SWIFT_ANDROID_SDK_URL: https://download.swift.org/swift-6.4.2-release/android-sdk/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE_android.artifactbundle.tar.gz
-      # As swift.org gives it for this release.
-      SWIFT_ANDROID_SDK_CHECKSUM: 4d6ad63ea74becd58e123ff58b1b48c3be5ec0db0dff0ea5abe37ac007dd3233
-      ANDROID_NDK_VERSION: 30.0.16248370
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,36 +34,15 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
               git diff --quiet HEAD^1 HEAD -- app/RecorderKit app/RecBridgeModel app/scripts/android-tests.sh \
-                  docs/port .github/workflows/android.yml; then
+                  docs/port .github/workflows/android.yml .github/actions/swift-for-android; then
             echo "package=false" >> "$GITHUB_OUTPUT"
           else
             echo "package=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Install Swift and the Swift SDK for Android
+      - name: Install Swift, the Swift SDK for Android and the NDK
         if: steps.changed.outputs.package == 'true'
-        run: |
-          curl -fsSLO "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz"
-          tar zxf "swiftly-$(uname -m).tar.gz"
-          ./swiftly init --assume-yes --quiet-shell-followup --skip-install
-          . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
-          swiftly install --use --assume-yes --post-install-file=post-install.sh "$SWIFT_VERSION"
-          # What swiftly asks to have installed comes from apt, by the package lists the runner's image was built
-          # with: once a package in them is replaced by a newer one, the mirrors answer 404 for the old file. So
-          # the lists are read again first.
-          if [ -s post-install.sh ]; then sudo apt-get update && sudo bash post-install.sh; fi
-          echo "${SWIFTLY_BIN_DIR:-$HOME/.local/share/swiftly/bin}" >> "$GITHUB_PATH"
-          swift sdk install "$SWIFT_ANDROID_SDK_URL" --checksum "$SWIFT_ANDROID_SDK_CHECKSUM"
-
-      - name: Install the NDK and set the SDK up with it
-        if: steps.changed.outputs.package == 'true'
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ANDROID_NDK_VERSION"
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
-          root=$(swift sdk configure --show-configuration "$SWIFT_ANDROID_SDK" x86_64-unknown-linux-android28 |
-              sed -n 's/^sdkRootPath: //p')
-          "$(dirname "$root")/scripts/setup-android-sdk.sh"
+        uses: ./.github/actions/swift-for-android
 
       - name: Build the tests
         if: steps.changed.outputs.package == 'true'
@@ -94,3 +65,68 @@ jobs:
           target: google_apis
           arch: x86_64
           script: app/scripts/android-tests.sh run x86_64
+
+  app:
+    name: Android app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Bash named, so that a step fails when the command before a pipe does: the build's output goes through tee.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: See whether the app changed
+        id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+              git diff --quiet HEAD^1 HEAD -- android app/RecorderKit app/RecBridgeModel \
+                  .github/workflows/android.yml .github/actions/swift-for-android; then
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Swift, the Swift SDK for Android and the NDK
+        id: swift
+        if: steps.changed.outputs.app == 'true'
+        uses: ./.github/actions/swift-for-android
+
+      # JDK 21, since the one way android/README.md has of publishing SwiftKitCore is with -PswiftJavaJdk=21. The
+      # runner's image has both 17 and 21, which is why none is installed.
+      - name: Use the runner's JDK 21
+        if: steps.changed.outputs.app == 'true'
+        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+
+      # swift-java's Java support library is not on Maven Central, so it is built from the checkout SwiftPM makes.
+      - name: Publish SwiftKitCore to the local Maven repository
+        if: steps.changed.outputs.app == 'true'
+        working-directory: android/core
+        run: |
+          swift package resolve
+          .build/checkouts/swift-java/gradlew --project-dir .build/checkouts/swift-java \
+              :SwiftKitCore:publishToMavenLocal -PswiftJavaJdk=21
+
+      # The build reads where swiftly and the Swift SDKs are from these two, as it does on a Mac.
+      - name: Build the debug APK
+        if: steps.changed.outputs.app == 'true'
+        working-directory: android
+        env:
+          SWIFTLY_PATH: ${{ steps.swift.outputs.swiftly }}
+          SWIFT_SDKS_PATH: ${{ steps.swift.outputs.sdks-path }}
+        run: ./gradlew :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/android-app.log"
+
+      - name: What failed
+        if: failure() && steps.changed.outputs.app == 'true'
+        run: |
+          [ -f "$RUNNER_TEMP/android-app.log" ] || exit 0
+          echo "::group::lines with error: or FAILED"
+          grep -E 'error:|FAILED' "$RUNNER_TEMP/android-app.log" | head -n 40 || true
+          echo "::endgroup::"
+          echo "::group::the end"
+          tail -n 30 "$RUNNER_TEMP/android-app.log"
+          echo "::endgroup::"

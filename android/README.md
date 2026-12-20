@@ -209,10 +209,11 @@ or a resize across 840 dp while it is open moves it from the one to the other wi
 
 ## What has to be in place
 
-The Gradle build expects a Mac's paths: `core/build.gradle` reads the Swift SDK from
-`~/Library/org.swift.swiftpm/swift-sdks` and runs swiftly at `~/.swiftly/bin/swiftly` (or the one `$SWIFTLY_PATH`
-names). CI (`.github/workflows/android.yml`) tests RecorderKit and RecBridgeModel on an emulator but does not build
-this app.
+The Gradle build defaults to a Mac's paths: `core/build.gradle` reads the Swift SDK from
+`~/Library/org.swift.swiftpm/swift-sdks` (or the folder `$SWIFT_SDKS_PATH` names) and runs swiftly at
+`~/.swiftly/bin/swiftly` (or the one `$SWIFTLY_PATH` names). CI (`.github/workflows/android.yml`) tests RecorderKit
+and RecBridgeModel on an emulator and builds this app's debug APK on Linux, which is where those two variables are
+used; `.github/workflows/checks.yml` runs the bridge's tests on a Mac.
 
 - swiftly with Swift 6.4.2, and the Swift SDK for Android 6.4.2 set up against NDK r30 (`docs/android-port-study.md`,
   「Android 向けのビルドとテストのやり方」).
