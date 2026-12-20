@@ -28,6 +28,10 @@ defaults:
   run:
     shell: bash
 
+env:
+  # The Xcode the two jobs on a Mac choose.
+  XCODE_VERSION: "27.2"
+
 jobs:
   server:
     name: Server tests and lint
@@ -122,7 +126,7 @@ jobs:
 
   packages:
     name: RecorderKit and RecBridgeModel on a Mac
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -141,9 +145,13 @@ jobs:
             echo "packages=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Show the toolchain
+      # The Xcode the app is developed with, by its version and not the image's default: the sources need its
+      # Swift (6.4), an older one refusing them, and a default that moves would change what a pull request is
+      # checked with. An image that has dropped this Xcode fails here.
+      - name: Choose the Xcode and show the toolchain
         if: steps.changed.outputs.packages == 'true'
         run: |
+          sudo xcode-select -s "/Applications/Xcode_$XCODE_VERSION.app"
           swift --version
           xcodebuild -version
 
@@ -175,7 +183,7 @@ jobs:
 
   app:
     name: iOS app project and unit tests
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -195,9 +203,10 @@ jobs:
 
       # Not ci_scripts/ci_post_clone.sh, which is Xcode Cloud's and writes a signing file. A build for a simulator
       # needs no team, so nothing of signing is set up here.
-      - name: Install XcodeGen
+      - name: Choose the Xcode and install XcodeGen
         if: steps.changed.outputs.app == 'true'
         run: |
+          sudo xcode-select -s "/Applications/Xcode_$XCODE_VERSION.app"
           brew install xcodegen
           xcodegen --version
           xcodebuild -version
