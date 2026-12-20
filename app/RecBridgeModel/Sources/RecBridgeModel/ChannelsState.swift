@@ -71,7 +71,7 @@ public final class ChannelsState {
     /// What went wrong with a save or a read, as the screen's one report: 保存できませんでした, what was said, OK.
     public var asked: AppModel.Asked<String>? {
         failure.map { AppModel.Asked($0, key: "failed-\($0)", title: Self.failureTitle, message: $0.asABody,
-                                     action: nil, closing: SheetWords.okLabel) }
+                                     action: nil) }
     }
 
     /// The report has been closed.

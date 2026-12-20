@@ -230,40 +230,26 @@ public final class TitleSheetState {
             case .failed, .told: nil
             }
             return AppModel.Asked(asked, key: key, title: askTitle, message: askMessage, action: action,
-                                  held: asked == .delete && holdsConfirmingDelete,
-                                  closing: action == nil ? SheetWords.okLabel : SheetWords.cancelLabel)
+                                  held: asked == .delete && !model.canAlter(current))
         }
     }
 
     /// What tells the question or report up from the next, for a press that comes back with it.
-    var key: String { "\(confirmingDelete)|\(askingToSwitchOn)|\(failure ?? "")|\(told ?? "")" }
+    private var key: String { "\(confirmingDelete)|\(askingToSwitchOn)|\(failure ?? "")|\(told ?? "")" }
 
-    /// Whether the one question or report is up.
-    var isAsking: Bool { confirmingDelete || askingToSwitchOn || failure != nil || told != nil }
-
-    var askTitle: String {
+    private var askTitle: String {
         failure != nil ? SheetWords.failureTitle : told != nil ? "録画"
             : askingToSwitchOn ? Self.switchOnQuestion : SheetWords.deleteRecordingQuestion
     }
 
     /// The report's sentence, or what the delete's question says; the question before switching the television on
     /// says nothing under it.
-    var askMessage: String {
+    private var askMessage: String {
         if let failure { return failure.asABody }
         if let told { return told.asABody }
         if askingToSwitchOn { return "" }
         return "\(current.title)\n" + [current].deletedForGood.asABody
     }
-
-    /// Whether it is the question before a delete, with 削除する and キャンセル, rather than a report with OK.
-    var asksBeforeDeleting: Bool { failure == nil && told == nil && !askingToSwitchOn }
-
-    /// Whether it is the question before a television in standby is switched on to play, with 電源を入れる and
-    /// キャンセル.
-    var asksBeforeSwitchingOn: Bool { failure == nil && told == nil && askingToSwitchOn }
-
-    /// 削除する under the question is held while the device works or a run is under way.
-    var holdsConfirmingDelete: Bool { !model.canAlter(current) }
 
     // MARK: - the reader's presses
 

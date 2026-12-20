@@ -62,13 +62,6 @@ final class RecordingsStateTests: XCTestCase {
 
         state.delete(title)
         XCTAssertEqual(shown(state), "confirm")
-        XCTAssertEqual(state.askTitle, "この録画を削除しますか？")
-        let asked = try XCTUnwrap(state.ask)
-        XCTAssertEqual(state.message(for: asked), AppModel.deleteMessage(title))
-        XCTAssertEqual(state.actionLabel(for: asked)?.label, "削除する")
-        XCTAssertEqual(state.actionLabel(for: asked)?.destructive, true)
-        XCTAssertEqual(state.closingLabel(for: asked), "キャンセル")
-        XCTAssertFalse(state.holdsTheAction(for: asked))
         let value = try XCTUnwrap(state.asked)
         XCTAssertEqual(value.title, "この録画を削除しますか？")
         XCTAssertEqual(value.message, AppModel.deleteMessage(title))
@@ -97,11 +90,6 @@ final class RecordingsStateTests: XCTestCase {
         state.delete(title)
         try press(state, acting: true)
         try await until("the refusal was never said") { self.shown(state) == "failed" }
-        XCTAssertEqual(state.askTitle, "エラー")
-        let asked = try XCTUnwrap(state.ask)
-        XCTAssertNil(state.actionLabel(for: asked))
-        XCTAssertEqual(state.closingLabel(for: asked), "OK")
-        XCTAssertFalse(state.holdsTheAction(for: asked))
         let report = try XCTUnwrap(state.asked)
         XCTAssertEqual(report.title, "エラー")
         XCTAssertEqual(report.message, "レコーダーがこの要求を受け付けませんでした (402: X_DeleteTitle)。")
@@ -127,8 +115,6 @@ final class RecordingsStateTests: XCTestCase {
         await recorder.hold(only: "X_GetTitleList")
         let reading = Task { await model.loadTitles(force: true) }
         try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
-        let asked = try XCTUnwrap(state.ask)
-        XCTAssertTrue(state.holdsTheAction(for: asked))
         XCTAssertEqual(state.asked?.action, .init(label: "削除する", destructive: true, held: true))
         await recorder.letGo()
         await reading.value

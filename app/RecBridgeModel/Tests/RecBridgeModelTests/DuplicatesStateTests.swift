@@ -91,13 +91,6 @@ final class DuplicatesStateTests: XCTestCase {
 
         state.delete()
         XCTAssertTrue(state.confirming)
-        XCTAssertEqual(state.askTitle, "重複した 1 件を削除しますか？")
-        XCTAssertTrue(state.askMessage.hasPrefix("合計 "))
-        XCTAssertTrue(state.askMessage.contains("チェックの無いものは残ります。"))
-        XCTAssertTrue(state.askMessage.hasSuffix("。"))
-        XCTAssertEqual(state.actionLabel, "1 件を削除する")
-        XCTAssertEqual(state.closingLabel, "キャンセル")
-        XCTAssertFalse(state.holdsTheAction)
         let value = try XCTUnwrap(state.asked)
         XCTAssertEqual(value.subject, .delete)
         XCTAssertEqual(value.title, "重複した 1 件を削除しますか？")
@@ -128,11 +121,6 @@ final class DuplicatesStateTests: XCTestCase {
         XCTAssertEqual(state.emptied.map(\.id), [set.id])
 
         state.delete()
-        XCTAssertEqual(state.askTitle, "1 本も残らない組があります")
-        XCTAssertTrue(state.askMessage.hasPrefix("次の組はすべてにチェックが付いていて、削除すると 1 本も残りません。"))
-        XCTAssertTrue(state.askMessage.hasSuffix("・\(set.title)"), state.askMessage)
-        XCTAssertNil(state.actionLabel)
-        XCTAssertEqual(state.closingLabel, "OK")
         let report = try XCTUnwrap(state.asked)
         XCTAssertEqual(report.subject, .emptied)
         XCTAssertEqual(report.title, "1 本も残らない組があります")
@@ -157,7 +145,6 @@ final class DuplicatesStateTests: XCTestCase {
         await recorder.hold(only: "X_GetTitleList")
         let reading = Task { await model.loadTitles(force: true) }
         try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
-        XCTAssertTrue(state.holdsTheAction)
         XCTAssertEqual(state.asked?.action, .init(label: "1 件を削除する", destructive: true, held: true))
         await recorder.letGo()
         await reading.value

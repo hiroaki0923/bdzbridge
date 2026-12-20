@@ -8,25 +8,25 @@ import XCTest
 @MainActor
 final class AskedTests: XCTestCase {
     /// What a state's own functions say goes into the value each where it belongs: the button that does something
-    /// keeps its word, its role and its hold, none of them swapped for another, and the button that closes keeps its
-    /// own word; with no button that does something, there is none, whatever hold was given.
-    func testAnActionKeepsItsRoleAndItsHoldAndTheCloseItsWord() {
-        let question = AppModel.Asked("subject", key: "k", title: "t", message: "m", action: ("a", true), held: true,
-                                      closing: "c")
+    /// keeps its word, its role and its hold, none of them swapped for another, and the button that closes says
+    /// キャンセル beside it; with no button that does something, there is none, whatever hold was given, and the button
+    /// that closes says OK.
+    func testAnActionKeepsItsRoleAndItsHoldAndTheCloseSaysCancelBesideItOrOKAlone() {
+        let question = AppModel.Asked("subject", key: "k", title: "t", message: "m", action: ("a", true), held: true)
         XCTAssertEqual(question.subject, "subject")
         XCTAssertEqual(question.key, "k")
         XCTAssertEqual(question.title, "t")
         XCTAssertEqual(question.message, "m")
         XCTAssertEqual(question.action, .init(label: "a", destructive: true, held: true))
-        XCTAssertEqual(question.closing, "c")
+        XCTAssertEqual(question.closing, "キャンセル")
 
-        let plain = AppModel.Asked("subject", key: "k", title: "t", message: "m", action: ("a", false), closing: "c")
+        let plain = AppModel.Asked("subject", key: "k", title: "t", message: "m", action: ("a", false))
         XCTAssertEqual(plain.action, .init(label: "a", destructive: false, held: false), "held without being given")
+        XCTAssertEqual(plain.closing, "キャンセル")
 
-        let report = AppModel.Asked("subject", key: "k", title: "t", message: "m", action: nil, held: true,
-                                    closing: "c")
+        let report = AppModel.Asked("subject", key: "k", title: "t", message: "m", action: nil, held: true)
         XCTAssertNil(report.action)
-        XCTAssertEqual(report.closing, "c")
+        XCTAssertEqual(report.closing, "OK")
     }
 
     /// The questions before a delete and the title of a report of what went wrong say what they always said, byte for

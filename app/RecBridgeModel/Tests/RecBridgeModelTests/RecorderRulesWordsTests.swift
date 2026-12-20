@@ -21,24 +21,6 @@ final class RecorderRulesWordsTests: XCTestCase {
         XCTAssertEqual(RecorderRulesState.deleteLabel, ListWords.deleteLabel)
     }
 
-    /// The question and the answer keep their buttons: 削除する and キャンセル for the question, OK for the answer.
-    func testTheQuestionAndTheAnswerSayWhatTheyAlwaysSaid() async throws {
-        let (_, _, model) = try await connectedHome(guide: false)
-        await model.loadRecorderRules()
-        let rule = try XCTUnwrap(model.recorderRules.first)
-        let state = RecorderRulesState(model: model)
-        let question = RecorderRulesState.Ask.confirm(rule)
-        XCTAssertEqual(state.actionLabel(for: question)?.label, "削除する")
-        XCTAssertEqual(state.actionLabel(for: question)?.destructive, true)
-        XCTAssertEqual(state.closingLabel(for: question), "キャンセル")
-        XCTAssertEqual(state.actionLabel(for: question)?.label, SheetWords.confirmDeleteLabel)
-        XCTAssertEqual(state.closingLabel(for: question), SheetWords.cancelLabel)
-        let answer = RecorderRulesState.Ask.failed("why")
-        XCTAssertNil(state.actionLabel(for: answer))
-        XCTAssertEqual(state.closingLabel(for: answer), "OK")
-        XCTAssertEqual(state.closingLabel(for: answer), SheetWords.okLabel)
-    }
-
     func testTheFormSaysWhatItAlwaysSaid() {
         XCTAssertEqual(RecorderRuleSheetState.failureTitle, "エラー")
         XCTAssertEqual(RecorderRuleSheetState.registerLabel, "レコーダーに登録")

@@ -137,18 +137,22 @@ public final class RecordingsState {
         return nil
     }
 
-    /// The question or the answer up, as the screens draw it.
+    /// The question or the answer up, as the screens draw it. 削除する under the question is held while the device
+    /// that holds the recording works, or a run walks its list.
     public var asked: AppModel.Asked<Ask>? {
         ask.map { asked in
-            AppModel.Asked(asked, key: Self.key(asked), title: askTitle, message: message(for: asked),
-                           action: actionLabel(for: asked), held: holdsTheAction(for: asked),
-                           closing: closingLabel(for: asked))
+            let (action, held): ((label: String, destructive: Bool)?, Bool) = switch asked {
+            case .confirm(let title): ((SheetWords.confirmDeleteLabel, true), !model.canAlter(title))
+            case .failed, .told: (nil, false)
+            }
+            return AppModel.Asked(asked, key: Self.key(asked), title: title(for: asked), message: message(for: asked),
+                                  action: action, held: held)
         }
     }
 
     /// What tells one question or answer from another, for a press that comes back with it: the recording it is
     /// about, or what it says.
-    static func key(_ asked: Ask) -> String {
+    private static func key(_ asked: Ask) -> String {
         switch asked {
         case .confirm(let title): "confirm-\(title.listKey)"
         case .failed(let said): "failed-\(said)"
@@ -156,43 +160,19 @@ public final class RecordingsState {
         }
     }
 
-    var askTitle: String {
-        switch ask {
+    private func title(for asked: Ask) -> String {
+        switch asked {
         case .failed: SheetWords.failureTitle
         case .told: "録画"
-        case .confirm, nil: SheetWords.deleteRecordingQuestion
+        case .confirm: SheetWords.deleteRecordingQuestion
         }
     }
 
     /// What the question or the answer says under its title.
-    func message(for asked: Ask) -> String {
+    private func message(for asked: Ask) -> String {
         switch asked {
         case .confirm(let title): AppModel.deleteMessage(title)
         case .failed(let reason), .told(let reason): reason.asABody
-        }
-    }
-
-    /// The button that does something, beside the one that closes: nil where there is none.
-    func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
-        switch asked {
-        case .confirm: (SheetWords.confirmDeleteLabel, true)
-        case .failed, .told: nil
-        }
-    }
-
-    /// The button that closes: OK for what only says, キャンセル for the question.
-    func closingLabel(for asked: Ask) -> String {
-        switch asked {
-        case .confirm: SheetWords.cancelLabel
-        case .failed, .told: SheetWords.okLabel
-        }
-    }
-
-    /// 削除する is held while the device that holds the recording works, or a run walks its list.
-    func holdsTheAction(for asked: Ask) -> Bool {
-        switch asked {
-        case .confirm(let title): !model.canAlter(title)
-        case .failed, .told: false
         }
     }
 

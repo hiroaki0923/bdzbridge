@@ -29,11 +29,12 @@ extension AppModel.Asked: Sendable where Subject: Sendable {}
 
 extension AppModel.Asked {
     /// Made from a state's own words: the action as its word and whether it is drawn as destructive, with whether it
-    /// is held apart (`held`), or nil for a report alone.
+    /// is held apart (`held`), or nil for a report alone. The button that closes says キャンセル beside an action and
+    /// OK where there is none.
     init(_ subject: Subject, key: String, title: String, message: String,
-         action: (label: String, destructive: Bool)?, held: Bool = false, closing: String) {
+         action: (label: String, destructive: Bool)?, held: Bool = false) {
         self.init(subject: subject, key: key, title: title, message: message,
                   action: action.map { Action(label: $0.label, destructive: $0.destructive, held: held) },
-                  closing: closing)
+                  closing: action == nil ? SheetWords.okLabel : SheetWords.cancelLabel)
     }
 }

@@ -144,7 +144,6 @@ final class TVReservationTests: XCTestCase {
         XCTAssertEqual(own.asked?.title, "この視聴予約を削除しますか？")
         let list = ReservationsState(model: model)
         list.delete(viewing)
-        XCTAssertEqual(list.askTitle, "この視聴予約を削除しますか？")
         XCTAssertEqual(list.asked?.title, "この視聴予約を削除しますか？")
         XCTAssertEqual(ReservationSheetState(reservation: recording, model: model).title, "予約")
     }

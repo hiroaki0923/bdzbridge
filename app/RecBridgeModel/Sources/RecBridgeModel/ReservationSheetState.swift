@@ -228,33 +228,26 @@ public final class ReservationSheetState {
     public var asked: AppModel.Asked<Ask>? {
         ask.map { asked in
             AppModel.Asked(asked, key: key, title: askTitle, message: askMessage,
-                           action: asked == .delete ? (SheetWords.confirmDeleteLabel, true) : nil,
-                           closing: asked == .delete ? SheetWords.cancelLabel : SheetWords.okLabel)
+                           action: asked == .delete ? (SheetWords.confirmDeleteLabel, true) : nil)
         }
     }
 
     /// What tells the question or report up from the next, for a press that comes back with it.
-    var key: String { "\(confirming)|\(failure ?? "")|\(said ?? "")" }
-
-    /// Whether the one question or report is up.
-    var isAsking: Bool { confirming || failure != nil || said != nil }
+    private var key: String { "\(confirming)|\(failure ?? "")|\(said ?? "")" }
 
     /// Its title: what went wrong, what a change made added under the name of the device that holds the row, or
     /// the question before a delete.
-    var askTitle: String {
+    private var askTitle: String {
         failure != nil ? SheetWords.failureTitle : said != nil ? "\(reservation.device.label)の予約"
             : SheetWords.deleteQuestion(of: reservation)
     }
 
     /// What it says under its title.
-    var askMessage: String {
+    private var askMessage: String {
         if let failure { return failure.asABody }
         if let said { return said.asABody }
         return SheetWords.deleteMessage(of: reservation, fromTheList: false)
     }
-
-    /// Whether it is the question before a delete, with 削除する and キャンセル, rather than a report with OK.
-    var asksBeforeDeleting: Bool { failure == nil && said == nil }
 
     // MARK: - the reader's presses
 

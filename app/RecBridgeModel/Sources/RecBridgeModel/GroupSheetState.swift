@@ -53,19 +53,25 @@ public final class GroupSheetState {
         case told(String)
     }
 
-    /// The question or the answer up, as the screens draw it, `members` and `chosen` read once by the caller.
+    /// The question or the answer up, as the screens draw it, `members` and `chosen` read once by the caller. What
+    /// starts a run is held while one is under way, and while the recorder works or connects, where a recorder's row
+    /// is among them (`AppModel.canStartARun(over:)`); a single delete, while its device works or a request of this
+    /// sheet's own is out.
     public func asked(among members: [RecordedTitle], chosen: [RecordedTitle]) -> AppModel.Asked<Ask>? {
         ask(among: members).map { asked in
-            AppModel.Asked(asked, key: Self.key(asked, chosen), title: askTitle(asked, chosen: chosen),
-                           message: message(for: asked, chosen: chosen),
-                           action: actionLabel(for: asked, chosen: chosen),
-                           held: holdsTheAction(for: asked, chosen: chosen), closing: closingLabel(for: asked))
+            let (action, held): ((label: String, destructive: Bool)?, Bool) = switch asked {
+            case .bulk: (("\(Format.count(chosen.count)) 件を削除する", true), !model.canStartARun(over: chosen))
+            case .one(let title): ((SheetWords.confirmDeleteLabel, true), !model.canAlter(title) || requestOut)
+            case .failed, .told: (nil, false)
+            }
+            return AppModel.Asked(asked, key: Self.key(asked, chosen), title: title(for: asked, chosen: chosen),
+                                  message: message(for: asked, chosen: chosen), action: action, held: held)
         }
     }
 
     /// What tells one question or answer from another, for a press that comes back with it: for the bulk delete,
     /// the rows it would take as well, so that a press is for the selection it was shown with.
-    static func key(_ asked: Ask, _ chosen: [RecordedTitle]) -> String {
+    private static func key(_ asked: Ask, _ chosen: [RecordedTitle]) -> String {
         switch asked {
         case .bulk: "bulk-" + chosen.map(\.listKey).joined(separator: ",")
         case .one(let title): "one-\(title.listKey)"
@@ -74,7 +80,7 @@ public final class GroupSheetState {
         }
     }
 
-    func ask(among members: [RecordedTitle]) -> Ask? {
+    private func ask(among members: [RecordedTitle]) -> Ask? {
         if let failure { return .failed(failure) }
         if let told { return .told(told) }
         if let key = removing, let title = members.first(where: { $0.listKey == key }) { return .one(title) }
@@ -82,50 +88,23 @@ public final class GroupSheetState {
     }
 
     /// The question's title: for the bulk delete, with how many, its digits grouped as the button under it groups
-    /// them (`actionLabel`).
-    func askTitle(_ asked: Ask?, chosen: [RecordedTitle]) -> String {
+    /// them.
+    private func title(for asked: Ask, chosen: [RecordedTitle]) -> String {
         switch asked {
         case .bulk: "選択した \(Format.count(chosen.count)) 件を削除しますか？"
         case .failed: SheetWords.failureTitle
         case .told: "録画"
-        case .one, nil: SheetWords.deleteRecordingQuestion
+        case .one: SheetWords.deleteRecordingQuestion
         }
     }
 
-    func message(for asked: Ask, chosen: [RecordedTitle]) -> String {
+    private func message(for asked: Ask, chosen: [RecordedTitle]) -> String {
         switch asked {
         case .bulk:
             "合計 \(Self.gigabytes(chosen))。保護された録画と録画中のものは削除されません。\n"
                 + chosen.deletedForGood.asABody
         case .one(let title): AppModel.deleteMessage(title)
         case .failed(let reason), .told(let reason): reason.asABody
-        }
-    }
-
-    /// The button that does something, beside the one that closes: nil where there is none.
-    func actionLabel(for asked: Ask, chosen: [RecordedTitle]) -> (label: String, destructive: Bool)? {
-        switch asked {
-        case .bulk: ("\(Format.count(chosen.count)) 件を削除する", true)
-        case .one: (SheetWords.confirmDeleteLabel, true)
-        case .failed, .told: nil
-        }
-    }
-
-    func closingLabel(for asked: Ask) -> String {
-        switch asked {
-        case .bulk, .one: SheetWords.cancelLabel
-        case .failed, .told: SheetWords.okLabel
-        }
-    }
-
-    /// What starts a run is held while one is under way, and while the recorder works or connects, where a
-    /// recorder's row is among them (`AppModel.canStartARun(over:)`); a single delete, while its device works or a
-    /// request of this sheet's own is out.
-    func holdsTheAction(for asked: Ask, chosen: [RecordedTitle]) -> Bool {
-        switch asked {
-        case .bulk: !model.canStartARun(over: chosen)
-        case .one(let title): !model.canAlter(title) || requestOut
-        case .failed, .told: false
         }
     }
 

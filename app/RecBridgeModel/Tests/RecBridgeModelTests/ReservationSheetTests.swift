@@ -57,7 +57,7 @@ final class ReservationSheetTests: XCTestCase {
         XCTAssertEqual(sheet.requestLine, RecorderDriver.changingLine, "the change was not held under its line")
         try await until("the change never came back") { sheet.requestLine == nil }
         XCTAssertTrue(sheet.done, "a change made did not close the sheet: \(sheet.failure ?? "no report")")
-        XCTAssertFalse(sheet.isAsking)
+        XCTAssertNil(sheet.asked)
 
         let changed = try XCTUnwrap(model.reservations.first { $0.id == row.id })
         let again = ReservationSheetState(reservation: changed, model: model)
@@ -66,9 +66,6 @@ final class ReservationSheetTests: XCTestCase {
         await recorder.answer(ReservationWrite.change.rawValue, with: .fault(402))
         again.sendTheChange()
         try await until("the change never came back") { again.requestLine == nil }
-        XCTAssertTrue(again.isAsking, "the change turned down was not reported")
-        XCTAssertEqual(again.askTitle, "エラー")
-        XCTAssertFalse(again.asksBeforeDeleting)
         XCTAssertEqual(again.ask, .failed(try XCTUnwrap(again.failure)))
         let report = try XCTUnwrap(again.asked)
         XCTAssertEqual(report.title, "エラー")
@@ -87,11 +84,6 @@ final class ReservationSheetTests: XCTestCase {
         let sheet = ReservationSheetState(reservation: row, model: model)
         await sheet.opened()
         sheet.delete()
-        XCTAssertTrue(sheet.isAsking)
-        XCTAssertTrue(sheet.asksBeforeDeleting)
-        XCTAssertEqual(sheet.askTitle, "この予約を削除しますか？")
-        XCTAssertTrue(sheet.askMessage.hasPrefix("\(Format.dateTime.string(from: row.start)) \(row.title)\n"),
-                      sheet.askMessage)
         XCTAssertEqual(sheet.ask, .delete)
         let question = try XCTUnwrap(sheet.asked)
         XCTAssertEqual(question.title, "この予約を削除しますか？")
@@ -100,7 +92,7 @@ final class ReservationSheetTests: XCTestCase {
         XCTAssertEqual(question.action, .init(label: "削除する", destructive: true, held: false))
         XCTAssertEqual(question.closing, "キャンセル")
         sheet.askClosed()
-        XCTAssertFalse(sheet.isAsking)
+        XCTAssertNil(sheet.asked)
         XCTAssertFalse(sheet.done, "a no closed the sheet")
 
         sheet.delete()

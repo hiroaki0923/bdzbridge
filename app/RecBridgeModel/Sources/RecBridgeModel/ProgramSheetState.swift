@@ -67,11 +67,6 @@ public final class ProgramSheetState {
         case switchOnToWatch
         /// 視聴予約する: whether to reserve the programme to watch, said with what the television will do then.
         case reserveToWatch
-
-        public var isFailure: Bool {
-            if case .failed = self { return true }
-            return false
-        }
     }
 
     public private(set) var ask: Ask?
@@ -390,18 +385,26 @@ public final class ProgramSheetState {
     /// The question or the answer up, as the screens draw it.
     public var asked: AppModel.Asked<Ask>? {
         ask.map { asked in
-            AppModel.Asked(asked, key: Self.key(asked), title: askTitle, message: message(for: asked),
-                           action: actionLabel(for: asked), closing: closingLabel(for: asked))
+            let action: (label: String, destructive: Bool)? = switch asked {
+            case .reserve: ("予約する", false)
+            case .cancel, .cancelPending: (SheetWords.confirmDeleteLabel, true)
+            case .wouldStop: ("それでも予約", false)
+            case .switchOnToWatch: (Self.switchOnLabel, false)
+            case .reserveToWatch: (Self.reserveToWatchAction, false)
+            case .failed, .kept, .said: nil
+            }
+            return AppModel.Asked(asked, key: Self.key(asked), title: title(for: asked), message: message(for: asked),
+                                  action: action)
         }
     }
 
     /// What tells one question or answer from another, for a press that comes back with it: all of it, as it is
     /// described.
-    static func key(_ asked: Ask) -> String { String(describing: asked) }
+    private static func key(_ asked: Ask) -> String { String(describing: asked) }
 
     /// 削除 throughout, as in the rest of the app, and not 取り消す beside the question's own キャンセル.
-    var askTitle: String {
-        switch ask {
+    private func title(for asked: Ask) -> String {
+        switch asked {
         case .cancel(let reservation): SheetWords.deleteQuestion(of: reservation)
         case .cancelPending: SheetWords.deletePendingQuestion
         case .failed: SheetWords.failureTitle
@@ -411,12 +414,12 @@ public final class ProgramSheetState {
         case .switchOnToWatch: Self.switchOnQuestion
         case .reserveToWatch: Self.reserveToWatchQuestion
         case .reserve(.recorder, _) where model.offline: RecorderDriver.keepingTitle
-        case .reserve, nil: "この番組を録画予約しますか？"
+        case .reserve: "この番組を録画予約しますか？"
         }
     }
 
     /// What the question or the answer says under its title.
-    func message(for asked: Ask) -> String {
+    private func message(for asked: Ask) -> String {
         switch asked {
         case .reserve(let device, let named):
             let mode = device == .tv ? TVDriver.recordsIn : quality
@@ -445,27 +448,7 @@ public final class ProgramSheetState {
         }
     }
 
-    /// The button that does something, beside the one that closes: nil where there is none.
-    func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
-        switch asked {
-        case .reserve: ("予約する", false)
-        case .cancel, .cancelPending: (SheetWords.confirmDeleteLabel, true)
-        case .wouldStop: ("それでも予約", false)
-        case .switchOnToWatch: (Self.switchOnLabel, false)
-        case .reserveToWatch: (Self.reserveToWatchAction, false)
-        case .failed, .kept, .said: nil
-        }
-    }
-
-    /// The button that closes: OK for what only says, キャンセル for a question.
-    func closingLabel(for asked: Ask) -> String {
-        switch asked {
-        case .kept, .said, .failed: SheetWords.okLabel
-        case .reserve, .cancel, .cancelPending, .wouldStop, .switchOnToWatch, .reserveToWatch: SheetWords.cancelLabel
-        }
-    }
-
-    /// The reader pressed the button that does something (`actionLabel(for:)`).
+    /// The reader pressed the button that does something (the action of `asked`).
     public func act(on asked: Ask) {
         switch asked {
         case .reserve(let device, let named):
@@ -512,7 +495,7 @@ public final class ProgramSheetState {
         }
     }
 
-    /// The reader pressed the button that closes (`closingLabel(for:)`).
+    /// The reader pressed the button that closes (the closing of `asked`).
     public func close(_ asked: Ask) {
         switch asked {
         case .kept(_, let stays):

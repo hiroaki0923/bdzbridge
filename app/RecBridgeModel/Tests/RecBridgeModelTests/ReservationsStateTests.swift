@@ -56,13 +56,6 @@ final class ReservationsStateTests: XCTestCase {
 
         state.delete(row)
         XCTAssertEqual(shown(state), "confirm")
-        XCTAssertEqual(state.askTitle, "この予約を削除しますか？")
-        let asked = try XCTUnwrap(state.ask)
-        XCTAssertEqual(state.message(for: asked), "\(Format.dateTime.string(from: row.start)) \(row.title)\n"
-                       + "レコーダーから削除されます。")
-        XCTAssertEqual(state.actionLabel(for: asked)?.label, "削除する")
-        XCTAssertEqual(state.actionLabel(for: asked)?.destructive, true)
-        XCTAssertEqual(state.closingLabel(for: asked), "キャンセル")
         let value = try XCTUnwrap(state.asked)
         XCTAssertEqual(value.title, "この予約を削除しますか？")
         XCTAssertEqual(value.message, "\(Format.dateTime.string(from: row.start)) \(row.title)\n"
@@ -91,11 +84,6 @@ final class ReservationsStateTests: XCTestCase {
         state.delete(row)
         try press(state, acting: true)
         try await until("the refusal was never said") { self.shown(state) == "failed" }
-        XCTAssertEqual(state.askTitle, "エラー")
-        let asked = try XCTUnwrap(state.ask)
-        XCTAssertNil(state.actionLabel(for: asked))
-        XCTAssertEqual(state.closingLabel(for: asked), "OK")
-        XCTAssertTrue(state.message(for: asked).hasSuffix("。"), "the reason is not said as a body")
         let report = try XCTUnwrap(state.asked)
         XCTAssertEqual(report.title, "エラー")
         XCTAssertTrue(report.message.hasSuffix("。"), "the reason is not said as a body")
@@ -146,12 +134,6 @@ final class ReservationsStateTests: XCTestCase {
 
         state.deleteWaiting(refused)
         XCTAssertEqual(shown(state), "confirm pending")
-        XCTAssertEqual(state.askTitle, "送信待ちの予約を削除しますか？")
-        let asked = try XCTUnwrap(state.ask)
-        XCTAssertEqual(state.message(for: asked),
-                       "\(Format.dateTime.string(from: refused.request.start)) \(refused.request.title)\n"
-                       + "この端末から削除し、レコーダーには送りません。")
-        XCTAssertEqual(state.actionLabel(for: asked)?.destructive, true)
         let value = try XCTUnwrap(state.asked)
         XCTAssertEqual(value.title, "送信待ちの予約を削除しますか？")
         XCTAssertEqual(value.message,
@@ -185,11 +167,6 @@ final class ReservationsStateTests: XCTestCase {
         state.deleteWaiting(made)
         try press(state, acting: true)
         try await until("what the sending made was never said") { self.shown(state) == "said" }
-        XCTAssertEqual(state.askTitle, "送信待ちの予約")
-        let asked = try XCTUnwrap(state.ask)
-        XCTAssertEqual(state.message(for: asked), Said.madeBeforeItsDelete(made.request.title).asABody)
-        XCTAssertNil(state.actionLabel(for: asked))
-        XCTAssertEqual(state.closingLabel(for: asked), "OK")
         let report = try XCTUnwrap(state.asked)
         XCTAssertEqual(report.title, "送信待ちの予約")
         XCTAssertEqual(report.message, Said.madeBeforeItsDelete(made.request.title).asABody)
@@ -229,8 +206,6 @@ final class ReservationsStateTests: XCTestCase {
         await recorder.answer("X_GetRecordScheduleList", with: .fault(501))
         state.sendAgain(row)
         try await until("what the sending came to was never said") { self.shown(state) == "said" }
-        XCTAssertEqual(state.askTitle, "送信待ちの予約")
-        XCTAssertEqual(state.message(for: try XCTUnwrap(state.ask)), Said.notKnownThereUnread.asABody)
         XCTAssertEqual(state.asked?.title, "送信待ちの予約")
         XCTAssertEqual(state.asked?.message, Said.notKnownThereUnread.asABody)
         XCTAssertTrue(model.pending.contains { $0.id == row.id }, "a row not sent left the queue")
@@ -287,7 +262,6 @@ final class ReservationsStateTests: XCTestCase {
 
         state.delete(row)
         XCTAssertEqual(shown(state), "confirm")
-        XCTAssertTrue(state.message(for: try XCTUnwrap(state.ask)).hasSuffix("テレビから削除されます。"))
         XCTAssertTrue(try XCTUnwrap(state.asked).message.hasSuffix("テレビから削除されます。"))
         state.recordersListsLetGo()
         XCTAssertEqual(shown(state), "confirm", "the recorder's lists going took a television's row with them")
