@@ -51,7 +51,7 @@ public final class ReservationSheetState {
     /// open, the sentence asking for another disk on this sheet's picker, which offers what is left.
     @ObservationIgnored private var anotherDiskWanted = false
     /// The line of a request of this sheet's own to the device that holds the row, while it is out.
-    public private(set) var asking: String?
+    public private(set) var requestLine: String?
 
     public init(reservation: Reservation, model: AppModel) {
         self.reservation = reservation
@@ -209,26 +209,52 @@ public final class ReservationSheetState {
 
     // MARK: - the question or the report
 
+    /// What the one question or report is for: what went wrong wins, then what a change made added, then the question
+    /// before a delete.
+    public enum Ask: Equatable, Sendable {
+        case delete
+        case failed(String)
+        case said(String)
+    }
+
+    public var ask: Ask? {
+        if let failure { return .failed(failure) }
+        if let said { return .said(said) }
+        return confirming ? .delete : nil
+    }
+
+    /// The question or the report up, as the screens draw it: 削除する and キャンセル under the question, OK alone
+    /// under a report.
+    public var asked: AppModel.Asked<Ask>? {
+        ask.map { asked in
+            AppModel.Asked(asked, key: key, title: askTitle, message: askMessage,
+                           action: asked == .delete ? (SheetWords.confirmDeleteLabel, true) : nil,
+                           closing: asked == .delete ? SheetWords.cancelLabel : SheetWords.okLabel)
+        }
+    }
+
+    /// What tells the question or report up from the next, for a press that comes back with it.
+    var key: String { "\(confirming)|\(failure ?? "")|\(said ?? "")" }
+
     /// Whether the one question or report is up.
-    public var isAsking: Bool { confirming || failure != nil || said != nil }
+    var isAsking: Bool { confirming || failure != nil || said != nil }
 
     /// Its title: what went wrong, what a change made added under the name of the device that holds the row, or
     /// the question before a delete.
-    public var askTitle: String {
-        failure != nil ? "エラー" : said != nil ? "\(reservation.device.label)の予約"
-            : isViewing ? SheetWords.deleteViewingQuestion : "この予約を削除しますか？"
+    var askTitle: String {
+        failure != nil ? SheetWords.failureTitle : said != nil ? "\(reservation.device.label)の予約"
+            : SheetWords.deleteQuestion(of: reservation)
     }
 
     /// What it says under its title.
-    public var askMessage: String {
+    var askMessage: String {
         if let failure { return failure.asABody }
         if let said { return said.asABody }
-        return "\(Format.dateTime.string(from: reservation.start)) \(reservation.title)\n"
-            + reservation.whatDeletingDoes(fromTheList: false)
+        return SheetWords.deleteMessage(of: reservation, fromTheList: false)
     }
 
     /// Whether it is the question before a delete, with 削除する and キャンセル, rather than a report with OK.
-    public var asksBeforeDeleting: Bool { failure == nil && said == nil }
+    var asksBeforeDeleting: Bool { failure == nil && said == nil }
 
     // MARK: - the reader's presses
 
@@ -236,12 +262,17 @@ public final class ReservationSheetState {
     /// 取り消す would stand beside キャンセル in the question, two words for going back on something.
     public func delete() { confirming = true }
 
+    /// 削除する, under the question before a delete: a report has no button that does something.
+    public func act(on asked: Ask) {
+        if asked == .delete { confirmDelete() }
+    }
+
     /// 削除する, under the question.
-    public func confirmDelete() {
-        asking = line(TVDriver.deletingLine, or: RecorderDriver.deletingLine)
+    func confirmDelete() {
+        requestLine = line(TVDriver.deletingLine, or: RecorderDriver.deletingLine)
         Task {
             let deleted = await model.cancel(reservation)
-            asking = nil
+            requestLine = nil
             switch deleted {
             case .done: done = true
             case .notDone(let why): failure = why
@@ -269,13 +300,13 @@ public final class ReservationSheetState {
     /// pressed, and what it came to is said. Made with nothing to add closes the sheet; made with something to add
     /// says it, and closing that closes the sheet; not made says why, and closing that closes the sheet too, unless
     /// the disk the change goes to cannot be had (`askClosed`). The request holds the sheet open until it is
-    /// answered (`asking`).
+    /// answered (`requestLine`).
     public func sendTheChange() {
         let moved = movedTo
-        asking = line(TVDriver.changingLine, or: RecorderDriver.changingLine)
+        requestLine = line(TVDriver.changingLine, or: RecorderDriver.changingLine)
         Task {
             let altered = await model.change(reservation, quality: quality, repeating: repeating, disk: moved)
-            asking = nil
+            requestLine = nil
             switch altered {
             case .done(nil): done = true
             case .done(let more?): said = more

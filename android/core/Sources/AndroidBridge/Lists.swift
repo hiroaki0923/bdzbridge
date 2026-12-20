@@ -232,8 +232,8 @@ public final class ReservationsWindow: Sendable {
     /// order the iOS alert takes them: what the press came to is said after the close.
     public func act(_ key: String) async {
         await MainActor.run {
-            guard let asked = state.ask, Self.key(asked) == key else { return }
-            state.act(on: asked)
+            guard let asked = state.asked, asked.key == key, !(asked.action?.held ?? false) else { return }
+            state.act(on: asked.subject)
             state.askClosed()
         }
     }
@@ -241,30 +241,15 @@ public final class ReservationsWindow: Sendable {
     /// The question or the answer shown with `key` closed.
     public func closeAsked(_ key: String) async {
         await MainActor.run {
-            guard let asked = state.ask, Self.key(asked) == key else { return }
+            guard let asked = state.asked, asked.key == key else { return }
             state.askClosed()
-        }
-    }
-
-    /// What tells one question or answer from another: the row it is about, or what it says.
-    static func key(_ asked: ReservationsState.Ask) -> String {
-        switch asked {
-        case .confirm(let reservation): "confirm-\(reservation.listKey)"
-        case .confirmPending(let waiting): "waiting-\(waiting.id)"
-        case .failed(let said): "failed-\(said)"
-        case .said(let said): "said-\(said)"
         }
     }
 
     @MainActor
     private static func screen(_ state: ReservationsState, _ model: AppModel) -> ReservationsScreen {
         let line = state.line
-        let asked = state.ask.map { asked in
-            let action = state.actionLabel(for: asked)
-            return Asked(key: key(asked), title: state.askTitle, message: state.message(for: asked),
-                         action: action?.label ?? "", destructive: action?.destructive ?? false,
-                         closing: state.closingLabel(for: asked))
-        }
+        let asked = state.asked
         let shelf = LogoShelf()
         let sections = model.reservationSections.map { section in
             ReservationSection(title: section.title, rows: section.items.map {
@@ -290,8 +275,7 @@ public final class ReservationsWindow: Sendable {
             },
             waitingSays: model.whatWaitsSays,
             sections: sections,
-            hasAsked: asked != nil,
-            asked: asked ?? Asked(key: "", title: "", message: "", action: "", destructive: false, closing: ""),
+            hasAsked: asked != nil, asked: Asked(asked),
             line: line?.says ?? "", lineIsAProblem: line?.isAProblem ?? false,
             loadKey: "\(model.connected && !model.offline)", logos: shelf.logos)
     }
@@ -494,8 +478,8 @@ public final class RecordingsWindow: Sendable {
     /// order the iOS alert takes them.
     public func act(_ key: String) async {
         await MainActor.run {
-            guard let asked = state.ask, Self.key(asked) == key, !state.holdsTheAction(for: asked) else { return }
-            state.act(on: asked)
+            guard let asked = state.asked, asked.key == key, !(asked.action?.held ?? false) else { return }
+            state.act(on: asked.subject)
             state.askClosed()
         }
     }
@@ -503,16 +487,8 @@ public final class RecordingsWindow: Sendable {
     /// The question or the answer shown with `key` closed.
     public func closeAsked(_ key: String) async {
         await MainActor.run {
-            guard let asked = state.ask, Self.key(asked) == key else { return }
+            guard let asked = state.asked, asked.key == key else { return }
             state.askClosed()
-        }
-    }
-
-    static func key(_ asked: RecordingsState.Ask) -> String {
-        switch asked {
-        case .confirm(let title): "confirm-\(title.listKey)"
-        case .failed(let said): "failed-\(said)"
-        case .told(let said): "told-\(said)"
         }
     }
 
@@ -538,12 +514,7 @@ public final class RecordingsWindow: Sendable {
         // Only what the view that is on shows: each read filters and sorts every recording, and まとめ groups them.
         let listed = mode == .list ? model.shownTitles : []
         let groups = mode == .groups ? model.titleGroups : []
-        let asked = state.ask.map { asked in
-            let action = state.actionLabel(for: asked)
-            return Asked(key: key(asked), title: state.askTitle, message: state.message(for: asked),
-                         action: action?.label ?? "", destructive: action?.destructive ?? false,
-                         closing: state.closingLabel(for: asked))
-        }
+        let asked = state.asked
         let shelf = LogoShelf()
         let rows = listed.map { row($0, model, shelf: shelf) }
         return RecordingsScreen(
@@ -571,9 +542,7 @@ public final class RecordingsWindow: Sendable {
                 GroupRow(id: $0.id, name: $0.name, count: $0.countSaid, size: $0.sizeSaid, unwatched: $0.newSaid ?? "",
                          locked: $0.protectedSaid ?? "", span: $0.span)
             },
-            hasAsked: asked != nil,
-            asked: asked ?? Asked(key: "", title: "", message: "", action: "", destructive: false, closing: ""),
-            actionHeld: state.ask.map(state.holdsTheAction) ?? false,
+            hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
             loadKey: "\(model.connected && !model.offline)", tvKey: model.tvTitlesToRead,
             outdatedKey: "\(model.titlesOutOfStep)", logos: shelf.logos)
     }

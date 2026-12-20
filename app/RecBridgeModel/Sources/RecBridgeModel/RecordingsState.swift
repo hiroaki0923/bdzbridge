@@ -137,16 +137,35 @@ public final class RecordingsState {
         return nil
     }
 
-    public var askTitle: String {
+    /// The question or the answer up, as the screens draw it.
+    public var asked: AppModel.Asked<Ask>? {
+        ask.map { asked in
+            AppModel.Asked(asked, key: Self.key(asked), title: askTitle, message: message(for: asked),
+                           action: actionLabel(for: asked), held: holdsTheAction(for: asked),
+                           closing: closingLabel(for: asked))
+        }
+    }
+
+    /// What tells one question or answer from another, for a press that comes back with it: the recording it is
+    /// about, or what it says.
+    static func key(_ asked: Ask) -> String {
+        switch asked {
+        case .confirm(let title): "confirm-\(title.listKey)"
+        case .failed(let said): "failed-\(said)"
+        case .told(let said): "told-\(said)"
+        }
+    }
+
+    var askTitle: String {
         switch ask {
-        case .failed: "エラー"
+        case .failed: SheetWords.failureTitle
         case .told: "録画"
-        case .confirm, nil: "この録画を削除しますか？"
+        case .confirm, nil: SheetWords.deleteRecordingQuestion
         }
     }
 
     /// What the question or the answer says under its title.
-    public func message(for asked: Ask) -> String {
+    func message(for asked: Ask) -> String {
         switch asked {
         case .confirm(let title): AppModel.deleteMessage(title)
         case .failed(let reason), .told(let reason): reason.asABody
@@ -154,7 +173,7 @@ public final class RecordingsState {
     }
 
     /// The button that does something, beside the one that closes: nil where there is none.
-    public func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
+    func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
         switch asked {
         case .confirm: (SheetWords.confirmDeleteLabel, true)
         case .failed, .told: nil
@@ -162,7 +181,7 @@ public final class RecordingsState {
     }
 
     /// The button that closes: OK for what only says, キャンセル for the question.
-    public func closingLabel(for asked: Ask) -> String {
+    func closingLabel(for asked: Ask) -> String {
         switch asked {
         case .confirm: SheetWords.cancelLabel
         case .failed, .told: SheetWords.okLabel
@@ -170,7 +189,7 @@ public final class RecordingsState {
     }
 
     /// 削除する is held while the device that holds the recording works, or a run walks its list.
-    public func holdsTheAction(for asked: Ask) -> Bool {
+    func holdsTheAction(for asked: Ask) -> Bool {
         switch asked {
         case .confirm(let title): !model.canAlter(title)
         case .failed, .told: false

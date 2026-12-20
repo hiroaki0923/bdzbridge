@@ -117,8 +117,8 @@ public final class ConditionsWindow: Sendable {
     /// The button of the question shown with `key` that does something, and the question closed with it.
     public func act(_ key: String) async {
         await MainActor.run {
-            guard let asked = state.ask, Self.key(asked) == key, !state.holdsTheAction(for: asked) else { return }
-            state.act(on: asked)
+            guard let asked = state.asked, asked.key == key, !(asked.action?.held ?? false) else { return }
+            state.act(on: asked.subject)
             state.askClosed()
         }
     }
@@ -126,15 +126,8 @@ public final class ConditionsWindow: Sendable {
     /// The question or the answer shown with `key` closed.
     public func closeAsked(_ key: String) async {
         await MainActor.run {
-            guard let asked = state.ask, Self.key(asked) == key else { return }
+            guard let asked = state.asked, asked.key == key else { return }
             state.askClosed()
-        }
-    }
-
-    static func key(_ asked: RecorderRulesState.Ask) -> String {
-        switch asked {
-        case .confirm(let rule): "confirm-\(rule.id)"
-        case .failed(let said): "failed-\(said)"
         }
     }
 
@@ -160,19 +153,12 @@ public final class ConditionsWindow: Sendable {
         case .nothing:
             says = ""
         }
-        let asked = state.ask.map { asked in
-            let action = state.actionLabel(for: asked)
-            return Asked(key: key(asked), title: state.askTitle, message: state.message(for: asked),
-                         action: action?.label ?? "", destructive: action?.destructive ?? false,
-                         closing: state.closingLabel(for: asked))
-        }
+        let asked = state.asked
         return ConditionsScreen(
             title: RecorderRulesState.title, listSays: says, said: said,
             rows: model.recorderRules.map { ConditionRow(id: $0.id, name: $0.name, details: state.details(of: $0)) },
             footer: RecorderRulesState.footer, addHeld: state.holdsAdding, deleteHeld: state.holdsDeleting,
-            hasAsked: asked != nil,
-            asked: asked ?? Asked(key: "", title: "", message: "", action: "", destructive: false, closing: ""),
-            actionHeld: state.ask.map(state.holdsTheAction) ?? false,
+            hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
             loadKey: "\(model.connected && !model.offline)")
     }
 }
@@ -298,7 +284,7 @@ public final class ConditionFormWindow: Sendable {
 
     private func edit(_ change: @escaping @MainActor @Sendable (RecorderRuleSheetState) -> Void) async {
         let sheet = sheet
-        await MainActor.run { if !sheet.asking { change(sheet) } }
+        await MainActor.run { if !sheet.requestOut { change(sheet) } }
     }
 
     @MainActor
@@ -328,7 +314,7 @@ public final class ConditionFormWindow: Sendable {
             quality: draft.quality,
             disks: labelled(disk), disk: disk.picked, diskAlone: disk.alone ?? "",
             narrowingFooter: RecorderRuleSheetState.narrowingFooter,
-            registerHeld: sheet.holdsRegistering, asking: sheet.asking, failure: sheet.failureMessage ?? "",
+            registerHeld: sheet.holdsRegistering, asking: sheet.requestOut, failure: sheet.failureMessage ?? "",
             done: sheet.done)
     }
 }

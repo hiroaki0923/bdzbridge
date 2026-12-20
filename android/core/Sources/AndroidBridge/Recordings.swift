@@ -255,9 +255,9 @@ public final class GroupWindow: Sendable {
     public func act(_ key: String) async {
         await MainActor.run {
             let members = sheet.members, chosen = sheet.chosen(among: members)
-            guard let asked = sheet.ask(among: members), Self.key(asked, chosen) == key,
-                  !sheet.holdsTheAction(for: asked, chosen: chosen) else { return }
-            sheet.act(on: asked, chosen: chosen)
+            guard let asked = sheet.asked(among: members, chosen: chosen), asked.key == key,
+                  !(asked.action?.held ?? false) else { return }
+            sheet.act(on: asked.subject, chosen: chosen)
             sheet.askClosed()
         }
     }
@@ -266,7 +266,8 @@ public final class GroupWindow: Sendable {
     public func closeAsked(_ key: String) async {
         await MainActor.run {
             let members = sheet.members
-            guard let asked = sheet.ask(among: members), Self.key(asked, sheet.chosen(among: members)) == key else { return }
+            guard let asked = sheet.asked(among: members, chosen: sheet.chosen(among: members)),
+                  asked.key == key else { return }
             sheet.askClosed()
         }
     }
@@ -283,27 +284,10 @@ public final class GroupWindow: Sendable {
         sheet.members.first { $0.listKey == id }
     }
 
-    /// What tells one question or answer from another: for the bulk delete, the rows it would take as well, so that
-    /// a press is for the selection it was shown with.
-    static func key(_ asked: GroupSheetState.Ask, _ chosen: [RecordedTitle]) -> String {
-        switch asked {
-        case .bulk: "bulk-" + chosen.map(\.listKey).joined(separator: ",")
-        case .one(let title): "one-\(title.listKey)"
-        case .failed(let said): "failed-\(said)"
-        case .told(let said): "told-\(said)"
-        }
-    }
-
     @MainActor
     private static func screen(_ sheet: GroupSheetState, _ gone: LetGo, _ model: AppModel) -> GroupScreen {
         let members = sheet.members, chosen = sheet.chosen(among: members)
-        let ask = sheet.ask(among: members)
-        let asked = ask.map { asked in
-            let action = sheet.actionLabel(for: asked, chosen: chosen)
-            return Asked(key: key(asked, chosen), title: sheet.askTitle(asked, chosen: chosen),
-                         message: sheet.message(for: asked, chosen: chosen), action: action?.label ?? "",
-                         destructive: action?.destructive ?? false, closing: sheet.closingLabel(for: asked))
-        }
+        let asked = sheet.asked(among: members, chosen: chosen)
         let shelf = LogoShelf()
         let rows = members.map { title in
             GroupMember(row: RecordingsWindow.row(title, model, swipe: .some(sheet.swipe(for: title)),
@@ -316,10 +300,8 @@ public final class GroupWindow: Sendable {
             rows: rows,
             count: GroupSheetState.countLine(chosen), offersActions: sheet.offersActions(on: chosen),
             deleteLabel: GroupSheetState.deleteLabel(chosen), actionsHeld: sheet.holdsActions(on: chosen),
-            hasAsked: asked != nil,
-            asked: asked ?? Asked(key: "", title: "", message: "", action: "", destructive: false, closing: ""),
-            actionHeld: ask.map { sheet.holdsTheAction(for: $0, chosen: chosen) } ?? false,
-            asking: sheet.asking, done: gone.happened, logos: shelf.logos)
+            hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
+            asking: sheet.requestOut, done: gone.happened, logos: shelf.logos)
     }
 }
 

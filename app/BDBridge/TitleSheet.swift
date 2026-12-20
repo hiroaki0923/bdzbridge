@@ -31,7 +31,7 @@ struct TitleSheet: View {
                 .recorderActivity(inSheet: true)
                 .navigationTitle(TitleSheetState.sheetTitle)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { SheetCloseButton().disabled(sheet.asking) }
+                .toolbar { SheetCloseButton().disabled(sheet.requestOut) }
                 .onChange(of: sheet.done) { if $1 { dismiss() } }
                 .closesWithItsDevice(sheet.title.device)
         }
@@ -48,7 +48,7 @@ struct TitleColumn: View {
 
     var body: some View {
         TitleDetails(sheet: sheet)
-            .columnTitle(TitleSheetState.sheetTitle, held: sheet.asking, close: close)
+            .columnTitle(TitleSheetState.sheetTitle, held: sheet.requestOut, close: close)
             .onChange(of: sheet.done) { if $1 { close() } }
             .closesWithItsDevice(sheet.title.device, close: close)
     }
@@ -57,8 +57,7 @@ struct TitleColumn: View {
 /// What the screen that keeps a recording open reads of it (`OpenRow`): the playback, the power, the protect or the
 /// delete it asked for, and its one question or report.
 extension TitleSheetState: RowSheetState {
-    var requestOut: Bool { asking }
-    var hasSomethingToSay: Bool { isAsking }
+    var hasSomethingToSay: Bool { ask != nil }
 }
 
 /// The recording's rows and what they do, in the sheet and in the column alike.
@@ -158,7 +157,7 @@ private struct TitleDetails: View {
                 Section { Text(problem.asABody).foregroundStyle(.red).font(.callout) }
             }
         }
-        .interactiveDismissDisabled(sheet.asking)
+        .interactiveDismissDisabled(sheet.requestOut)
         // The television's power is read again until the sheet goes, which cancels the task: a recorder's recording
         // reads nothing more.
         .task {
@@ -167,19 +166,6 @@ private struct TitleDetails: View {
         }
         // One alert does every job, the questions and the report: two on the same view is not something SwiftUI
         // promises to honour.
-        .alert(sheet.askTitle, isPresented: Binding(get: { sheet.isAsking }, set: { if !$0 { sheet.askClosed() } })) {
-            if sheet.asksBeforeDeleting {
-                Button(SheetWords.confirmDeleteLabel, role: .destructive) { sheet.confirmDelete() }
-                    .disabled(sheet.holdsConfirmingDelete)
-                Button(SheetWords.cancelLabel, role: .cancel) {}
-            } else if sheet.asksBeforeSwitchingOn {
-                Button(TitleSheetState.switchOnLabel) { sheet.switchOnAndPlay() }
-                Button(SheetWords.cancelLabel, role: .cancel) {}
-            } else {
-                Button(SheetWords.okLabel, role: .cancel) {}
-            }
-        } message: {
-            Text(sheet.askMessage)
-        }
+        .asks(sheet.asked, act: sheet.act(on:), closed: sheet.askClosed)
     }
 }

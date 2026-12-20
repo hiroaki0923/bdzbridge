@@ -54,8 +54,8 @@ final class ReservationSheetTests: XCTestCase {
         await sheet.opened()
         sheet.quality = other
         sheet.sendTheChange()
-        XCTAssertEqual(sheet.asking, RecorderDriver.changingLine, "the change was not held under its line")
-        try await until("the change never came back") { sheet.asking == nil }
+        XCTAssertEqual(sheet.requestLine, RecorderDriver.changingLine, "the change was not held under its line")
+        try await until("the change never came back") { sheet.requestLine == nil }
         XCTAssertTrue(sheet.done, "a change made did not close the sheet: \(sheet.failure ?? "no report")")
         XCTAssertFalse(sheet.isAsking)
 
@@ -65,10 +65,16 @@ final class ReservationSheetTests: XCTestCase {
         again.quality = "DR"
         await recorder.answer(ReservationWrite.change.rawValue, with: .fault(402))
         again.sendTheChange()
-        try await until("the change never came back") { again.asking == nil }
+        try await until("the change never came back") { again.requestLine == nil }
         XCTAssertTrue(again.isAsking, "the change turned down was not reported")
         XCTAssertEqual(again.askTitle, "エラー")
         XCTAssertFalse(again.asksBeforeDeleting)
+        XCTAssertEqual(again.ask, .failed(try XCTUnwrap(again.failure)))
+        let report = try XCTUnwrap(again.asked)
+        XCTAssertEqual(report.title, "エラー")
+        XCTAssertEqual(report.message, again.askMessage)
+        XCTAssertNil(report.action, "a report was given a button that does something")
+        XCTAssertEqual(report.closing, "OK")
         XCTAssertFalse(again.done, "the sheet closed before its report was read")
         again.askClosed()
         XCTAssertTrue(again.done, "closing the report of a change turned down left the sheet open")
@@ -86,6 +92,12 @@ final class ReservationSheetTests: XCTestCase {
         XCTAssertEqual(sheet.askTitle, "この予約を削除しますか？")
         XCTAssertTrue(sheet.askMessage.hasPrefix("\(Format.dateTime.string(from: row.start)) \(row.title)\n"),
                       sheet.askMessage)
+        XCTAssertEqual(sheet.ask, .delete)
+        let question = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(question.title, "この予約を削除しますか？")
+        XCTAssertEqual(question.message, sheet.askMessage)
+        XCTAssertEqual(question.action, .init(label: "削除する", destructive: true, held: false))
+        XCTAssertEqual(question.closing, "キャンセル")
         sheet.askClosed()
         XCTAssertFalse(sheet.isAsking)
         XCTAssertFalse(sheet.done, "a no closed the sheet")
@@ -93,8 +105,44 @@ final class ReservationSheetTests: XCTestCase {
         sheet.delete()
         sheet.confirmDelete()
         sheet.askClosed()
-        XCTAssertEqual(sheet.asking, RecorderDriver.deletingLine)
-        try await until("the delete never came back") { sheet.asking == nil }
+        XCTAssertEqual(sheet.requestLine, RecorderDriver.deletingLine)
+        try await until("the delete never came back") { sheet.requestLine == nil }
+        XCTAssertTrue(sheet.done, sheet.failure ?? "no report")
+        XCTAssertFalse(model.reservations.contains { $0.id == row.id })
+    }
+
+    /// What went wrong wins over the question before a delete, in the value as in the title. The screens send no
+    /// change with the question up; the order is the sheet's own.
+    func testWhatWentWrongWinsOverTheQuestionBeforeADelete() async throws {
+        let (recorder, model, row) = try await withAReservation()
+        let sheet = ReservationSheetState(reservation: row, model: model)
+        await sheet.opened()
+        sheet.quality = try XCTUnwrap(RecorderDriver.recordsIn.first { $0 != "DR" })
+        await recorder.answer(ReservationWrite.change.rawValue, with: .fault(402))
+        sheet.delete()
+        sheet.sendTheChange()
+        try await until("the change never came back") { sheet.requestLine == nil }
+        XCTAssertTrue(sheet.confirming, "set up wrong: the question went")
+        XCTAssertEqual(sheet.ask, .failed(try XCTUnwrap(sheet.failure)))
+        let report = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(report.title, sheet.askTitle)
+        XCTAssertEqual(report.title, "エラー")
+        XCTAssertNil(report.action, "the report was given the question's button")
+        XCTAssertEqual(report.closing, "OK")
+    }
+
+    /// The yes deletes in the order iOS takes it, the question closed before the button pressed is run: closing it
+    /// clears nothing the delete needs.
+    func testTheYesDeletesWhenTheQuestionHasClosedFirst() async throws {
+        let (_, model, row) = try await withAReservation()
+        let sheet = ReservationSheetState(reservation: row, model: model)
+        await sheet.opened()
+        sheet.delete()
+        let asked = try XCTUnwrap(sheet.ask)
+        sheet.askClosed()
+        sheet.act(on: asked)
+        XCTAssertEqual(sheet.requestLine, RecorderDriver.deletingLine, "the delete was not sent")
+        try await until("the delete never came back") { sheet.requestLine == nil }
         XCTAssertTrue(sheet.done, sheet.failure ?? "no report")
         XCTAssertFalse(model.reservations.contains { $0.id == row.id })
     }

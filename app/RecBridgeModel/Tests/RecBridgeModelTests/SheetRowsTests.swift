@@ -294,7 +294,7 @@ final class SheetRowsTests: XCTestCase {
             XCTAssertNil(sheet.newReservation, "録画予約 was offered for a programme that is over")
             sheet.reserve()
             XCTAssertNil(sheet.ask, "録画予約する asked for a programme that is over")
-            XCTAssertNil(sheet.asking, "録画予約する sent something for a programme that is over")
+            XCTAssertNil(sheet.requestLine, "録画予約する sent something for a programme that is over")
         }
     }
 

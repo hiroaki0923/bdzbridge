@@ -29,7 +29,7 @@ public final class TitleSheetState {
     /// the sheet open until it is answered, so that what it came to is said here rather than lost with a closed sheet,
     /// and its controls from the press, before the recorder's line is up. Not its details, which are asked as it opens
     /// and may be left behind.
-    public private(set) var asking = false
+    public private(set) var requestOut = false
     /// The question before a television in standby is switched on to play a recording is up.
     public private(set) var askingToSwitchOn = false
     /// What is known of the television's power, for a television's recording: read quietly as the sheet opens, and
@@ -72,9 +72,9 @@ public final class TitleSheetState {
         while !Task.isCancelled {
             try? await Task.sleep(for: poll)
             guard !Task.isCancelled else { return }
-            guard !asking, !askingToSwitchOn, !model.inBackground else { continue }
+            guard !requestOut, !askingToSwitchOn, !model.inBackground else { continue }
             let asked = answered
-            guard let power = await model.power(of: .tv), answered == asked, !asking else { continue }
+            guard let power = await model.power(of: .tv), answered == asked, !requestOut else { continue }
             televisionPower = power
         }
     }
@@ -91,7 +91,7 @@ public final class TitleSheetState {
     /// Whether the sheet is to close for a recording gone from the list: once nothing of its own is out or up -- a
     /// request, or the question or report, the delete's question among them, whose closing closes it then.
     var goneFromTheList: Bool {
-        !listed && !asking && !deleted && failure == nil && told == nil && !confirmingDelete
+        !listed && !requestOut && !deleted && failure == nil && told == nil && !confirmingDelete
     }
 
     /// Set once the sheet is to close: its own delete went through, or the recording went from the list under it.
@@ -141,7 +141,7 @@ public final class TitleSheetState {
     /// the sheet's own request is answered. 一時停止 is one toggle on the recorder, so a second tap while the first was
     /// still on its way resumed what the reader had meant to pause; and turning the recorder on to play takes long
     /// enough to invite a second tap too.
-    public var holdsPlayback: Bool { model.isBusy(for: current.device) || asking || askingToSwitchOn }
+    public var holdsPlayback: Bool { model.isBusy(for: current.device) || requestOut || askingToSwitchOn }
 
     /// 一時停止 / 再開 and 停止 are held as the playback's buttons are, and, for a television's recording, while the
     /// television is known to be in standby: it is pressed no key but its power key then, and what is not pressed is
@@ -163,13 +163,13 @@ public final class TitleSheetState {
     /// The protect is held while a run is under way as well as while the device works (`AppModel.canAlter`): a run
     /// walks the list it writes to. Not by an id about to go, nor one of a disk gone from the slot: the protect's
     /// door's rule, which the sentence under the delete says as well.
-    public var holdsProtect: Bool { model.whyNot(altering: current) != nil || !model.canAlter(current) || asking }
+    public var holdsProtect: Bool { model.whyNot(altering: current) != nil || !model.canAlter(current) || requestOut }
 
     /// Why the delete is held, where its own door would turn it away: said under it.
     public var whyNotDeleted: String? { model.whyNot(deleting: current) }
 
     /// この録画を削除: offered only where the delete's own door would let it through.
-    public var holdsDelete: Bool { whyNotDeleted != nil || !model.canAlter(current) || asking }
+    public var holdsDelete: Bool { whyNotDeleted != nil || !model.canAlter(current) || requestOut }
 
     // MARK: - the sheet's words
 
@@ -204,16 +204,51 @@ public final class TitleSheetState {
 
     // MARK: - the question or the report
 
-    /// Whether the one question or report is up.
-    public var isAsking: Bool { confirmingDelete || askingToSwitchOn || failure != nil || told != nil }
+    /// What the one question or report is for: what went wrong wins, then what a delete had to say, then the
+    /// question before a television in standby is switched on, then the one before a delete.
+    public enum Ask: Equatable, Sendable {
+        case delete
+        case switchOn
+        case failed(String)
+        case told(String)
+    }
 
-    public var askTitle: String {
-        failure != nil ? "エラー" : told != nil ? "録画" : askingToSwitchOn ? Self.switchOnQuestion : "この録画を削除しますか？"
+    public var ask: Ask? {
+        if let failure { return .failed(failure) }
+        if let told { return .told(told) }
+        if askingToSwitchOn { return .switchOn }
+        return confirmingDelete ? .delete : nil
+    }
+
+    /// The question or the report up, as the screens draw it: 削除する, held while the device works or a run is
+    /// under way, or 電源を入れる, each with キャンセル; OK alone under a report.
+    public var asked: AppModel.Asked<Ask>? {
+        ask.map { asked in
+            let action: (label: String, destructive: Bool)? = switch asked {
+            case .delete: (SheetWords.confirmDeleteLabel, true)
+            case .switchOn: (Self.switchOnLabel, false)
+            case .failed, .told: nil
+            }
+            return AppModel.Asked(asked, key: key, title: askTitle, message: askMessage, action: action,
+                                  held: asked == .delete && holdsConfirmingDelete,
+                                  closing: action == nil ? SheetWords.okLabel : SheetWords.cancelLabel)
+        }
+    }
+
+    /// What tells the question or report up from the next, for a press that comes back with it.
+    var key: String { "\(confirmingDelete)|\(askingToSwitchOn)|\(failure ?? "")|\(told ?? "")" }
+
+    /// Whether the one question or report is up.
+    var isAsking: Bool { confirmingDelete || askingToSwitchOn || failure != nil || told != nil }
+
+    var askTitle: String {
+        failure != nil ? SheetWords.failureTitle : told != nil ? "録画"
+            : askingToSwitchOn ? Self.switchOnQuestion : SheetWords.deleteRecordingQuestion
     }
 
     /// The report's sentence, or what the delete's question says; the question before switching the television on
     /// says nothing under it.
-    public var askMessage: String {
+    var askMessage: String {
         if let failure { return failure.asABody }
         if let told { return told.asABody }
         if askingToSwitchOn { return "" }
@@ -221,14 +256,14 @@ public final class TitleSheetState {
     }
 
     /// Whether it is the question before a delete, with 削除する and キャンセル, rather than a report with OK.
-    public var asksBeforeDeleting: Bool { failure == nil && told == nil && !askingToSwitchOn }
+    var asksBeforeDeleting: Bool { failure == nil && told == nil && !askingToSwitchOn }
 
     /// Whether it is the question before a television in standby is switched on to play, with 電源を入れる and
     /// キャンセル.
-    public var asksBeforeSwitchingOn: Bool { failure == nil && told == nil && askingToSwitchOn }
+    var asksBeforeSwitchingOn: Bool { failure == nil && told == nil && askingToSwitchOn }
 
     /// 削除する under the question is held while the device works or a run is under way.
-    public var holdsConfirmingDelete: Bool { !model.canAlter(current) }
+    var holdsConfirmingDelete: Bool { !model.canAlter(current) }
 
     // MARK: - the reader's presses
 
@@ -254,7 +289,7 @@ public final class TitleSheetState {
     }
 
     /// 電源を入れる, under the question: the television switched on and the recording played on it.
-    public func switchOnAndPlay() {
+    func switchOnAndPlay() {
         let current = current
         askingToSwitchOn = false
         pausesNext = true
@@ -263,22 +298,32 @@ public final class TitleSheetState {
 
     /// レコーダーの電源を入れる.
     public func powerOn() {
-        ask { await self.model.powerOn() }
+        request { await self.model.powerOn() }
     }
 
     /// 保護, turned on or off.
     public func setProtected(_ on: Bool) {
         let current = current
-        ask { await self.model.setProtected(current, on) }
+        request { await self.model.setProtected(current, on) }
     }
 
     /// この録画を削除: the question first.
     public func delete() { confirmingDelete = true }
 
+    /// 削除する under the question before a delete, or 電源を入れる under the one before a television in standby is
+    /// switched on to play: a report has no button that does something.
+    public func act(on asked: Ask) {
+        switch asked {
+        case .delete: confirmDelete()
+        case .switchOn: switchOnAndPlay()
+        case .failed, .told: break
+        }
+    }
+
     /// 削除する, under the question.
-    public func confirmDelete() {
+    func confirmDelete() {
         let title = current
-        ask {
+        request {
             let came = await self.model.delete(title)
             switch came {
             case .done(let more?): self.told = more
@@ -300,25 +345,25 @@ public final class TitleSheetState {
     }
 
     /// Asks `operation` with the sheet held until it is answered, and says what it came to.
-    private func ask(_ operation: @escaping @MainActor () async -> Altered) {
-        asking = true
+    private func request(_ operation: @escaping @MainActor () async -> Altered) {
+        requestOut = true
         Task {
             let came = await operation()
-            asking = false
+            requestOut = false
             if case .notDone(let why) = came { failure = why }
         }
     }
 
-    /// Asks a play or a key with the sheet held until it is answered, as `ask` does, and learns from what it came
+    /// Asks a play or a key with the sheet held until it is answered, as `request` does, and learns from what it came
     /// to whether a television is on: a play taken, or the power key's own, says it is; one in standby, that it is
     /// not. Nothing is said of a play taken, or of a television in standby: the question, or the faint buttons, say
     /// that. A key the television does not list is said as the remote says it.
     private func pressing(_ operation: @escaping @MainActor () async -> Pressed) {
-        asking = true
+        requestOut = true
         let onTelevision = current.device == .tv
         Task {
             let came = await operation()
-            asking = false
+            requestOut = false
             answered += 1
             switch came {
             case .pressed, .switchedOn: if onTelevision { televisionPower = .on }

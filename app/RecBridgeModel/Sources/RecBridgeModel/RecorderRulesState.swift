@@ -29,8 +29,9 @@ public final class RecorderRulesState {
     /// A row's swipe: the lists' word (`ListWords.deleteLabel`).
     public static let deleteLabel = ListWords.deleteLabel
 
-    /// The title of the alert that says why a delete, or a registration from the form, was turned down.
-    public static let failureTitle = "エラー"
+    /// The title of the alert that says why a delete, or a registration from the form, was turned down: the sheets'
+    /// word (`SheetWords.failureTitle`).
+    public static let failureTitle = SheetWords.failureTitle
 
     /// Under the conditions.
     public static let footer = "レコーダー本体が番組を自動で探して録画する条件です。アプリを閉じていても動作します。"
@@ -82,26 +83,44 @@ public final class RecorderRulesState {
         return nil
     }
 
-    public var askTitle: String {
+    /// The question or the answer up, as the screens draw it.
+    public var asked: AppModel.Asked<Ask>? {
+        ask.map { asked in
+            AppModel.Asked(asked, key: Self.key(asked), title: askTitle, message: message(for: asked),
+                           action: actionLabel(for: asked), held: holdsTheAction(for: asked),
+                           closing: closingLabel(for: asked))
+        }
+    }
+
+    /// What tells one question or answer from another, for a press that comes back with it: the condition it is
+    /// about, or what it says.
+    static func key(_ asked: Ask) -> String {
+        switch asked {
+        case .confirm(let rule): "confirm-\(rule.id)"
+        case .failed(let said): "failed-\(said)"
+        }
+    }
+
+    var askTitle: String {
         if case .failed = ask { return Self.failureTitle }
         return "この条件を削除しますか？"
     }
 
-    public func message(for asked: Ask) -> String {
+    func message(for asked: Ask) -> String {
         switch asked {
         case .confirm(let rule): "「\(rule.name)」をレコーダーから削除します。本体で設定した対象チャンネルの指定も削除されます。"
         case .failed(let text): text.asABody
         }
     }
 
-    public func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
+    func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
         switch asked {
         case .confirm: (SheetWords.confirmDeleteLabel, true)
         case .failed: nil
         }
     }
 
-    public func closingLabel(for asked: Ask) -> String {
+    func closingLabel(for asked: Ask) -> String {
         switch asked {
         case .confirm: SheetWords.cancelLabel
         case .failed: SheetWords.okLabel
@@ -109,7 +128,7 @@ public final class RecorderRulesState {
     }
 
     /// 削除する is held while the recorder works.
-    public func holdsTheAction(for asked: Ask) -> Bool {
+    func holdsTheAction(for asked: Ask) -> Bool {
         switch asked {
         case .confirm: model.isBusy(for: .recorder)
         case .failed: false
@@ -164,7 +183,7 @@ public final class RecorderRuleSheetState {
     /// and for the USB slot among it -- so that what it came to is said here rather than lost with a closed sheet;
     /// and レコーダーに登録 is held from the press, before the recorder's line is up, so that a second press makes no
     /// second condition.
-    public private(set) var asking = false
+    public private(set) var requestOut = false
     /// The condition was registered: the sheet closes.
     public private(set) var done = false
 
@@ -254,14 +273,14 @@ public final class RecorderRuleSheetState {
     // MARK: - the registration
 
     /// レコーダーに登録 is held while the condition cannot be sent, the recorder works, or the registration is out.
-    public var holdsRegistering: Bool { draft.problem != nil || model.isBusy(for: .recorder) || asking }
+    public var holdsRegistering: Bool { draft.problem != nil || model.isBusy(for: .recorder) || requestOut }
 
     /// レコーダーに登録. Refused for a disk that cannot be had -- no longer offered, or not answered by the slot while
     /// it was waited for -- the sheet goes back to the internal disk, named, for the reader to send again or leave.
     public func register() {
-        asking = true
+        requestOut = true
         Task {
-            defer { asking = false }
+            defer { requestOut = false }
             let request = draft.request(to: chosenDisk)
             switch await model.addRecorderRule(request) {
             case .done:

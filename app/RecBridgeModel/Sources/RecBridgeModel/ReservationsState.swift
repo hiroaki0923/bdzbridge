@@ -58,32 +58,49 @@ public final class ReservationsState {
         return nil
     }
 
-    public var askTitle: String {
+    /// The question or the answer up, as the screens draw it.
+    public var asked: AppModel.Asked<Ask>? {
+        ask.map { asked in
+            AppModel.Asked(asked, key: Self.key(asked), title: askTitle, message: message(for: asked),
+                           action: actionLabel(for: asked), closing: closingLabel(for: asked))
+        }
+    }
+
+    /// What tells one question or answer from another, for a press that comes back with it: the row it is about, or
+    /// what it says.
+    static func key(_ asked: Ask) -> String {
+        switch asked {
+        case .confirm(let reservation): "confirm-\(reservation.listKey)"
+        case .confirmPending(let waiting): "waiting-\(waiting.id)"
+        case .failed(let said): "failed-\(said)"
+        case .said(let said): "said-\(said)"
+        }
+    }
+
+    var askTitle: String {
         switch ask {
-        case .failed: "エラー"
+        case .failed: SheetWords.failureTitle
         case .said: "送信待ちの予約"
-        case .confirmPending: "送信待ちの予約を削除しますか？"
-        case .confirm(let reservation) where reservation.kind == .viewing: SheetWords.deleteViewingQuestion
-        case .confirm, nil: "この予約を削除しますか？"
+        case .confirmPending: SheetWords.deletePendingQuestion
+        case .confirm(let reservation): SheetWords.deleteQuestion(of: reservation)
+        case nil: SheetWords.deleteReservationQuestion
         }
     }
 
     /// What the question or the answer says under its title.
-    public func message(for asked: Ask) -> String {
+    func message(for asked: Ask) -> String {
         switch asked {
         case .confirm(let reservation):
-            "\(Format.dateTime.string(from: reservation.start)) \(reservation.title)\n"
-                + reservation.whatDeletingDoes(fromTheList: true)
+            SheetWords.deleteMessage(of: reservation, fromTheList: true)
         case .confirmPending(let waiting):
-            "\(Format.dateTime.string(from: waiting.request.start)) \(waiting.request.title)\n"
-                + waiting.whatDeletingDoes
+            SheetWords.deleteMessage(of: waiting)
         case .failed(let reason), .said(let reason):
             reason.asABody
         }
     }
 
     /// The button that does something, beside the one that closes: nil where there is none.
-    public func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
+    func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
         switch asked {
         case .confirm, .confirmPending: (SheetWords.confirmDeleteLabel, true)
         case .failed, .said: nil
@@ -91,7 +108,7 @@ public final class ReservationsState {
     }
 
     /// The button that closes: OK for what only says, キャンセル for a question.
-    public func closingLabel(for asked: Ask) -> String {
+    func closingLabel(for asked: Ask) -> String {
         switch asked {
         case .confirm, .confirmPending: SheetWords.cancelLabel
         case .failed, .said: SheetWords.okLabel
