@@ -157,7 +157,12 @@ private struct ProgramDetails: View {
         .disabled(sheet.asking != nil)
         .interactiveDismissDisabled(sheet.holdsTheSheet)
         .task(id: sheet.checkKey) { await sheet.check() }
-        .task { await sheet.opened() }
+        // The programme's start and end are followed until the sheet goes, which cancels the task: what is offered
+        // by the clock is drawn again at each.
+        .task {
+            await sheet.opened()
+            await sheet.followTheClock()
+        }
         .onChange(of: sheet.device) { sheet.deviceChanged(to: $1) }
         .sheet(item: $sheet.editing) { ReservationSheet(reservation: $0, model: model) }
         .onChange(of: model.timesForgotten) { sheet.recordersListsLetGo() }

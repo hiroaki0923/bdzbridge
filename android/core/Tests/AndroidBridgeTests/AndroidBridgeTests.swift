@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import RecBridgeModel
 import RecorderKit
 import XCTest
@@ -1582,10 +1583,11 @@ extension AndroidBridgeTests {
         XCTAssertEqual(switchedOn, .on)
     }
 
-    /// What is offered of a programme is worked out by the time the screen is made, so while the sheet is open its
-    /// window makes it again as the programme begins and as it ends, with nothing else changed, and tells Kotlin:
-    /// テレビで見る comes as it begins, and goes with 録画予約 as it ends, a press meant for it then sending nothing. A
-    /// window closed before its programme's moments follows them no more.
+    /// What is offered of a programme goes by the clock, which the sheet's state follows while its window is open
+    /// (`ProgramSheetState.followTheClock`): the window makes the screen again as the programme begins and as it
+    /// ends, with nothing else changed, and tells Kotlin. テレビで見る comes as it begins, and goes with 録画予約 as it
+    /// ends, a press meant for it then sending nothing. A window closed before its programme's moments follows them
+    /// no more: its state is told of no moment passing.
     @MainActor
     func testTheSheetIsMadeAgainAsItsProgrammeBeginsAndEnds() async throws {
         let app = await demoWithItsTelevision()
@@ -1605,11 +1607,14 @@ extension AndroidBridgeTests {
         await sheet.watch()
         XCTAssertNil(sheet.sheet.asking, "a press for a programme over sent something")
 
+        // `past` reads nothing Observation follows but the moments counted, so a change to it is a moment counted.
         let closing = programmeSheet(try await aProgramme(app, begun: -0.3, lasting: 0.3), app)
+        let told = Counting()
+        withObservationTracking({ _ = closing.sheet.past }, onChange: { told.changed() })
         await closing.closed()
         try await Task.sleep(for: .milliseconds(900))
-        let followed = closing.clock.passed
-        XCTAssertEqual(followed, 0, "the programme's moments were followed once its sheet had closed")
+        XCTAssertTrue(closing.sheet.past)
+        XCTAssertEqual(told.count, 0, "the programme's moments were followed once its sheet had closed")
     }
 }
 

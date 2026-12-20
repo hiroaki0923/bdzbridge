@@ -28,6 +28,8 @@ import RecorderKit
 /// begun can be reserved to watch instead (視聴予約), in the same place and never beside テレビで見る: at its start
 /// the television switches itself to the station (`TVDriver.reserveToWatch`). It is asked about first, and goes
 /// as a reservation goes, by the queue; one held is said with its delete, and one waiting as a waiting row is.
+/// While the sheet is open, 視聴予約 gives way to テレビで見る as the programme begins, and both go as it ends
+/// (`followTheClock`).
 @MainActor
 @Observable
 public final class ProgramSheetState {
@@ -97,6 +99,14 @@ public final class ProgramSheetState {
     /// closed (`holdsTheSheet`): what the request came to is said here, and a sheet that had gone would say it
     /// nowhere. A recorder's can be out for as long as a waking and the wait for its disk take.
     public private(set) var asking: String?
+    /// How many of the programme's two moments, its start and its end, have passed while the sheet followed the
+    /// clock (`followTheClock`). The clock is nothing Observation follows, so what the sheet offers by it reads
+    /// this as well: `past`, 録画予約 and where it goes, the way to change a reservation, テレビで見る and the
+    /// viewing reservation's place. Whatever was drawn from them is drawn again at each moment.
+    private var moments = 0
+    /// When the sheet's state was made, before anything was drawn from it: a moment of the programme's that passes
+    /// between then and the following of the clock is counted as the following begins.
+    @ObservationIgnored private let made = Date()
     /// How many requests of this sheet's own are out and not under `asking`: a delete of a waiting row, which
     /// waits for the queue's turn and puts up no line. A request to the television does not begin while there
     /// is one, nor one to the recorder. As it ends, such a request closes the sheet, or puts up its own answer
@@ -122,7 +132,10 @@ public final class ProgramSheetState {
     public var televisions: Reservation? { model.reservations(for: program).first { $0.device == .tv } }
     /// The rows waiting on this phone for the programme, the recorder's and the television's.
     public func waiting(on device: DeviceSlot) -> PendingReservation? { model.pending(for: program, on: device) }
-    public var past: Bool { program.end <= Date() }
+    public var past: Bool {
+        _ = moments
+        return program.end <= Date()
+    }
 
     /// The device 録画予約 is for, or nil when no device is free for the programme: the one the reader
     /// picked while it is free, and otherwise the first that is, the recorder before the television.
@@ -132,6 +145,7 @@ public final class ProgramSheetState {
     /// recorder there would change the section under the question or the answer, and have the recorder
     /// asked what a reservation would clash with (`check`) on account of one that was the television's.
     public var device: DeviceSlot? {
+        _ = moments
         if let turn, model.destinations.count > 1 { return turn }
         let free = model.destinations(for: program)
         return chosen.flatMap { free.contains($0) ? $0 : nil } ?? free.first
@@ -146,12 +160,14 @@ public final class ProgramSheetState {
     /// (`destinationChoices`); one fixed line where a home's other device holds the programme or has it waiting
     /// (`showsTheDestinationAlone`); and nothing in a home with one device, where there is nothing to say.
     public var destinationChoices: [DeviceSlot]? {
+        _ = moments
         let free = model.destinations(for: program)
         return free.count > 1 ? free : nil
     }
 
     public var showsTheDestinationAlone: Bool {
-        model.destinations(for: program).count <= 1 && model.destinations.count > 1
+        _ = moments
+        return model.destinations(for: program).count <= 1 && model.destinations.count > 1
     }
 
     /// The reader picked another device under 予約先.
@@ -201,7 +217,8 @@ public final class ProgramSheetState {
     /// here, so there is one place that does it and one set of pickers to keep right. Not where that sheet's change
     /// would be turned away: being recorded, or over.
     public func offersChanging(_ reservation: Reservation) -> Bool {
-        reservation.device == .tv ? !TVDriver.repeats(changing: reservation).isEmpty
+        _ = moments
+        return reservation.device == .tv ? !TVDriver.repeats(changing: reservation).isEmpty
             : RecorderDriver.whyNot(changing: reservation) == nil
     }
 
@@ -234,7 +251,10 @@ public final class ProgramSheetState {
     /// Whether テレビで見る is offered: a television is saved, connected or not -- the press says why at the door --
     /// and the programme is on the air now, by the rule the television's driver switches by
     /// (`TVDriver.whyNot(tuningTo:)`). Not before it begins, nor once it is over: the station would show another.
-    public var offersWatching: Bool { model.tv != nil && TVDriver.whyNot(tuningTo: program) == nil }
+    public var offersWatching: Bool {
+        _ = moments
+        return model.tv != nil && TVDriver.whyNot(tuningTo: program) == nil
+    }
 
     /// テレビで見る and 視聴予約する are held back by the television's work, and by a request of this sheet's own that is
     /// still out (`others`), as the television's other buttons are.
@@ -244,7 +264,10 @@ public final class ProgramSheetState {
     /// not begun, by the rule the driver's door goes by (`TVDriver.whyNot(watching:)`). Where テレビで見る is offered
     /// it is not, so the two are never side by side; a programme that is over has neither. A television takes a
     /// viewing reservation off its list as its programme begins.
-    private var watchingAhead: Bool { model.tv != nil && TVDriver.whyNot(watching: program) == nil }
+    private var watchingAhead: Bool {
+        _ = moments
+        return model.tv != nil && TVDriver.whyNot(watching: program) == nil
+    }
 
     /// The television's viewing reservation of the programme, said with its delete, while the programme is ahead.
     public var viewing: Reservation? { watchingAhead ? model.viewing(for: program) : nil }
@@ -508,6 +531,29 @@ public final class ProgramSheetState {
     /// one it can still be reserved on. With the recorder alone the sheet reads what it always has.
     public func opened() async {
         if model.tv != nil { await model.loadPending() }
+    }
+
+    /// Counts the programme's start and then its end, each that is still to come, as it passes (`moments`), so that
+    /// what the sheet offers by the clock is offered afresh while it is open: テレビで見る in the place of 視聴予約する
+    /// as the programme begins, and neither, nor 録画予約, once it is over. A wake that comes early by the clock the
+    /// dates are read by sleeps again for what is left. Returns once both have passed, or as soon as the task it is
+    /// awaited in is cancelled. The screen awaits it after `opened`, in the task the sheet's opening has, which ends
+    /// it as the sheet goes; a moment that passed since the state was made, while the sheet opened, is counted
+    /// first, since the screen may have been drawn before it. Nothing is sent by it, and a press that comes in
+    /// after a moment and before the screen is drawn again is turned away at its door.
+    public func followTheClock() async {
+        let startAndEnd = [program.start, program.end]
+        if startAndEnd.contains(where: { made < $0 && $0 <= Date() }) { moments += 1 }
+        for moment in startAndEnd where Date() < moment {
+            while Date() < moment {
+                do {
+                    try await Task.sleep(for: .seconds(max(0, moment.timeIntervalSinceNow)))
+                } catch {
+                    return
+                }
+            }
+            moments += 1
+        }
     }
 
     /// 録画予約 changed devices. A repeat picked under the recorder is not carried to the television, which is not
