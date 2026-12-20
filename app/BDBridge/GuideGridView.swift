@@ -23,11 +23,15 @@ struct GuideGridView: View {
     let besideTheRemote: Bool
     let onSelect: (GuideProgramRow) -> Void
 
-    @AppStorage(DefaultsKey.gridPointsPerMinute) private var pointsPerMinute = GuideGridScale.standard
+    /// The scale, in points a minute: the model's (`AppModel.gridScale`), read here and nowhere above, so that a
+    /// pinch, which writes it at every step, draws this view again and not the guide's screen around it.
+    @Binding private var pointsPerMinute: Double
     /// The time of day to open at instead of now, as `HH:mm`. Nothing in the app writes it; it is passed on
     /// the command line (`-guideOpenAt 19:00`) so that the store screenshots land on the evening whatever
-    /// time of day they are taken. See app/scripts/screenshots.
-    @AppStorage(DefaultsKey.guideOpenAt) private var openAt = ""
+    /// time of day they are taken (`AppModel.guideOpensAt`). See app/scripts/screenshots.
+    private let openAt: String
+    /// A zoom button's press, larger (`true`) or smaller by a step (`AppModel.zoomGrid(growing:)`).
+    private let zoom: (_ growing: Bool) -> Void
     @State private var offset = CGPoint.zero
     @State private var viewport = CGSize.zero
     @State private var pinchStart: Double?
@@ -43,7 +47,8 @@ struct GuideGridView: View {
     /// The columns, the start of the day and the logos are worked out here, once each time the guide screen
     /// makes the grid, rather than in the body. That runs on every frame of a scroll, since the rulers follow
     /// the offset, and making the columns there came to about 9 ms on CS, longer than a frame lasts at 120 Hz.
-    init(channels: [Channel], programs: [GuideProgramRow], day: Date, nowRequests: Int,
+    init(channels: [Channel], programs: [GuideProgramRow], day: Date, nowRequests: Int, scale: Binding<Double>,
+         opensAt: String, zoom: @escaping (_ growing: Bool) -> Void,
          reservationFor: @escaping (GuideProgramRow) -> Reservation?,
          pendingFor: @escaping (GuideProgramRow) -> PendingReservation?,
          opened: GuideProgramRow.ID?, besideTheRemote: Bool = false,
@@ -57,6 +62,9 @@ struct GuideGridView: View {
         }
         self.logos = logos
         self.nowRequests = nowRequests
+        _pointsPerMinute = scale
+        openAt = opensAt
+        self.zoom = zoom
         self.reservationFor = reservationFor
         self.pendingFor = pendingFor
         self.opened = opened
@@ -281,18 +289,18 @@ struct GuideGridView: View {
     /// as far from it as from each other: the remote's button is in the same place on every screen.
     private var zoomButtons: some View {
         HStack(spacing: Self.zoomGap) {
-            zoomButton("minus", factor: 1 / GuideGridScale.step, enabled: GuideGridScale.canShrink(pointsPerMinute))
-            zoomButton("plus", factor: GuideGridScale.step, enabled: GuideGridScale.canGrow(pointsPerMinute))
+            zoomButton("minus", growing: false, enabled: GuideGridScale.canShrink(pointsPerMinute))
+            zoomButton("plus", growing: true, enabled: GuideGridScale.canGrow(pointsPerMinute))
         }
         .padding(.trailing, besideTheRemote ? RemoteButton.margin + RemoteButton.size + Self.zoomGap : 12)
         .padding(.bottom, besideTheRemote ? RemoteButton.margin + (RemoteButton.size - Self.zoomSize) / 2 : 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 
-    private func zoomButton(_ symbol: String, factor: Double, enabled: Bool) -> some View {
+    private func zoomButton(_ symbol: String, growing: Bool, enabled: Bool) -> some View {
         Button {
             hold = holdingTime(atScreenY: viewport.height / 2, scale: pointsPerMinute)
-            pointsPerMinute = GuideGridScale.clamped(pointsPerMinute * factor)
+            zoom(growing)
         } label: {
             // Drawn at 36 and tapped at 44, which is where the two areas meet in the gap between them.
             Image(systemName: symbol)
@@ -305,7 +313,7 @@ struct GuideGridView: View {
         .opacity(enabled ? 1 : 0.4)
         // A plus and a minus with nothing else to go on are read out as "plus" and "minus", which says
         // nothing about what they do to the guide.
-        .accessibilityLabel(factor > 1 ? GuideGridScale.growLabel : GuideGridScale.shrinkLabel)
+        .accessibilityLabel(growing ? GuideGridScale.growLabel : GuideGridScale.shrinkLabel)
     }
 
     // MARK: - geometry

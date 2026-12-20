@@ -105,7 +105,7 @@ iPad の組は iPhone の組と同じ名前で、iPad で意味のある場面�
 必要がない（引数のドメインは保存された設定より優先される）。アプリが起動をまたいで覚えている
 放送の種類・並び順・既定の録画モード・表形式の縮尺も、`-guideBroadcasting td` / `-reservationSort time` /
 `-recordingsSort newest` / `-defaultQuality LSR` / `-gridPointsPerMinute '<real>1.5</real>'` で固定している。
-縮尺は実数で渡すこと。`1.5` と書くと文字列として届き、`Double` としては読めない。
+縮尺は、アプリが保存するのと同じ実数で渡している。
 
 ## 撮影時のはまりどころ
 

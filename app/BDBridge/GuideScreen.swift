@@ -4,10 +4,6 @@ import SwiftUI
 
 struct GuideScreen: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(DefaultsKey.guideMode) private var mode = "list"
-    /// The time of day the guide should open at instead of now, as `HH:mm`. Nothing in the app writes it;
-    /// the store screenshots pass it on the command line. See `GuideStore.minuteOfTheBroadcastDay`.
-    @AppStorage(DefaultsKey.guideOpenAt) private var openAt = ""
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The programme open, made here as it is tapped and handed to the sheet or the column (`OpenRow`).
     @State private var row = OpenRow<ProgramSheetState>()
@@ -16,7 +12,7 @@ struct GuideScreen: View {
     /// What the last press of 番組表を更新 had to say (`AppModel.refreshGuideByHand`), until it is dismissed.
     @State private var failure: String?
 
-    private var grid: Bool { mode == "grid" }
+    private var grid: Bool { model.guideMode == .grid }
 
     /// When to ask, after being taken home. The first is as soon as the main actor comes back round, the
     /// rest are there in case the platform's own scroll lands after it.
@@ -39,8 +35,12 @@ struct GuideScreen: View {
                 case .empty:
                     GuideEmptyView(narrowed: narrowed) { arranging = true }
                 case .programmes where grid:
+                    // The scale handed on to be read by the grid alone, which a pinch draws again at every step,
+                    // and not by this screen.
                     GuideGridView(channels: model.channels, programs: model.programs, day: model.day,
                                   nowRequests: model.nowRequests,
+                                  scale: Binding(get: { model.gridScale }, set: { model.keep(gridScale: $0) }),
+                                  opensAt: model.guideOpensAt, zoom: { model.zoomGrid(growing: $0) },
                                   reservationFor: { model.reservation(for: $0) },
                                   pendingFor: { model.pending(for: $0) }, opened: marked,
                                   besideTheRemote: model.offersRemote) { open($0) }
@@ -115,7 +115,7 @@ struct GuideScreen: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        mode = grid ? "list" : "grid"
+                        model.guideMode = grid ? .list : .grid
                     } label: {
                         Image(systemName: grid ? "tablecells" : "list.bullet")
                     }
@@ -279,9 +279,9 @@ struct GuideScreen: View {
     }
 
     /// What to put at the top: what is on now, or, on another day, the first programme of it. A pinned time
-    /// wins, which is how the store screenshots land on the evening.
+    /// (`AppModel.guideOpensAt`) wins, which is how the store screenshots land on the evening.
     private var opening: GuideProgramRow? {
-        guard let minute = GuideStore.minuteOfTheBroadcastDay(openAt) else { return onAirOrNext }
+        guard let minute = GuideStore.minuteOfTheBroadcastDay(model.guideOpensAt) else { return onAirOrNext }
         let moment = GuideStore.dayRange(containing: model.day).start.addingTimeInterval(minute * 60)
         return shown.first { $0.end > moment } ?? onAirOrNext
     }

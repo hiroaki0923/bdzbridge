@@ -2433,7 +2433,7 @@ extension AndroidBridgeTests {
         XCTAssertEqual(shown.layout.columns.map(\.name), day.columns.map(\.channel.name))
         XCTAssertEqual(shown.layout.columns.flatMap { $0.blocks.map(\.row.id) },
                        day.columns.flatMap { $0.programs.map(\.id) })
-        XCTAssertEqual(app.guideChoices.defaults.string(forKey: DefaultsKey.guideMode), "grid")
+        XCTAssertEqual(WrittenDefaults.android(files: folder.path).string(forKey: DefaultsKey.guideMode), "grid")
 
         let again = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
                                       version: "0.1 (1)")
@@ -2443,7 +2443,11 @@ extension AndroidBridgeTests {
         let back = await until(guide.read) { !$0.grid }
         XCTAssertEqual(back.heading, station.name, "the list is still narrowed")
         XCTAssertFalse(back.programmes.isEmpty)
-        XCTAssertEqual(app.guideChoices.defaults.string(forKey: DefaultsKey.guideMode), "list")
+        XCTAssertEqual(WrittenDefaults.android(files: folder.path).string(forKey: DefaultsKey.guideMode), "list")
+        let later = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
+                                      version: "0.1 (1)")
+        let listed = await later.guide().read()
+        XCTAssertFalse(listed.grid, "the list kept for the next start in place of the grid")
     }
 
     /// Every block where the model's day puts it, in minutes, with the model's accent, mark, words and clock; the
@@ -2497,6 +2501,22 @@ extension AndroidBridgeTests {
         XCTAssertFalse(tomorrow.layout.columns.flatMap(\.blocks).contains { $0.onAir })
     }
 
+    /// A time pinned in the settings before the app starts, as the iOS screenshots pin it, is where the grid opens,
+    /// today and on another day alike: half past five is ninety minutes into a day that starts at four.
+    @MainActor
+    func testThePinnedTimeIsWhereTheGridOpens() async throws {
+        // The one object for the settings' file in the process, which the app made on the folder reads too.
+        WrittenDefaults.android(files: folder.path).set("05:30", forKey: DefaultsKey.guideOpenAt)
+        let app = await demo()
+        let guide = app.guide()
+        await guide.showAs(grid: true)
+        let today = await until(guide.read) { $0.grid && !$0.layout.columns.isEmpty }
+        XCTAssertEqual(today.layout.opening, 90)
+        await guide.chooseDay(1)
+        let tomorrow = await until(guide.read) { $0.day == 1 && !$0.layout.columns.isEmpty }
+        XCTAssertEqual(tomorrow.layout.opening, 90)
+    }
+
     /// The scale starts at the model's standard and is kept under the iOS key: a pinch's held to its bounds, a zoom
     /// button's a step of the model's, and neither past the bounds, where the button no longer does anything.
     @MainActor
@@ -2528,7 +2548,7 @@ extension AndroidBridgeTests {
 
         await guide.keepScale(4.2)
         _ = await until(guide.read) { $0.layout.scale == 4.2 }
-        XCTAssertEqual(app.guideChoices.defaults.double(forKey: DefaultsKey.gridPointsPerMinute), 4.2)
+        XCTAssertEqual(WrittenDefaults.android(files: folder.path).double(forKey: DefaultsKey.gridPointsPerMinute), 4.2)
         let again = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
                                       version: "0.1 (1)")
         let kept = await again.guide().read()
