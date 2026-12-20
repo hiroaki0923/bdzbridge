@@ -362,7 +362,7 @@ public final class SettingsWindow: Sendable {
                                _ typing: Typing, _ version: String) -> SettingsScreen {
         let facts = recorder.facts.map { Fact(label: $0.label, value: $0.value) }
         var guide = GuideRefresh.offeredTypes(model.counts).map { broadcasting in
-            Fact(label: Codes.broadcastingLabel[broadcasting] ?? broadcasting,
+            Fact(label: GuideWords.broadcastingLabel(broadcasting),
                  value: SettingsWords.countsLine(model.counts[broadcasting]))
         }
         if let refreshed = model.lastGuideRefresh {

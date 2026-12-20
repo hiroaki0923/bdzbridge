@@ -234,7 +234,7 @@ private fun DayBar(guide: Guide) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center) {
         IconButton(onClick = { scope.launch { RecBridge.act { it.guide.chooseDay((guide.day - 1).toLong()) } } },
-                   enabled = guide.day > 0) {
+                   enabled = guide.canGoBack) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = RecBridge.guideWords.previousDayLabel)
         }
         Box {
@@ -258,7 +258,7 @@ private fun DayBar(guide: Guide) {
             }
         }
         IconButton(onClick = { scope.launch { RecBridge.act { it.guide.chooseDay((guide.day + 1).toLong()) } } },
-                   enabled = guide.day < guide.days.size - 1) {
+                   enabled = guide.canGoForward) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = RecBridge.guideWords.nextDayLabel)
         }
     }

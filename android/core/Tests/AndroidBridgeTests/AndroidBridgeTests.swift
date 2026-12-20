@@ -238,6 +238,8 @@ final class AndroidBridgeTests: XCTestCase {
         let guide = await demo().guide()
         let first = await until(guide.read) { $0.shows == "programmes" }
         XCTAssertEqual(first.day, 0)
+        XCTAssertFalse(first.canGoBack)
+        XCTAssertTrue(first.canGoForward)
         await guide.chooseDay(-1)
         let before = await guide.read()
         XCTAssertEqual(before.day, 0, "a day before the first was chosen")
@@ -246,6 +248,8 @@ final class AndroidBridgeTests: XCTestCase {
         let last = Int64(first.days.count - 1)
         await guide.chooseDay(last)
         let end = await until(guide.read) { $0.day == last }
+        XCTAssertTrue(end.canGoBack)
+        XCTAssertFalse(end.canGoForward)
         await guide.chooseDay(last + 1)
         let after = await guide.read()
         XCTAssertEqual(after.day, last, "a day after the last was chosen")

@@ -785,8 +785,9 @@ private fun televisions(list: Array<jp.hiroaki.bdbridge.bridge.FoundTelevision>)
 data class Guide(
     val shows: String, val noRecorder: NoRecorder, val title: String, val detail: String, val offers: String,
     val heading: String, val broadcastings: List<Choice>, val broadcasting: String, val stations: List<Station>,
-    val station: Long, val days: List<String>, val day: Int, val programmes: List<Programme>, val nowRequests: Long,
-    val canRefresh: Boolean, val demo: Boolean, val grid: Boolean, val modeLabel: String, val layout: GridDay,
+    val station: Long, val days: List<String>, val day: Int, val canGoBack: Boolean, val canGoForward: Boolean,
+    val programmes: List<Programme>, val nowRequests: Long, val canRefresh: Boolean, val demo: Boolean,
+    val grid: Boolean, val modeLabel: String, val layout: GridDay,
 )
 
 /**
@@ -1042,7 +1043,7 @@ private fun Guide(it: jp.hiroaki.bdbridge.bridge.GuideScreen) = it.getSaid(arena
         it.shows, NoRecorder(it.getNoRecorder(arena)), said.title, said.detail, it.offers, it.heading,
         it.getBroadcastings(arena).map { choice -> Choice(choice.code, choice.label) }, it.broadcasting,
         it.getStations(arena).map { station -> Station(station.serviceID, station.name, station.logo) }, it.station,
-        it.days.toList(), it.day.toInt(),
+        it.days.toList(), it.day.toInt(), it.isCanGoBack, it.isCanGoForward,
         it.getProgrammes(arena).map { row -> Programme(row) },
         it.nowRequests, it.isCanRefresh, it.isDemo, it.isGrid, it.modeLabel, GridDay(it.getLayout(arena)),
     )

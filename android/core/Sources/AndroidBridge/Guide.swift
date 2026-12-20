@@ -52,9 +52,11 @@ public struct GuideScreen: Sendable {
     /// narrowed to, -1 for all of them.
     public var stations: [Station]
     public var station: Int64
-    /// The days of the guide, `11/8(日)`, and the one shown.
+    /// The days of the guide, `11/8(日)`, and the one shown; whether there is one before it and one after it.
     public var days: [String]
     public var day: Int64
+    public var canGoBack: Bool
+    public var canGoForward: Bool
     /// The list's programmes; none while the guide is the grid, whose are in `layout`.
     public var programmes: [GuideRow]
     /// Counts the asks to go back to what is on now (`AppModel.goToNow`), which the list and the grid answer by
@@ -63,7 +65,7 @@ public struct GuideScreen: Sendable {
     /// Whether 番組表を更新 is live (`AppModel.canRefreshGuideByHand`).
     public var canRefresh: Bool
     public var demo: Bool
-    /// Whether the guide is shown as the grid, and what the button that switches says (`AppModel.guideModeLabel`).
+    /// Whether the guide is shown as the grid, and what the button that switches says (`GuideState.switchLabel`).
     public var grid: Bool
     public var modeLabel: String
     public var layout: GridDay
@@ -182,34 +184,32 @@ final class MinuteClock {
 
 public final class GuideWindow: Sendable {
     let model: AppModel
+    /// The bar's choices, the app's one (`RecBridgeApp.guideState`).
+    let guide: GuideState
     private let shown: Watched<GuideScreen>
 
-    init(_ model: AppModel, clock: MinuteClock) {
+    init(_ model: AppModel, guide: GuideState, clock: MinuteClock) {
         self.model = model
-        shown = Watched { GuideWindow.screen(model, clock) }
+        self.guide = guide
+        shown = Watched { GuideWindow.screen(model, guide, clock) }
     }
 
     public func read() async -> GuideScreen { await shown.read() }
     public func observe(_ listener: some ScreenListener) { shown.watch(listener) }
 
+    /// A broadcasting type, once the guide has been read again for it.
     public func chooseBroadcasting(_ broadcasting: String) async {
-        await MainActor.run { model.broadcasting = broadcasting }
-        await model.reloadFromCache()
+        await MainActor.run { guide.choose(broadcasting: broadcasting) }.value
     }
 
     /// Narrows the list to one station, or with -1 shows all of them again.
     public func chooseStation(_ serviceID: Int64) async {
-        await MainActor.run { model.serviceFilter = serviceID < 0 ? nil : Int(serviceID) }
+        await MainActor.run { guide.choose(station: Int(serviceID)) }
     }
 
-    /// The day at `index` of `days`.
+    /// The day at `index` of `days`, once the guide has been read again for it; nothing for an index past either end.
     public func chooseDay(_ index: Int64) async {
-        let chosen = await MainActor.run { () -> Bool in
-            guard model.days.indices.contains(Int(index)) else { return false }
-            model.day = model.days[Int(index)]
-            return true
-        }
-        if chosen { await model.reloadFromCache() }
+        await MainActor.run { guide.choose(dayAt: Int(index)) }?.value
     }
 
     /// Back to what is on now: today, scrolled to it.
@@ -219,7 +219,7 @@ public final class GuideWindow: Sendable {
 
     /// The list, or the grid: kept by the model, as on iOS (`AppModel.guideMode`).
     public func showAs(grid: Bool) async {
-        await MainActor.run { model.guideMode = grid ? .grid : .list }
+        await MainActor.run { guide.show(grid ? .grid : .list) }
     }
 
     /// The scale a pinch ended at, in points a minute: kept, held to its bounds. Told once the fingers have left the
@@ -249,10 +249,9 @@ public final class GuideWindow: Sendable {
     }
 
     @MainActor
-    private static func screen(_ model: AppModel, _ clock: MinuteClock) -> GuideScreen {
-        let grid = model.guideMode == .grid
-        // The grid shows every station, whatever the list is narrowed to.
-        let narrowed = !grid && model.serviceFilter != nil
+    private static func screen(_ model: AppModel, _ guide: GuideState, _ clock: MinuteClock) -> GuideScreen {
+        let grid = guide.grid
+        let narrowed = guide.narrowed
         let shows = model.guideShows(grid: grid)
         let day = grid && shows == .programmes
             ? GuideGridDay(channels: model.channels, programs: model.programs, day: model.day) : nil
@@ -277,19 +276,17 @@ public final class GuideWindow: Sendable {
         return GuideScreen(
             shows: emptyGrid ? "empty" : "\(shows)", noRecorder: NoRecorder(model), said: said, offers: offers,
             heading: model.guideHeading(grid: grid),
-            broadcastings: GuideRefresh.offeredTypes(model.counts).map {
-                Choice(code: $0, label: Codes.broadcastingLabel[$0] ?? $0)
-            },
+            broadcastings: guide.broadcastings.map { Choice(code: $0.code, label: $0.label) },
             broadcasting: type,
             stations: model.channels.map {
                 Station(serviceID: Int64($0.serviceID), name: $0.name, logo: $0.logo.map { [UInt8]($0) } ?? [])
             },
-            station: Int64(model.serviceFilter ?? -1),
+            station: Int64(guide.station),
             days: model.days.map { Format.day.string(from: $0) },
-            day: Int64(model.days.firstIndex { Calendar.current.isDate($0, inSameDayAs: model.day) } ?? 0),
+            day: Int64(guide.dayIndex), canGoBack: guide.canGoBack, canGoForward: guide.canGoForward,
             programmes: grid ? [] : model.filteredPrograms.map { row($0, model) },
             nowRequests: Int64(model.nowRequests), canRefresh: model.canRefreshGuideByHand, demo: model.demo,
-            grid: grid, modeLabel: AppModel.guideModeLabel(grid: grid),
+            grid: grid, modeLabel: guide.switchLabel,
             layout: layout(emptyGrid ? nil : day, model, clock))
     }
 

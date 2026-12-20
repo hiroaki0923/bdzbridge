@@ -185,7 +185,7 @@ struct SettingsScreen: View {
                 ChannelsScreen(broadcasting: model.broadcasting, model: model)
             }
             ForEach(GuideRefresh.offeredTypes(model.counts), id: \.self) { broadcasting in
-                LabeledContent(Codes.broadcastingLabel[broadcasting] ?? broadcasting) {
+                LabeledContent(GuideWords.broadcastingLabel(broadcasting)) {
                     Text(SettingsWords.countsLine(model.counts[broadcasting]))
                         .foregroundStyle(.secondary)
                 }

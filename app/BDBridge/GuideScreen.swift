@@ -5,6 +5,8 @@ import SwiftUI
 struct GuideScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The bar: the type, the station, the day and the list or the grid, as the reader works them.
+    @State private var guide: GuideState
     /// The programme open, made here as it is tapped and handed to the sheet or the column (`OpenRow`).
     @State private var row = OpenRow<ProgramSheetState>()
     @State private var welcoming = false
@@ -12,16 +14,18 @@ struct GuideScreen: View {
     /// What the last press of 番組表を更新 had to say (`AppModel.refreshGuideByHand`), until it is dismissed.
     @State private var failure: String?
 
-    private var grid: Bool { model.guideMode == .grid }
-
     /// When to ask, after being taken home. The first is as soon as the main actor comes back round, the
     /// rest are there in case the platform's own scroll lands after it.
     private static let homeWaits = [0, 120, 300]
 
+    init(model: AppModel) {
+        _guide = State(initialValue: GuideState(model: model))
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                switch model.guideShows(grid: grid) {
+                switch model.guideShows(grid: guide.grid) {
                 case .noRecorder:
                     NoRecorderView(icon: "calendar", welcoming: $welcoming)
                 case .fetching:
@@ -33,8 +37,8 @@ struct GuideScreen: View {
                         ProgressView()
                     }
                 case .empty:
-                    GuideEmptyView(narrowed: narrowed) { arranging = true }
-                case .programmes where grid:
+                    GuideEmptyView(narrowed: guide.narrowed) { arranging = true }
+                case .programmes where guide.grid:
                     // The scale handed on to be read by the grid alone, which a pinch draws again at every step,
                     // and not by this screen.
                     GuideGridView(channels: model.channels, programs: model.programs, day: model.day,
@@ -61,8 +65,8 @@ struct GuideScreen: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         Picker("放送", selection: broadcastingChoice) {
-                            ForEach(GuideRefresh.offeredTypes(model.counts), id: \.self) { broadcasting in
-                                Text(Codes.broadcastingLabel[broadcasting] ?? broadcasting).tag(broadcasting)
+                            ForEach(guide.broadcastings, id: \.code) { choice in
+                                Text(choice.label).tag(choice.code)
                             }
                         }
                         // Above the channels rather than after them, where a type with sixty would leave it
@@ -70,9 +74,9 @@ struct GuideScreen: View {
                         Button { arranging = true } label: {
                             Label(GuideWords.channelsLabel, systemImage: "arrow.up.arrow.down")
                         }
-                        if !grid {
+                        if !guide.grid {
                             Picker("局", selection: channelChoice) {
-                                Text(GuideWords.allStationsLabel).tag(-1)
+                                Text(GuideWords.allStationsLabel).tag(GuideState.allStations)
                                 ForEach(model.channels) { channel in
                                     Text(channel.name).tag(channel.serviceID)
                                 }
@@ -80,7 +84,7 @@ struct GuideScreen: View {
                         }
                     } label: {
                         HStack(spacing: 3) {
-                            Text(model.guideHeading(grid: grid)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(model.guideHeading(grid: guide.grid)).font(.subheadline.weight(.semibold)).lineLimit(1)
                             // Only a sign that this opens a menu, which VoiceOver says of it anyway.
                             Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                                 .accessibilityHidden(true)
@@ -90,8 +94,8 @@ struct GuideScreen: View {
                 }
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 0) {
-                        Button { step(-1) } label: { dayArrow("chevron.left") }
-                            .disabled(dayIndex <= 0)
+                        Button { guide.step(-1) } label: { dayArrow("chevron.left") }
+                            .disabled(!guide.canGoBack)
                             .accessibilityLabel(GuideWords.previousDayLabel)
                         Menu {
                             // Where a tap on the guide's tab already showing goes, which few would guess.
@@ -108,18 +112,18 @@ struct GuideScreen: View {
                                 .foregroundStyle(.primary)
                                 .frame(minWidth: 92)
                         }
-                        Button { step(1) } label: { dayArrow("chevron.right") }
-                            .disabled(dayIndex >= model.days.count - 1)
+                        Button { guide.step(1) } label: { dayArrow("chevron.right") }
+                            .disabled(!guide.canGoForward)
                             .accessibilityLabel(GuideWords.nextDayLabel)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        model.guideMode = grid ? .list : .grid
+                        guide.show(guide.grid ? .list : .grid)
                     } label: {
-                        Image(systemName: grid ? "tablecells" : "list.bullet")
+                        Image(systemName: guide.grid ? "tablecells" : "list.bullet")
                     }
-                    .accessibilityLabel(AppModel.guideModeLabel(grid: grid))
+                    .accessibilityLabel(guide.switchLabel)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -171,28 +175,16 @@ struct GuideScreen: View {
         if inColumn { row.closeUnlessAsking() }
     }
 
-    private var dayIndex: Int {
-        model.days.firstIndex { Calendar.current.isDate($0, inSameDayAs: model.day) } ?? 0
-    }
-
-    private func step(_ by: Int) {
-        let next = dayIndex + by
-        guard model.days.indices.contains(next) else { return }
-        model.day = model.days[next]
-        reload()
-    }
-
     private var dayChoice: Binding<Date> {
-        Binding(get: { model.day }, set: { model.day = $0; reload() })
+        Binding(get: { model.day }, set: { guide.choose(day: $0) })
     }
 
     private var broadcastingChoice: Binding<String> {
-        Binding(get: { model.broadcasting }, set: { model.broadcasting = $0; reload() })
+        Binding(get: { model.broadcasting }, set: { guide.choose(broadcasting: $0) })
     }
 
     private var channelChoice: Binding<Int> {
-        Binding(get: { model.serviceFilter ?? -1 },
-                set: { model.serviceFilter = $0 < 0 ? nil : $0 })
+        Binding(get: { guide.station }, set: { guide.choose(station: $0) })
     }
 
     /// What is on at this minute, or the next thing if nothing is. `shown` is in start order, so the first
@@ -201,9 +193,6 @@ struct GuideScreen: View {
         let now = Date()
         return shown.first { $0.end > now }
     }
-
-    /// Whether the list is narrowed to one channel. The grid is not, whatever the list is set to.
-    private var narrowed: Bool { !grid && model.serviceFilter != nil }
 
     /// The day's programmes. Only reached with some to show: the empty states are the body's. A guide in the
     /// cache is shown whatever the recorder is doing, which is what the cache is for: away from home a
@@ -288,10 +277,6 @@ struct GuideScreen: View {
 
     private func logo(for serviceID: Int) -> Data? {
         model.channels.first { $0.serviceID == serviceID }?.logo
-    }
-
-    private func reload() {
-        Task { await model.reloadFromCache() }
     }
 }
 
