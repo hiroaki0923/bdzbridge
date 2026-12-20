@@ -41,8 +41,8 @@ public struct GuideScreen: Sendable {
     public var noRecorder: NoRecorder
     /// What is said while the guide is on its way, or when it is empty for the day.
     public var said: Said
-    /// What an empty guide offers: `arrange` (every station hidden: the stations' settings), `everyStation` (the
-    /// list narrowed to a station with nothing that day: back to all of them), or nothing.
+    /// What an empty guide offers (`GuideEmpty.offer`): `arrange` (every station hidden: the stations' settings),
+    /// `everyStation` (the list narrowed to a station with nothing that day: back to all of them), or nothing.
     public var offers: String
     /// The station the list is narrowed to, or the broadcasting type (`AppModel.guideHeading`).
     public var heading: String
@@ -265,8 +265,7 @@ public final class GuideWindow: Sendable {
         case .empty:
             let empty = model.guideEmpty(narrowed: narrowed)
             said = Said(model.says(empty))
-            if empty == .everyChannelHidden { offers = "arrange" }
-            if empty == .narrowedToNothing { offers = "everyStation" }
+            offers = empty.offer.map(offerCode) ?? ""
         case .programmes where emptyGrid:
             said = Said(model.says(model.guideEmpty(narrowed: false)))
         case .noRecorder, .programmes:

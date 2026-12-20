@@ -303,18 +303,32 @@ struct GuideEmptyView: View {
             } description: {
                 Text(says.detail ?? "")
             } actions: {
-                if let arrange {
-                    Button(GuideWords.channelsLabel, action: arrange)
-                }
+                offered(empty.offer)
             }
         case .narrowedToNothing:
             ContentUnavailableView {
                 Label(says.title, systemImage: "calendar")
             } actions: {
-                Button(GuideWords.showAllStationsLabel) { model.serviceFilter = nil }
+                offered(empty.offer)
             }
         default:
             ContentUnavailableView(says.title, systemImage: "calendar", description: Text(says.detail ?? ""))
+        }
+    }
+
+    /// The button the model offers under what is said (`GuideEmpty.offer`): the way to the stations shown, where this
+    /// view was given one, and every station again.
+    @ViewBuilder
+    private func offered(_ offer: AppModel.Offer?) -> some View {
+        switch offer {
+        case .arrangeStations:
+            if let arrange {
+                Button(AppModel.Offer.arrangeStations.label, action: arrange)
+            }
+        case .everyStation:
+            Button(AppModel.Offer.everyStation.label) { model.serviceFilter = nil }
+        default:
+            EmptyView()
         }
     }
 

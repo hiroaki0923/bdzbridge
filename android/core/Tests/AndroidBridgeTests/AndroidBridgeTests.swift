@@ -278,6 +278,35 @@ final class AndroidBridgeTests: XCTestCase {
         XCTAssertTrue(grid.layout.columns.contains { $0.serviceID != station.serviceID })
     }
 
+    /// What an empty guide offers, in the codes Kotlin goes by: nothing on a day of the demo's with nothing, the way
+    /// back to every station with the list narrowed to one with nothing that day, and the way to the stations shown
+    /// with every station of the type hidden.
+    @MainActor
+    func testAnEmptyGuideOffersTheModelsButton() async throws {
+        let app = await demo()
+        let guide = app.guide()
+        let shown = await until(guide.read) { $0.shows == "programmes" }
+        XCTAssertEqual(shown.offers, "")
+
+        await guide.chooseDay(7)
+        let nothing = await until(guide.read) { $0.day == 7 && $0.shows == "empty" }
+        XCTAssertEqual(nothing.offers, "", "a day of the demo's with nothing offered a button")
+        await guide.chooseDay(0)
+        _ = await until(guide.read) { $0.day == 0 && $0.shows == "programmes" }
+
+        let station = try XCTUnwrap(shown.stations.last).serviceID
+        app.model.programs.removeAll { $0.serviceID == Int(station) }
+        await guide.chooseStation(station)
+        let narrowed = await until(guide.read) { $0.station == station && $0.shows == "empty" }
+        XCTAssertEqual(narrowed.offers, "everyStation")
+        await guide.chooseStation(-1)
+
+        let every = try await app.model.channelsToArrange(broadcasting: "td").map(\.serviceID)
+        try await app.model.setChannelPreferences(broadcasting: "td", hidden: every)
+        let hidden = await until(guide.read) { $0.station == -1 && $0.shows == "empty" }
+        XCTAssertEqual(hidden.offers, "arrange")
+    }
+
     @MainActor
     func testAWindowTellsItsListenerOfAChange() async throws {
         let guide = await demo().guide()

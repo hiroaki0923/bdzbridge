@@ -52,22 +52,9 @@ public final class StripWindow: Sendable {
         let model = self.model
         let inSheet = self.inSheet
         await MainActor.run { () -> Task<Void, Never>? in
-            guard let offer = model.strip(inSheet: inSheet)?.offer, Self.code(offer) == action else { return nil }
+            guard let offer = model.strip(inSheet: inSheet)?.offer, offerCode(offer) == action else { return nil }
             return pressed(!model.holds(offer)) { await model.act(on: offer) }
         }?.value
-    }
-
-    /// What a button is called to Kotlin. Written out, as the lines' kinds are below: a name changed in the model
-    /// changes nothing Kotlin goes by, and a button added there does not build until it has a name here.
-    private static func code(_ offer: AppModel.Offer) -> String {
-        switch offer {
-        case .close: "close"
-        case .leaveDemo: "leaveDemo"
-        case .reconnect: "reconnect"
-        case .search: "search"
-        case .registerTV: "registerTV"
-        case .reconnectTV: "reconnectTV"
-        }
     }
 
     @MainActor
@@ -76,8 +63,9 @@ public final class StripWindow: Sendable {
             return StripLine(kind: "", text: "", inFull: false, action: "", actionLabel: "", actionEnabled: true)
         }
         let offer = chosen.offer
-        return StripLine(kind: kind(chosen), text: chosen.says, inFull: inFull(chosen), action: offer.map(code) ?? "",
-                         actionLabel: offer?.label ?? "", actionEnabled: offer.map { !model.holds($0) } ?? true)
+        return StripLine(kind: kind(chosen), text: chosen.says, inFull: inFull(chosen),
+                         action: offer.map(offerCode) ?? "", actionLabel: offer?.label ?? "",
+                         actionEnabled: offer.map { !model.holds($0) } ?? true)
     }
 
     private static func kind(_ line: AppModel.Strip) -> String {
@@ -97,5 +85,21 @@ public final class StripWindow: Sendable {
     private static func inFull(_ line: AppModel.Strip) -> Bool {
         if case .report(_, let inFull) = line { return inFull }
         return false
+    }
+}
+
+/// What a button of the model's is called to Kotlin, the strip's and an empty guide's (`GuideScreen.offers`). Written
+/// out, as the strip's kinds are: a name changed in the model changes nothing Kotlin goes by, and a button added there
+/// does not build until it has a name here.
+func offerCode(_ offer: AppModel.Offer) -> String {
+    switch offer {
+    case .close: "close"
+    case .leaveDemo: "leaveDemo"
+    case .reconnect: "reconnect"
+    case .search: "search"
+    case .registerTV: "registerTV"
+    case .reconnectTV: "reconnectTV"
+    case .arrangeStations: "arrange"
+    case .everyStation: "everyStation"
     }
 }

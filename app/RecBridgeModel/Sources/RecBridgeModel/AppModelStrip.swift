@@ -92,8 +92,9 @@ extension AppModel.Strip {
 }
 
 extension AppModel {
-    /// A button of the strip at the top of every screen (`Strip.offer`) or of a screen with no recorder to talk to
-    /// (`NoRecorderSays`): its word here, whether it is held (`holds`), and what a press does (`act(on:)`).
+    /// A button of the strip at the top of every screen (`Strip.offer`), of a screen with no recorder to talk to
+    /// (`NoRecorderSays`) or of an empty guide (`GuideEmpty.offer`): its word here, whether it is held (`holds`), and
+    /// what a press does (`act(on:)`).
     public enum Offer: Equatable, Sendable {
         /// The line stays until it is closed (`close(_:)`). Drawn as a mark: the word is for whatever reads the
         /// screen aloud.
@@ -109,6 +110,11 @@ extension AppModel {
         case registerTV
         /// The television connected to again.
         case reconnectTV
+        /// Which stations the guide shows and in what order: a screen of the platform's to open over the model's
+        /// state of it (`ChannelsState`).
+        case arrangeStations
+        /// The list shown for every station again, as the guide's bar picks them (`GuideState.allStations`).
+        case everyStation
 
         public var label: String {
             switch self {
@@ -117,6 +123,8 @@ extension AppModel {
             case .reconnect, .reconnectTV: "再接続"
             case .search: "レコーダーを探す"
             case .registerTV: "登録"
+            case .arrangeStations: GuideWords.channelsLabel
+            case .everyStation: GuideWords.showAllStationsLabel
             }
         }
     }
@@ -130,19 +138,19 @@ extension AppModel {
         switch offer {
         case .leaveDemo: !canChangeRecorder
         case .reconnect, .search: jobRunning
-        case .close, .registerTV, .reconnectTV: false
+        case .close, .registerTV, .reconnectTV, .arrangeStations, .everyStation: false
         }
     }
 
-    /// What a press does: the demo left, or the recorder or the television connected to again. The search and the
-    /// television's registration open screens of the platform's, and 閉じる takes down the line it is on
-    /// (`close(_:)`): nothing is done for them here.
+    /// What a press does: the demo left, or the recorder or the television connected to again. The search, the
+    /// television's registration and the stations shown open screens of the platform's, 閉じる takes down the line
+    /// it is on (`close(_:)`), and every station is picked on the guide's bar: nothing is done for them here.
     public func act(on offer: Offer) async {
         switch offer {
         case .leaveDemo: await leaveDemo()
         case .reconnect: await connect()
         case .reconnectTV: await tv?.connect()
-        case .close, .search, .registerTV: break
+        case .close, .search, .registerTV, .arrangeStations, .everyStation: break
         }
     }
 
