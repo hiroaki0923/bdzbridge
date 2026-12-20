@@ -48,7 +48,6 @@ struct RecorderRulesScreen: View {
         // recorder is still marked silent: see `RecordingsScreen`.
         .task(id: model.connected && !model.offline) { await model.loadRecorderRules() }
         .sheet(isPresented: $adding) { RecorderRuleSheet(model: model) }
-        .onChange(of: model.timesForgotten) { state.recordersListsLetGo() }
         .asks(state.asked, act: state.act(on:), closed: state.askClosed)
     }
 

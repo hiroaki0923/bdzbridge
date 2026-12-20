@@ -103,12 +103,6 @@ struct ReservationsScreen: View {
             .task { await model.loadReservations(of: .tv) }
             .sheet(item: row.sheetShown(inColumn: inColumn)) { ReservationSheet(sheet: $0) }
             .onChange(of: openedIsListed) { if !$1 { closeOffTheList() } }
-            // The reservation picked for deletion is the last recorder's when its lists are let go of: see
-            // `timesForgotten`. The sheet closes itself. Not a waiting reservation picked for deletion, which
-            // is the reader's and no recorder's. A television's row goes the same way with the television's
-            // lists (`tvTimesForgotten`), and neither device's going lets go of a row of the other's.
-            .onChange(of: model.timesForgotten) { state.recordersListsLetGo() }
-            .onChange(of: model.tvTimesForgotten) { state.televisionsListsLetGo() }
             .asks(state.asked, act: state.act(on:), closed: state.askClosed)
             // What the app is doing, or what went wrong, in red: the model's (`ReservationsState.line`).
             .safeAreaInset(edge: .bottom) {

@@ -103,19 +103,37 @@ final class ReservationsStateTests: XCTestCase {
     }
 
     /// The row picked is read back out of the list, so a question about a row that has gone comes down by itself;
-    /// and it is let go of with its own device's lists, not with the other's.
+    /// and it is let go of with its own device's lists, not with the other's: the television registered again
+    /// leaves a recorder's row picked, and another recorder chosen takes it, for good, though the recorder answering
+    /// there lists a row under the same key.
     func testThePickGoesWithItsRowAndWithItsOwnDevicesLists() async throws {
-        let (_, _, model, row) = try await withAReservation()
+        let (_, _, model) = try await atHomeWithBothDevices()
+        let programmes = try await programmesNotReserved(model, 1)
+        let program = try XCTUnwrap(programmes.first)
+        expectEqual(await model.reserve(program, on: .recorder, quality: "DR", repeating: "none"), .made(saying: nil))
+        let row = try XCTUnwrap(model.reservations(for: program).first { $0.device == .recorder })
         let state = ReservationsState(model: model)
 
         state.delete(row)
-        state.televisionsListsLetGo()
+        XCTAssertEqual(state.asked?.title, "この予約を削除しますか？")
+        let televisionLetGo = model.tvTimesForgotten
+        expectEqual(await model.registerTV(at: Bench.tvHost, pin: nil), .registered)
+        XCTAssertEqual(model.tvTimesForgotten, televisionLetGo + 1, "set up wrong: the television's lists stayed")
+        try await untilTheTelevisionIsConnected(model)
         XCTAssertEqual(shown(state), "confirm", "the television's lists going took a recorder's row with them")
-        state.recordersListsLetGo()
-        XCTAssertEqual(shown(state), "nothing", "the recorder's lists went and its row stayed picked")
+        XCTAssertEqual(state.asked?.key, "confirm-\(row.listKey)")
 
-        state.delete(row)
-        expectEqual(await model.cancel(row), .done(saying: nil))
+        await model.adopt(host: Bench.otherHost)
+        XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
+        XCTAssertEqual(shown(state), "nothing", "the recorder's lists went and its row stayed picked")
+        await model.pullDownReservations()
+        XCTAssertNotNil(model.reservation(listKey: row.listKey), "set up wrong: no row under the same key")
+        XCTAssertEqual(shown(state), "nothing", "a row of the next recorder under the same key was picked")
+
+        let again = try XCTUnwrap(model.reservation(listKey: row.listKey))
+        state.delete(again)
+        XCTAssertEqual(shown(state), "confirm")
+        expectEqual(await model.cancel(again), .done(saying: nil))
         XCTAssertNil(model.reservation(listKey: row.listKey))
         XCTAssertEqual(shown(state), "nothing", "a question stayed up about a row the list no longer holds")
     }
@@ -124,8 +142,8 @@ final class ReservationsStateTests: XCTestCase {
     /// words, and deletes it from this device; and neither device's lists going lets go of that pick, which is
     /// the reader's and no recorder's.
     func testAWaitingRowsDeleteIsAskedFirstAndStaysThroughALetGo() async throws {
-        let (bench, _, model, _) = try await withAReservation()
-        let store = try GuideStore(path: bench.guidePath)
+        let (_, _, model) = try await atHomeWithBothDevices()
+        let store = try XCTUnwrap(model.store)
         let programmes = try await programmesNotReserved(model, 2)
         let (plain, refused) = (try waiting(for: programmes[0]), try waiting(for: programmes[1], problem: "断られた理由"))
         try await store.queue(plain)
@@ -145,9 +163,15 @@ final class ReservationsStateTests: XCTestCase {
                        + "この端末から削除し、レコーダーには送りません。")
         XCTAssertEqual(value.action, .init(label: "削除する", destructive: true, held: false))
         XCTAssertEqual(value.closing, "キャンセル")
-        state.recordersListsLetGo()
-        state.televisionsListsLetGo()
+        let (recorderLetGo, televisionLetGo) = (model.timesForgotten, model.tvTimesForgotten)
+        expectEqual(await model.registerTV(at: Bench.tvHost, pin: nil), .registered)
+        try await untilTheTelevisionIsConnected(model)
+        await model.adopt(host: Bench.otherHost)
+        XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
+        XCTAssertEqual([model.timesForgotten, model.tvTimesForgotten], [recorderLetGo + 1, televisionLetGo + 1],
+                       "set up wrong: a device's lists stayed")
         XCTAssertEqual(shown(state), "confirm pending", "a let-go took the reader's own row out of the question")
+        XCTAssertEqual(state.asked?.title, "送信待ちの予約を削除しますか？")
 
         try press(state, acting: true)
         try await until("the waiting row was never deleted") { !model.pending.contains { $0.id == refused.id } }
@@ -246,7 +270,9 @@ final class ReservationsStateTests: XCTestCase {
         XCTAssertFalse(state.holds(waits))
     }
 
-    /// A television's row picked is let go of with the television's lists, and not with the recorder's.
+    /// A television's row picked is let go of with the television's lists, and not with the recorder's: another
+    /// recorder chosen leaves it picked, and the television registered again takes it, for good, though the
+    /// television lists the row again under the same key.
     func testATelevisionsPickGoesWithTheTelevisionsLists() async throws {
         let bench = try aBench()
         try await bench.cacheAGuide()
@@ -267,10 +293,18 @@ final class ReservationsStateTests: XCTestCase {
         state.delete(row)
         XCTAssertEqual(shown(state), "confirm")
         XCTAssertTrue(try XCTUnwrap(state.asked).message.hasSuffix("テレビから削除されます。"))
-        state.recordersListsLetGo()
+        let recorderLetGo = model.timesForgotten
+        await model.adopt(host: Bench.otherHost)
+        XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
+        XCTAssertEqual(model.timesForgotten, recorderLetGo + 1, "set up wrong: the recorder's lists stayed")
         XCTAssertEqual(shown(state), "confirm", "the recorder's lists going took a television's row with them")
-        state.televisionsListsLetGo()
+        XCTAssertEqual(state.asked?.key, "confirm-\(row.listKey)")
+
+        expectEqual(await model.registerTV(at: Bench.tvHost, pin: nil), .registered)
         XCTAssertEqual(shown(state), "nothing", "the television's lists went and its row stayed picked")
+        try await untilTheTelevisionIsConnected(model)
+        try await until("the television never listed the row again") { model.reservation(listKey: row.listKey) != nil }
+        XCTAssertEqual(shown(state), "nothing", "the row listed again by the television was picked")
     }
 
     /// Under the title: how many, with the kind when it is not all of them, and how many record now or clash; the

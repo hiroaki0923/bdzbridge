@@ -149,9 +149,6 @@ public final class ReservationsWindow: Sendable {
         let state = ReservationsState(model: model)
         self.state = state
         shown = Watched { ReservationsWindow.screen(state, model) }
-        // As the iOS screen follows them with `onChange`, for as long as the app runs: the screen is the app's.
-        _ = onChange(of: { model.timesForgotten }) { _ in state.recordersListsLetGo() }
-        _ = onChange(of: { model.tvTimesForgotten }) { _ in state.televisionsListsLetGo() }
     }
 
     public func read() async -> ReservationsScreen { await shown.read() }

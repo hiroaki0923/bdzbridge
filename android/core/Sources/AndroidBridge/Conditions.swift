@@ -79,8 +79,6 @@ public final class ConditionsWindow: Sendable {
         let state = RecorderRulesState(model: model)
         self.state = state
         shown = Watched { ConditionsWindow.screen(state, model) }
-        // As the iOS screen follows it with `onChange`, for as long as the page is open.
-        follows.add(onChange(of: { model.timesForgotten }) { _ in state.recordersListsLetGo() })
     }
 
     public func read() async -> ConditionsScreen { await shown.read() }

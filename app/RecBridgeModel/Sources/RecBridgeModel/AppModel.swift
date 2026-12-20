@@ -427,7 +427,8 @@ public final class AppModel {
     /// How many times the lists of `device` have been let go of (`timesForgotten`, `tvTimesForgotten`). What is
     /// open over one of its rows notes this as it is made and is over once it has moved: the row is the last
     /// device's from then on, and a button under it would send the row's number to the next one. A sheet closes
-    /// (`done`), whichever screen opened it. What becomes of the other device is nothing to the row.
+    /// (`done`), whichever screen opened it, and a reservation or a keyword condition picked for deletion is no
+    /// longer picked. What becomes of the other device is nothing to the row.
     func timesLetGo(of device: DeviceSlot) -> Int { device == .tv ? tvTimesForgotten : timesForgotten }
 
     /// Opens the cache and shows what is in it. Every screen awaits this before asking for anything, and
