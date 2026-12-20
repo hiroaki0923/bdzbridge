@@ -272,7 +272,7 @@ public final class RemoteState {
             case .recordings: "recordings"
             }
             return AppModel.Asked(asked, key: key, title: Self.askTitle, message: Self.askMessage,
-                                  action: (Self.confirmLabel, false), closing: SheetWords.cancelLabel)
+                                  action: (Self.confirmLabel, false))
         }
     }
 

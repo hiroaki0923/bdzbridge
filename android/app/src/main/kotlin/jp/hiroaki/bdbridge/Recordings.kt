@@ -137,7 +137,7 @@ fun GroupPage(group: GroupItem, close: () -> Unit) {
     val handle = rememberOpened(group.id) { RecBridge.openGroup(group.id) }.handle
     val shown = handle?.let { it.shown.collectAsState().value }
     val act = { work: suspend RecBridge.GroupHandle.() -> Unit -> handle?.let { scope.launch { it.work() } }; Unit }
-    val held = shown?.asking ?: false
+    val held = shown?.requestOut ?: false
     BackHandler(enabled = true) { if (!held) close() }
     LaunchedEffect(shown?.done) { if (shown?.done == true) close() }
     var opened by remember { mutableStateOf<RecordingItem?>(null) }

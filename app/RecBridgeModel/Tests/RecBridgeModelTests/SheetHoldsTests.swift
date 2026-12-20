@@ -10,30 +10,6 @@ import XCTest
 /// question is held in `TVTitlesTests`, whose home has the recordings of both devices.
 @MainActor
 final class SheetHoldsTests: XCTestCase {
-    /// A home with both devices connected, neither at work: a recorder that answers, and the demo's television,
-    /// switched on and receiving every station of the guide, behind a door that holds what a test says.
-    private func atHome() async throws -> (recorder: NamedRecorder, door: HeldTelevision, model: AppModel) {
-        let bench = try aBench()
-        bench.letTheLooksGo()
-        try await bench.cacheAGuide()
-        let recorder = NamedRecorder(1)
-        let television = DemoLineUp.television()
-        let door = HeldTelevision(television, holding: false)
-        addTeardownBlock {
-            await recorder.letGo()
-            await door.letGo()
-        }
-        let credentials = await registered(with: television)
-        let model = bench.model(recorder: recorder, television: door, credentials: credentials)
-        await model.start()
-        try await untilConnected(model)
-        try await untilTheTelevisionIsConnected(model)
-        try await until("a device was still busy after the connects") {
-            !model.isBusy(for: .tv) && !model.isBusy(for: .recorder)
-        }
-        return (recorder, door, model)
-    }
-
     /// What the reader does with what is up: the button that does something, or the one that closes, and then it
     /// goes from the screen, as the screen takes it down after either.
     private func press(_ sheet: ProgramSheetState, acting: Bool) throws {
@@ -125,7 +101,7 @@ final class SheetHoldsTests: XCTestCase {
     /// opens that reservation's sheet, whose own buttons are held there (`ReservationSheetState.holdsItsButtons`).
     /// The recorder's buttons are held by its work and not by the television's.
     func testTheTelevisionsButtonsAreHeldByItsWorkAndNotByTheRecorders() async throws {
-        let (recorder, door, model) = try await atHome()
+        let (recorder, door, model) = try await atHomeWithBothDevices()
         let sheet = ProgramSheetState(program: try await aProgramme(model), model: model)
         XCTAssertFalse(sheet.holdsDeletingTheTelevisions, "held with both devices at rest")
         XCTAssertFalse(sheet.holdsReservingOnTheTelevision, "held with both devices at rest")
@@ -151,7 +127,7 @@ final class SheetHoldsTests: XCTestCase {
     /// A row that waits is neither sent again nor deleted while the device it waits for works, and the other
     /// device's work holds neither.
     func testAWaitingRowsButtonsAreHeldByTheWorkOfTheDeviceItWaitsFor() async throws {
-        let (recorder, door, model) = try await atHome()
+        let (recorder, door, model) = try await atHomeWithBothDevices()
         let (program, recorders, televisions) = try await waitingForBoth(model)
         let sheet = ProgramSheetState(program: program, model: model)
         for row in [recorders, televisions] {
@@ -179,7 +155,7 @@ final class SheetHoldsTests: XCTestCase {
     /// reservation's sheet. A delete is not, neither the television's reservation's nor another waiting row's. Once
     /// the delete is over, nothing is held.
     func testTheSheetsOwnRequestHoldsWhatWouldCrossItButNoDelete() async throws {
-        let (_, _, model) = try await atHome()
+        let (_, _, model) = try await atHomeWithBothDevices()
         let (program, recorders, televisions) = try await waitingForBoth(model)
         let sheet = ProgramSheetState(program: program, model: model)
         XCTAssertFalse(sheet.holdsTheSheet)
@@ -208,7 +184,7 @@ final class SheetHoldsTests: XCTestCase {
     /// A reservation's change and delete are held while the device that holds it works, and not by the other
     /// device's work. The rule reads the reservation's device and nothing else of it.
     func testAReservationsSheetIsHeldByTheWorkOfTheDeviceThatHoldsItAlone() async throws {
-        let (recorder, door, model) = try await atHome()
+        let (recorder, door, model) = try await atHomeWithBothDevices()
         let held = try XCTUnwrap(model.reservations.first, "the demo has no reservation")
         var onTheTelevision = held
         onTheTelevision.device = .tv

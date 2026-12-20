@@ -44,7 +44,7 @@ final class TitleSheetTests: XCTestCase {
         XCTAssertFalse(sheet.holdsProtect)
         XCTAssertFalse(sheet.holdsDelete)
         XCTAssertFalse(sheet.done)
-        XCTAssertFalse(sheet.isAsking)
+        XCTAssertNil(sheet.asked)
 
         // Watched partway -- the demo's one stopped at 1,240 seconds -- 最初から再生 on the button, and how far in the
         // 視聴状態; one not yet watched, 再生 and 未視聴.
@@ -80,10 +80,6 @@ final class TitleSheetTests: XCTestCase {
         let sheet = TitleSheetState(title: title, model: model)
 
         sheet.delete()
-        XCTAssertTrue(sheet.isAsking)
-        XCTAssertTrue(sheet.asksBeforeDeleting)
-        XCTAssertEqual(sheet.askTitle, "この録画を削除しますか？")
-        XCTAssertEqual(sheet.askMessage, "\(title.title)\n" + [title].deletedForGood.asABody)
         XCTAssertEqual(sheet.ask, .delete)
         let question = try XCTUnwrap(sheet.asked)
         XCTAssertEqual(question.title, "この録画を削除しますか？")
@@ -91,7 +87,7 @@ final class TitleSheetTests: XCTestCase {
         XCTAssertEqual(question.action, .init(label: "削除する", destructive: true, held: false))
         XCTAssertEqual(question.closing, "キャンセル")
         sheet.askClosed()
-        XCTAssertFalse(sheet.isAsking, "キャンセル left the question up")
+        XCTAssertNil(sheet.asked, "キャンセル left the question up")
         XCTAssertFalse(sheet.done)
 
         sheet.delete()

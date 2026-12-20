@@ -228,8 +228,8 @@ public final class ReservationsWindow: Sendable {
         }
     }
 
-    /// The button of the question shown with `key` that does something, and the question closed with it, in the
-    /// order the iOS alert takes them: what the press came to is said after the close.
+    /// The button of the question shown with `key` that does something, and then the question closed: what the press
+    /// came to is said after the close.
     public func act(_ key: String) async {
         await MainActor.run {
             guard let asked = state.asked, asked.key == key, !(asked.action?.held ?? false) else { return }
@@ -474,8 +474,7 @@ public final class RecordingsWindow: Sendable {
         }
     }
 
-    /// The button of the question shown with `key` that does something, and the question closed with it, in the
-    /// order the iOS alert takes them.
+    /// The button of the question shown with `key` that does something, and then the question closed.
     public func act(_ key: String) async {
         await MainActor.run {
             guard let asked = state.asked, asked.key == key, !(asked.action?.held ?? false) else { return }

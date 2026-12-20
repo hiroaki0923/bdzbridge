@@ -13,7 +13,7 @@ public final class DuplicatesState {
     @ObservationIgnored private let model: AppModel
 
     /// Whether the delete's question is up.
-    public private(set) var confirming = false
+    private(set) var confirming = false
 
     public init(model: AppModel) {
         self.model = model
@@ -153,34 +153,26 @@ public final class DuplicatesState {
         case emptied
     }
 
-    public var ask: Ask? { confirming ? (emptied.isEmpty ? .delete : .emptied) : nil }
+    private var ask: Ask? { confirming ? (emptied.isEmpty ? .delete : .emptied) : nil }
 
-    /// The question or the answer up, as the screens draw it: N 件を削除する, held while a run may not be started,
-    /// with キャンセル under the question; OK alone under the answer.
+    /// The question or the answer up, as the screens draw it, told from the next by what it would delete or by the
+    /// sets it names: N 件を削除する, held while a run may not be started, under the question; OK alone under the
+    /// answer that a set would lose every copy.
     public var asked: AppModel.Asked<Ask>? {
-        ask.map { asked in
-            AppModel.Asked(asked, key: key, title: askTitle, message: askMessage,
-                           action: actionLabel.map { ($0, true) }, held: holdsTheAction, closing: closingLabel)
+        switch ask {
+        case .delete:
+            let chosen = chosen, count = Format.count(chosen.count)
+            return AppModel.Asked(.delete, key: "delete-" + chosen.map(\.id).joined(separator: ","),
+                                  title: "重複した \(count) 件を削除しますか？",
+                                  message: "合計 \(Format.gigabytes(Gigabytes.of(chosen)))。チェックの無いものは残ります。\n"
+                                      + chosen.deletedForGood + "。",
+                                  action: ("\(count) 件を削除する", true), held: !model.canStartARun)
+        case .emptied:
+            return AppModel.Asked(.emptied, key: "emptied-" + emptied.map(\.id).joined(separator: ","),
+                                  title: "1 本も残らない組があります", message: emptiedMessage, action: nil)
+        case nil:
+            return nil
         }
-    }
-
-    /// What tells the question from the next, for a press that comes back with it: what it would delete, or the
-    /// sets it names.
-    var key: String {
-        emptied.isEmpty ? "delete-" + chosen.map(\.id).joined(separator: ",")
-            : "emptied-" + emptied.map(\.id).joined(separator: ",")
-    }
-
-    /// The title: the question, or, while a set would lose every copy, that it would.
-    var askTitle: String {
-        emptied.isEmpty ? "重複した \(Format.count(chosen.count)) 件を削除しますか？" : "1 本も残らない組があります"
-    }
-
-    var askMessage: String {
-        guard emptied.isEmpty else { return emptiedMessage }
-        let chosen = chosen
-        return "合計 \(Format.gigabytes(Gigabytes.of(chosen)))。チェックの無いものは残ります。\n"
-            + chosen.deletedForGood + "。"
     }
 
     /// Which sets would go entirely, by name, since the reader has to find them in the list to put it right.
@@ -191,13 +183,6 @@ public final class DuplicatesState {
         return "次の組はすべてにチェックが付いていて、削除すると 1 本も残りません。"
             + "残すものを選んで、チェックを外してください。\n\n" + names.joined(separator: "\n")
     }
-
-    /// The button that deletes: none while a set would lose every copy.
-    var actionLabel: String? { emptied.isEmpty ? "\(Format.count(chosen.count)) 件を削除する" : nil }
-
-    var closingLabel: String { emptied.isEmpty ? SheetWords.cancelLabel : SheetWords.okLabel }
-
-    var holdsTheAction: Bool { !model.canStartARun }
 
     /// N 件を削除する, under the question: the run over what is ticked now. The answer that names a set has no button
     /// that does something.

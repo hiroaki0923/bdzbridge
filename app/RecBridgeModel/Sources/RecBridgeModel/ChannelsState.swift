@@ -53,7 +53,7 @@ public final class ChannelsState {
     public static let title = SettingsWords.channelsLabel
 
     /// The title of the alert that says a change could not be saved.
-    public static let failureTitle = "保存できませんでした"
+    static let failureTitle = "保存できませんでした"
 
     /// The button at the foot of the list that asks the question before the reset, and that question's own button.
     /// The order gone back to is that of the device this home's guide is fetched from, which they name
@@ -71,7 +71,7 @@ public final class ChannelsState {
     /// What went wrong with a save or a read, as the screen's one report: 保存できませんでした, what was said, OK.
     public var asked: AppModel.Asked<String>? {
         failure.map { AppModel.Asked($0, key: "failed-\($0)", title: Self.failureTitle, message: $0.asABody,
-                                     action: nil, closing: SheetWords.okLabel) }
+                                     action: nil) }
     }
 
     /// The report has been closed.

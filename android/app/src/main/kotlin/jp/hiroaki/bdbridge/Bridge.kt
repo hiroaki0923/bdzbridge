@@ -891,7 +891,7 @@ data class Group(
     val name: String, val selecting: Boolean, val selectLabel: String, val selectHeld: Boolean,
     val protectAllHeld: Boolean, val rows: List<GroupMember>, val count: String, val offersActions: Boolean,
     val deleteLabel: String, val actionsHeld: Boolean, val asked: Asked?, val actionHeld: Boolean,
-    val asking: Boolean, val done: Boolean, val logos: Map<String, ByteArray>,
+    val requestOut: Boolean, val done: Boolean, val logos: Map<String, ByteArray>,
 )
 
 data class GroupMember(val row: RecordingItem, val selected: Boolean, val wouldBeDeleted: Boolean)
@@ -900,7 +900,7 @@ private fun Group(it: jp.hiroaki.bdbridge.bridge.GroupScreen) = Group(
     it.name, it.isSelecting, it.selectLabel, it.isSelectHeld, it.isProtectAllHeld,
     it.getRows(arena).map { member -> GroupMember(RecordingItem(member.getRow(arena)), member.isSelected, member.isWouldBeDeleted) },
     it.count, it.isOffersActions, it.deleteLabel, it.isActionsHeld, asked(it.isHasAsked, it.getAsked(arena)),
-    it.isActionHeld, it.isAsking, it.isDone, it.getLogos(arena).associate { logo -> logo.key to logo.image },
+    it.isActionHeld, it.isRequestOut, it.isDone, it.getLogos(arena).associate { logo -> logo.key to logo.image },
 )
 
 /** The recorder's own keyword conditions (`ConditionsWindow`): `listSays` is `failed`, `empty`, `loading` or empty. */
@@ -928,7 +928,7 @@ data class ConditionForm(
     val genres: List<Labelled>, val genre: String, val subGenres: List<Labelled>, val subGenre: String,
     val scopes: List<Labelled>, val scope: String, val times: List<Labelled>, val time: String,
     val qualities: List<Labelled>, val quality: String, val disks: List<Labelled>, val disk: String,
-    val diskAlone: String, val narrowingFooter: String, val registerHeld: Boolean, val asking: Boolean,
+    val diskAlone: String, val narrowingFooter: String, val registerHeld: Boolean, val requestOut: Boolean,
     val asked: Asked?, val done: Boolean,
 )
 
@@ -941,7 +941,7 @@ private fun ConditionForm(it: jp.hiroaki.bdbridge.bridge.ConditionForm) = Condit
     labelled(it.getGenres(arena)), it.genre, labelled(it.getSubGenres(arena)), it.subGenre,
     labelled(it.getScopes(arena)), it.scope, labelled(it.getTimes(arena)), it.time,
     labelled(it.getQualities(arena)), it.quality, labelled(it.getDisks(arena)), it.disk, it.diskAlone,
-    it.narrowingFooter, it.isRegisterHeld, it.isAsking, asked(it.isHasAsked, it.getAsked(arena)), it.isDone,
+    it.narrowingFooter, it.isRegisterHeld, it.isRequestOut, asked(it.isHasAsked, it.getAsked(arena)), it.isDone,
 )
 
 /** The recordings that look like copies of one broadcast (`DuplicatesWindow`). */
@@ -1196,7 +1196,7 @@ data class ProgrammeSheetScreen(
     val offersAViewingReservation: Boolean,
     val recorders: HeldReservation?, val televisions: HeldReservation?,
     val waitingForTheRecorder: WaitingReservation?, val waitingForTheTelevision: WaitingReservation?,
-    val asking: String, val held: Boolean, val offer: String,
+    val requestLine: String, val held: Boolean, val offer: String,
     val destinations: List<Labelled>, val destinationAlone: String, val device: String,
     val disks: List<Labelled>, val disk: String, val diskAlone: String,
     val qualities: List<Labelled>, val quality: String, val qualityAlone: String,
@@ -1219,7 +1219,7 @@ data class ReservationSheetScreen(
     val disks: List<Labelled>, val disk: String, val diskAlone: String, val follows: String, val madeBy: String,
     val size: String, val recording: Boolean, val conflict: Boolean, val clashLine: String,
     val overlappingHeading: String, val overlapping: List<String>, val noneOverlapping: String,
-    val madeByItself: String, val summary: String, val extended: String, val asking: String, val changed: Boolean,
+    val madeByItself: String, val summary: String, val extended: String, val requestLine: String, val changed: Boolean,
     val changeLabel: String, val changeFooter: String, val buttonsHeld: Boolean, val problem: String,
     val asked: Asked?, val done: Boolean,
 )
@@ -1247,7 +1247,7 @@ private fun ProgrammeSheetScreen(it: jp.hiroaki.bdbridge.bridge.ProgrammeSheetSc
     held(it.isHasRecorders, it.getRecorders(arena)), held(it.isHasTelevisions, it.getTelevisions(arena)),
     waiting(it.isHasWaitingForTheRecorder, it.getWaitingForTheRecorder(arena)),
     waiting(it.isHasWaitingForTheTelevision, it.getWaitingForTheTelevision(arena)),
-    it.asking, it.isHeld, it.offer, labelled(it.getDestinations(arena)), it.destinationAlone, it.device,
+    it.requestLine, it.isHeld, it.offer, labelled(it.getDestinations(arena)), it.destinationAlone, it.device,
     labelled(it.getDisks(arena)), it.disk, it.diskAlone, labelled(it.getQualities(arena)), it.quality, it.qualityAlone,
     labelled(it.getRepeats(arena)), it.repeating, it.isChecking, it.checkingLine, it.conflictsLine, it.isClashes,
     it.conflicts.toList(), it.isReserveHeld, it.problem, asked(it.isHasAsked, it.getAsked(arena)), it.isDone,
@@ -1259,7 +1259,7 @@ private fun ReservationSheetScreen(it: jp.hiroaki.bdbridge.bridge.ReservationShe
     it.repeatValue, labelled(it.getQualities(arena)), it.quality, labelled(it.getRepeats(arena)), it.repeating,
     labelled(it.getDisks(arena)), it.disk, it.diskAlone, it.follows, it.madeBy, it.size, it.isRecording, it.isConflict,
     it.clashLine, it.overlappingHeading, it.overlapping.toList(), it.noneOverlapping, it.madeByItself, it.summary,
-    it.extended, it.asking, it.isChanged, it.changeLabel, it.changeFooter, it.isButtonsHeld, it.problem,
+    it.extended, it.requestLine, it.isChanged, it.changeLabel, it.changeFooter, it.isButtonsHeld, it.problem,
     asked(it.isHasAsked, it.getAsked(arena)), it.isDone,
 )
 
@@ -1277,7 +1277,7 @@ data class TitleSheetScreen(
     val offersStop: Boolean, val pauseAndStopHeld: Boolean, val offersPower: Boolean,
     val playbackNote: String, val protected: Boolean, val protectLabel: String, val protectHeld: Boolean,
     val deleteHeld: Boolean, val whyNotDeleted: String, val summary: String, val details: List<String>,
-    val problem: String, val asking: Boolean, val asked: Asked?, val actionHeld: Boolean,
+    val problem: String, val requestOut: Boolean, val asked: Asked?, val actionHeld: Boolean,
     val done: Boolean,
 )
 
@@ -1288,7 +1288,7 @@ private fun TitleSheetScreen(it: jp.hiroaki.bdbridge.bridge.TitleSheetScreen) = 
     it.isOffersPlayback, it.playLabel, it.isPlayHeld, it.isPlaybackHeld, it.isOffersPause, it.isOffersStop,
     it.isPauseAndStopHeld, it.isOffersPower, it.playbackNote,
     it.isProtected, it.protectLabel, it.isProtectHeld, it.isDeleteHeld, it.whyNotDeleted, it.summary,
-    it.details.toList(), it.problem, it.isAsking, asked(it.isHasAsked, it.getAsked(arena)), it.isActionHeld,
+    it.details.toList(), it.problem, it.isRequestOut, asked(it.isHasAsked, it.getAsked(arena)), it.isActionHeld,
     it.isDone,
 )
 
@@ -1302,12 +1302,12 @@ data class Fact(val label: String, val value: String)
 data class GuideWords(
     val nowLabel: String, val previousDayLabel: String, val nextDayLabel: String, val allStationsLabel: String,
     val showAllStationsLabel: String, val onAirLabel: String, val detailsPrefix: String, val channelsLabel: String,
-    val channelsTitle: String, val channelsFailureTitle: String,
+    val channelsTitle: String,
 )
 
 private fun GuideWords(it: jp.hiroaki.bdbridge.bridge.GuideWordsText) = GuideWords(
     it.nowLabel, it.previousDayLabel, it.nextDayLabel, it.allStationsLabel, it.showAllStationsLabel, it.onAirLabel,
-    it.detailsPrefix, it.channelsLabel, it.channelsTitle, it.channelsFailureTitle,
+    it.detailsPrefix, it.channelsLabel, it.channelsTitle,
 )
 
 /** The names of the five tabs, as the model words them (`TabWordsText`). Kept from the model's start (`RecBridge.tabWords`). */
@@ -1358,10 +1358,10 @@ private fun RecordingsWords(it: jp.hiroaki.bdbridge.bridge.RecordingsWordsText) 
  * (`ConditionsWordsText`). Kept from the model's start (`RecBridge.conditionsWords`). A row's swipe is the lists'
  * word (`ListWords`), and the form's genre, mode, disk and キャンセル are the sheets' (`SheetWords`). `addLabel` is
  * the form's title as well as the + button's name, one word in the model. The page's and the form's alerts come in
- * their own words (`Asked`), so no screen here reads `failureTitle`.
+ * their own words (`Asked`).
  */
 data class ConditionsWords(
-    val title: String, val addLabel: String, val failureTitle: String, val registerLabel: String,
+    val title: String, val addLabel: String, val registerLabel: String,
     val keywordHeading: String, val keywordPlaceholder: String, val addKeywordLabel: String,
     val excludedHeading: String, val excludedPlaceholder: String, val addExclusionLabel: String,
     val logicLabel: String, val narrowingHeading: String, val subGenreLabel: String, val scopeLabel: String,
@@ -1369,7 +1369,7 @@ data class ConditionsWords(
 )
 
 private fun ConditionsWords(it: jp.hiroaki.bdbridge.bridge.ConditionsWordsText) = ConditionsWords(
-    it.title, it.addLabel, it.failureTitle, it.registerLabel, it.keywordHeading, it.keywordPlaceholder,
+    it.title, it.addLabel, it.registerLabel, it.keywordHeading, it.keywordPlaceholder,
     it.addKeywordLabel, it.excludedHeading, it.excludedPlaceholder, it.addExclusionLabel, it.logicLabel,
     it.narrowingHeading, it.subGenreLabel, it.scopeLabel, it.timeLabel, it.removeRowLabel,
 )

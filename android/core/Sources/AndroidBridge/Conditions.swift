@@ -7,13 +7,11 @@ import RecorderKit
 
 /// The words of the conditions' page and of its form that never change, for Kotlin to keep from the model's start
 /// (`RecorderRulesState`, `RecorderRuleSheetState`): the top bar's title before the page is first read, the + button's
-/// name, which is also the form's title, and the title of the alert of a failure, and the form's labels. A row's
-/// swipe is the lists' word (`ListWordsText`), and the form's genre, mode, disk, キャンセル and OK are the sheets'
-/// (`SheetWordsText`).
+/// name, which is also the form's title, and the form's labels. A row's swipe is the lists' word (`ListWordsText`),
+/// and the form's genre, mode, disk, キャンセル and OK are the sheets' (`SheetWordsText`).
 public struct ConditionsWordsText: Sendable {
     public var title: String
     public var addLabel: String
-    public var failureTitle: String
     public var registerLabel: String
     public var keywordHeading: String
     public var keywordPlaceholder: String
@@ -30,7 +28,7 @@ public struct ConditionsWordsText: Sendable {
 
     static let all = ConditionsWordsText(
         title: RecorderRulesState.title, addLabel: RecorderRulesState.addLabel,
-        failureTitle: RecorderRulesState.failureTitle, registerLabel: RecorderRuleSheetState.registerLabel,
+        registerLabel: RecorderRuleSheetState.registerLabel,
         keywordHeading: RecorderRuleSheetState.keywordHeading,
         keywordPlaceholder: RecorderRuleSheetState.keywordPlaceholder,
         addKeywordLabel: RecorderRuleSheetState.addKeywordLabel,
@@ -197,9 +195,9 @@ public struct ConditionForm: Sendable {
     public var diskAlone: String
     public var narrowingFooter: String
     /// レコーダーに登録 is held while the condition cannot be sent, the recorder works, or the registration is out;
-    /// the form is held whole while it is out (`asking`).
+    /// the form is held whole while it is out (`requestOut`).
     public var registerHeld: Bool
-    public var asking: Bool
+    public var requestOut: Bool
     /// Why a registration was turned down, while its report is up (`hasAsked`), in its words and its OK's.
     public var hasAsked: Bool
     public var asked: Asked
@@ -315,7 +313,7 @@ public final class ConditionFormWindow: Sendable {
             quality: draft.quality,
             disks: labelled(disk), disk: disk.picked, diskAlone: disk.alone ?? "",
             narrowingFooter: RecorderRuleSheetState.narrowingFooter,
-            registerHeld: sheet.holdsRegistering, asking: sheet.requestOut,
+            registerHeld: sheet.holdsRegistering, requestOut: sheet.requestOut,
             hasAsked: sheet.asked != nil, asked: Asked(sheet.asked), done: sheet.done)
     }
 }

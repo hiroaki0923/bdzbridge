@@ -18,23 +18,23 @@ public final class TitleSheetState {
     /// The programme's summary and details, read as the sheet opens.
     public private(set) var detail: (summary: String, details: [String])?
     /// The question before a delete is up.
-    public private(set) var confirmingDelete = false
+    private var confirmingDelete = false
     /// What the sheet asked for and did not come to pass: the device's answer, or why nothing was sent.
-    public private(set) var failure: String?
+    private(set) var failure: String?
     /// What a delete that went through had to say -- that the recording was deleted already -- said in the report,
     /// whose closing closes the sheet.
-    public private(set) var told: String?
-    public private(set) var deleted = false
+    private var told: String?
+    private var deleted = false
     /// Whether one of the sheet's own requests is out -- playback, the power, the protect, the delete -- which holds
     /// the sheet open until it is answered, so that what it came to is said here rather than lost with a closed sheet,
     /// and its controls from the press, before the recorder's line is up. Not its details, which are asked as it opens
     /// and may be left behind.
     public private(set) var requestOut = false
     /// The question before a television in standby is switched on to play a recording is up.
-    public private(set) var askingToSwitchOn = false
+    private var askingToSwitchOn = false
     /// What is known of the television's power, for a television's recording: read quietly as the sheet opens, and
     /// learnt from what a play or a key came to. Nil while it is not known, and for a recorder's recording.
-    public private(set) var televisionPower: DevicePower?
+    private var televisionPower: DevicePower?
     /// Whether 一時停止 / 再開 sends the pause next, rather than the play that goes on from it: the two go by turns,
     /// beginning again with the pause as the sheet opens, as 再生 is pressed and once a 停止 is taken.
     @ObservationIgnored private var pausesNext = true
@@ -118,7 +118,7 @@ public final class TitleSheetState {
     }
 
     /// Why 再生 is held, where its own door would turn it away: 一時停止 and 停止 are about what is on the television.
-    public var whyNotPlayed: String? { model.whyNot(playing: current) }
+    var whyNotPlayed: String? { model.whyNot(playing: current) }
 
     /// What is said under the playback's buttons: why 再生 is held, or where it plays.
     public var playbackNote: String {
@@ -190,7 +190,7 @@ public final class TitleSheetState {
     /// What is said under the playback's buttons, where 再生 is not held: a recorder's recording plays on the
     /// television the recorder is wired to, a television's on the television itself, going on from where it was
     /// stopped as the television's own player does.
-    public static let recorderPlaybackNote = "レコーダーに接続されたテレビで再生されます。"
+    static let recorderPlaybackNote = "レコーダーに接続されたテレビで再生されます。"
     public static let televisionPlaybackNote = "テレビで再生されます。途中まで見た録画は、続きから再生されます。"
 
     /// The question before a television in standby is switched on to play, and its yes: the remote's word for
@@ -230,40 +230,26 @@ public final class TitleSheetState {
             case .failed, .told: nil
             }
             return AppModel.Asked(asked, key: key, title: askTitle, message: askMessage, action: action,
-                                  held: asked == .delete && holdsConfirmingDelete,
-                                  closing: action == nil ? SheetWords.okLabel : SheetWords.cancelLabel)
+                                  held: asked == .delete && !model.canAlter(current))
         }
     }
 
     /// What tells the question or report up from the next, for a press that comes back with it.
-    var key: String { "\(confirmingDelete)|\(askingToSwitchOn)|\(failure ?? "")|\(told ?? "")" }
+    private var key: String { "\(confirmingDelete)|\(askingToSwitchOn)|\(failure ?? "")|\(told ?? "")" }
 
-    /// Whether the one question or report is up.
-    var isAsking: Bool { confirmingDelete || askingToSwitchOn || failure != nil || told != nil }
-
-    var askTitle: String {
+    private var askTitle: String {
         failure != nil ? SheetWords.failureTitle : told != nil ? "録画"
             : askingToSwitchOn ? Self.switchOnQuestion : SheetWords.deleteRecordingQuestion
     }
 
     /// The report's sentence, or what the delete's question says; the question before switching the television on
     /// says nothing under it.
-    var askMessage: String {
+    private var askMessage: String {
         if let failure { return failure.asABody }
         if let told { return told.asABody }
         if askingToSwitchOn { return "" }
         return "\(current.title)\n" + [current].deletedForGood.asABody
     }
-
-    /// Whether it is the question before a delete, with 削除する and キャンセル, rather than a report with OK.
-    var asksBeforeDeleting: Bool { failure == nil && told == nil && !askingToSwitchOn }
-
-    /// Whether it is the question before a television in standby is switched on to play, with 電源を入れる and
-    /// キャンセル.
-    var asksBeforeSwitchingOn: Bool { failure == nil && told == nil && askingToSwitchOn }
-
-    /// 削除する under the question is held while the device works or a run is under way.
-    var holdsConfirmingDelete: Bool { !model.canAlter(current) }
 
     // MARK: - the reader's presses
 

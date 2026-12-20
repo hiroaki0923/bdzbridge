@@ -31,7 +31,7 @@ public final class RecorderRulesState {
 
     /// The title of the alert that says why a delete, or a registration from the form, was turned down: the sheets'
     /// word (`SheetWords.failureTitle`).
-    public static let failureTitle = SheetWords.failureTitle
+    static let failureTitle = SheetWords.failureTitle
 
     /// Under the conditions.
     public static let footer = "レコーダー本体が番組を自動で探して録画する条件です。アプリを閉じていても動作します。"
@@ -77,61 +77,25 @@ public final class RecorderRulesState {
     }
 
     /// A failure wins: it is the answer to what was just asked.
-    public var ask: Ask? {
+    var ask: Ask? {
         if let failure { return .failed(failure) }
         if let removing { return .confirm(removing) }
         return nil
     }
 
-    /// The question or the answer up, as the screens draw it.
+    /// The question or the answer up, as the screens draw it, told from the next by the condition it is about or by
+    /// what it says. 削除する under the question is held while the recorder works.
     public var asked: AppModel.Asked<Ask>? {
-        ask.map { asked in
-            AppModel.Asked(asked, key: Self.key(asked), title: askTitle, message: message(for: asked),
-                           action: actionLabel(for: asked), held: holdsTheAction(for: asked),
-                           closing: closingLabel(for: asked))
-        }
-    }
-
-    /// What tells one question or answer from another, for a press that comes back with it: the condition it is
-    /// about, or what it says.
-    static func key(_ asked: Ask) -> String {
-        switch asked {
-        case .confirm(let rule): "confirm-\(rule.id)"
-        case .failed(let said): "failed-\(said)"
-        }
-    }
-
-    var askTitle: String {
-        if case .failed = ask { return Self.failureTitle }
-        return "この条件を削除しますか？"
-    }
-
-    func message(for asked: Ask) -> String {
-        switch asked {
-        case .confirm(let rule): "「\(rule.name)」をレコーダーから削除します。本体で設定した対象チャンネルの指定も削除されます。"
-        case .failed(let text): text.asABody
-        }
-    }
-
-    func actionLabel(for asked: Ask) -> (label: String, destructive: Bool)? {
-        switch asked {
-        case .confirm: (SheetWords.confirmDeleteLabel, true)
-        case .failed: nil
-        }
-    }
-
-    func closingLabel(for asked: Ask) -> String {
-        switch asked {
-        case .confirm: SheetWords.cancelLabel
-        case .failed: SheetWords.okLabel
-        }
-    }
-
-    /// 削除する is held while the recorder works.
-    func holdsTheAction(for asked: Ask) -> Bool {
-        switch asked {
-        case .confirm: model.isBusy(for: .recorder)
-        case .failed: false
+        switch ask {
+        case .confirm(let rule):
+            AppModel.Asked(.confirm(rule), key: "confirm-\(rule.id)", title: "この条件を削除しますか？",
+                           message: "「\(rule.name)」をレコーダーから削除します。本体で設定した対象チャンネルの指定も削除されます。",
+                           action: (SheetWords.confirmDeleteLabel, true), held: model.isBusy(for: .recorder))
+        case .failed(let said):
+            AppModel.Asked(.failed(said), key: "failed-\(said)", title: Self.failureTitle, message: said.asABody,
+                           action: nil)
+        case nil:
+            nil
         }
     }
 
@@ -301,7 +265,7 @@ public final class RecorderRuleSheetState {
     /// Why レコーダーに登録 did not go through, as the form's one report: エラー, what was said, OK.
     public var asked: AppModel.Asked<String>? {
         failure.map { AppModel.Asked($0, key: "failed-\($0)", title: Self.failureTitle, message: $0.asABody,
-                                     action: nil, closing: SheetWords.okLabel) }
+                                     action: nil) }
     }
 
     /// The report has been closed: the form stays as it was.

@@ -147,7 +147,7 @@ private fun ConditionFormPage(page: RecBridge.ConditionsHandle, close: () -> Uni
     val sheetWords = RecBridge.sheetWords
     val handle = rememberOpened(Unit) { page.newCondition() }.handle
     val form = handle?.let { it.shown.collectAsState().value }
-    val held = form?.asking ?: false
+    val held = form?.requestOut ?: false
     BackHandler(enabled = true) { if (!held) close() }
     LaunchedEffect(form?.done) { if (form?.done == true) close() }
     // What is typed, by its row, drawn as it is typed: the model's text is only what a row starts with. Let go of
