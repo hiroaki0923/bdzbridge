@@ -96,7 +96,10 @@ final class TVReservationTests: XCTestCase {
         try await bench.cacheAGuide()
         let probe = bench.model(recorder: NamedRecorder(1))
         await probe.start()
-        let program = try await aProgramme(probe), other = try await aProgramme(probe, skipping: 1)
+        try await untilConnected(probe)
+        // Two the recorder holds no reservation of: the recorder's own would be the one the guide marks.
+        let free = try await programmesNotReserved(probe, 2)
+        let program = free[0], other = free[1]
         let home = try await atHome([Self.reminder(31, of: program), Self.row(32, following: other),
                                      Self.reminder(33, of: other)])
         let model = home.model
