@@ -319,7 +319,7 @@ public final class GroupWindow: Sendable {
             hasAsked: asked != nil,
             asked: asked ?? Asked(key: "", title: "", message: "", action: "", destructive: false, closing: ""),
             actionHeld: ask.map { sheet.holdsTheAction(for: $0, chosen: chosen) } ?? false,
-            asking: sheet.asking, done: gone.happened, logos: shelf.logos)
+            asking: sheet.requestOut, done: gone.happened, logos: shelf.logos)
     }
 }
 

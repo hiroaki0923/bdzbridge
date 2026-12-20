@@ -164,7 +164,7 @@ public final class RecorderRuleSheetState {
     /// and for the USB slot among it -- so that what it came to is said here rather than lost with a closed sheet;
     /// and レコーダーに登録 is held from the press, before the recorder's line is up, so that a second press makes no
     /// second condition.
-    public private(set) var asking = false
+    public private(set) var requestOut = false
     /// The condition was registered: the sheet closes.
     public private(set) var done = false
 
@@ -254,14 +254,14 @@ public final class RecorderRuleSheetState {
     // MARK: - the registration
 
     /// レコーダーに登録 is held while the condition cannot be sent, the recorder works, or the registration is out.
-    public var holdsRegistering: Bool { draft.problem != nil || model.isBusy(for: .recorder) || asking }
+    public var holdsRegistering: Bool { draft.problem != nil || model.isBusy(for: .recorder) || requestOut }
 
     /// レコーダーに登録. Refused for a disk that cannot be had -- no longer offered, or not answered by the slot while
     /// it was waited for -- the sheet goes back to the internal disk, named, for the reader to send again or leave.
     public func register() {
-        asking = true
+        requestOut = true
         Task {
-            defer { asking = false }
+            defer { requestOut = false }
             let request = draft.request(to: chosenDisk)
             switch await model.addRecorderRule(request) {
             case .done:

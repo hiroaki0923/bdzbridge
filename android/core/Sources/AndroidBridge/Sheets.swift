@@ -371,7 +371,7 @@ public final class ProgrammeSheetWindow: Sendable {
 
     // Each press does nothing while the model holds its button back, as the iOS sheet's disabled button does: what
     // Compose shows comes a turn after the model, and a second tap could otherwise send a write twice. The sheet is
-    // held whole while a request of its own is out (`holdsTheSheet`, `.disabled(sheet.asking != nil)` on iOS).
+    // held whole while a request of its own is out (`holdsTheSheet`, `.disabled(sheet.requestLine != nil)` on iOS).
 
     /// 予約先, `recorder` or `tv`.
     public func chooseDevice(_ code: String) async {
@@ -557,7 +557,7 @@ public final class ProgrammeSheetWindow: Sendable {
             hasTelevisions: televisions != nil, televisions: televisions ?? none,
             hasWaitingForTheRecorder: sheet.waiting(on: .recorder) != nil, waitingForTheRecorder: waiting(.recorder),
             hasWaitingForTheTelevision: sheet.waiting(on: .tv) != nil, waitingForTheTelevision: waiting(.tv),
-            asking: sheet.asking ?? "", held: sheet.holdsTheSheet,
+            asking: sheet.requestLine ?? "", held: sheet.holdsTheSheet,
             offer: offer?.device.rawValue ?? "",
             destinations: (offer?.destinations ?? []).map { Labelled(code: $0.rawValue, label: $0.label) },
             destinationAlone: offer?.destinationAlone ?? "",
@@ -631,21 +631,21 @@ public final class ReservationSheetWindow: Sendable {
     // As on the programme's sheet, each press does nothing while the model holds its button back.
 
     public func chooseQuality(_ code: String) async {
-        await MainActor.run { if sheet.asking == nil { sheet.quality = code } }
+        await MainActor.run { if sheet.requestLine == nil { sheet.quality = code } }
     }
 
     public func chooseRepeat(_ code: String) async {
-        await MainActor.run { if sheet.asking == nil { sheet.repeating = code } }
+        await MainActor.run { if sheet.requestLine == nil { sheet.repeating = code } }
     }
 
     public func chooseDisk(_ destination: String) async {
-        await MainActor.run { if sheet.asking == nil { sheet.pick(disk: destination) } }
+        await MainActor.run { if sheet.requestLine == nil { sheet.pick(disk: destination) } }
     }
 
     /// 変更を〈機器〉に送る.
     public func sendTheChange() async {
         await MainActor.run {
-            guard sheet.asking == nil, !sheet.isAsking, sheet.changed, !sheet.holdsItsButtons else { return }
+            guard sheet.requestLine == nil, !sheet.isAsking, sheet.changed, !sheet.holdsItsButtons else { return }
             sheet.sendTheChange()
         }
     }
@@ -653,7 +653,7 @@ public final class ReservationSheetWindow: Sendable {
     /// 予約を削除: the question first.
     public func delete() async {
         await MainActor.run {
-            guard sheet.asking == nil, !sheet.isAsking, !sheet.holdsItsButtons else { return }
+            guard sheet.requestLine == nil, !sheet.isAsking, !sheet.holdsItsButtons else { return }
             sheet.delete()
         }
     }
@@ -661,7 +661,7 @@ public final class ReservationSheetWindow: Sendable {
     /// 削除する, under the question shown with `key`.
     public func confirmDelete(_ key: String) async {
         await MainActor.run {
-            guard sheet.confirming, sheet.asking == nil, Self.key(sheet) == key else { return }
+            guard sheet.confirming, sheet.requestLine == nil, Self.key(sheet) == key else { return }
             sheet.confirmDelete()
             sheet.askClosed()
         }
@@ -710,7 +710,7 @@ public final class ReservationSheetWindow: Sendable {
             noneOverlapping: ReservationSheetState.noneOverlapping,
             madeByItself: reservation.createdByRecorder ? RecorderDriver.madeByItself : "",
             summary: sheet.program?.summary ?? "", extended: sheet.program?.extended ?? "",
-            asking: sheet.asking ?? "", changed: sheet.changed, changeLabel: sheet.changeLabel,
+            asking: sheet.requestLine ?? "", changed: sheet.changed, changeLabel: sheet.changeLabel,
             changeFooter: sheet.changeFooter, buttonsHeld: sheet.holdsItsButtons,
             problem: model.problem(for: reservation.device)?.asABody ?? "",
             hasAsked: sheet.isAsking,
@@ -859,7 +859,7 @@ public final class TitleSheetWindow: Sendable {
     /// under the one before a television in standby is switched on, which switches it on and plays the recording.
     public func act(_ key: String) async {
         await MainActor.run {
-            guard sheet.isAsking, !sheet.asking, Self.key(sheet) == key else { return }
+            guard sheet.isAsking, !sheet.requestOut, Self.key(sheet) == key else { return }
             if sheet.asksBeforeSwitchingOn {
                 sheet.switchOnAndPlay()
             } else if sheet.confirmingDelete, !sheet.holdsConfirmingDelete {
@@ -919,7 +919,7 @@ public final class TitleSheetWindow: Sendable {
             deleteHeld: sheet.holdsDelete, whyNotDeleted: sheet.whyNotDeleted?.asABody ?? "",
             summary: sheet.detail?.summary ?? "", details: (sheet.detail?.details ?? []).filter { !$0.isEmpty },
             problem: model.problem(for: current.device)?.asABody ?? "",
-            asking: sheet.asking, hasAsked: sheet.isAsking, asked: question(sheet),
+            asking: sheet.requestOut, hasAsked: sheet.isAsking, asked: question(sheet),
             actionHeld: sheet.asksBeforeDeleting && sheet.holdsConfirmingDelete, done: sheet.done || letGo.happened)
     }
 }

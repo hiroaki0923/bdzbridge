@@ -111,11 +111,11 @@ private struct ProgramDetails: View {
             if let waiting = sheet.waiting(on: .tv) {
                 waitingSection(sheet.waitingRow(waiting), waiting)
             }
-            if let asking = sheet.asking {
+            if let requestLine = sheet.requestLine {
                 Section {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(asking).font(.callout)
+                        Text(requestLine).font(.callout)
                     }
                 }
             }
@@ -131,7 +131,7 @@ private struct ProgramDetails: View {
                 Section { Text(problem.asABody).foregroundStyle(.red).font(.callout) }
             }
         }
-        .disabled(sheet.asking != nil)
+        .disabled(sheet.requestLine != nil)
         .interactiveDismissDisabled(sheet.holdsTheSheet)
         .task(id: sheet.checkKey) { await sheet.check() }
         // The programme's start and end are followed until the sheet goes, which cancels the task: what is offered

@@ -27,7 +27,7 @@ public final class GroupSheetState {
     /// Whether the sheet's own single delete, or a swipe's 保護解除, is out: the sheet is held open until it is
     /// answered, so that what it came to is said here rather than lost with a closed sheet, and the swipes and the
     /// delete's confirm are held, so that a second is not sent meanwhile.
-    public private(set) var asking = false
+    public private(set) var requestOut = false
 
     public init(group: TitleGroup, model: AppModel) {
         self.group = group
@@ -103,7 +103,7 @@ public final class GroupSheetState {
     public func holdsTheAction(for asked: Ask, chosen: [RecordedTitle]) -> Bool {
         switch asked {
         case .bulk: !model.canStartARun(over: chosen)
-        case .one(let title): !model.canAlter(title) || asking
+        case .one(let title): !model.canAlter(title) || requestOut
         case .failed, .told: false
         }
     }
@@ -116,7 +116,7 @@ public final class GroupSheetState {
             let deletable = chosen.filter { model.whyNot(deleting: $0) == nil }.map(\.id)
             if model.startBulk(.delete, ids: deletable) { endSelecting() }
         case .one(let title):
-            ask { await self.model.delete(title) }
+            request { await self.model.delete(title) }
         case .failed, .told:
             break
         }
@@ -129,11 +129,11 @@ public final class GroupSheetState {
     }
 
     /// Asks `operation` with the sheet held until it is answered, and says what it came to in the alert.
-    private func ask(_ operation: @escaping @MainActor () async -> Altered) {
-        asking = true
+    private func request(_ operation: @escaping @MainActor () async -> Altered) {
+        requestOut = true
         Task {
             let came = await operation()
-            asking = false
+            requestOut = false
             switch came {
             case .notDone(let why): failure = why
             case .done(let more): told = more
@@ -240,7 +240,7 @@ public final class GroupSheetState {
         selecting ? nil : model.swipe(for: title)
     }
 
-    public func holds(_ title: RecordedTitle) -> Bool { !model.canAlter(title) || asking }
+    public func holds(_ title: RecordedTitle) -> Bool { !model.canAlter(title) || requestOut }
 
     /// 削除 on a row: asked first.
     public func delete(_ title: RecordedTitle) {
@@ -249,7 +249,7 @@ public final class GroupSheetState {
 
     /// 保護解除 on a protected row, with the sheet held until it is answered.
     public func unprotect(_ title: RecordedTitle) {
-        ask { await self.model.setProtected(title, false) }
+        request { await self.model.setProtected(title, false) }
     }
 
     private static func gigabytes(_ titles: [RecordedTitle]) -> String {

@@ -51,7 +51,7 @@ public final class ReservationSheetState {
     /// open, the sentence asking for another disk on this sheet's picker, which offers what is left.
     @ObservationIgnored private var anotherDiskWanted = false
     /// The line of a request of this sheet's own to the device that holds the row, while it is out.
-    public private(set) var asking: String?
+    public private(set) var requestLine: String?
 
     public init(reservation: Reservation, model: AppModel) {
         self.reservation = reservation
@@ -238,10 +238,10 @@ public final class ReservationSheetState {
 
     /// 削除する, under the question.
     public func confirmDelete() {
-        asking = line(TVDriver.deletingLine, or: RecorderDriver.deletingLine)
+        requestLine = line(TVDriver.deletingLine, or: RecorderDriver.deletingLine)
         Task {
             let deleted = await model.cancel(reservation)
-            asking = nil
+            requestLine = nil
             switch deleted {
             case .done: done = true
             case .notDone(let why): failure = why
@@ -269,13 +269,13 @@ public final class ReservationSheetState {
     /// pressed, and what it came to is said. Made with nothing to add closes the sheet; made with something to add
     /// says it, and closing that closes the sheet; not made says why, and closing that closes the sheet too, unless
     /// the disk the change goes to cannot be had (`askClosed`). The request holds the sheet open until it is
-    /// answered (`asking`).
+    /// answered (`requestLine`).
     public func sendTheChange() {
         let moved = movedTo
-        asking = line(TVDriver.changingLine, or: RecorderDriver.changingLine)
+        requestLine = line(TVDriver.changingLine, or: RecorderDriver.changingLine)
         Task {
             let altered = await model.change(reservation, quality: quality, repeating: repeating, disk: moved)
-            asking = nil
+            requestLine = nil
             switch altered {
             case .done(nil): done = true
             case .done(let more?): said = more

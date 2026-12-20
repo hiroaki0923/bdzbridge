@@ -398,9 +398,9 @@ struct GroupSheet: View {
                     .accessibilityLabel(GroupSheetState.protectAllMenuLabel)
                     .disabled(sheet.holdsProtectingAll(members))
                 }
-                ToolbarItem(placement: .topBarTrailing) { SheetCloseButton().disabled(sheet.asking) }
+                ToolbarItem(placement: .topBarTrailing) { SheetCloseButton().disabled(sheet.requestOut) }
             }
-            .interactiveDismissDisabled(sheet.asking)
+            .interactiveDismissDisabled(sheet.requestOut)
             .safeAreaInset(edge: .bottom) { if sheet.offersActions(on: chosen) { actions(chosen) } }
             .sheet(item: $opened) { TitleSheet(title: $0, model: model) }
             .closesWithItsRecorder()

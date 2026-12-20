@@ -91,10 +91,10 @@ final class TitleSheetTests: XCTestCase {
         sheet.delete()
         sheet.confirmDelete()
         sheet.askClosed()
-        XCTAssertTrue(sheet.asking, "the delete was not held while it was out")
+        XCTAssertTrue(sheet.requestOut, "the delete was not held while it was out")
         XCTAssertTrue(sheet.holdsDelete && sheet.holdsProtect && sheet.holdsPlayback, "the buttons were not held")
         XCTAssertFalse(sheet.done, "the sheet closed before its delete was answered")
-        try await until("the delete never came back") { !sheet.asking }
+        try await until("the delete never came back") { !sheet.requestOut }
         XCTAssertTrue(sheet.done, "the delete went through and the sheet stayed: \(sheet.failure ?? "no report")")
         XCTAssertNil(model.row(like: title), "the recording deleted is still listed")
     }
@@ -107,9 +107,9 @@ final class TitleSheetTests: XCTestCase {
         let sheet = TitleSheetState(title: title, model: model)
 
         sheet.setProtected(true)
-        XCTAssertTrue(sheet.asking)
+        XCTAssertTrue(sheet.requestOut)
         XCTAssertTrue(sheet.holdsProtect)
-        try await until("the protect never came back") { !sheet.asking }
+        try await until("the protect never came back") { !sheet.requestOut }
         XCTAssertNil(sheet.failure)
         XCTAssertTrue(sheet.current.protected, "the live copy was not the protected one")
         XCTAssertEqual(sheet.whyNotDeleted, RecorderDriver.protectedCannotBeDeleted)

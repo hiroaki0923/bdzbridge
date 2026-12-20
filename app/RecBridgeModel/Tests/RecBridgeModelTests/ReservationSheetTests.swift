@@ -54,8 +54,8 @@ final class ReservationSheetTests: XCTestCase {
         await sheet.opened()
         sheet.quality = other
         sheet.sendTheChange()
-        XCTAssertEqual(sheet.asking, RecorderDriver.changingLine, "the change was not held under its line")
-        try await until("the change never came back") { sheet.asking == nil }
+        XCTAssertEqual(sheet.requestLine, RecorderDriver.changingLine, "the change was not held under its line")
+        try await until("the change never came back") { sheet.requestLine == nil }
         XCTAssertTrue(sheet.done, "a change made did not close the sheet: \(sheet.failure ?? "no report")")
         XCTAssertFalse(sheet.isAsking)
 
@@ -65,7 +65,7 @@ final class ReservationSheetTests: XCTestCase {
         again.quality = "DR"
         await recorder.answer(ReservationWrite.change.rawValue, with: .fault(402))
         again.sendTheChange()
-        try await until("the change never came back") { again.asking == nil }
+        try await until("the change never came back") { again.requestLine == nil }
         XCTAssertTrue(again.isAsking, "the change turned down was not reported")
         XCTAssertEqual(again.askTitle, "エラー")
         XCTAssertFalse(again.asksBeforeDeleting)
@@ -93,8 +93,8 @@ final class ReservationSheetTests: XCTestCase {
         sheet.delete()
         sheet.confirmDelete()
         sheet.askClosed()
-        XCTAssertEqual(sheet.asking, RecorderDriver.deletingLine)
-        try await until("the delete never came back") { sheet.asking == nil }
+        XCTAssertEqual(sheet.requestLine, RecorderDriver.deletingLine)
+        try await until("the delete never came back") { sheet.requestLine == nil }
         XCTAssertTrue(sheet.done, sheet.failure ?? "no report")
         XCTAssertFalse(model.reservations.contains { $0.id == row.id })
     }

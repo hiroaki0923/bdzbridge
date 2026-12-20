@@ -291,7 +291,7 @@ final class TVTitlesTests: XCTestCase {
         sheet.play("play")
         XCTAssertTrue(sheet.holdsPlayback, "the playback was not held while the play was out")
         XCTAssertTrue(sheet.holdsPlaying, "再生 was not held while the play was out")
-        try await until("the play never came back") { !sheet.asking }
+        try await until("the play never came back") { !sheet.requestOut }
         XCTAssertFalse(sheet.isAsking, "something was said of a play taken: \(sheet.failure ?? "the question")")
         expectEqual(await home.television.recordings.map(\.played), [true, false])
         XCTAssertEqual(try tvRow(model).watchState, .watched, "the row was not kept as played")
@@ -333,7 +333,7 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertFalse(sheet.holdsPlaying, "再生 was held on a television in standby")
 
         sheet.play("play")
-        try await until("the play never came back") { !sheet.asking }
+        try await until("the play never came back") { !sheet.requestOut }
         XCTAssertTrue(sheet.isAsking && sheet.asksBeforeSwitchingOn, "the sheet did not ask")
         XCTAssertFalse(sheet.asksBeforeDeleting)
         XCTAssertEqual(sheet.askTitle, "テレビの電源を入れて再生しますか？")
@@ -349,13 +349,13 @@ final class TVTitlesTests: XCTestCase {
         expectEqual(await home.television.calls.count, calls.count, "キャンセル sent something")
 
         sheet.play("play")
-        try await until("the play never came back") { !sheet.asking }
+        try await until("the play never came back") { !sheet.requestOut }
         XCTAssertTrue(sheet.asksBeforeSwitchingOn)
         let pauses = home.bench.pausesBetweenLooks
         sheet.switchOnAndPlay()
         sheet.askClosed()
-        XCTAssertTrue(sheet.asking, "the yes was not held while it was out")
-        try await until("the yes never came back") { !sheet.asking }
+        XCTAssertTrue(sheet.requestOut, "the yes was not held while it was out")
+        try await until("the yes never came back") { !sheet.requestOut }
         XCTAssertFalse(sheet.isAsking, "something was said of a play taken: \(sheet.failure ?? "the question")")
         expectEqual(await home.television.power, "active")
         // One look at the power, which the invented television answers at once, and the pause before the play: by
@@ -388,7 +388,7 @@ final class TVTitlesTests: XCTestCase {
         try await press(sheet, "pause")
         // One turn, the next being the play; 再生 puts it back at the pause, though the recording is not listed.
         sheet.play("play")
-        try await until("the play never came back") { !sheet.asking }
+        try await until("the play never came back") { !sheet.requestOut }
         sheet.askClosed()
         try await press(sheet, "pause")
         let again = TitleSheetState(title: row, model: model)
@@ -406,7 +406,7 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertFalse(sheet.offersPause)
         XCTAssertFalse(sheet.offersStop)
         sheet.play("stop")
-        try await until("the stop never came back") { !sheet.asking }
+        try await until("the stop never came back") { !sheet.requestOut }
         XCTAssertEqual(sheet.failure, RemoteState.notListed)
         expectEqual(await television.keys, [])
     }
@@ -456,7 +456,7 @@ final class TVTitlesTests: XCTestCase {
         let held = await television.heard.count
         try await expectNoPowerRead(television, "while a play was out")
         await television.letGo()
-        try await until("the play never came back") { !sheet.asking }
+        try await until("the play never came back") { !sheet.requestOut }
         // A read asked for while the list was held would have waited behind it, the television being asked one thing
         // at a time, and gone next.
         let next = await television.heard.dropFirst(held).first
@@ -545,7 +545,7 @@ final class TVTitlesTests: XCTestCase {
     /// 一時停止 / 再開 or 停止 pressed on `sheet`, and its answer waited for: it is to be taken.
     private func press(_ sheet: TitleSheetState, _ operation: String) async throws {
         sheet.play(operation)
-        try await until("the \(operation) never came back") { !sheet.asking }
+        try await until("the \(operation) never came back") { !sheet.requestOut }
         XCTAssertNil(sheet.failure)
     }
 

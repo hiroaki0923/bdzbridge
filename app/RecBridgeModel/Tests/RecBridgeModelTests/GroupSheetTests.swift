@@ -190,8 +190,8 @@ final class GroupSheetTests: XCTestCase {
         XCTAssertEqual(sheet.actionLabel(for: asked, chosen: [])?.label, "削除する")
         XCTAssertEqual(sheet.closingLabel(for: asked), "キャンセル")
         try press(sheet, acting: true)
-        XCTAssertTrue(sheet.asking, "the sheet was not held while its delete was out")
-        try await until("the delete never came back") { !sheet.asking }
+        XCTAssertTrue(sheet.requestOut, "the sheet was not held while its delete was out")
+        try await until("the delete never came back") { !sheet.requestOut }
         XCTAssertEqual(shown(sheet), "failed")
         XCTAssertEqual(sheet.askTitle(sheet.ask(among: members), chosen: []), "エラー")
         sheet.toggleSelecting()
@@ -206,10 +206,10 @@ final class GroupSheetTests: XCTestCase {
         sheet.delete(title)
         try press(sheet, acting: true)
         try await until("the delete was never sent") { await recorder.heard(since: count).contains("X_DeleteTitle") }
-        XCTAssertTrue(sheet.asking)
+        XCTAssertTrue(sheet.requestOut)
         XCTAssertTrue(sheet.holds(try XCTUnwrap(members.last)), "another row's swipe was live with a delete out")
         await recorder.letGo()
-        try await until("the delete never came back") { !sheet.asking }
+        try await until("the delete never came back") { !sheet.requestOut }
         XCTAssertEqual(shown(sheet), "nothing", "a delete that went through said something")
         XCTAssertFalse(sheet.members.contains { $0.listKey == title.listKey })
     }
@@ -242,13 +242,13 @@ final class GroupSheetTests: XCTestCase {
         let protected = try XCTUnwrap(sheet.members.first { model.swipe(for: $0) == .unprotect })
         await recorder.answer("X_UpdateTitle", with: .fault(402))
         sheet.unprotect(protected)
-        XCTAssertTrue(sheet.asking, "the sheet was not held while its 保護解除 was out")
-        try await until("the 保護解除 never came back") { !sheet.asking }
+        XCTAssertTrue(sheet.requestOut, "the sheet was not held while its 保護解除 was out")
+        try await until("the 保護解除 never came back") { !sheet.requestOut }
         XCTAssertEqual(shown(sheet), "failed")
         sheet.askClosed()
 
         sheet.unprotect(protected)
-        try await until("the 保護解除 never came back") { !sheet.asking }
+        try await until("the 保護解除 never came back") { !sheet.requestOut }
         XCTAssertEqual(shown(sheet), "nothing")
         XCTAssertEqual(model.titles.first { $0.listKey == protected.listKey }?.protected, false)
     }

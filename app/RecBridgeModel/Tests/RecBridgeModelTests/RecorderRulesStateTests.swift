@@ -156,9 +156,9 @@ final class RecorderRulesStateTests: XCTestCase {
         refused.draft.keywords[0].text = "ためしの言葉"
         await recorder.answer("X_CreatePrefRecSetting", with: .fault(402))
         refused.register()
-        XCTAssertTrue(refused.asking, "the form was not held from the press")
+        XCTAssertTrue(refused.requestOut, "the form was not held from the press")
         XCTAssertTrue(refused.holdsRegistering)
-        try await until("the registration never came back") { !refused.asking }
+        try await until("the registration never came back") { !refused.requestOut }
         XCTAssertFalse(refused.done)
         XCTAssertTrue(refused.failureMessage?.hasSuffix("。") == true, "\(refused.failureMessage ?? "nothing said")")
         refused.failureClosed()
@@ -167,7 +167,7 @@ final class RecorderRulesStateTests: XCTestCase {
         let sheet = RecorderRuleSheetState(model: model)
         sheet.draft.keywords[0].text = "ためしの言葉"
         sheet.register()
-        try await until("the registration never came back") { !sheet.asking }
+        try await until("the registration never came back") { !sheet.requestOut }
         XCTAssertTrue(sheet.done, "a condition made did not close the form: \(sheet.failureMessage ?? "")")
         XCTAssertNil(sheet.failureMessage)
         XCTAssertEqual(model.recorderRules.count, before + 1)
@@ -190,7 +190,7 @@ final class RecorderRulesStateTests: XCTestCase {
         kept.chosenDisk = "USBHDD"
         await recorder.answer("X_CreatePrefRecSetting", with: .fault(402))
         kept.register()
-        try await until("the registration never came back") { !kept.asking }
+        try await until("the registration never came back") { !kept.requestOut }
         XCTAssertNotNil(kept.failureMessage)
         XCTAssertEqual(kept.chosenDisk, "USBHDD", "a refusal for something else changed the disk picked")
 
@@ -198,7 +198,7 @@ final class RecorderRulesStateTests: XCTestCase {
         gone.draft.keywords[0].text = "ためしの言葉"
         gone.chosenDisk = "USBHDD2"
         gone.register()
-        try await until("the registration never came back") { !gone.asking }
+        try await until("the registration never came back") { !gone.requestOut }
         XCTAssertNotNil(gone.failureMessage, "a disk that cannot be had was sent")
         XCTAssertFalse(gone.done)
         XCTAssertEqual(gone.chosenDisk, RecorderDisk.internalID, "the form did not go back to the internal disk")

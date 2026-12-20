@@ -28,7 +28,7 @@ struct ReservationSheet: View {
             ReservationDetails(sheet: sheet)
                 .navigationTitle(sheet.title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { SheetCloseButton().disabled(sheet.asking != nil) }
+                .toolbar { SheetCloseButton().disabled(sheet.requestLine != nil) }
                 .onChange(of: sheet.done) { if $1 { dismiss() } }
                 .closesWithItsDevice(sheet.reservation.device)
         }
@@ -45,7 +45,7 @@ struct ReservationColumn: View {
 
     var body: some View {
         ReservationDetails(sheet: sheet)
-            .columnTitle(sheet.title, held: sheet.asking != nil, close: close)
+            .columnTitle(sheet.title, held: sheet.requestLine != nil, close: close)
             .onChange(of: sheet.done) { if $1 { close() } }
             .closesWithItsDevice(sheet.reservation.device, close: close)
     }
@@ -54,7 +54,7 @@ struct ReservationColumn: View {
 /// What the screen that keeps a reservation open reads of it (`OpenRow`): the change or the delete it sent, and its
 /// one question or report.
 extension ReservationSheetState: RowSheetState {
-    var requestOut: Bool { asking != nil }
+    var requestOut: Bool { requestLine != nil }
     var hasSomethingToSay: Bool { isAsking }
 }
 
@@ -97,11 +97,11 @@ private struct ReservationDetails: View {
                 Section(SheetWords.detailsHeading) { Text(program.extended) }
             }
 
-            if let asking = sheet.asking {
+            if let requestLine = sheet.requestLine {
                 Section {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(asking).font(.callout)
+                        Text(requestLine).font(.callout)
                     }
                 }
             }
@@ -124,8 +124,8 @@ private struct ReservationDetails: View {
                 Section { Text(problem.asABody).foregroundStyle(.red).font(.callout) }
             }
         }
-        .disabled(sheet.asking != nil)
-        .interactiveDismissDisabled(sheet.asking != nil)
+        .disabled(sheet.requestLine != nil)
+        .interactiveDismissDisabled(sheet.requestLine != nil)
         .task { await sheet.opened() }
         // One alert, because two on the same view is not something SwiftUI promises to honour, and asking and
         // reporting never happen at once. The red line further up the sheet was missed.

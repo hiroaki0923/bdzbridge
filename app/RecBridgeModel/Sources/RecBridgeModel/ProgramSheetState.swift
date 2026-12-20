@@ -98,7 +98,7 @@ public final class ProgramSheetState {
     /// under its device's line for it. Nothing on the sheet can be pressed under it and the sheet cannot be
     /// closed (`holdsTheSheet`): what the request came to is said here, and a sheet that had gone would say it
     /// nowhere. A recorder's can be out for as long as a waking and the wait for its disk take.
-    public private(set) var asking: String?
+    public private(set) var requestLine: String?
     /// How many of the programme's two moments, its start and its end, have passed while the sheet followed the
     /// clock (`followTheClock`). The clock is nothing Observation follows, so what the sheet offers by it reads
     /// this as well: `past`, 録画予約 and where it goes, the way to change a reservation, テレビで見る and the
@@ -107,15 +107,15 @@ public final class ProgramSheetState {
     /// When the sheet's state was made, before anything was drawn from it: a moment of the programme's that passes
     /// between then and the following of the clock is counted as the following begins.
     @ObservationIgnored private let made = Date()
-    /// How many requests of this sheet's own are out and not under `asking`: a delete of a waiting row, which
+    /// How many requests of this sheet's own are out and not under `requestLine`: a delete of a waiting row, which
     /// waits for the queue's turn and puts up no line. A request to the television does not begin while there
     /// is one, nor one to the recorder. As it ends, such a request closes the sheet, or puts up its own answer
-    /// and takes `asking` down, and one begun first would do that under the other's: the sheet gone while that
+    /// and takes `requestLine` down, and one begun first would do that under the other's: the sheet gone while that
     /// answer is still out, or left open to be pressed and closed while its round runs -- a reservation on the
     /// recorder waits for the same queue's turn as the delete. Read by the television's five buttons --
     /// 録画予約する, もう一度送る, the way to change its reservation, whose sheet would send a request of its own,
     /// テレビで見る and 視聴予約する -- by the recorder's 録画予約する, もう一度送る, 予約を変更する and 予約を削除 for the same reason, and by
-    /// the sheet's close, as `asking` is: the sheet is held for such a delete as for its other requests.
+    /// the sheet's close, as `requestLine` is: the sheet is held for such a delete as for its other requests.
     private var others = 0
 
     /// A sheet for `program`, starting at the mode the settings hold (`DefaultQuality`).
@@ -245,8 +245,9 @@ public final class ProgramSheetState {
     /// that is still out (`others`), never by the recorder's work as such.
     public var holdsReservingOnTheTelevision: Bool { model.isBusy(for: .tv) || others > 0 }
 
-    /// Whether the sheet is held open, and nothing on it pressed: a request of its own is out (`asking`, `others`).
-    public var holdsTheSheet: Bool { asking != nil || others > 0 }
+    /// Whether the sheet is held open, and nothing on it pressed: a request of its own is out (`requestLine`,
+    /// `others`).
+    public var holdsTheSheet: Bool { requestLine != nil || others > 0 }
 
     /// Whether テレビで見る is offered: a television is saved, connected or not -- the press says why at the door --
     /// and the programme is on the air now, by the rule the television's driver switches by
@@ -462,10 +463,10 @@ public final class ProgramSheetState {
             reserve(on: device, disk: named)
         case .cancel(let reservation):
             // Held under its device's line, as this sheet's other requests to either device are.
-            asking = line(TVDriver.deletingLine, or: RecorderDriver.deletingLine, on: reservation.device)
+            requestLine = line(TVDriver.deletingLine, or: RecorderDriver.deletingLine, on: reservation.device)
             Task {
                 let deleted = await model.cancel(reservation)
-                asking = nil
+                requestLine = nil
                 switch deleted {
                 case .done: done = true
                 case .notDone(let why): ask = .failed(why)
@@ -702,10 +703,10 @@ public final class ProgramSheetState {
     /// standby, the question; not done, the driver's sentence. A key the television does not list cannot come of it,
     /// and would be said as the remote says one.
     private func watch(switchingOn: Bool) {
-        asking = switchingOn ? TVDriver.switchingOnLine : TVDriver.tuningLine
+        requestLine = switchingOn ? TVDriver.switchingOnLine : TVDriver.tuningLine
         Task {
             let came = switchingOn ? await model.switchOnAndTune(to: program) : await model.tune(to: program)
-            asking = nil
+            requestLine = nil
             switch came {
             case .pressed, .switchedOn: break
             case .inStandby: ask = .switchOnToWatch
@@ -724,13 +725,13 @@ public final class ProgramSheetState {
     /// What this sheet asks for a reservation: one on a device, a waiting row sent again, or the yes to making
     /// one all the same. What it came to is said (`say`), and with nothing put up and the sheet staying, 録画予約
     /// is read afresh. `line` is the line of `device`, the one the request is for, and is up for as long as that
-    /// is out (`asking`).
+    /// is out (`requestLine`).
     private func request(under line: String, on device: DeviceSlot, fresh: Bool,
                          _ work: @escaping @MainActor () async -> Reserved?) {
-        asking = line
+        requestLine = line
         Task {
             let came = await work()
-            asking = nil
+            requestLine = nil
             say(came, on: device, fresh: fresh)
             if ask == nil, !done { turn = nil }
         }

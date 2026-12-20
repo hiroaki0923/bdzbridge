@@ -298,7 +298,7 @@ public final class ConditionFormWindow: Sendable {
 
     private func edit(_ change: @escaping @MainActor @Sendable (RecorderRuleSheetState) -> Void) async {
         let sheet = sheet
-        await MainActor.run { if !sheet.asking { change(sheet) } }
+        await MainActor.run { if !sheet.requestOut { change(sheet) } }
     }
 
     @MainActor
@@ -328,7 +328,7 @@ public final class ConditionFormWindow: Sendable {
             quality: draft.quality,
             disks: labelled(disk), disk: disk.picked, diskAlone: disk.alone ?? "",
             narrowingFooter: RecorderRuleSheetState.narrowingFooter,
-            registerHeld: sheet.holdsRegistering, asking: sheet.asking, failure: sheet.failureMessage ?? "",
+            registerHeld: sheet.holdsRegistering, asking: sheet.requestOut, failure: sheet.failureMessage ?? "",
             done: sheet.done)
     }
 }

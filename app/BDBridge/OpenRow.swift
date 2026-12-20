@@ -16,7 +16,7 @@ protocol RowSheetState: Identifiable {
 /// (`inspectorColumn`). The state is made by the screen as the row is tapped and handed to either form, rather than
 /// made by either, because it outlives the form it is shown in: a window turned between a compact width and a regular
 /// one moves it from one to the other as it stands, and a column closed while a request of its own is out leaves it
-/// to `closedWhileAsking`.
+/// to `closedWithARequestOut`.
 @MainActor
 @Observable
 final class OpenRow<Opened: RowSheetState> {
@@ -26,16 +26,16 @@ final class OpenRow<Opened: RowSheetState> {
     /// cannot be refused: on a narrow iPad the column is the system's overlay, which a tap outside closes and nothing
     /// public holds open. While it waits a tap on any row brings it back (`open`), and what the request comes to is
     /// shown by opening the column on it again (`requestEnded`).
-    private(set) var closedWhileAsking: Opened?
+    private(set) var closedWithARequestOut: Opened?
 
     /// Opens a row, in place of the one open -- unless that one has a request of its own out, which holds it as it
     /// holds a sheet: what the request comes to is said there. While a row closed under its request is still waiting
     /// for it, a tap brings that row back instead of opening another: one request at a time, as under a sheet.
     func open(_ make: () -> Opened) {
         guard opened?.requestOut != true else { return }
-        if let kept = closedWhileAsking, kept.requestOut {
+        if let kept = closedWithARequestOut, kept.requestOut {
             opened = kept
-            closedWhileAsking = nil
+            closedWithARequestOut = nil
         } else {
             opened = make()
         }
@@ -44,7 +44,7 @@ final class OpenRow<Opened: RowSheetState> {
     /// The column's close, by its button or by the system. Always taken, the button being held back while a request
     /// is out; a row closed under one by the system is kept until the request ends.
     func close() {
-        if let opened, opened.requestOut { closedWhileAsking = opened }
+        if let opened, opened.requestOut { closedWithARequestOut = opened }
         opened = nil
     }
 
@@ -58,8 +58,8 @@ final class OpenRow<Opened: RowSheetState> {
     /// became of the row. Anything the sheet would have put up -- a question, a refusal, a failure -- is on the row,
     /// which opens again to say it.
     func requestEnded() {
-        guard let kept = closedWhileAsking, !kept.requestOut else { return }
-        closedWhileAsking = nil
+        guard let kept = closedWithARequestOut, !kept.requestOut else { return }
+        closedWithARequestOut = nil
         if kept.hasSomethingToSay { opened = kept }
     }
 
@@ -94,7 +94,7 @@ extension View {
             }
             .inspectorColumnWidth(min: 340, ideal: 400, max: 440)
         }
-        .onChange(of: row.closedWhileAsking?.requestOut) { row.requestEnded() }
+        .onChange(of: row.closedWithARequestOut?.requestOut) { row.requestEnded() }
     }
 
     /// A column's title and its close, as a row at its top, which the rows scroll under. The column has no bar of its

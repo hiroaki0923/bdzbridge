@@ -185,7 +185,7 @@ struct RecorderRuleSheet: View {
                     Text(RecorderRuleSheetState.narrowingFooter)
                 }
             }
-            .disabled(sheet.asking)
+            .disabled(sheet.requestOut)
             // The strip, as on a recording's sheet: the registration's line from the press, the waking and the
             // wait for the USB slot, which the screen's strip under the sheet cannot be seen to say.
             .recorderActivity(inSheet: true)
@@ -193,14 +193,14 @@ struct RecorderRuleSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(SheetWords.cancelLabel) { dismiss() }.disabled(sheet.asking)
+                    Button(SheetWords.cancelLabel) { dismiss() }.disabled(sheet.requestOut)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(RecorderRuleSheetState.registerLabel) { sheet.register() }
                         .disabled(sheet.holdsRegistering)
                 }
             }
-            .interactiveDismissDisabled(sheet.asking)
+            .interactiveDismissDisabled(sheet.requestOut)
             .onChange(of: sheet.done) { if sheet.done { dismiss() } }
             .alert(RecorderRuleSheetState.failureTitle,
                    isPresented: Binding(get: { sheet.failureMessage != nil }, set: { if !$0 { sheet.failureClosed() } })) {
