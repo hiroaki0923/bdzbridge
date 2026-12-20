@@ -248,6 +248,25 @@ extension AppModel {
         RecorderDisk.shown(waiting.request.destination, on: waiting.target, usb: usbDisk)
     }
 
+    /// What `reservation`'s row says (`ReservationsState.Row`), with its day before its time where `dated`: the
+    /// search's results are not under the days' headings, as the reservations' own list is. The device that holds it
+    /// is said only with a television saved, so that a home with a recorder alone reads as it always has; the disk
+    /// only off the internal disk (`diskShown`); the repeat but for none, by its label; the genre by its first level.
+    public func listRow(for reservation: Reservation, dated: Bool = false) -> ReservationsState.Row {
+        var details = [tv != nil ? reservation.device.label : nil, diskShown(reservation)].compactMap { $0 }
+        let channel = channelName(for: reservation)
+        if !channel.isEmpty { details.append(channel) }
+        if let quality = reservation.qualityName { details.append(quality) }
+        if let name = reservation.repeatName, name != "none" { details.append(Codes.repeatLabel[name] ?? name) }
+        if let genre = reservation.genreCode.flatMap({ Codes.genreLabel[$0 / 16] }) { details.append(genre) }
+        return ReservationsState.Row(
+            id: reservation.listKey, when: (dated ? Format.dateTime : Format.time).string(from: reservation.start),
+            length: Format.duration(reservation.durationSec), recording: reservation.recording,
+            conflict: reservation.conflict, viewing: reservation.kind == .viewing,
+            madeByTheRecorder: reservation.createdByRecorder, title: reservation.title, details: details,
+            logo: logo(for: reservation))
+    }
+
     /// Reservations that would clash, as a programme's sheet asks as it opens: the recorder's driver asks the
     /// recorder with the very payload a reservation of `program` would send to `disk`, the disk the sheet shows
     /// (`RecorderDriver.conflicts`). Nil when it was not asked or its answer could not be had; what there was to

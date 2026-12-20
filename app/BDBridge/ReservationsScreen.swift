@@ -83,7 +83,7 @@ struct ReservationsScreen: View {
                         Image(systemName: "wand.and.stars")
                     }
                     .accessibilityLabel(ReservationsState.conditionsLabel)
-                    .disabled(!model.connected)
+                    .disabled(state.holdsTheConditions)
                 }
             }
             // Keyed as the recordings are, on `connected` and on what the load itself checks. A connect reads
@@ -121,22 +121,23 @@ struct ReservationsScreen: View {
             } message: { asked in
                 Text(state.message(for: asked))
             }
-            // whatever goes wrong here has to be visible on this screen, not only on the others: the
-            // recorder's line, and the television's when the recorder has nothing to say
+            // What the app is doing, or what went wrong, in red: the model's (`ReservationsState.line`).
             .safeAreaInset(edge: .bottom) {
-                if let busy = model.busy {
-                    Label(busy, systemImage: "arrow.triangle.2.circlepath")
-                        .font(.callout)
-                        .padding(10)
-                        .frame(maxWidth: .infinity)
-                        .background(.regularMaterial)
-                } else if let problem = model.problem(for: .recorder) ?? model.problem(for: .tv) {
-                    Text(problem.asABody)
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                        .padding(10)
-                        .frame(maxWidth: .infinity)
-                        .background(.regularMaterial)
+                if let line = state.line {
+                    if line.isAProblem {
+                        Text(line.says)
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .padding(10)
+                            .frame(maxWidth: .infinity)
+                            .background(.regularMaterial)
+                    } else {
+                        Label(line.says, systemImage: "arrow.triangle.2.circlepath")
+                            .font(.callout)
+                            .padding(10)
+                            .frame(maxWidth: .infinity)
+                            .background(.regularMaterial)
+                    }
                 }
             }
         }
@@ -207,11 +208,7 @@ struct ReservationsScreen: View {
                         Button {
                             row.open { ReservationSheetState(reservation: reservation, model: model) }
                         } label: {
-                            ReservationRowView(reservation: reservation,
-                                               channel: model.channelName(for: reservation),
-                                               logo: model.logo(for: reservation),
-                                               device: model.tv != nil ? reservation.device.label : nil,
-                                               disk: model.diskShown(reservation))
+                            ReservationRowView(row: model.listRow(for: reservation))
                                 .rowHitArea()
                         }
                         .buttonStyle(.plain)
@@ -232,24 +229,14 @@ struct ReservationsScreen: View {
 }
 
 struct ReservationRowView: View {
-    let reservation: Reservation
-    let channel: String
-    let logo: Data?
-    /// The word for the device that holds the reservation, said first on the row's second line. Nil where
-    /// there is one device and nothing to tell apart, and the row is then drawn without it.
-    var device: String? = nil
-    /// The disk it records to, said after the device: only for a recorder's row off the internal disk
-    /// (`AppModel.diskShown`), so that nothing changes in a home with no USB disk.
-    var disk: String? = nil
-    /// In the search's results, the day is said before the time: the reservations' own list puts its rows under the
-    /// days' headings, and the search does not.
-    var dated = false
+    /// What the row says, the model's (`AppModel.listRow(for:dated:)`).
+    let row: ReservationsState.Row
 
     @ScaledMetric(relativeTo: .caption2) private var logoHeight = 14.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if reservation.createdByRecorder {
+            if row.madeByTheRecorder {
                 // The badge is a shape, which a line of text cannot hold, so it goes under the line when the
                 // two do not fit side by side.
                 ViewThatFits(in: .horizontal) {
@@ -259,7 +246,7 @@ struct ReservationRowView: View {
             } else {
                 head
             }
-            Text(reservation.title).font(.subheadline).lineLimit(2)
+            Text(row.title).font(.subheadline).lineLimit(2)
             meta.font(.caption2).foregroundStyle(.secondary)
         }
         .rowLinesInFull()
@@ -269,18 +256,18 @@ struct ReservationRowView: View {
     /// When, and the marks, as one line of text: as views side by side, a large text size squeezed each
     /// into a narrow column of its own.
     private var head: Text {
-        var line = Text((dated ? Format.dateTime : Format.time).string(from: reservation.start))
+        var line = Text(row.when)
             .font(.callout.monospacedDigit())
             + Text.rowGap
-            + Text(Format.duration(reservation.durationSec)).foregroundStyle(.secondary)
-        if reservation.recording {
+            + Text(row.length).foregroundStyle(.secondary)
+        if row.recording {
             line = line + Text.rowGap + Text(ListWords.recordingMark).fontWeight(.semibold).foregroundStyle(.red)
         }
-        if reservation.conflict {
+        if row.conflict {
             line = line + Text.rowGap
                 + Text(ReservationsState.conflictMark).fontWeight(.semibold).foregroundStyle(Color.legibleOrange)
         }
-        if reservation.kind == .viewing {
+        if row.viewing {
             line = line + Text.rowGap + Text(ReservationsState.viewingMark).fontWeight(.semibold).foregroundStyle(.tint)
         }
         return line.font(.caption2)
@@ -299,16 +286,9 @@ struct ReservationRowView: View {
     /// The device and the disk when they are said, the channel and how it records, as one line of text for the
     /// same reason.
     private var meta: Text {
-        var parts: [Text] = []
-        if let device { parts.append(Text(device)) }
-        if let disk { parts.append(Text(disk)) }
-        if !channel.isEmpty { parts.append(Text(channel)) }
-        if let quality = reservation.qualityName { parts.append(Text(quality)) }
-        if let name = reservation.repeatName, name != "none" { parts.append(Text(Codes.repeatLabel[name] ?? name)) }
-        if let genre = reservation.genreCode.flatMap({ Codes.genreLabel[$0 / 16] }) { parts.append(Text(genre)) }
         // The logo's space is held whether or not there is one, so the names line up down the list. Plenty
         // of stations have none: the recorder only has the ones it has been sent.
-        return parts.reduce(InlineLogo.holdingSpace(logo, height: logoHeight)) { $0 + Text.rowGap + $1 }
+        row.details.reduce(InlineLogo.holdingSpace(row.logo, height: logoHeight)) { $0 + Text.rowGap + Text($1) }
     }
 }
 

@@ -173,6 +173,10 @@ public final class ReservationsState {
     /// The way to the recorder's own keyword conditions, called as that screen is.
     public static let conditionsLabel = RecorderRulesState.title
 
+    /// That way is held while the app is not connected, as adding a condition is (`RecorderRulesState.holdsAdding`):
+    /// the conditions are the recorder's own, read from it as their screen opens.
+    public var holdsTheConditions: Bool { !model.connected }
+
     /// The menu's button, and the heading of the kinds it offers (the sort's is `ListWords.sortHeading`).
     public static let menuLabel = "並び順を変更"
     public static let kindHeading = "種類"
@@ -225,6 +229,44 @@ public final class ReservationsState {
 
     /// Whether the list is narrowed to a kind or sorted otherwise than by time, which the menu's icon marks.
     public var narrowedOrSorted: Bool { !(model.reservationSort == .time && model.reservationKind == .all) }
+
+    /// What a reservation's row says, on the reservations' list and in the search's results alike
+    /// (`AppModel.listRow(for:dated:)`). How the parts are laid out and joined is each platform's.
+    public struct Row: Equatable, Sendable {
+        /// What tells it from the other rows (`Reservation.listKey`).
+        public var id: String
+        /// `21:00`, or `11/23(月) 21:00` where the list is not under the days' headings.
+        public var when: String
+        /// `54分`.
+        public var length: String
+        /// What is marked of it: recording now (`ListWords.recordingMark`), clashing with another (`conflictMark`), a
+        /// viewing reservation (`viewingMark`), and made by the recorder's own conditions (`recorderMadeMark`).
+        public var recording: Bool
+        public var conflict: Bool
+        public var viewing: Bool
+        public var madeByTheRecorder: Bool
+        public var title: String
+        /// In this order, each only where it is said: the device that holds it, the disk it records to, the station,
+        /// the mode, the repeat and the genre.
+        public var details: [String]
+        /// The station's logo, nil for a station with none (`AppModel.logo(for:)`).
+        public var logo: Data?
+    }
+
+    /// What is said under the list, and whether it is said as what went wrong, in red.
+    public struct Line: Equatable, Sendable {
+        public var says: String
+        public var isAProblem: Bool
+    }
+
+    /// Under the list: what the app is doing with a device, and otherwise what went wrong -- the recorder's, and the
+    /// television's where the recorder has nothing to say -- so that it is seen on this screen and not only on the
+    /// others. Nil with nothing to say.
+    public var line: Line? {
+        if let busy = model.busy { return Line(says: busy, isAProblem: false) }
+        let problem = model.problem(for: .recorder) ?? model.problem(for: .tv)
+        return problem.map { Line(says: $0.asABody, isAProblem: true) }
+    }
 
     /// A device whose list on screen is old, and since when.
     public struct Stale: Identifiable, Sendable {
