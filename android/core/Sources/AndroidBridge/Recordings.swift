@@ -138,7 +138,6 @@ public struct GroupMember: Sendable {
 public final class GroupWindow: Sendable {
     let model: AppModel
     let sheet: GroupSheetState
-    private let gone = LetGo()
     private let shown: Watched<GroupScreen>
     private let follows = Follows()
 
@@ -146,10 +145,7 @@ public final class GroupWindow: Sendable {
     init(_ sheet: GroupSheetState, model: AppModel) {
         self.sheet = sheet
         self.model = model
-        let gone = gone
-        shown = Watched { GroupWindow.screen(sheet, gone, model) }
-        // `closesWithItsRecorder`: the rows are the last recorder's once its lists are let go of.
-        follows.add(onChange(of: { model.timesForgotten }) { _ in gone.happened = true })
+        shown = Watched { GroupWindow.screen(sheet, model) }
     }
 
     public func read() async -> GroupScreen { await shown.read() }
@@ -265,7 +261,7 @@ public final class GroupWindow: Sendable {
     }
 
     @MainActor
-    private static func screen(_ sheet: GroupSheetState, _ gone: LetGo, _ model: AppModel) -> GroupScreen {
+    private static func screen(_ sheet: GroupSheetState, _ model: AppModel) -> GroupScreen {
         let members = sheet.members, chosen = sheet.chosen(among: members)
         let asked = sheet.asked(among: members, chosen: chosen)
         let shelf = LogoShelf()
@@ -281,7 +277,7 @@ public final class GroupWindow: Sendable {
             count: GroupSheetState.countLine(chosen), offersActions: sheet.offersActions(on: chosen),
             deleteLabel: GroupSheetState.deleteLabel(chosen), actionsHeld: sheet.holdsActions(on: chosen),
             hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
-            requestOut: sheet.requestOut, done: gone.happened, logos: shelf.logos)
+            requestOut: sheet.requestOut, done: sheet.done, logos: shelf.logos)
     }
 }
 

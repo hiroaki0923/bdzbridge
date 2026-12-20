@@ -132,10 +132,8 @@ final class RecorderHost: RecorderLinkHost {
     /// lasts only until the connect that follows, and an alert goes with its sheet when that closes with
     /// the lists.
     var anotherTookOver = false
-    /// Bumped each time what a recorder said is let go of (`forgetWhatTheRecorderSaid`), for the screens to
-    /// let go of what they hold of it: a row picked for a dialog, and the sheets on a recording or a
-    /// reservation, which close themselves (`closesWithItsRecorder`, `closesWithItsDevice`). Left up over an
-    /// emptied list, a sheet's buttons would send its row's number to the next recorder.
+    /// Bumped each time what a recorder said is let go of (`forgetWhatTheRecorderSaid`): what is open over one of
+    /// its rows lets go of it (`AppModel.timesLetGo(of:)`).
     private(set) var timesForgotten = 0
     /// The count of reservations held for another recorder as the strip's report begins with it, for the next
     /// sending to put its own count in place of (`tellTheStrip`).

@@ -350,6 +350,7 @@ struct GroupRowView: View {
 /// model's (`GroupSheetState`); the sheet lays it out.
 struct GroupSheet: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     @State private var sheet: GroupSheetState
 
     /// The episode opened, in a sheet over this one, so that closing it comes back to this programme rather
@@ -394,7 +395,7 @@ struct GroupSheet: View {
             .interactiveDismissDisabled(sheet.requestOut)
             .safeAreaInset(edge: .bottom) { if sheet.offersActions(on: chosen) { actions(chosen) } }
             .sheet(item: $opened) { TitleSheet(title: $0, model: model) }
-            .closesWithItsRecorder()
+            .onChange(of: sheet.done) { if $1 { dismiss() } }
             .asks(asked, act: { sheet.act(on: $0, chosen: chosen) }, closed: sheet.askClosed)
         }
     }

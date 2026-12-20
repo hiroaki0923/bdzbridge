@@ -672,6 +672,57 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertNotEqual(model.tvTitlesToRead, "\(forgotten)-1", "the tab would not read the next television's")
     }
 
+    /// A recording's sheet closes with the lists of the device that holds it, under the question before its delete,
+    /// where a recording gone from the list does not close it: another recorder chosen closes the sheet over the
+    /// recorder's recording and leaves the television's, which closes as テレビを外す takes the television away.
+    func testARecordingsSheetClosesWithItsOwnDevicesListsUnderItsQuestion() async throws {
+        let model = try await atHome().model
+        let recorders = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
+        let onTheRecorder = TitleSheetState(title: recorders, model: model)
+        let onTheTelevision = TitleSheetState(title: try tvRow(model), model: model)
+        onTheRecorder.delete()
+        onTheTelevision.delete()
+        XCTAssertEqual([onTheRecorder.asked?.title, onTheTelevision.asked?.title],
+                       ["この録画を削除しますか？", "この録画を削除しますか？"])
+        XCTAssertEqual([onTheRecorder.done, onTheTelevision.done], [false, false])
+
+        await model.adopt(host: Bench.otherHost)
+        XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
+        XCTAssertTrue(onTheRecorder.done, "the sheet stayed over a recording of a recorder let go of")
+        XCTAssertFalse(onTheTelevision.done, "the recorder's going closed a sheet over the television's recording")
+
+        try await until("the television was still at work") { !model.isBusy(for: .tv) }
+        let settings = TVSettingsState(model: model)
+        await settings.remove()
+        await settings.confirmRemoving()
+        XCTAssertNil(model.tv, "set up wrong: the television was not taken away")
+        XCTAssertTrue(onTheTelevision.done, "the sheet stayed over a recording of a television taken away")
+    }
+
+    /// A programme's page closes with the recorder's lists, whatever devices its recordings are of: one of the
+    /// television's recordings alone stays open as テレビを外す takes them off it, and closes as another recorder is
+    /// chosen.
+    func testAProgrammesPageClosesWithTheRecordersListsAlone() async throws {
+        let model = try await atHome([Self.recording(1, title: "テレビの番組"), Self.recording(2, title: "テレビの番組")])
+            .model
+        let group = try XCTUnwrap(model.titleGroups.first { $0.name == "テレビの番組" })
+        let page = GroupSheetState(group: group, model: model)
+        XCTAssertEqual(page.members.map(\.device), [.tv, .tv])
+        XCTAssertFalse(page.done)
+
+        try await until("the television was still at work") { !model.isBusy(for: .tv) }
+        let settings = TVSettingsState(model: model)
+        await settings.remove()
+        await settings.confirmRemoving()
+        XCTAssertNil(model.tv, "set up wrong: the television was not taken away")
+        XCTAssertEqual(page.members.count, 0)
+        XCTAssertFalse(page.done, "the television's going closed the programme's page")
+
+        await model.adopt(host: Bench.otherHost)
+        XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
+        XCTAssertTrue(page.done, "the programme's page stayed open with the recorder let go of")
+    }
+
     // MARK: - a run over both
 
     /// A run takes the recordings of both devices: each to its own, the job counting them as one, the list of each

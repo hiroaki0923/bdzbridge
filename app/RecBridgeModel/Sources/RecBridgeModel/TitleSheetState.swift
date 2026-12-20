@@ -41,12 +41,15 @@ public final class TitleSheetState {
     /// How many plays and keys have been answered, so that a quiet read of the power sent before one is not put
     /// over what it learnt.
     @ObservationIgnored private var answered = 0
+    /// How many times the lists of the device that holds the recording had been let go of as the sheet was made.
+    @ObservationIgnored private let letGoAsMade: Int
 
     /// `poll` is short only in the tests, which have no seconds to wait.
     public init(title: RecordedTitle, model: AppModel, poll: Duration = RemoteState.powerReadEvery) {
         self.title = title
         self.model = model
         self.poll = poll
+        letGoAsMade = model.timesLetGo(of: title.device)
     }
 
     /// The sheet has opened: the programme's details are read, and for a television's recording, after them, the
@@ -94,8 +97,10 @@ public final class TitleSheetState {
         !listed && !requestOut && !deleted && failure == nil && told == nil && !confirmingDelete
     }
 
-    /// Set once the sheet is to close: its own delete went through, or the recording went from the list under it.
-    public var done: Bool { deleted || goneFromTheList }
+    /// Set once the sheet is to close: its own delete went through, the recording went from the list under it, or
+    /// the lists of the device that holds it were let go of since the sheet was made (`AppModel.timesLetGo(of:)`),
+    /// which closes it under its question as well.
+    public var done: Bool { deleted || goneFromTheList || model.timesLetGo(of: title.device) != letGoAsMade }
 
     /// 視聴状態: recording now, or how far it was watched, with the minutes where it was watched partway.
     public var viewing: String {

@@ -582,19 +582,9 @@ public final class ProgrammeSheetWindow: Sendable {
     }
 }
 
-/// What a reservation's window keeps of its own: whether the device that holds the row let its lists go while the
-/// sheet was up, which closes the sheet (`closesWithItsDevice` on iOS).
-@MainActor @Observable
-final class LetGo {
-    var happened = false
-
-    nonisolated init() {}
-}
-
 public final class ReservationSheetWindow: Sendable {
     let model: AppModel
     let sheet: ReservationSheetState
-    private let letGo = LetGo()
     private let shown: Watched<ReservationSheetScreen>
     private let follows = Follows()
 
@@ -602,13 +592,8 @@ public final class ReservationSheetWindow: Sendable {
     init(_ sheet: ReservationSheetState, model: AppModel) {
         self.sheet = sheet
         self.model = model
-        let letGo = self.letGo
-        shown = Watched { ReservationSheetWindow.screen(sheet, model, letGo) }
+        shown = Watched { ReservationSheetWindow.screen(sheet, model) }
         follows.add(Task { await sheet.opened() })
-        let onTelevision = sheet.onTelevision
-        follows.add(onChange(of: { onTelevision ? model.tvTimesForgotten : model.timesForgotten }) { _ in
-            letGo.happened = true
-        })
     }
 
     public func read() async -> ReservationSheetScreen { await shown.read() }
@@ -671,7 +656,7 @@ public final class ReservationSheetWindow: Sendable {
     }
 
     @MainActor
-    private static func screen(_ sheet: ReservationSheetState, _ model: AppModel, _ letGo: LetGo) -> ReservationSheetScreen {
+    private static func screen(_ sheet: ReservationSheetState, _ model: AppModel) -> ReservationSheetScreen {
         let reservation = sheet.reservation
         let how = sheet.howItRecords
         let asked = sheet.asked
@@ -704,7 +689,7 @@ public final class ReservationSheetWindow: Sendable {
             changeFooter: sheet.changeFooter, buttonsHeld: sheet.holdsItsButtons,
             problem: model.problem(for: reservation.device)?.asABody ?? "",
             hasAsked: asked != nil, asked: Asked(asked),
-            done: sheet.done || letGo.happened)
+            done: sheet.done)
     }
 }
 
@@ -768,7 +753,6 @@ public struct TitleSheetScreen: Sendable {
 public final class TitleSheetWindow: Sendable {
     let model: AppModel
     let sheet: TitleSheetState
-    private let letGo = LetGo()
     private let shown: Watched<TitleSheetScreen>
     private let follows = Follows()
 
@@ -776,18 +760,13 @@ public final class TitleSheetWindow: Sendable {
     init(_ sheet: TitleSheetState, model: AppModel) {
         self.sheet = sheet
         self.model = model
-        let letGo = self.letGo
-        shown = Watched { TitleSheetWindow.screen(sheet, model, letGo) }
+        shown = Watched { TitleSheetWindow.screen(sheet, model) }
         // `task { await sheet.opened(); await sheet.followThePower() }`: the details read as it opens and, for a
         // television's recording, the television's power read again every few seconds, until the sheet closes and
         // ends the task. One task for the window, made once.
         follows.add(Task {
             await sheet.opened()
             await sheet.followThePower()
-        })
-        let onTelevision = sheet.title.device == .tv
-        follows.add(onChange(of: { onTelevision ? model.tvTimesForgotten : model.timesForgotten }) { _ in
-            letGo.happened = true
         })
     }
 
@@ -865,7 +844,7 @@ public final class TitleSheetWindow: Sendable {
     }
 
     @MainActor
-    private static func screen(_ sheet: TitleSheetState, _ model: AppModel, _ letGo: LetGo) -> TitleSheetScreen {
+    private static func screen(_ sheet: TitleSheetState, _ model: AppModel) -> TitleSheetScreen {
         let current = sheet.current
         let asked = sheet.asked
         return TitleSheetScreen(
@@ -888,6 +867,6 @@ public final class TitleSheetWindow: Sendable {
             summary: sheet.detail?.summary ?? "", details: (sheet.detail?.details ?? []).filter { !$0.isEmpty },
             problem: model.problem(for: current.device)?.asABody ?? "",
             requestOut: sheet.requestOut, hasAsked: asked != nil, asked: Asked(asked),
-            actionHeld: asked?.action?.held ?? false, done: sheet.done || letGo.happened)
+            actionHeld: asked?.action?.held ?? false, done: sheet.done)
     }
 }

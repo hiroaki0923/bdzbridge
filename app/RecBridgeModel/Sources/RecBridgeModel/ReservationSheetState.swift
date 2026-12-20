@@ -36,8 +36,10 @@ public final class ReservationSheetState {
     private(set) var failure: String?
     /// The programme of the guide the reservation is of, once it has been looked up, for what it is about.
     public private(set) var program: GuideProgramRow?
-    /// Set once the sheet is to close: the screen closes it.
-    public private(set) var done = false
+    /// Set once the sheet's own work is over: a delete or a change made, or the report of one closed (`done`).
+    private var finished = false
+    /// How many times the lists of the device that holds the row had been let go of as the sheet was made.
+    @ObservationIgnored private let letGoAsMade: Int
     /// What the pickers hold, seeded from the device and compared against it to know whether to offer the change.
     public var quality = ""
     public var repeating = ""
@@ -56,7 +58,13 @@ public final class ReservationSheetState {
     public init(reservation: Reservation, model: AppModel) {
         self.reservation = reservation
         self.model = model
+        letGoAsMade = model.timesLetGo(of: reservation.device)
     }
+
+    /// Set once the sheet is to close, and the screen closes it: its own work is over, or the lists of the device
+    /// that holds the row were let go of since it was made (`AppModel.timesLetGo(of:)`), with a request of its own
+    /// out or not.
+    public var done: Bool { finished || model.timesLetGo(of: reservation.device) != letGoAsMade }
 
     /// The sheet has opened: the pickers start from what the device holds, and the programme is looked up.
     public func opened() async {
@@ -267,7 +275,7 @@ public final class ReservationSheetState {
             let deleted = await model.cancel(reservation)
             requestLine = nil
             switch deleted {
-            case .done: done = true
+            case .done: finished = true
             case .notDone(let why): failure = why
             }
         }
@@ -281,8 +289,8 @@ public final class ReservationSheetState {
     /// well, as a change made with nothing to add does at once. Looked at here and not in the button, before the
     /// report is cleared: closing it is what clears it.
     public func askClosed() {
-        if failure != nil, !anotherDiskWanted { done = true }
-        if said != nil { done = true }
+        if failure != nil, !anotherDiskWanted { finished = true }
+        if said != nil { finished = true }
         confirming = false
         failure = nil
         said = nil
@@ -301,7 +309,7 @@ public final class ReservationSheetState {
             let altered = await model.change(reservation, quality: quality, repeating: repeating, disk: moved)
             requestLine = nil
             switch altered {
-            case .done(nil): done = true
+            case .done(nil): finished = true
             case .done(let more?): said = more
             case .notDone(let why):
                 failure = why

@@ -33,14 +33,13 @@ struct TitleSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { SheetCloseButton().disabled(sheet.requestOut) }
                 .onChange(of: sheet.done) { if $1 { dismiss() } }
-                .closesWithItsDevice(sheet.title.device)
         }
     }
 }
 
 /// The recording in the inspector beside the list it was opened from, on a regular width, an iPad's, under a row
 /// with its title and its close (`columnTitle`). It closes wherever the sheet closes itself (`done`): once the
-/// recording has been deleted or has gone from the list. And with the lists of the device that holds it.
+/// recording has been deleted or has gone from the list, or with the lists of the device that holds it.
 struct TitleColumn: View {
     let sheet: TitleSheetState
     /// What the close does: an inspector is closed by its binding, not by the system's dismiss.
@@ -50,7 +49,6 @@ struct TitleColumn: View {
         TitleDetails(sheet: sheet)
             .columnTitle(TitleSheetState.sheetTitle, held: sheet.requestOut, close: close)
             .onChange(of: sheet.done) { if $1 { close() } }
-            .closesWithItsDevice(sheet.title.device, close: close)
     }
 }
 

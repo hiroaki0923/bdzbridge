@@ -40,8 +40,8 @@ public final class AppModel {
     public var tvHelper: TVHelperGuide?
     /// What went wrong with the last fetch of the television's guide, said in the settings; nil for nothing.
     public var helperProblem: String?
-    /// Bumped each time the television's link is let go of (`dropTVLink`), for the screens to let go of what
-    /// they hold of that television, as `timesForgotten` has them do for a recorder.
+    /// Bumped each time the television's link is let go of (`dropTVLink`): what is open over one of that
+    /// television's rows lets go of it (`timesLetGo(of:)`), as for a recorder by `timesForgotten`.
     public var tvTimesForgotten = 0
     /// The television's lines among `activities`: what the television does is no reason to hold the recorder's
     /// rules or buttons back (`isBusy`), nor the recorder's the television's.
@@ -423,6 +423,12 @@ public final class AppModel {
 
     /// Bumped each time what a recorder said is let go of (`RecorderHost.timesForgotten`).
     public var timesForgotten: Int { recorderHost.timesForgotten }
+
+    /// How many times the lists of `device` have been let go of (`timesForgotten`, `tvTimesForgotten`). What is
+    /// open over one of its rows notes this as it is made and is over once it has moved: the row is the last
+    /// device's from then on, and a button under it would send the row's number to the next one. A sheet closes
+    /// (`done`), whichever screen opened it. What becomes of the other device is nothing to the row.
+    func timesLetGo(of device: DeviceSlot) -> Int { device == .tv ? tvTimesForgotten : timesForgotten }
 
     /// Opens the cache and shows what is in it. Every screen awaits this before asking for anything, and
     /// only the first caller does the work.
