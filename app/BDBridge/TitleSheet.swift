@@ -57,7 +57,7 @@ struct TitleColumn: View {
 /// What the screen that keeps a recording open reads of it (`OpenRow`): the playback, the power, the protect or the
 /// delete it asked for, and its one question or report.
 extension TitleSheetState: RowSheetState {
-    var hasSomethingToSay: Bool { isAsking }
+    var hasSomethingToSay: Bool { ask != nil }
 }
 
 /// The recording's rows and what they do, in the sheet and in the column alike.
@@ -166,19 +166,6 @@ private struct TitleDetails: View {
         }
         // One alert does every job, the questions and the report: two on the same view is not something SwiftUI
         // promises to honour.
-        .alert(sheet.askTitle, isPresented: Binding(get: { sheet.isAsking }, set: { if !$0 { sheet.askClosed() } })) {
-            if sheet.asksBeforeDeleting {
-                Button(SheetWords.confirmDeleteLabel, role: .destructive) { sheet.confirmDelete() }
-                    .disabled(sheet.holdsConfirmingDelete)
-                Button(SheetWords.cancelLabel, role: .cancel) {}
-            } else if sheet.asksBeforeSwitchingOn {
-                Button(TitleSheetState.switchOnLabel) { sheet.switchOnAndPlay() }
-                Button(SheetWords.cancelLabel, role: .cancel) {}
-            } else {
-                Button(SheetWords.okLabel, role: .cancel) {}
-            }
-        } message: {
-            Text(sheet.askMessage)
-        }
+        .asks(sheet.asked, act: sheet.act(on:), closed: sheet.askClosed)
     }
 }

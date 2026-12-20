@@ -84,6 +84,12 @@ final class TitleSheetTests: XCTestCase {
         XCTAssertTrue(sheet.asksBeforeDeleting)
         XCTAssertEqual(sheet.askTitle, "この録画を削除しますか？")
         XCTAssertEqual(sheet.askMessage, "\(title.title)\n" + [title].deletedForGood.asABody)
+        XCTAssertEqual(sheet.ask, .delete)
+        let question = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(question.title, "この録画を削除しますか？")
+        XCTAssertEqual(question.message, "\(title.title)\n" + [title].deletedForGood.asABody)
+        XCTAssertEqual(question.action, .init(label: "削除する", destructive: true, held: false))
+        XCTAssertEqual(question.closing, "キャンセル")
         sheet.askClosed()
         XCTAssertFalse(sheet.isAsking, "キャンセル left the question up")
         XCTAssertFalse(sheet.done)
@@ -94,6 +100,22 @@ final class TitleSheetTests: XCTestCase {
         XCTAssertTrue(sheet.requestOut, "the delete was not held while it was out")
         XCTAssertTrue(sheet.holdsDelete && sheet.holdsProtect && sheet.holdsPlayback, "the buttons were not held")
         XCTAssertFalse(sheet.done, "the sheet closed before its delete was answered")
+        try await until("the delete never came back") { !sheet.requestOut }
+        XCTAssertTrue(sheet.done, "the delete went through and the sheet stayed: \(sheet.failure ?? "no report")")
+        XCTAssertNil(model.row(like: title), "the recording deleted is still listed")
+    }
+
+    /// The yes deletes in the order iOS takes it, the question closed before the button pressed is run: closing it
+    /// clears nothing the delete needs.
+    func testTheYesDeletesWhenTheQuestionHasClosedFirst() async throws {
+        let model = try await withRecordings()
+        let title = try aDeletable(model)
+        let sheet = TitleSheetState(title: title, model: model)
+        sheet.delete()
+        let asked = try XCTUnwrap(sheet.ask)
+        sheet.askClosed()
+        sheet.act(on: asked)
+        XCTAssertTrue(sheet.requestOut, "the delete was not sent")
         try await until("the delete never came back") { !sheet.requestOut }
         XCTAssertTrue(sheet.done, "the delete went through and the sheet stayed: \(sheet.failure ?? "no report")")
         XCTAssertNil(model.row(like: title), "the recording deleted is still listed")

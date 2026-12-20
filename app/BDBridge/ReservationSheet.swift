@@ -55,7 +55,7 @@ struct ReservationColumn: View {
 /// one question or report.
 extension ReservationSheetState: RowSheetState {
     var requestOut: Bool { requestLine != nil }
-    var hasSomethingToSay: Bool { isAsking }
+    var hasSomethingToSay: Bool { ask != nil }
 }
 
 /// The reservation's rows and what they do, in the sheet and in the column alike.
@@ -129,16 +129,7 @@ private struct ReservationDetails: View {
         .task { await sheet.opened() }
         // One alert, because two on the same view is not something SwiftUI promises to honour, and asking and
         // reporting never happen at once. The red line further up the sheet was missed.
-        .alert(sheet.askTitle, isPresented: Binding(get: { sheet.isAsking }, set: { if !$0 { sheet.askClosed() } })) {
-            if sheet.asksBeforeDeleting {
-                Button(SheetWords.confirmDeleteLabel, role: .destructive) { sheet.confirmDelete() }
-                Button(SheetWords.cancelLabel, role: .cancel) {}
-            } else {
-                Button(SheetWords.okLabel, role: .cancel) {}
-            }
-        } message: {
-            Text(sheet.askMessage)
-        }
+        .asks(sheet.asked, act: sheet.act(on:), closed: sheet.askClosed)
     }
 
     /// What the sheet says of how it records (`ReservationSheetState.HowItRecords`): the mode and the repeat as

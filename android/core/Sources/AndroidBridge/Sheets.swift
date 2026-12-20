@@ -582,14 +582,6 @@ public final class ProgrammeSheetWindow: Sendable {
     }
 }
 
-/// The question before a delete, with 削除する and キャンセル, or a report, with OK, as the reservation's and the
-/// recording's sheets put them up, in the words the sheets say alike (`SheetWords`).
-private func asked(_ key: String, _ title: String, _ message: String, asksBeforeDeleting: Bool) -> Asked {
-    Asked(key: key, title: title, message: message,
-          action: asksBeforeDeleting ? SheetWords.confirmDeleteLabel : "", destructive: asksBeforeDeleting,
-          closing: asksBeforeDeleting ? SheetWords.cancelLabel : SheetWords.okLabel)
-}
-
 /// What a reservation's window keeps of its own: whether the device that holds the row let its lists go while the
 /// sheet was up, which closes the sheet (`closesWithItsDevice` on iOS).
 @MainActor @Observable
@@ -646,7 +638,7 @@ public final class ReservationSheetWindow: Sendable {
     /// 変更を〈機器〉に送る.
     public func sendTheChange() async {
         await MainActor.run {
-            guard sheet.requestLine == nil, !sheet.isAsking, sheet.changed, !sheet.holdsItsButtons else { return }
+            guard sheet.requestLine == nil, sheet.ask == nil, sheet.changed, !sheet.holdsItsButtons else { return }
             sheet.sendTheChange()
         }
     }
@@ -654,7 +646,7 @@ public final class ReservationSheetWindow: Sendable {
     /// 予約を削除: the question first.
     public func delete() async {
         await MainActor.run {
-            guard sheet.requestLine == nil, !sheet.isAsking, !sheet.holdsItsButtons else { return }
+            guard sheet.requestLine == nil, sheet.ask == nil, !sheet.holdsItsButtons else { return }
             sheet.delete()
         }
     }
@@ -662,8 +654,10 @@ public final class ReservationSheetWindow: Sendable {
     /// 削除する, under the question shown with `key`.
     public func confirmDelete(_ key: String) async {
         await MainActor.run {
-            guard sheet.confirming, sheet.requestLine == nil, Self.key(sheet) == key else { return }
-            sheet.confirmDelete()
+            guard let asked = sheet.asked, asked.key == key, asked.subject == .delete, sheet.requestLine == nil else {
+                return
+            }
+            sheet.act(on: .delete)
             sheet.askClosed()
         }
     }
@@ -671,21 +665,16 @@ public final class ReservationSheetWindow: Sendable {
     /// The question or the report shown with `key` closed, whichever button it was.
     public func closeAsked(_ key: String) async {
         await MainActor.run {
-            guard sheet.isAsking, Self.key(sheet) == key else { return }
+            guard let asked = sheet.asked, asked.key == key else { return }
             sheet.askClosed()
         }
-    }
-
-    /// What tells the question or report up from the next.
-    @MainActor
-    static func key(_ sheet: ReservationSheetState) -> String {
-        "\(sheet.confirming)|\(sheet.failure ?? "")|\(sheet.said ?? "")"
     }
 
     @MainActor
     private static func screen(_ sheet: ReservationSheetState, _ model: AppModel, _ letGo: LetGo) -> ReservationSheetScreen {
         let reservation = sheet.reservation
         let how = sheet.howItRecords
+        let asked = sheet.asked
         return ReservationSheetScreen(
             followsLabel: ReservationSheetState.followsLabel, madeByLabel: ReservationSheetState.madeByLabel,
             sizeLabel: ReservationSheetState.sizeLabel,
@@ -714,8 +703,7 @@ public final class ReservationSheetWindow: Sendable {
             asking: sheet.requestLine ?? "", changed: sheet.changed, changeLabel: sheet.changeLabel,
             changeFooter: sheet.changeFooter, buttonsHeld: sheet.holdsItsButtons,
             problem: model.problem(for: reservation.device)?.asABody ?? "",
-            hasAsked: sheet.isAsking,
-            asked: asked(key(sheet), sheet.askTitle, sheet.askMessage, asksBeforeDeleting: sheet.asksBeforeDeleting),
+            hasAsked: asked != nil, asked: Asked(asked),
             done: sheet.done || letGo.happened)
     }
 }
@@ -850,7 +838,7 @@ public final class TitleSheetWindow: Sendable {
     /// この録画を削除: the question first.
     public func delete() async {
         await MainActor.run {
-            guard !sheet.holdsDelete, !sheet.isAsking else { return }
+            guard !sheet.holdsDelete, sheet.ask == nil else { return }
             sheet.delete()
         }
     }
@@ -860,14 +848,9 @@ public final class TitleSheetWindow: Sendable {
     /// under the one before a television in standby is switched on, which switches it on and plays the recording.
     public func act(_ key: String) async {
         await MainActor.run {
-            guard sheet.isAsking, !sheet.requestOut, Self.key(sheet) == key else { return }
-            if sheet.asksBeforeSwitchingOn {
-                sheet.switchOnAndPlay()
-            } else if sheet.confirmingDelete, !sheet.holdsConfirmingDelete {
-                sheet.confirmDelete()
-            } else {
-                return
-            }
+            guard let asked = sheet.asked, asked.key == key, !sheet.requestOut, let action = asked.action,
+                  !action.held else { return }
+            sheet.act(on: asked.subject)
             sheet.askClosed()
         }
     }
@@ -876,31 +859,15 @@ public final class TitleSheetWindow: Sendable {
     /// puts it away and sends nothing.
     public func closeAsked(_ key: String) async {
         await MainActor.run {
-            guard sheet.isAsking, Self.key(sheet) == key else { return }
+            guard let asked = sheet.asked, asked.key == key else { return }
             sheet.askClosed()
         }
-    }
-
-    /// What tells the question or report up from the next.
-    @MainActor
-    static func key(_ sheet: TitleSheetState) -> String {
-        "\(sheet.confirmingDelete)|\(sheet.askingToSwitchOn)|\(sheet.failure ?? "")|\(sheet.told ?? "")"
-    }
-
-    /// The question or report up, in the model's words: the question before a television in standby is switched on
-    /// with 電源を入れる and キャンセル, as the iOS alert puts it up, and the others as the reservation's sheet puts them.
-    @MainActor
-    private static func question(_ sheet: TitleSheetState) -> Asked {
-        guard sheet.asksBeforeSwitchingOn else {
-            return asked(key(sheet), sheet.askTitle, sheet.askMessage, asksBeforeDeleting: sheet.asksBeforeDeleting)
-        }
-        return Asked(key: key(sheet), title: sheet.askTitle, message: sheet.askMessage,
-                     action: TitleSheetState.switchOnLabel, destructive: false, closing: SheetWords.cancelLabel)
     }
 
     @MainActor
     private static func screen(_ sheet: TitleSheetState, _ model: AppModel, _ letGo: LetGo) -> TitleSheetScreen {
         let current = sheet.current
+        let asked = sheet.asked
         return TitleSheetScreen(
             recordedLabel: TitleSheetState.recordedLabel, sizeLabel: TitleSheetState.sizeLabel,
             viewingLabel: TitleSheetState.viewingLabel, playbackHeading: TitleSheetState.playbackHeading,
@@ -920,7 +887,7 @@ public final class TitleSheetWindow: Sendable {
             deleteHeld: sheet.holdsDelete, whyNotDeleted: sheet.whyNotDeleted?.asABody ?? "",
             summary: sheet.detail?.summary ?? "", details: (sheet.detail?.details ?? []).filter { !$0.isEmpty },
             problem: model.problem(for: current.device)?.asABody ?? "",
-            asking: sheet.requestOut, hasAsked: sheet.isAsking, asked: question(sheet),
-            actionHeld: sheet.asksBeforeDeleting && sheet.holdsConfirmingDelete, done: sheet.done || letGo.happened)
+            asking: sheet.requestOut, hasAsked: asked != nil, asked: Asked(asked),
+            actionHeld: asked?.action?.held ?? false, done: sheet.done || letGo.happened)
     }
 }

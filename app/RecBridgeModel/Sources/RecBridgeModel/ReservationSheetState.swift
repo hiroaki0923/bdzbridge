@@ -209,25 +209,52 @@ public final class ReservationSheetState {
 
     // MARK: - the question or the report
 
+    /// What the one question or report is for: what went wrong wins, then what a change made added, then the question
+    /// before a delete.
+    public enum Ask: Equatable, Sendable {
+        case delete
+        case failed(String)
+        case said(String)
+    }
+
+    public var ask: Ask? {
+        if let failure { return .failed(failure) }
+        if let said { return .said(said) }
+        return confirming ? .delete : nil
+    }
+
+    /// The question or the report up, as the screens draw it: 削除する and キャンセル under the question, OK alone
+    /// under a report.
+    public var asked: AppModel.Asked<Ask>? {
+        ask.map { asked in
+            AppModel.Asked(asked, key: key, title: askTitle, message: askMessage,
+                           action: asked == .delete ? (SheetWords.confirmDeleteLabel, true) : nil,
+                           closing: asked == .delete ? SheetWords.cancelLabel : SheetWords.okLabel)
+        }
+    }
+
+    /// What tells the question or report up from the next, for a press that comes back with it.
+    var key: String { "\(confirming)|\(failure ?? "")|\(said ?? "")" }
+
     /// Whether the one question or report is up.
-    public var isAsking: Bool { confirming || failure != nil || said != nil }
+    var isAsking: Bool { confirming || failure != nil || said != nil }
 
     /// Its title: what went wrong, what a change made added under the name of the device that holds the row, or
     /// the question before a delete.
-    public var askTitle: String {
+    var askTitle: String {
         failure != nil ? SheetWords.failureTitle : said != nil ? "\(reservation.device.label)の予約"
             : SheetWords.deleteQuestion(of: reservation)
     }
 
     /// What it says under its title.
-    public var askMessage: String {
+    var askMessage: String {
         if let failure { return failure.asABody }
         if let said { return said.asABody }
         return SheetWords.deleteMessage(of: reservation, fromTheList: false)
     }
 
     /// Whether it is the question before a delete, with 削除する and キャンセル, rather than a report with OK.
-    public var asksBeforeDeleting: Bool { failure == nil && said == nil }
+    var asksBeforeDeleting: Bool { failure == nil && said == nil }
 
     // MARK: - the reader's presses
 
@@ -235,8 +262,13 @@ public final class ReservationSheetState {
     /// 取り消す would stand beside キャンセル in the question, two words for going back on something.
     public func delete() { confirming = true }
 
+    /// 削除する, under the question before a delete: a report has no button that does something.
+    public func act(on asked: Ask) {
+        if asked == .delete { confirmDelete() }
+    }
+
     /// 削除する, under the question.
-    public func confirmDelete() {
+    func confirmDelete() {
         requestLine = line(TVDriver.deletingLine, or: RecorderDriver.deletingLine)
         Task {
             let deleted = await model.cancel(reservation)

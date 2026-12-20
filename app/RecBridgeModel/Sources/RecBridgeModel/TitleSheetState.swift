@@ -204,17 +204,51 @@ public final class TitleSheetState {
 
     // MARK: - the question or the report
 
-    /// Whether the one question or report is up.
-    public var isAsking: Bool { confirmingDelete || askingToSwitchOn || failure != nil || told != nil }
+    /// What the one question or report is for: what went wrong wins, then what a delete had to say, then the
+    /// question before a television in standby is switched on, then the one before a delete.
+    public enum Ask: Equatable, Sendable {
+        case delete
+        case switchOn
+        case failed(String)
+        case told(String)
+    }
 
-    public var askTitle: String {
+    public var ask: Ask? {
+        if let failure { return .failed(failure) }
+        if let told { return .told(told) }
+        if askingToSwitchOn { return .switchOn }
+        return confirmingDelete ? .delete : nil
+    }
+
+    /// The question or the report up, as the screens draw it: 削除する, held while the device works or a run is
+    /// under way, or 電源を入れる, each with キャンセル; OK alone under a report.
+    public var asked: AppModel.Asked<Ask>? {
+        ask.map { asked in
+            let action: (label: String, destructive: Bool)? = switch asked {
+            case .delete: (SheetWords.confirmDeleteLabel, true)
+            case .switchOn: (Self.switchOnLabel, false)
+            case .failed, .told: nil
+            }
+            return AppModel.Asked(asked, key: key, title: askTitle, message: askMessage, action: action,
+                                  held: asked == .delete && holdsConfirmingDelete,
+                                  closing: action == nil ? SheetWords.okLabel : SheetWords.cancelLabel)
+        }
+    }
+
+    /// What tells the question or report up from the next, for a press that comes back with it.
+    var key: String { "\(confirmingDelete)|\(askingToSwitchOn)|\(failure ?? "")|\(told ?? "")" }
+
+    /// Whether the one question or report is up.
+    var isAsking: Bool { confirmingDelete || askingToSwitchOn || failure != nil || told != nil }
+
+    var askTitle: String {
         failure != nil ? SheetWords.failureTitle : told != nil ? "録画"
             : askingToSwitchOn ? Self.switchOnQuestion : SheetWords.deleteRecordingQuestion
     }
 
     /// The report's sentence, or what the delete's question says; the question before switching the television on
     /// says nothing under it.
-    public var askMessage: String {
+    var askMessage: String {
         if let failure { return failure.asABody }
         if let told { return told.asABody }
         if askingToSwitchOn { return "" }
@@ -222,14 +256,14 @@ public final class TitleSheetState {
     }
 
     /// Whether it is the question before a delete, with 削除する and キャンセル, rather than a report with OK.
-    public var asksBeforeDeleting: Bool { failure == nil && told == nil && !askingToSwitchOn }
+    var asksBeforeDeleting: Bool { failure == nil && told == nil && !askingToSwitchOn }
 
     /// Whether it is the question before a television in standby is switched on to play, with 電源を入れる and
     /// キャンセル.
-    public var asksBeforeSwitchingOn: Bool { failure == nil && told == nil && askingToSwitchOn }
+    var asksBeforeSwitchingOn: Bool { failure == nil && told == nil && askingToSwitchOn }
 
     /// 削除する under the question is held while the device works or a run is under way.
-    public var holdsConfirmingDelete: Bool { !model.canAlter(current) }
+    var holdsConfirmingDelete: Bool { !model.canAlter(current) }
 
     // MARK: - the reader's presses
 
@@ -255,7 +289,7 @@ public final class TitleSheetState {
     }
 
     /// 電源を入れる, under the question: the television switched on and the recording played on it.
-    public func switchOnAndPlay() {
+    func switchOnAndPlay() {
         let current = current
         askingToSwitchOn = false
         pausesNext = true
@@ -276,8 +310,18 @@ public final class TitleSheetState {
     /// この録画を削除: the question first.
     public func delete() { confirmingDelete = true }
 
+    /// 削除する under the question before a delete, or 電源を入れる under the one before a television in standby is
+    /// switched on to play: a report has no button that does something.
+    public func act(on asked: Ask) {
+        switch asked {
+        case .delete: confirmDelete()
+        case .switchOn: switchOnAndPlay()
+        case .failed, .told: break
+        }
+    }
+
     /// 削除する, under the question.
-    public func confirmDelete() {
+    func confirmDelete() {
         let title = current
         request {
             let came = await self.model.delete(title)

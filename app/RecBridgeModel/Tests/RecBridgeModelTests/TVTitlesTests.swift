@@ -242,6 +242,9 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertTrue(model.canAlter(recorders))
         let tvSheet = TitleSheetState(title: tv, model: model)
         let recordersSheet = TitleSheetState(title: recorders, model: model)
+        // Each question up, so that what it holds of its 削除する can be read as well.
+        tvSheet.delete()
+        recordersSheet.delete()
 
         await home.door.hold(only: "getContentList")
         let reading = Task { await model.loadTVTitles() }
@@ -250,11 +253,15 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertTrue(model.canAlter(recorders), "held by the television's work")
         XCTAssertTrue(tvSheet.holdsConfirmingDelete, "削除する was not held by the television's work")
         XCTAssertFalse(recordersSheet.holdsConfirmingDelete, "削除する was held by the television's work")
+        XCTAssertEqual(tvSheet.asked?.action?.held, tvSheet.holdsConfirmingDelete)
+        XCTAssertEqual(recordersSheet.asked?.action?.held, recordersSheet.holdsConfirmingDelete)
         await home.door.letGo()
         await reading.value
         XCTAssertTrue(model.canAlter(tv))
         XCTAssertFalse(tvSheet.holdsConfirmingDelete, "削除する was still held once the television's work was over")
         XCTAssertFalse(recordersSheet.holdsConfirmingDelete, "削除する was held once the television's work was over")
+        XCTAssertEqual(tvSheet.asked?.action?.held, tvSheet.holdsConfirmingDelete)
+        XCTAssertEqual(recordersSheet.asked?.action?.held, recordersSheet.holdsConfirmingDelete)
     }
 
     /// What is said before a delete names the devices it takes from, as the recorder alone, the television alone or
@@ -369,6 +376,47 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertEqual(calls.filter { $0.hasPrefix("setPlayContent") }.count, 1)
     }
 
+    /// The question before a television in standby is switched on, as the screens draw it: nothing under its title,
+    /// 電源を入れる, not red and not held by the television's work as 削除する is, and キャンセル; it wins over the
+    /// question before a delete, in the value as in the title. Its yes switches the television on in the order iOS
+    /// takes it, the question closed before the button pressed is run: closing it clears nothing the yes needs.
+    func testTheYesSwitchesItOnWhenTheQuestionHasClosedFirst() async throws {
+        let home = try await atHome()
+        home.bench.letTheLooksGo()
+        let model = home.model
+        let sheet = TitleSheetState(title: try tvRow(model), model: model)
+        await sheet.opened()
+        sheet.play("play")
+        try await until("the play never came back") { !sheet.requestOut }
+        XCTAssertEqual(sheet.ask, .switchOn)
+        let question = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(question.title, "テレビの電源を入れて再生しますか？")
+        XCTAssertEqual(question.message, "")
+        XCTAssertEqual(question.action, .init(label: "電源を入れる", destructive: false, held: false))
+        XCTAssertEqual(question.closing, "キャンセル")
+
+        await home.door.hold(only: "getContentList")
+        let reading = Task { await model.loadTVTitles() }
+        try await until("the read's line never went up") { model.isBusy(for: .tv) }
+        XCTAssertTrue(sheet.holdsConfirmingDelete, "set up wrong: the television's work held nothing")
+        XCTAssertEqual(sheet.asked?.action?.held, false, "電源を入れる was held by the television's work")
+        await home.door.letGo()
+        await reading.value
+
+        sheet.delete()
+        XCTAssertEqual(sheet.ask, .switchOn, "the question before a delete went over the one before switching on")
+        XCTAssertEqual(sheet.asked?.title, sheet.askTitle)
+        XCTAssertEqual(sheet.asked?.action?.label, "電源を入れる")
+
+        sheet.askClosed()
+        sheet.act(on: question.subject)
+        XCTAssertTrue(sheet.requestOut, "the yes was not sent")
+        try await until("the yes never came back") { !sheet.requestOut }
+        XCTAssertNil(sheet.ask, "something was said of a play taken: \(sheet.failure ?? "the question")")
+        expectEqual(await home.television.power, "active")
+        expectEqual(await home.television.recordings.map(\.played), [true, false])
+    }
+
     /// 一時停止 / 再開 sends the television's pause key and its play key by turns, beginning again with the pause
     /// each time the sheet opens, each time 再生 is pressed and once a 停止 is taken; 停止 sends its stop key. Each is
     /// offered only where the television lists its keys.
@@ -408,6 +456,12 @@ final class TVTitlesTests: XCTestCase {
         sheet.play("stop")
         try await until("the stop never came back") { !sheet.requestOut }
         XCTAssertEqual(sheet.failure, RemoteState.notListed)
+        XCTAssertEqual(sheet.ask, .failed(RemoteState.notListed))
+        let report = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(report.title, "エラー")
+        XCTAssertEqual(report.message, RemoteState.notListed.asABody)
+        XCTAssertNil(report.action, "a report was given a button that does something")
+        XCTAssertEqual(report.closing, "OK")
         expectEqual(await television.keys, [])
     }
 
