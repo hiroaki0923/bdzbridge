@@ -144,22 +144,36 @@ final class RecordingsStateTests: XCTestCase {
         XCTAssertEqual(model.swipe(for: now), .delete)
     }
 
-    /// The row picked is read back out of the list, so a question about a row that has gone comes down by itself.
-    /// The recorder's lists going lets go of the pick; the television's going, only of a row no list holds.
+    /// The row picked is read back out of the list, so a question about a row that has gone comes down by itself;
+    /// and the recorder's lists going lets go of the pick, for good, though the recorder chosen next lists a row
+    /// under the same key. What the television's going does to a pick is held with the television's recordings
+    /// (`TVTitlesTests`).
     func testThePickGoesWithItsRowAndWithTheRecordersLists() async throws {
-        let (_, model) = try await withRecordings()
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let model = bench.model(recorders: [Bench.host: NamedRecorder(1), Bench.otherHost: NamedRecorder(2)])
+        await model.start()
+        try await until("the first connect never finished") { model.connected && !isConnecting(model) }
+        await model.loadTitles()
         let title = try aDeletable(model)
         let state = RecordingsState(model: model)
 
         state.delete(title)
-        state.televisionsListsLetGo()
-        XCTAssertEqual(shown(state), "confirm", "the television's lists going took a recorder's row with them")
-        state.recordersListsLetGo()
-        XCTAssertEqual(shown(state), "nothing", "the recorder's lists went and its row stayed picked")
-
-        state.delete(title)
+        XCTAssertEqual(state.asked?.title, "この録画を削除しますか？")
         expectEqual(await model.delete(title), .done(saying: nil))
         XCTAssertEqual(shown(state), "nothing", "a question stayed up about a row the list no longer holds")
+
+        let other = try aDeletable(model)
+        state.delete(other)
+        XCTAssertEqual(state.asked?.key, "confirm-\(other.listKey)")
+        let recorderLetGo = model.timesForgotten
+        await model.adopt(host: Bench.otherHost)
+        XCTAssertEqual(model.timesForgotten, recorderLetGo + 1, "set up wrong: the recorder's lists stayed")
+        XCTAssertEqual(shown(state), "nothing", "the recorder's lists went and its row stayed picked")
+        XCTAssertTrue(model.connected, "the recorder chosen was not connected: \(model.problem(for: .recorder) ?? "")")
+        await model.loadTitles()
+        XCTAssertTrue(model.titles.contains { $0.listKey == other.listKey }, "set up wrong: no row under the same key")
+        XCTAssertEqual(shown(state), "nothing", "a row of the next recorder under the same key was picked")
     }
 
     /// Under the title: how many recordings, programmes or sets of duplicates, by the view that is on, after the

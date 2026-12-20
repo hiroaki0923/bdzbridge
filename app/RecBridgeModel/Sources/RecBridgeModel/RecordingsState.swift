@@ -12,14 +12,33 @@ public final class RecordingsState {
     @ObservationIgnored private let model: AppModel
 
     /// The row swiped, by key rather than by value (`RecordedTitle.listKey`): the recording is read back out of
-    /// the model when the question asks, so a delete can only ever be sent for a row the list still holds.
-    private var removing: String?
+    /// the model when the question asks, so a delete can only ever be sent for a row the list still holds. Read
+    /// through `picked`.
+    private var removing: Picked?
     private var failure: String?
     /// What a delete that went through had to say: that the recording was deleted already.
     private var told: String?
 
     public init(model: AppModel) {
         self.model = model
+    }
+
+    private struct Picked {
+        var listKey: String
+        var device: DeviceSlot
+        /// How many times each device's lists had been let go of as the row was picked.
+        var recordersLetGo: Int
+        var televisionsLetGo: Int
+    }
+
+    /// The key of the row picked for deletion, while it stands (`AppModel.timesLetGo(of:)`): any pick goes with the
+    /// recorder's lists, a television's row among them, and a television's row goes with the television's as well.
+    /// A recorder's row that has left the list stays picked through the television's going, so its question comes
+    /// back if the row is listed again under the same key, as it does where no television goes in between.
+    private var picked: String? {
+        guard let removing, model.timesLetGo(of: .recorder) == removing.recordersLetGo,
+              removing.device != .tv || model.timesLetGo(of: .tv) == removing.televisionsLetGo else { return nil }
+        return removing.listKey
     }
 
     // MARK: - which view
@@ -132,7 +151,7 @@ public final class RecordingsState {
     var ask: Ask? {
         if let failure { return .failed(failure) }
         if let told { return .told(told) }
-        if let key = removing, let title = model.allTitles.first(where: { $0.listKey == key }) {
+        if let key = picked, let title = model.allTitles.first(where: { $0.listKey == key }) {
             return .confirm(title)
         }
         return nil
@@ -198,7 +217,8 @@ public final class RecordingsState {
 
     /// 削除 on a row: asked first -- this is the device's disk and there is no undo.
     public func delete(_ title: RecordedTitle) {
-        removing = title.listKey
+        removing = Picked(listKey: title.listKey, device: title.device,
+                          recordersLetGo: model.timesLetGo(of: .recorder), televisionsLetGo: model.timesLetGo(of: .tv))
     }
 
     /// 保護解除 on a protected row, which has to happen before it can be deleted. Why it could not be done is said in
@@ -211,16 +231,6 @@ public final class RecordingsState {
 
     /// A row's swipe is held while the device that holds the row works or a run is under way.
     public func holds(_ title: RecordedTitle) -> Bool { !model.canAlter(title) }
-
-    /// The recording picked for deletion is the last recorder's when its lists are let go of (`timesForgotten`).
-    public func recordersListsLetGo() {
-        removing = nil
-    }
-
-    /// A television's rows go with its host (`tvTimesForgotten`), and a row of the other device's stays picked.
-    public func televisionsListsLetGo() {
-        if !model.allTitles.contains(where: { $0.listKey == removing }) { removing = nil }
-    }
 }
 
 extension AppModel {

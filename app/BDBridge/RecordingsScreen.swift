@@ -131,11 +131,6 @@ struct RecordingsScreen: View {
             // Another view takes the recording in the column off the list beside it, and the column goes too, unless
             // a request of its own is out. A sheet covers the list and stays.
             .onChange(of: model.recordingsMode) { if inColumn { row.closeUnlessAsking() } }
-            // The recording picked for deletion is the last recorder's when its lists are let go of: see
-            // `timesForgotten`. The sheets close themselves. A television's rows go with its host, and a row of
-            // the other device's stays picked.
-            .onChange(of: model.timesForgotten) { state.recordersListsLetGo() }
-            .onChange(of: model.tvTimesForgotten) { state.televisionsListsLetGo() }
             .asks(state.asked, act: state.act(on:), closed: state.askClosed)
         }
         .welcomesHere($welcoming, model: model)
