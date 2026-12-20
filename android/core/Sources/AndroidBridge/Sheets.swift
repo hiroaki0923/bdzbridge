@@ -304,36 +304,9 @@ private func waking(_ model: AppModel) -> String {
     model.wakingLine ?? ""
 }
 
-/// The programme's own two moments, its start and its end, counted as each passes while its sheet's window is open.
-/// What the sheet offers of a programme is worked out by the time its screen is made -- テレビで見る while it is on the
-/// air, 録画予約 until it is over (`ProgramSheetState.offersWatching`, `offersAReservation`) -- and nothing the model
-/// holds changes as a programme begins or ends: the window's screen reads the count, and so is made again at each.
-@MainActor @Observable
-final class ProgrammeClock {
-    private(set) var passed = 0
-
-    nonisolated init() {}
-
-    /// Counts the start and the end of `program` that are still to come, each as it passes, until the task is
-    /// cancelled. A wake that comes early by the clock the dates are read by sleeps again for what is left.
-    func follow(_ program: GuideProgramRow) async {
-        for moment in [program.start, program.end] where Date() < moment {
-            while Date() < moment {
-                do {
-                    try await Task.sleep(for: .seconds(max(0, moment.timeIntervalSinceNow)))
-                } catch {
-                    return
-                }
-            }
-            passed += 1
-        }
-    }
-}
-
 public final class ProgrammeSheetWindow: Sendable {
     let model: AppModel
     let sheet: ProgramSheetState
-    let clock = ProgrammeClock()
     private let shown: Watched<ProgrammeSheetScreen>
     private let follows = Follows()
 
@@ -341,12 +314,12 @@ public final class ProgrammeSheetWindow: Sendable {
     init(_ sheet: ProgramSheetState, model: AppModel) {
         self.sheet = sheet
         self.model = model
-        let clock = self.clock
-        shown = Watched { ProgrammeSheetWindow.screen(sheet, model, clock) }
+        shown = Watched { ProgrammeSheetWindow.screen(sheet, model) }
         follows.add(Task { await sheet.opened() })
-        // The programme's start and end, which the screen is made again at: one task for the window, made once and
-        // ended as the sheet closes.
-        follows.add(Task { await clock.follow(sheet.program) })
+        // The programme's start and end, which the state follows and the screen is made again at, as what it offers
+        // by the clock is read afresh (`followTheClock`): one task for the window, made once and ended as the sheet
+        // closes.
+        follows.add(Task { await sheet.followTheClock() })
         // `task(id: checkKey)`: each time what the recorder is to be asked changes, the last ask is given up and the
         // recorder asked again.
         follows.add(Task { @MainActor in
@@ -517,10 +490,7 @@ public final class ProgrammeSheetWindow: Sendable {
     static func key(_ asked: ProgramSheetState.Ask) -> String { String(describing: asked) }
 
     @MainActor
-    private static func screen(_ sheet: ProgramSheetState, _ model: AppModel,
-                               _ clock: ProgrammeClock) -> ProgrammeSheetScreen {
-        // Read so that the screen is made again as the programme begins and as it ends.
-        _ = clock.passed
+    private static func screen(_ sheet: ProgramSheetState, _ model: AppModel) -> ProgrammeSheetScreen {
         let program = sheet.program
         let none = HeldReservation(heading: "", quality: "", repeating: "", disk: "", recording: false,
                                    offersChanging: false, changeHeld: false, deleteHeld: false, problem: "")

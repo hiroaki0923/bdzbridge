@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import RecorderKit
 import XCTest
 @testable import RecBridgeModel
@@ -385,12 +386,14 @@ final class ProgramSheetTests: XCTestCase {
         return (television, door, model)
     }
 
-    /// A programme of the cached guide, moved to the air by the real clock: begun `begun` seconds ago, and lasting
-    /// half an hour. Its station is one the demo's television receives.
-    private func onTheAir(_ model: AppModel, begun: TimeInterval = 600) async throws -> GuideProgramRow {
+    /// A programme of the cached guide, moved to the air by the real clock: begun `begun` seconds ago, or to begin in
+    /// as many where it is negative, and lasting `lasting` seconds, half an hour unless a test says otherwise. Its
+    /// station is one the demo's television receives.
+    private func onTheAir(_ model: AppModel, begun: TimeInterval = 600,
+                          lasting: TimeInterval = 1800) async throws -> GuideProgramRow {
         var program = try await aProgramme(model)
         program.start = Date().addingTimeInterval(-begun)
-        program.end = program.start.addingTimeInterval(1800)
+        program.end = program.start.addingTimeInterval(lasting)
         return program
     }
 
@@ -677,5 +680,99 @@ final class ProgramSheetTests: XCTestCase {
                         ProgramSheetState.switchOnLabel],
                        ["テレビで見る", "テレビの電源を入れて切り替えますか？", "電源を入れる"])
         XCTAssertEqual(ProgramSheetState.switchOnLabel, RemoteState.confirmLabel)
+    }
+
+    // MARK: - the programme's start and end
+
+    /// While the sheet follows the clock (`followTheClock`), what it offers by the clock is offered afresh at the
+    /// programme's start and at its end, and a screen that read it is told, as Observation tells a view: before the
+    /// programme begins, 視聴予約する and not テレビで見る; as it begins, テレビで見る in its place; once it is over,
+    /// neither, nor 録画予約. The following ends by itself after the end.
+    func testWhatIsOfferedByTheClockIsOfferedAfreshAsTheProgrammeBeginsAndEnds() async throws {
+        let (_, _, model) = try await atHomeWithTheTelevision()
+        let sheet = ProgramSheetState(program: try await onTheAir(model, begun: -2, lasting: 2), model: model)
+        await sheet.opened()
+        XCTAssertTrue(sheet.offersAViewingReservation, "視聴予約する was not offered before the programme began")
+        XCTAssertFalse(sheet.offersWatching, "テレビで見る was offered before the programme began")
+        XCTAssertFalse(sheet.past)
+
+        let begins = watching { _ = sheet.offersWatching }
+        let following = Following(sheet)
+        defer { following.task.cancel() }
+        try await until("a screen that read テレビで見る was not told as the programme began") { begins.yes }
+        XCTAssertTrue(sheet.offersWatching, "テレビで見る was not offered once the programme had begun")
+        XCTAssertFalse(sheet.offersAViewingReservation, "視聴予約する was offered once the programme had begun")
+        XCTAssertNil(sheet.viewing)
+        XCTAssertFalse(sheet.past)
+
+        let ends = watching { _ = sheet.past }
+        try await until("a screen that read whether the programme is over was not told as it ended") { ends.yes }
+        XCTAssertTrue(sheet.past)
+        XCTAssertFalse(sheet.offersWatching, "テレビで見る was offered once the programme was over")
+        XCTAssertFalse(sheet.offersAViewingReservation, "視聴予約する was offered once the programme was over")
+        XCTAssertFalse(sheet.offersAReservation(on: .recorder) || sheet.offersAReservation(on: .tv),
+                       "録画予約 was offered once the programme was over")
+        try await until("the following did not end by itself after the programme's end") { following.ended }
+    }
+
+    /// A programme that begins after the sheet's state was made and before the clock is followed -- while the sheet
+    /// opened -- is counted as the following begins: a screen drawn before the start is told.
+    func testAStartPassedWhileTheSheetOpenedIsCountedAsTheFollowingBegins() async throws {
+        let (_, _, model) = try await atHomeWithTheTelevision()
+        let program = try await onTheAir(model, begun: -0.3)
+        let sheet = ProgramSheetState(program: program, model: model)
+        let begins = watching { _ = sheet.offersWatching }
+        try await until("the programme did not begin") { program.start <= Date() }
+        XCTAssertFalse(begins.yes, "a screen was told of the start with nothing following the clock")
+
+        let following = Following(sheet)
+        defer { following.task.cancel() }
+        try await until("a screen drawn before the start was not told as the following began") { begins.yes }
+        XCTAssertTrue(sheet.offersWatching)
+    }
+
+    /// The following of the clock ends as soon as the task it is awaited in is cancelled, as the sheet goes, long
+    /// before a moment of its programme, which is an hour ahead: nothing is counted.
+    func testFollowingTheClockEndsAsItsTaskIsCancelled() async throws {
+        let (_, model) = try await connected()
+        let sheet = ProgramSheetState(program: try await onTheAir(model, begun: -3600), model: model)
+        let told = watching { _ = sheet.past }
+        let following = Following(sheet)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(following.ended, "the following ended before the programme began")
+
+        following.task.cancel()
+        try await until("the following went on once its task was cancelled") { following.ended }
+        XCTAssertFalse(told.yes, "a moment of a programme an hour ahead was counted")
+    }
+
+    /// The following of the clock a sheet does (`followTheClock`), in a task of its own, and whether it has ended.
+    @MainActor
+    private final class Following {
+        private(set) var ended = false
+        private(set) var task: Task<Void, Never>!
+
+        init(_ sheet: ProgramSheetState) {
+            task = Task { [weak self] in
+                await sheet.followTheClock()
+                self?.ended = true
+            }
+        }
+    }
+
+    /// Whether what `read` read has been told of a change since: set by Observation, from whichever thread makes
+    /// the change, and read by the test.
+    private final class Told: @unchecked Sendable {
+        private let lock = NSLock()
+        private var told = false
+        var yes: Bool { lock.withLock { told } }
+        func tell() { lock.withLock { told = true } }
+    }
+
+    /// Reads what `read` reads as a view does, and hands back what says whether that was told of a change since.
+    private func watching(_ read: () -> Void) -> Told {
+        let told = Told()
+        withObservationTracking(read, onChange: { told.tell() })
+        return told
     }
 }
