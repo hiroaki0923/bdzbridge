@@ -41,7 +41,7 @@ final class KeptChoicesTests: XCTestCase {
     }
 
     /// A value no screen writes is read as nothing chosen, and left as it was until a choice replaces it. A scale
-    /// past its bounds is read as it was saved, as the screens read it.
+    /// past its bounds is read held to them (`testTheScaleIsHeldToItsBoundsAsItIsRead`).
     func testUnknownValuesAreReadAsNothingChosenAndLeftAsTheyWere() throws {
         let bench = try aBench()
         bench.defaults.set("table", forKey: "guideMode")
@@ -52,7 +52,7 @@ final class KeptChoicesTests: XCTestCase {
         XCTAssertEqual(model.guideMode, .list)
         XCTAssertEqual(model.recordingsMode, .list)
         XCTAssertEqual(model.defaultQuality, "LSR")
-        XCTAssertEqual(model.gridScale, 100)
+        XCTAssertEqual(model.gridScale, 8)
         XCTAssertEqual(bench.defaults.string(forKey: "guideMode"), "table")
         XCTAssertEqual(bench.defaults.string(forKey: "recordingsMode"), "everything")
         XCTAssertEqual(bench.defaults.string(forKey: "defaultQuality"), "知らない画質")
@@ -113,6 +113,30 @@ final class KeptChoicesTests: XCTestCase {
         model.zoomGrid(growing: false)
         XCTAssertEqual(model.gridScale, 3, accuracy: 1e-9)
         XCTAssertEqual(bench.defaults.double(forKey: "gridPointsPerMinute"), 3, accuracy: 1e-9)
+    }
+
+    /// A scale saved past its bounds is read held to them, and left as it was saved until a choice replaces it; a
+    /// value that is not a number is read as nothing, which is held to the smallest, and one written as the text of a
+    /// number, as a bare `1.5` on the command line arrives, as that number.
+    func testTheScaleIsHeldToItsBoundsAsItIsRead() throws {
+        let read = { (saved: Any) throws -> (Double, Any?) in
+            let bench = try self.aBench()
+            bench.defaults.set(saved, forKey: "gridPointsPerMinute")
+            let model = bench.modelWithNoRecorder()
+            return (model.gridScale, bench.defaults.object(forKey: "gridPointsPerMinute"))
+        }
+        let large = try read(100.0)
+        XCTAssertEqual(large.0, 8)
+        XCTAssertEqual(large.1 as? Double, 100, "what was saved was replaced as it was read")
+        let small = try read(0.5)
+        XCTAssertEqual(small.0, 1.5)
+        XCTAssertEqual(small.1 as? Double, 0.5, "what was saved was replaced as it was read")
+        XCTAssertEqual(try read(4.2).0, 4.2)
+        let wide = try read("wide")
+        XCTAssertEqual(wide.0, 1.5)
+        XCTAssertEqual(wide.1 as? String, "wide")
+        XCTAssertEqual(try read("1.5").0, 1.5)
+        XCTAssertEqual(try read("5").0, 5)
     }
 
     /// Only a mode the recorder records in is kept as the default: anything else changes nothing and writes nothing.

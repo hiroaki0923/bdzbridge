@@ -104,7 +104,7 @@ public final class AppModel {
     public var guideMode = GuideMode.list {
         didSet { defaults.set(guideMode.rawValue, forKey: DefaultsKey.guideMode) }
     }
-    /// The grid's scale, in points a minute: kept, and held to its bounds, by `keep(gridScale:)` alone.
+    /// The grid's scale, in points a minute: held to its bounds as it is read, and kept by `keep(gridScale:)` alone.
     public private(set) var gridScale = GuideGridScale.standard
     /// The recordings' view, kept across launches as their order is.
     public var recordingsMode = RecordingsState.Mode.list {
@@ -354,9 +354,10 @@ public final class AppModel {
         }
         guideMode = GuideMode(kept: defaults.string(forKey: DefaultsKey.guideMode))
         recordingsMode = RecordingsState.Mode(kept: defaults.string(forKey: DefaultsKey.recordingsMode))
-        // As the screens have read it: what was written, or the standard where nothing was.
+        // What was written, held to the bounds a choice is held to, or the standard where nothing was. What was saved
+        // is left as it was until a choice replaces it.
         if defaults.object(forKey: DefaultsKey.gridPointsPerMinute) != nil {
-            gridScale = defaults.double(forKey: DefaultsKey.gridPointsPerMinute)
+            gridScale = GuideGridScale.clamped(defaults.double(forKey: DefaultsKey.gridPointsPerMinute))
         }
         defaultQuality = DefaultQuality.current(in: defaults)
         guideOpensAt = defaults.string(forKey: DefaultsKey.guideOpenAt) ?? ""
