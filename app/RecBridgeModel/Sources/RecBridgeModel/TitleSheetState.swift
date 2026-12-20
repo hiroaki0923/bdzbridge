@@ -208,7 +208,8 @@ public final class TitleSheetState {
     public var isAsking: Bool { confirmingDelete || askingToSwitchOn || failure != nil || told != nil }
 
     public var askTitle: String {
-        failure != nil ? "エラー" : told != nil ? "録画" : askingToSwitchOn ? Self.switchOnQuestion : "この録画を削除しますか？"
+        failure != nil ? SheetWords.failureTitle : told != nil ? "録画"
+            : askingToSwitchOn ? Self.switchOnQuestion : SheetWords.deleteRecordingQuestion
     }
 
     /// The report's sentence, or what the delete's question says; the question before switching the television on

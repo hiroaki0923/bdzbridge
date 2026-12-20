@@ -60,11 +60,11 @@ public final class ReservationsState {
 
     public var askTitle: String {
         switch ask {
-        case .failed: "エラー"
+        case .failed: SheetWords.failureTitle
         case .said: "送信待ちの予約"
-        case .confirmPending: "送信待ちの予約を削除しますか？"
-        case .confirm(let reservation) where reservation.kind == .viewing: SheetWords.deleteViewingQuestion
-        case .confirm, nil: "この予約を削除しますか？"
+        case .confirmPending: SheetWords.deletePendingQuestion
+        case .confirm(let reservation): SheetWords.deleteQuestion(of: reservation)
+        case nil: SheetWords.deleteReservationQuestion
         }
     }
 
@@ -72,11 +72,9 @@ public final class ReservationsState {
     public func message(for asked: Ask) -> String {
         switch asked {
         case .confirm(let reservation):
-            "\(Format.dateTime.string(from: reservation.start)) \(reservation.title)\n"
-                + reservation.whatDeletingDoes(fromTheList: true)
+            SheetWords.deleteMessage(of: reservation, fromTheList: true)
         case .confirmPending(let waiting):
-            "\(Format.dateTime.string(from: waiting.request.start)) \(waiting.request.title)\n"
-                + waiting.whatDeletingDoes
+            SheetWords.deleteMessage(of: waiting)
         case .failed(let reason), .said(let reason):
             reason.asABody
         }

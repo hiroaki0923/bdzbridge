@@ -139,9 +139,9 @@ public final class RecordingsState {
 
     public var askTitle: String {
         switch ask {
-        case .failed: "エラー"
+        case .failed: SheetWords.failureTitle
         case .told: "録画"
-        case .confirm, nil: "この録画を削除しますか？"
+        case .confirm, nil: SheetWords.deleteRecordingQuestion
         }
     }
 

@@ -390,10 +390,9 @@ public final class ProgramSheetState {
     /// 削除 throughout, as in the rest of the app, and not 取り消す beside the question's own キャンセル.
     public var askTitle: String {
         switch ask {
-        case .cancel(let reservation) where reservation.kind == .viewing: SheetWords.deleteViewingQuestion
-        case .cancel: "この予約を削除しますか？"
-        case .cancelPending: "送信待ちの予約を削除しますか？"
-        case .failed: "エラー"
+        case .cancel(let reservation): SheetWords.deleteQuestion(of: reservation)
+        case .cancelPending: SheetWords.deletePendingQuestion
+        case .failed: SheetWords.failureTitle
         case .kept(_, let stays): stays ? "送信待ちのままです" : "送信待ちにしました"
         case .said(_, let device): "\(device.label)の予約"
         case .wouldStop: "それでも予約しますか？"
@@ -415,11 +414,9 @@ public final class ProgramSheetState {
                 + "\(Codes.qualityLabel[mode] ?? mode) · \(Codes.repeatLabel[repeating] ?? repeating)" + disk + "\n"
                 + confirming
         case .cancel(let reservation):
-            return "\(Format.dateTime.string(from: reservation.start)) \(reservation.title)\n"
-                + reservation.whatDeletingDoes(fromTheList: false)
+            return SheetWords.deleteMessage(of: reservation, fromTheList: false)
         case .cancelPending(let waiting):
-            return "\(Format.dateTime.string(from: waiting.request.start)) \(waiting.request.title)\n"
-                + waiting.whatDeletingDoes
+            return SheetWords.deleteMessage(of: waiting)
         case .failed(let said), .said(let said, _):
             return said.asABody
         case .kept(let why, _):

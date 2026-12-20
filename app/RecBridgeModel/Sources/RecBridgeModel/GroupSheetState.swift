@@ -65,9 +65,9 @@ public final class GroupSheetState {
     public func askTitle(_ asked: Ask?, chosen: [RecordedTitle]) -> String {
         switch asked {
         case .bulk: "選択した \(Format.count(chosen.count)) 件を削除しますか？"
-        case .failed: "エラー"
+        case .failed: SheetWords.failureTitle
         case .told: "録画"
-        case .one, nil: "この録画を削除しますか？"
+        case .one, nil: SheetWords.deleteRecordingQuestion
         }
     }
 

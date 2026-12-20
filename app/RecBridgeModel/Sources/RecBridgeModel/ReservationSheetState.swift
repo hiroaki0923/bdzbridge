@@ -215,16 +215,15 @@ public final class ReservationSheetState {
     /// Its title: what went wrong, what a change made added under the name of the device that holds the row, or
     /// the question before a delete.
     public var askTitle: String {
-        failure != nil ? "エラー" : said != nil ? "\(reservation.device.label)の予約"
-            : isViewing ? SheetWords.deleteViewingQuestion : "この予約を削除しますか？"
+        failure != nil ? SheetWords.failureTitle : said != nil ? "\(reservation.device.label)の予約"
+            : SheetWords.deleteQuestion(of: reservation)
     }
 
     /// What it says under its title.
     public var askMessage: String {
         if let failure { return failure.asABody }
         if let said { return said.asABody }
-        return "\(Format.dateTime.string(from: reservation.start)) \(reservation.title)\n"
-            + reservation.whatDeletingDoes(fromTheList: false)
+        return SheetWords.deleteMessage(of: reservation, fromTheList: false)
     }
 
     /// Whether it is the question before a delete, with 削除する and キャンセル, rather than a report with OK.

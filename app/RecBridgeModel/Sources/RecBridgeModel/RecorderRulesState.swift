@@ -29,8 +29,9 @@ public final class RecorderRulesState {
     /// A row's swipe: the lists' word (`ListWords.deleteLabel`).
     public static let deleteLabel = ListWords.deleteLabel
 
-    /// The title of the alert that says why a delete, or a registration from the form, was turned down.
-    public static let failureTitle = "エラー"
+    /// The title of the alert that says why a delete, or a registration from the form, was turned down: the sheets'
+    /// word (`SheetWords.failureTitle`).
+    public static let failureTitle = SheetWords.failureTitle
 
     /// Under the conditions.
     public static let footer = "レコーダー本体が番組を自動で探して録画する条件です。アプリを閉じていても動作します。"
