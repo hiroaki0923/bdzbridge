@@ -479,6 +479,12 @@ final class AndroidBridgeTests: XCTestCase {
         let again = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path, version: "0.1 (1)")
         let kept = await again.recordings().read()
         XCTAssertEqual(kept.mode, "groups")
+        XCTAssertEqual(WrittenDefaults.android(files: folder.path).string(forKey: DefaultsKey.recordingsMode), "groups")
+        // A view the model does not have is no choice at all: the one on stays, and so does what was kept.
+        await recordings.chooseMode("everything")
+        let still = await recordings.read()
+        XCTAssertEqual(still.mode, "groups")
+        XCTAssertEqual(WrittenDefaults.android(files: folder.path).string(forKey: DefaultsKey.recordingsMode), "groups")
         await recordings.chooseMode("list")
         _ = await until(recordings.read) { $0.mode == "list" && !$0.rows.isEmpty }
 
@@ -2053,13 +2059,19 @@ extension AndroidBridgeTests {
         XCTAssertEqual(held.hostSet, unusable.hostSet)
         await settings.typeHost("192.0.2.10:64220", seen: shown.hostSet)
 
-        let other = try XCTUnwrap(shown.qualities.first { $0.code != shown.quality })
-        await settings.chooseQuality(other.code)
-        _ = await until(settings.read) { $0.quality == other.code }
-        XCTAssertEqual(DefaultQuality.current(in: app.quality.defaults), other.code, "the mode chosen was not kept")
+        XCTAssertEqual(shown.quality, "LSR", "the mode before any was chosen")
+        await settings.chooseQuality("DR")
+        _ = await until(settings.read) { $0.quality == "DR" }
+        let written = WrittenDefaults.android(files: folder.path)
+        XCTAssertEqual(written.string(forKey: DefaultsKey.defaultQuality), "DR", "the mode was not kept")
         await settings.chooseQuality("not a mode")
         let kept = await settings.read()
-        XCTAssertEqual(kept.quality, other.code)
+        XCTAssertEqual(kept.quality, "DR")
+        XCTAssertEqual(written.string(forKey: DefaultsKey.defaultQuality), "DR", "a mode not offered was kept")
+        let again = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
+                                      version: "0.1 (1)")
+        let next = await again.settings().read()
+        XCTAssertEqual(next.quality, "DR", "the mode kept was not where the next start began")
 
         let disclaimer = settings.disclaimer()
         XCTAssertEqual(disclaimer.title, Disclaimer.title)
@@ -2433,7 +2445,7 @@ extension AndroidBridgeTests {
         XCTAssertEqual(shown.layout.columns.map(\.name), day.columns.map(\.channel.name))
         XCTAssertEqual(shown.layout.columns.flatMap { $0.blocks.map(\.row.id) },
                        day.columns.flatMap { $0.programs.map(\.id) })
-        XCTAssertEqual(app.guideChoices.defaults.string(forKey: DefaultsKey.guideMode), "grid")
+        XCTAssertEqual(WrittenDefaults.android(files: folder.path).string(forKey: DefaultsKey.guideMode), "grid")
 
         let again = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
                                       version: "0.1 (1)")
@@ -2443,7 +2455,11 @@ extension AndroidBridgeTests {
         let back = await until(guide.read) { !$0.grid }
         XCTAssertEqual(back.heading, station.name, "the list is still narrowed")
         XCTAssertFalse(back.programmes.isEmpty)
-        XCTAssertEqual(app.guideChoices.defaults.string(forKey: DefaultsKey.guideMode), "list")
+        XCTAssertEqual(WrittenDefaults.android(files: folder.path).string(forKey: DefaultsKey.guideMode), "list")
+        let later = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
+                                      version: "0.1 (1)")
+        let listed = await later.guide().read()
+        XCTAssertFalse(listed.grid, "the list kept for the next start in place of the grid")
     }
 
     /// Every block where the model's day puts it, in minutes, with the model's accent, mark, words and clock; the
@@ -2497,6 +2513,22 @@ extension AndroidBridgeTests {
         XCTAssertFalse(tomorrow.layout.columns.flatMap(\.blocks).contains { $0.onAir })
     }
 
+    /// A time pinned in the settings before the app starts, as the iOS screenshots pin it, is where the grid opens,
+    /// today and on another day alike: half past five is ninety minutes into a day that starts at four.
+    @MainActor
+    func testThePinnedTimeIsWhereTheGridOpens() async throws {
+        // The one object for the settings' file in the process, which the app made on the folder reads too.
+        WrittenDefaults.android(files: folder.path).set("05:30", forKey: DefaultsKey.guideOpenAt)
+        let app = await demo()
+        let guide = app.guide()
+        await guide.showAs(grid: true)
+        let today = await until(guide.read) { $0.grid && !$0.layout.columns.isEmpty }
+        XCTAssertEqual(today.layout.opening, 90)
+        await guide.chooseDay(1)
+        let tomorrow = await until(guide.read) { $0.day == 1 && !$0.layout.columns.isEmpty }
+        XCTAssertEqual(tomorrow.layout.opening, 90)
+    }
+
     /// The scale starts at the model's standard and is kept under the iOS key: a pinch's held to its bounds, a zoom
     /// button's a step of the model's, and neither past the bounds, where the button no longer does anything.
     @MainActor
@@ -2504,7 +2536,7 @@ extension AndroidBridgeTests {
         let app = await demo()
         let guide = app.guide()
         let first = await until(guide.read) { $0.shows == "programmes" }
-        XCTAssertEqual(first.layout.scale, GuideGridScale.standard)
+        XCTAssertEqual(first.layout.scale, 3)
         XCTAssertEqual(first.layout.smallest, GuideGridScale.smallest)
         XCTAssertEqual(first.layout.largest, GuideGridScale.largest)
         XCTAssertEqual(first.layout.growLabel, GuideGridScale.growLabel)
@@ -2512,30 +2544,30 @@ extension AndroidBridgeTests {
         XCTAssertTrue(first.layout.canGrow && first.layout.canShrink)
 
         await guide.zoom(growing: true)
-        let grown = await until(guide.read) { $0.layout.scale != GuideGridScale.standard }
-        XCTAssertEqual(grown.layout.scale, GuideGridScale.standard * GuideGridScale.step, accuracy: 1e-9)
+        let grown = await until(guide.read) { $0.layout.scale != 3 }
+        XCTAssertEqual(grown.layout.scale, 4.2, accuracy: 1e-9)
         await guide.zoom(growing: false)
-        let back = await until(guide.read) { abs($0.layout.scale - GuideGridScale.standard) < 1e-9 }
+        let back = await until(guide.read) { abs($0.layout.scale - 3) < 1e-9 }
         XCTAssertTrue(back.layout.canGrow)
 
         await guide.keepScale(100)
-        let largest = await until(guide.read) { $0.layout.scale == GuideGridScale.largest }
+        let largest = await until(guide.read) { $0.layout.scale == 8 }
         XCTAssertFalse(largest.layout.canGrow)
         XCTAssertTrue(largest.layout.canShrink)
         await guide.zoom(growing: true)
         let still = await guide.read()
-        XCTAssertEqual(still.layout.scale, GuideGridScale.largest, "not past the bound")
+        XCTAssertEqual(still.layout.scale, 8, "not past the bound")
 
         await guide.keepScale(4.2)
         _ = await until(guide.read) { $0.layout.scale == 4.2 }
-        XCTAssertEqual(app.guideChoices.defaults.double(forKey: DefaultsKey.gridPointsPerMinute), 4.2)
+        XCTAssertEqual(WrittenDefaults.android(files: folder.path).double(forKey: DefaultsKey.gridPointsPerMinute), 4.2)
         let again = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
                                       version: "0.1 (1)")
         let kept = await again.guide().read()
         XCTAssertEqual(kept.layout.scale, 4.2, "kept for the next start")
 
         await guide.keepScale(0)
-        let smallest = await until(guide.read) { $0.layout.scale == GuideGridScale.smallest }
+        let smallest = await until(guide.read) { $0.layout.scale == 1.5 }
         XCTAssertFalse(smallest.layout.canShrink)
         XCTAssertTrue(smallest.layout.canGrow)
     }

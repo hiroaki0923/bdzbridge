@@ -16,8 +16,8 @@ connects to a recorder as the iOS app's tutorial does -- by the search for both 
 address, or to the demo's invented recorder -- and shows the guide as the iOS guide does (a broadcasting type, a
 broadcast day, opening at what is on now, 今 and 番組表を更新, and what an empty guide says), as its list, every station
 or one, or as its grid, time down and the stations across, laid out by the model's rules (`GuideGridDay`,
-`GuideGridScale`, `GuideMark`, `GuideGenre`) and kept as the iOS screens keep the list or the grid and the grid's
-scale; the grid moves either way at once under a finger and flings, and its time axis pinches or is zoomed by its
+`GuideGridScale`, `GuideMark`, `GuideGenre`), the list or the grid and the grid's scale kept by the model as on
+iOS; the grid moves either way at once under a finger and flings, and its time axis pinches or is zoomed by its
 buttons, the time under the fingers or in the middle held still, at the column the reader is at; the reservations and
 the recordings as lists -- the reservations' with its 種類 and 並び順, pulled down to send what waits and read again,
 a row swiped to the left to delete it after its question and a waiting row a device refused swiped to the right to

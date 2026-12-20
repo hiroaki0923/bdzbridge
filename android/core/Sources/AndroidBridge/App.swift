@@ -82,27 +82,17 @@ public final class RecBridgeApp: Sendable {
     /// devices they let in (`Surroundings.clientName`), the screens' and the overnight run's alike (`NightRun`).
     static let clientName = "RecBridge (Android)"
     let model: AppModel
-    /// The setting the settings screen writes itself, as the iOS screen writes it, and what the app's version is
-    /// called, for the settings to say.
-    let quality: ChosenQuality
-    /// Which view of the recordings is on, and the guide's list or grid and the grid's scale, kept as the iOS screens
-    /// keep them.
-    let recordingsMode: ShownMode
-    let guideChoices: GuideChoices
     /// The minute it is, for the grid.
     let clock: MinuteClock
+    /// What the app's version is called, for the settings to say.
     let version: String
     let tiles: Tiles
     let network: NetworkReports
 
-    init(model: AppModel, quality: ChosenQuality, recordingsMode: ShownMode, guideChoices: GuideChoices,
-         clock: MinuteClock, version: String, tiles: Tiles, network: NetworkReports) {
+    init(model: AppModel, clock: MinuteClock, version: String, tiles: Tiles, network: NetworkReports) {
         self.tiles = tiles
         self.network = network
         self.model = model
-        self.quality = quality
-        self.recordingsMode = recordingsMode
-        self.guideChoices = guideChoices
         self.clock = clock
         self.version = version
     }
@@ -136,9 +126,7 @@ public final class RecBridgeApp: Sendable {
                                                 tiles: tiles, network: network)
         if let scanProbeTimeout { surroundings.scanProbeTimeout = scanProbeTimeout }
         let model = AppModel(surroundings: surroundings)
-        return RecBridgeApp(model: model, quality: ChosenQuality(defaults), recordingsMode: ShownMode(defaults),
-                            guideChoices: GuideChoices(defaults), clock: MinuteClock(), version: version, tiles: tiles,
-                            network: network)
+        return RecBridgeApp(model: model, clock: MinuteClock(), version: version, tiles: tiles, network: network)
     }
 
     /// Who draws the demo's station tiles. Told before `start`, which seeds the demo's guide when the demo is on.
@@ -183,12 +171,12 @@ public final class RecBridgeApp: Sendable {
     public func devices() async -> DevicesWindow {
         await MainActor.run { DevicesWindow(model) }
     }
-    public func guide() -> GuideWindow { GuideWindow(model, choices: guideChoices, clock: clock) }
+    public func guide() -> GuideWindow { GuideWindow(model, clock: clock) }
     public func reservations() async -> ReservationsWindow {
         await MainActor.run { ReservationsWindow(model) }
     }
     public func recordings() async -> RecordingsWindow {
-        await MainActor.run { RecordingsWindow(model, mode: recordingsMode) }
+        await MainActor.run { RecordingsWindow(model) }
     }
 
     /// The bulk job, wherever the reader happens to be looking: on the recordings' screen and on a programme's page.
@@ -230,7 +218,7 @@ public final class RecBridgeApp: Sendable {
         await MainActor.run { SearchWindow(model) }
     }
     public func settings() async -> SettingsWindow {
-        await MainActor.run { SettingsWindow(model, quality: quality, version: version) }
+        await MainActor.run { SettingsWindow(model, version: version) }
     }
 
     /// Which stations the guide shows and in what order, opened at the broadcasting type the guide is on: from the

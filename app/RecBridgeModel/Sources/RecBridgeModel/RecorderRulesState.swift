@@ -154,7 +154,7 @@ public final class RecorderRuleSheetState {
 
     public init(model: AppModel) {
         self.model = model
-        draft = RecorderRuleDraft(quality: DefaultQuality.current(in: model.defaults))
+        draft = RecorderRuleDraft(quality: model.defaultQuality)
     }
 
     // MARK: - the sheet's words

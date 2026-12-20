@@ -160,40 +160,6 @@ public struct GridBlock: Sendable {
     public var waiting: Bool
 }
 
-/// How the reader left the guide, kept where the iOS screens keep it, under their keys in the model's settings, which
-/// are touched on the main actor alone: the list or the grid (`DefaultsKey.guideMode`, kept by `GuideScreen`), and the
-/// grid's scale (`DefaultsKey.gridPointsPerMinute`, kept by `GuideGridView`); and here for the screen to be told when
-/// they change.
-@MainActor @Observable
-final class GuideChoices {
-    /// What the iOS screen writes under `DefaultsKey.guideMode`.
-    private static let gridMode = "grid"
-    private static let listMode = "list"
-    @ObservationIgnored let defaults: WrittenDefaults
-    private(set) var grid: Bool
-    private(set) var scale: Double
-
-    init(_ defaults: WrittenDefaults) {
-        self.defaults = defaults
-        grid = defaults.string(forKey: DefaultsKey.guideMode) == Self.gridMode
-        // As `@AppStorage` reads it: what was written, or the standard when nothing was.
-        scale = defaults.object(forKey: DefaultsKey.gridPointsPerMinute) == nil
-            ? GuideGridScale.standard : defaults.double(forKey: DefaultsKey.gridPointsPerMinute)
-    }
-
-    func show(grid: Bool) {
-        defaults.set(grid ? Self.gridMode : Self.listMode, forKey: DefaultsKey.guideMode)
-        self.grid = grid
-    }
-
-    /// Held to the scale's bounds, as the iOS grid holds what it keeps.
-    func keep(_ scale: Double) {
-        let held = GuideGridScale.clamped(scale)
-        defaults.set(held, forKey: DefaultsKey.gridPointsPerMinute)
-        self.scale = held
-    }
-}
-
 /// The minute it is, turning over as each minute does for as long as the app runs: what the grid's line at now and
 /// what is on the air are worked out at. The iOS grid works them out as it is drawn; here the screen is made again as
 /// the minute turns, which is what tells Kotlin -- and only while the grid is shown, as only then is it read.
@@ -216,13 +182,11 @@ final class MinuteClock {
 
 public final class GuideWindow: Sendable {
     let model: AppModel
-    let choices: GuideChoices
     private let shown: Watched<GuideScreen>
 
-    init(_ model: AppModel, choices: GuideChoices, clock: MinuteClock) {
+    init(_ model: AppModel, clock: MinuteClock) {
         self.model = model
-        self.choices = choices
-        shown = Watched { GuideWindow.screen(model, choices, clock) }
+        shown = Watched { GuideWindow.screen(model, clock) }
     }
 
     public func read() async -> GuideScreen { await shown.read() }
@@ -253,22 +217,20 @@ public final class GuideWindow: Sendable {
         await model.goToNow()
     }
 
-    /// The list, or the grid: kept, as the iOS screen keeps it.
+    /// The list, or the grid: kept by the model, as on iOS (`AppModel.guideMode`).
     public func showAs(grid: Bool) async {
-        await MainActor.run { choices.show(grid: grid) }
+        await MainActor.run { model.guideMode = grid ? .grid : .list }
     }
 
     /// The scale a pinch ended at, in points a minute: kept, held to its bounds. Told once the fingers have left the
     /// grid, never as they move.
     public func keepScale(_ scale: Double) async {
-        await MainActor.run { choices.keep(scale) }
+        await MainActor.run { model.keep(gridScale: scale) }
     }
 
     /// A zoom button: the scale kept a step larger (`growing`) or smaller, held to its bounds.
     public func zoom(growing: Bool) async {
-        await MainActor.run {
-            choices.keep(choices.scale * (growing ? GuideGridScale.step : 1 / GuideGridScale.step))
-        }
+        await MainActor.run { model.zoomGrid(growing: growing) }
     }
 
     /// 番組表を更新: every type, from the device the guide comes from. What there is to say of it, or nothing.
@@ -287,8 +249,8 @@ public final class GuideWindow: Sendable {
     }
 
     @MainActor
-    private static func screen(_ model: AppModel, _ choices: GuideChoices, _ clock: MinuteClock) -> GuideScreen {
-        let grid = choices.grid
+    private static func screen(_ model: AppModel, _ clock: MinuteClock) -> GuideScreen {
+        let grid = model.guideMode == .grid
         // The grid shows every station, whatever the list is narrowed to.
         let narrowed = !grid && model.serviceFilter != nil
         let shows = model.guideShows(grid: grid)
@@ -328,13 +290,12 @@ public final class GuideWindow: Sendable {
             programmes: grid ? [] : model.filteredPrograms.map { row($0, model) },
             nowRequests: Int64(model.nowRequests), canRefresh: model.canRefreshGuideByHand, demo: model.demo,
             grid: grid, modeLabel: AppModel.guideModeLabel(grid: grid),
-            layout: layout(emptyGrid ? nil : day, model, choices, clock))
+            layout: layout(emptyGrid ? nil : day, model, clock))
     }
 
     @MainActor
-    private static func layout(_ day: GuideGridDay?, _ model: AppModel, _ choices: GuideChoices,
-                               _ clock: MinuteClock) -> GridDay {
-        let scale = choices.scale
+    private static func layout(_ day: GuideGridDay?, _ model: AppModel, _ clock: MinuteClock) -> GridDay {
+        let scale = model.gridScale
         var layout = GridDay(
             columns: [], key: "", minutes: GuideGridDay.minutes, leadIn: GuideGridDay.leadIn, opening: 0, now: -1,
             hours: (0..<Int(GuideGridDay.minutes / 60)).map { "\(GuideGridDay.hourLabel($0))" },
@@ -345,8 +306,7 @@ public final class GuideWindow: Sendable {
         // Read only for a grid with columns, so that the list is not made again each minute.
         let now = clock.now
         layout.key = day.key
-        layout.opening = day.openingMinute(pinned: choices.defaults.string(forKey: DefaultsKey.guideOpenAt) ?? "",
-                                           now: now)
+        layout.opening = day.openingMinute(pinned: model.guideOpensAt, now: now)
         layout.now = day.nowMinute(at: now) ?? -1
         layout.columns = day.columns.map { column in
             GridColumn(serviceID: Int64(column.channel.serviceID), name: column.channel.name,

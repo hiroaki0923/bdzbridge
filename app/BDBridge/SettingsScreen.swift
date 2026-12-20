@@ -309,8 +309,8 @@ private struct DeviceRow: View {
 /// is reached -- its address, its MAC as typed or kept, the wireless one and このアドレスに接続 --; and the mode a new
 /// reservation starts at. With no address, the fields to type one into.
 struct RecorderSettingsScreen: View {
+    @Environment(AppModel.self) private var model
     @Bindable var recorder: RecorderSettingsState
-    @AppStorage(DefaultsKey.defaultQuality) private var defaultQuality = DefaultQuality.fallback
 
     var body: some View {
         Form {
@@ -368,7 +368,8 @@ struct RecorderSettingsScreen: View {
             }
 
             Section {
-                Picker(SettingsWords.defaultQualityLabel, selection: $defaultQuality) {
+                Picker(SettingsWords.defaultQualityLabel,
+                       selection: Binding(get: { model.defaultQuality }, set: { model.choose(defaultQuality: $0) })) {
                     ForEach(RecorderDriver.recordsIn, id: \.self) { code in
                         Text(SheetWords.qualityLabel(code)).tag(code)
                     }

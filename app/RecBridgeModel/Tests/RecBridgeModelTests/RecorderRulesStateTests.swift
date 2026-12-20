@@ -136,7 +136,7 @@ final class RecorderRulesStateTests: XCTestCase {
     /// レコーダーに登録 until it can; the last keyword row is kept and the rows stop at the recorder's limits.
     func testTheFormStartsAtTheSettingsModeAndHoldsUntilItCanBeSent() async throws {
         let (_, _, model) = try await withConditions()
-        model.defaults.set("XSR", forKey: DefaultsKey.defaultQuality)
+        model.choose(defaultQuality: "XSR")
         let sheet = RecorderRuleSheetState(model: model)
         XCTAssertEqual(sheet.draft.quality, "XSR")
         XCTAssertNil(sheet.chosenDisk)

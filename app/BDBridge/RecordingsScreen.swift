@@ -6,9 +6,6 @@ import SwiftUI
 /// into programmes.
 struct RecordingsScreen: View {
     @Environment(AppModel.self) private var model
-    // A launch argument for this key pins it for the whole run: the argument domain outranks what is
-    // written here, so a pick would appear to do nothing. See app/README.md.
-    @AppStorage(DefaultsKey.recordingsMode) private var mode = "list"
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The recording open, from the list or from the duplicates, made here as its row is tapped and handed to the
     /// sheet or the column (`OpenRow`). A programme's page is a sheet on every width, and so is a recording opened
@@ -23,10 +20,9 @@ struct RecordingsScreen: View {
         _state = State(initialValue: RecordingsState(model: model))
     }
 
-    /// The view that is on, as the model names the three.
-    private var shownMode: RecordingsState.Mode { RecordingsState.Mode(kept: mode) }
-    private var grouped: Bool { shownMode == .groups }
-    private var duplicating: Bool { shownMode == .dups }
+    /// The view that is on, the model's (`AppModel.recordingsMode`).
+    private var grouped: Bool { model.recordingsMode == .groups }
+    private var duplicating: Bool { model.recordingsMode == .dups }
 
     var body: some View {
         NavigationStack {
@@ -48,10 +44,15 @@ struct RecordingsScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
-                        Picker(RecordingsState.viewHeading, selection: $mode) {
-                            Label(RecordingsState.Mode.list.label, systemImage: "list.bullet").tag("list")
-                            Label(RecordingsState.Mode.groups.label, systemImage: "rectangle.stack").tag("groups")
-                            Label(RecordingsState.Mode.dups.label, systemImage: "square.on.square").tag("dups")
+                        Picker(RecordingsState.viewHeading,
+                               selection: Binding(get: { model.recordingsMode },
+                                                  set: { model.recordingsMode = $0 })) {
+                            Label(RecordingsState.Mode.list.label, systemImage: "list.bullet")
+                                .tag(RecordingsState.Mode.list)
+                            Label(RecordingsState.Mode.groups.label, systemImage: "rectangle.stack")
+                                .tag(RecordingsState.Mode.groups)
+                            Label(RecordingsState.Mode.dups.label, systemImage: "square.on.square")
+                                .tag(RecordingsState.Mode.dups)
                         }
                     } label: {
                         Image(systemName: duplicating ? "square.on.square"
@@ -63,7 +64,7 @@ struct RecordingsScreen: View {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 0) {
                         Text(state.heading).font(.subheadline.weight(.semibold))
-                        Text(state.subtitle(in: shownMode)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        Text(state.subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -129,7 +130,7 @@ struct RecordingsScreen: View {
             .sheet(item: $openedGroup) { GroupSheet(group: $0, model: model) }
             // Another view takes the recording in the column off the list beside it, and the column goes too, unless
             // a request of its own is out. A sheet covers the list and stays.
-            .onChange(of: mode) { if inColumn { row.closeUnlessAsking() } }
+            .onChange(of: model.recordingsMode) { if inColumn { row.closeUnlessAsking() } }
             // The recording picked for deletion is the last recorder's when its lists are let go of: see
             // `timesForgotten`. The sheets close themselves. A television's rows go with its host, and a row of
             // the other device's stays picked.
