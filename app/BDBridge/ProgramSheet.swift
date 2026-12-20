@@ -140,12 +140,8 @@ private struct ProgramDetails: View {
             await sheet.opened()
             await sheet.followTheClock()
         }
-        .onChange(of: sheet.device) { sheet.deviceChanged(to: $1) }
+        .onChange(of: sheet.underTheSheet) { sheet.movedUnderTheSheet() }
         .sheet(item: $sheet.editing) { ReservationSheet(reservation: $0, model: model) }
-        .onChange(of: model.timesForgotten) { sheet.recordersListsLetGo() }
-        .onChange(of: model.usbDisk) { sheet.usbDiskChanged() }
-        .onChange(of: model.tvTimesForgotten) { sheet.televisionsListsLetGo() }
-        .onChange(of: model.timesAttached) { sheet.recorderAttached() }
         .asks(sheet.asked, act: sheet.act(on:), close: sheet.close(_:), closed: sheet.askClosed)
     }
 

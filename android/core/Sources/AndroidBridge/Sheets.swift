@@ -361,11 +361,7 @@ public final class ProgrammeSheetWindow: Sendable {
             }
             asking?.cancel()
         })
-        follows.add(onChange(of: { sheet.device }) { sheet.deviceChanged(to: $0) })
-        follows.add(onChange(of: { model.timesForgotten }) { _ in sheet.recordersListsLetGo() })
-        follows.add(onChange(of: { model.usbDisk }) { _ in sheet.usbDiskChanged() })
-        follows.add(onChange(of: { model.tvTimesForgotten }) { _ in sheet.televisionsListsLetGo() })
-        follows.add(onChange(of: { model.timesAttached }) { _ in sheet.recorderAttached() })
+        follows.add(onChange(of: { sheet.underTheSheet }) { _ in sheet.movedUnderTheSheet() })
     }
 
     public func read() async -> ProgrammeSheetScreen { await shown.read() }
