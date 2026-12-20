@@ -269,15 +269,9 @@ public struct TelevisionPart: Sendable {
 
 extension TelevisionPart {
     @MainActor init(_ model: AppModel, _ television: TVSettingsState) {
-        var facts: [Fact] = []
-        if model.tv != nil {
-            if let name = television.productName { facts.append(Fact(label: TVSettingsState.productLabel, value: name)) }
-            if let storage = television.storageLine {
-                facts.append(Fact(label: TVSettingsState.storageLabel, value: storage))
-            }
-        }
         self.init(summary: Summary(television.summary), added: model.tv != nil, standing: television.standing ?? "",
-                  facts: facts, host: model.tv?.host ?? "", offersRegistering: television.offersRegistering,
+                  facts: television.facts.map { Fact(label: $0.label, value: $0.value) }, host: model.tv?.host ?? "",
+                  offersRegistering: television.offersRegistering,
                   offersReconnect: television.offersReconnect, reconnectHeld: television.holdsReconnect,
                   offersTheHelper: television.offersTheHelper, helperShown: television.helperShown,
                   helperRegistered: television.helperRegistered, removeHeld: television.holdsRemoving,

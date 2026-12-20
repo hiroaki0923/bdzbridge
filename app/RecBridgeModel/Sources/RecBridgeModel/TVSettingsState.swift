@@ -74,6 +74,16 @@ public final class TVSettingsState {
         }
     }
 
+    /// What the television says of itself, one line each, in the order the recorder's part gives its own: its model
+    /// and its disk, each once it has said; nothing with no television.
+    public var facts: [RecorderSettingsState.Fact] {
+        guard model.tv != nil else { return [] }
+        var facts: [RecorderSettingsState.Fact] = []
+        if let productName { facts.append(RecorderSettingsState.Fact(label: Self.productLabel, value: productName)) }
+        if let storageLine { facts.append(RecorderSettingsState.Fact(label: Self.storageLabel, value: storageLine)) }
+        return facts
+    }
+
     // MARK: - the link
 
     /// 状態: how the link to the television stands, in the words the recorder's part uses for its own.

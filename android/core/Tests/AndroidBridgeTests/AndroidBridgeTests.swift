@@ -1076,6 +1076,22 @@ extension AndroidBridgeTests {
                         Disclaimer.title, SettingsWords.versionLabel])
     }
 
+    /// When the overnight run last fetched the guide is said after when the guide was fetched, once the run has
+    /// written a time, read from what it wrote as the screen is made.
+    @MainActor
+    func testTheSettingsSayWhenTheOvernightRunLastFetchedTheGuide() async throws {
+        let app = await demo()
+        let settings = await app.settings()
+        let before = await until(settings.read) { $0.guide.contains { $0.label == "最終更新" } }
+        XCTAssertEqual(before.guide.map(\.label), ["地上デジタル", "BS", "CS", "最終更新"])
+
+        WrittenDefaults.android(files: folder.path).set(RecorderTime.format(Date(timeIntervalSince1970: 1_700_000_000)),
+                                                        forKey: DefaultsKey.lastBackgroundRefresh)
+        let after = await app.settings().read()
+        XCTAssertEqual(after.guide.map(\.label), ["地上デジタル", "BS", "CS", "最終更新", "最終自動更新"])
+        XCTAssertEqual(after.guide.last?.value, "11/15(水) 07:13")
+    }
+
     /// What the settings say by what the model holds is the model's too: the recorder's facts, its wireless MAC under
     /// the MAC field, the modes offered, the guide's counts and its last refresh, the footers in the demo and out of it,
     /// and how far a search has got, which the tutorial says in the same words.
