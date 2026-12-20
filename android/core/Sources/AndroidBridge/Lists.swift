@@ -274,7 +274,7 @@ public final class ReservationsWindow: Sendable {
             sections: sections,
             hasAsked: asked != nil, asked: Asked(asked),
             line: line?.says ?? "", lineIsAProblem: line?.isAProblem ?? false,
-            loadKey: "\(model.connected && !model.offline)", logos: shelf.logos)
+            loadKey: "\(model.recordersListsToRead)", logos: shelf.logos)
     }
 
     /// A reservation's row as the model says it (`AppModel.listRow(for:dated:)`), its delete held as the caller says.
@@ -535,7 +535,7 @@ public final class RecordingsWindow: Sendable {
                          locked: $0.protectedSaid ?? "", span: $0.span)
             },
             hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
-            loadKey: "\(model.connected && !model.offline)", tvKey: model.tvTitlesToRead,
+            loadKey: "\(model.recordersListsToRead)", tvKey: model.tvTitlesToRead,
             outdatedKey: "\(model.titlesOutOfStep)", logos: shelf.logos)
     }
 

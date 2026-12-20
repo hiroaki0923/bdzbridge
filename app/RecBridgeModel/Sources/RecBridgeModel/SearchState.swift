@@ -167,7 +167,7 @@ public final class SearchState {
         var connected: Bool
     }
 
-    public var listsWanted: ListsWanted { ListsWanted(scope: scope, connected: model.connected && !model.offline) }
+    public var listsWanted: ListsWanted { ListsWanted(scope: scope, connected: model.recordersListsToRead) }
 
     /// The other two lists are searched where they already are, in memory, so they have to be there. Whichever
     /// screen fetched them first pays for it; this one only asks, and asks again when the app becomes connected, as

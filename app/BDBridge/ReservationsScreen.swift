@@ -86,11 +86,11 @@ struct ReservationsScreen: View {
                     .disabled(state.holdsTheConditions)
                 }
             }
-            // Keyed as the recordings are, on `connected` and on what the load itself checks. A connect reads
-            // this list by itself, but the waking that a check before an operation does reads it only when it
-            // has sent something from the queue, and the screen would go on showing what was read before the
-            // recorder slept. A connect that follows silence, with this tab in front, reads the list twice.
-            .task(id: model.connected && !model.offline) {
+            // A connect reads this list by itself, but the waking that a check before an operation does reads it
+            // only when it has sent something from the queue, and the screen would go on showing what was read
+            // before the recorder slept. A connect that follows silence, with this tab in front, reads the list
+            // twice.
+            .task(id: model.recordersListsToRead) {
                 // The queue is on this device and costs nothing to read, so it is read first: behind the
                 // reservations it would wait out a timeout before appearing.
                 await model.loadPending()

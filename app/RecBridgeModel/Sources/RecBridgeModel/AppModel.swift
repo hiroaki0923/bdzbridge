@@ -414,6 +414,12 @@ public final class AppModel {
     /// than one per screen.
     public var offline: Bool { client == nil || unreachable }
 
+    /// What says when the recorder's lists are to be read again: each time it changes, a connection made or the
+    /// recorder no longer marked silent. Not `connected` alone, which turns true partway through a connect, while the
+    /// recorder is still marked silent from before: a read set going by that finds nothing to ask, and is not tried
+    /// again.
+    public var recordersListsToRead: Bool { connected && !offline }
+
     /// Whether this device is on a different network from the one the last attempt was made on.
     var networkChanged: Bool { recorder.networkChanged }
 

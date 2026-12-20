@@ -337,4 +337,28 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(names.isEmpty)
         XCTAssertEqual(Set(names), [Soap.clientInfo(name: "RecBridge (iPad)")])
     }
+
+    /// The recorder's lists are to be read once a recorder is connected and answering, and not before: not with none
+    /// connected, and not while a connect that follows silence has the recorder described and still marked silent,
+    /// its firmware held at the recorder.
+    func testTheRecordersListsAreToBeReadOnceItIsConnectedAndAnswering() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let recorder = NamedRecorder(1)
+        addTeardownBlock { await recorder.letGo() }
+        await recorder.goQuiet(for: 1)
+        let model = bench.model(recorders: [Bench.host: recorder])
+        await model.start()
+        try await untilGivenUp(model)
+        XCTAssertEqual([model.connected, model.offline, model.recordersListsToRead], [false, true, false])
+
+        await recorder.hold(only: "X_GetFirmwareVersion")
+        let connecting = Task { await model.connect() }
+        try await until("the recorder was never described") { model.connected }
+        XCTAssertEqual([model.connected, model.offline, model.recordersListsToRead], [true, true, false])
+
+        await recorder.letGo()
+        await connecting.value
+        XCTAssertEqual([model.connected, model.offline, model.recordersListsToRead], [true, false, true])
+    }
 }

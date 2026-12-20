@@ -114,10 +114,7 @@ struct RecordingsScreen: View {
                         RecordingsState.filterMenuLabel(hasDestinations: !model.titleDestinations.isEmpty))
                 }
             }
-            // Keyed on `connected`, and on what the load itself checks, as the keyword conditions' screen is.
-            // `connected` turns true partway through a connect, while the recorder is still marked silent
-            // from before, and a load set going by it alone finds nothing to ask and is not tried again.
-            .task(id: model.connected && !model.offline) { await model.loadTitles() }
+            .task(id: model.recordersListsToRead) { await model.loadTitles() }
             // The television's beside them, at each opening and each time it is attached: neither waits on the
             // other, and what becomes of the television is no reason to ask the recorder again.
             .task(id: model.tvTitlesToRead) { await model.loadTVTitles() }

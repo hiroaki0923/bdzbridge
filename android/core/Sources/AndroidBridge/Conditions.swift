@@ -155,7 +155,7 @@ public final class ConditionsWindow: Sendable {
             rows: model.recorderRules.map { ConditionRow(id: $0.id, name: $0.name, details: state.details(of: $0)) },
             footer: RecorderRulesState.footer, addHeld: state.holdsAdding, deleteHeld: state.holdsDeleting,
             hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
-            loadKey: "\(model.connected && !model.offline)")
+            loadKey: "\(model.recordersListsToRead)")
     }
 }
 
