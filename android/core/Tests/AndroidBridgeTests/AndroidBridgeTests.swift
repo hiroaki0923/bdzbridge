@@ -1454,34 +1454,20 @@ extension AndroidBridgeTests {
         return program
     }
 
-    /// A programme of the day the guide shows that is on the air, with ten minutes or more still to go, and that no
-    /// device holds, as the guide's list has it.
-    @MainActor
-    private func aProgrammeOnTheAir(_ guide: GuideWindow) async throws -> GuideRow {
-        func onTheAir(_ row: GuideRow) -> Bool {
-            let now = Int64(Date().timeIntervalSince1970)
-            return row.starts <= now && now + 600 < row.ends && row.mark.isEmpty
-        }
-        let shown = await until(guide.read) { $0.shows == "programmes" && $0.programmes.contains(where: onTheAir) }
-        return try XCTUnwrap(shown.programmes.first(where: onTheAir), "the demo's guide has nothing on the air")
-    }
-
     @MainActor
     private func programmeSheet(_ program: GuideProgramRow, _ app: RecBridgeApp) -> ProgrammeSheetWindow {
         ProgrammeSheetWindow(ProgramSheetState(program: program, model: app.model), model: app.model)
     }
 
-    /// A programme on the air, opened from the guide, offers no テレビで見る with no television, and a press meant for
-    /// it sends nothing. Once the television is added the open sheet offers it, in the model's words, and asks
-    /// nothing as it does. It is not offered for a programme ahead, nor for one that is over, and a press meant for
-    /// it sends nothing there either.
+    /// A programme on the air offers no テレビで見る with no television, and a press meant for it sends nothing. Once
+    /// the television is added the open sheet offers it, in the model's words, and asks nothing as it does. It is not
+    /// offered for a programme ahead, nor for one that is over, and a press meant for it sends nothing there either.
+    /// The programme on the air is one moved by the real clock, as the others are: the demo's guide has none with long
+    /// to go in the minutes before its programmes change.
     @MainActor
     func testWatchingIsOfferedForAProgrammeOnTheAirWithATelevisionAdded() async throws {
         let app = await demo()
-        let guide = app.guide()
-        let row = try await aProgrammeOnTheAir(guide)
-        let opening = await guide.open(row.id)
-        let sheet = try XCTUnwrap(opening)
+        let sheet = programmeSheet(try await aProgramme(app, begun: 600), app)
         defer { Task { await sheet.closed() } }
         let alone = await until(sheet.read) { $0.offer == "recorder" }
         XCTAssertFalse(alone.offersWatching, "offered with no television")
