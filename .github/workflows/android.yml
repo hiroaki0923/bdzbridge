@@ -102,6 +102,22 @@ jobs:
         if: steps.changed.outputs.app == 'true'
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
 
+      # What Gradle downloads is kept between runs. Both steps below fetch their plugins and libraries from Maven
+      # Central and Google's repository, which answer a runner with 429 now and then; with these kept, a run asks
+      # for little or nothing. A change to the build's files starts from the last ones kept.
+      - name: Keep what Gradle downloads
+        if: steps.changed.outputs.app == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: >-
+            gradle-android-app-${{ runner.os }}-${{ hashFiles('android/*.gradle.kts', 'android/app/*.gradle.kts',
+            'android/core/build.gradle', 'android/gradle.properties',
+            'android/gradle/wrapper/gradle-wrapper.properties', 'android/core/Package.resolved') }}
+          restore-keys: gradle-android-app-${{ runner.os }}-
+
       # swift-java's Java support library is not on Maven Central, so it is built from the checkout SwiftPM makes.
       - name: Publish SwiftKitCore to the local Maven repository
         if: steps.changed.outputs.app == 'true'
