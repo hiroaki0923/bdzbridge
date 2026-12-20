@@ -64,8 +64,9 @@ final class ReservationsStateTests: XCTestCase {
         XCTAssertEqual(state.actionLabel(for: asked)?.destructive, true)
         XCTAssertEqual(state.closingLabel(for: asked), "キャンセル")
         let value = try XCTUnwrap(state.asked)
-        XCTAssertEqual(value.title, state.askTitle)
-        XCTAssertEqual(value.message, state.message(for: asked))
+        XCTAssertEqual(value.title, "この予約を削除しますか？")
+        XCTAssertEqual(value.message, "\(Format.dateTime.string(from: row.start)) \(row.title)\n"
+                       + "レコーダーから削除されます。")
         XCTAssertEqual(value.action, .init(label: "削除する", destructive: true, held: false))
         XCTAssertEqual(value.closing, "キャンセル")
         XCTAssertEqual(value.key, "confirm-\(row.listKey)")
@@ -95,6 +96,11 @@ final class ReservationsStateTests: XCTestCase {
         XCTAssertNil(state.actionLabel(for: asked))
         XCTAssertEqual(state.closingLabel(for: asked), "OK")
         XCTAssertTrue(state.message(for: asked).hasSuffix("。"), "the reason is not said as a body")
+        let report = try XCTUnwrap(state.asked)
+        XCTAssertEqual(report.title, "エラー")
+        XCTAssertTrue(report.message.hasSuffix("。"), "the reason is not said as a body")
+        XCTAssertNil(report.action, "a report was given a button that does something")
+        XCTAssertEqual(report.closing, "OK")
         XCTAssertNotNil(model.reservation(listKey: row.listKey), "the reservation turned down went all the same")
 
         // A failure wins over a question put up since: it is the answer to what was just asked.
@@ -146,6 +152,13 @@ final class ReservationsStateTests: XCTestCase {
                        "\(Format.dateTime.string(from: refused.request.start)) \(refused.request.title)\n"
                        + "この端末から削除し、レコーダーには送りません。")
         XCTAssertEqual(state.actionLabel(for: asked)?.destructive, true)
+        let value = try XCTUnwrap(state.asked)
+        XCTAssertEqual(value.title, "送信待ちの予約を削除しますか？")
+        XCTAssertEqual(value.message,
+                       "\(Format.dateTime.string(from: refused.request.start)) \(refused.request.title)\n"
+                       + "この端末から削除し、レコーダーには送りません。")
+        XCTAssertEqual(value.action, .init(label: "削除する", destructive: true, held: false))
+        XCTAssertEqual(value.closing, "キャンセル")
         state.recordersListsLetGo()
         state.televisionsListsLetGo()
         XCTAssertEqual(shown(state), "confirm pending", "a let-go took the reader's own row out of the question")
@@ -179,7 +192,7 @@ final class ReservationsStateTests: XCTestCase {
         XCTAssertEqual(state.closingLabel(for: asked), "OK")
         let report = try XCTUnwrap(state.asked)
         XCTAssertEqual(report.title, "送信待ちの予約")
-        XCTAssertEqual(report.message, state.message(for: asked))
+        XCTAssertEqual(report.message, Said.madeBeforeItsDelete(made.request.title).asABody)
         XCTAssertNil(report.action, "a report was given a button that does something")
         XCTAssertEqual(report.closing, "OK")
 
@@ -218,6 +231,8 @@ final class ReservationsStateTests: XCTestCase {
         try await until("what the sending came to was never said") { self.shown(state) == "said" }
         XCTAssertEqual(state.askTitle, "送信待ちの予約")
         XCTAssertEqual(state.message(for: try XCTUnwrap(state.ask)), Said.notKnownThereUnread.asABody)
+        XCTAssertEqual(state.asked?.title, "送信待ちの予約")
+        XCTAssertEqual(state.asked?.message, Said.notKnownThereUnread.asABody)
         XCTAssertTrue(model.pending.contains { $0.id == row.id }, "a row not sent left the queue")
     }
 
@@ -273,6 +288,7 @@ final class ReservationsStateTests: XCTestCase {
         state.delete(row)
         XCTAssertEqual(shown(state), "confirm")
         XCTAssertTrue(state.message(for: try XCTUnwrap(state.ask)).hasSuffix("テレビから削除されます。"))
+        XCTAssertTrue(try XCTUnwrap(state.asked).message.hasSuffix("テレビから削除されます。"))
         state.recordersListsLetGo()
         XCTAssertEqual(shown(state), "confirm", "the recorder's lists going took a television's row with them")
         state.televisionsListsLetGo()

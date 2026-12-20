@@ -115,7 +115,9 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertTrue(message.hasSuffix(RecorderDriver.confirming(away: false)), message)
         let value = try XCTUnwrap(sheet.asked)
         XCTAssertEqual(value.title, "この番組を録画予約しますか？")
-        XCTAssertEqual(value.message, message)
+        let when = "\(Format.dateTime.string(from: program.start)) \(program.serviceName)\n"
+        XCTAssertTrue(value.message.hasPrefix(when), value.message)
+        XCTAssertTrue(value.message.hasSuffix(RecorderDriver.confirming(away: false)), value.message)
         XCTAssertEqual(value.action, .init(label: "予約する", destructive: false, held: false))
         XCTAssertEqual(value.closing, "キャンセル")
         XCTAssertEqual(value.key, String(describing: asked))
@@ -143,10 +145,18 @@ final class ProgramSheetTests: XCTestCase {
         let sheet = ProgramSheetState(program: program, model: model)
         sheet.reserveOnTheRecorder()
         XCTAssertEqual(sheet.askTitle, RecorderDriver.keepingTitle)
+        XCTAssertEqual(sheet.asked?.title, "この番組を送信待ちにしますか？")
+        XCTAssertEqual(sheet.asked?.action, .init(label: "予約する", destructive: false, held: false))
         try press(sheet, acting: true)
         try await until("the reservation never came back") { !sheet.holdsTheSheet }
         XCTAssertEqual(shown(sheet), "kept")
         XCTAssertEqual(sheet.askTitle, "送信待ちにしました")
+        let kept = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(kept.title, "送信待ちにしました")
+        XCTAssertTrue(kept.message.hasPrefix("\(Format.dateTime.string(from: program.start)) \(program.serviceName)\n"),
+                      kept.message)
+        XCTAssertNil(kept.action, "what says the reservation waits was given a button that does something")
+        XCTAssertEqual(kept.closing, "OK")
         try press(sheet, acting: false)
         XCTAssertTrue(sheet.done)
 
@@ -155,6 +165,49 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(again.waitingHeading(.recorder), "この番組は送信待ちです")
         XCTAssertNil(again.device, "a programme that waits was offered another reservation")
         XCTAssertFalse(again.offersAReservation(on: .recorder))
+    }
+
+    /// もう一度送る on the sheet says what the row came to: one the recorder holds already under the recorder's name,
+    /// with OK alone, and the sheet closes once that is read; one still not sent, away from home, under 送信待ちのまま
+    /// です with OK alone, and the sheet stays open on the row.
+    func testARowSentAgainFromTheSheetSaysWhatItCameTo() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let recorder = NamedRecorder(1)
+        let model = bench.model(recorders: [Bench.host: recorder])
+        await model.start()
+        try await untilConnected(model)
+        let program = try await programmesNotReserved(model, 1)[0]
+        let request = try XCTUnwrap(ReservationRequest(program: program, quality: "DR", repeating: "none"))
+        try await XCTUnwrap(model.store).queue(PendingReservation(request: request, serviceName: program.serviceName,
+                                                                  problem: "断られた理由"))
+        await model.loadPending()
+        try await aClient(of: recorder).create(request)
+        let sheet = ProgramSheetState(program: program, model: model)
+        sheet.sendAgain(try XCTUnwrap(sheet.waiting(on: .recorder), "nothing waited for the recorder"))
+        try await until("the row sent again never came back") { !sheet.holdsTheSheet }
+        XCTAssertEqual(shown(sheet), "said")
+        let said = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(said.title, "レコーダーの予約")
+        XCTAssertEqual(said.message, Said.foundThere.asABody)
+        XCTAssertNil(said.action, "what a sending came to was given a button that does something")
+        XCTAssertEqual(said.closing, "OK")
+        try press(sheet, acting: false)
+        XCTAssertTrue(sheet.done, "what a sending came to was read and the sheet stayed")
+
+        let away = try await offline()
+        let waits = try await aProgramme(away)
+        expectTrue(await reserveOnTheRecorder(away, waits, quality: "DR", repeating: "none"))
+        let waiting = ProgramSheetState(program: waits, model: away)
+        waiting.sendAgain(try XCTUnwrap(waiting.waiting(on: .recorder), "nothing waited for the recorder"))
+        try await until("the row sent again never came back") { !waiting.holdsTheSheet }
+        XCTAssertEqual(shown(waiting), "kept, staying")
+        let kept = try XCTUnwrap(waiting.asked)
+        XCTAssertEqual(kept.title, "送信待ちのままです")
+        XCTAssertNil(kept.action, "what says the row still waits was given a button that does something")
+        XCTAssertEqual(kept.closing, "OK")
+        try press(waiting, acting: false)
+        XCTAssertFalse(waiting.done, "the sheet closed over a row that still waits")
     }
 
     /// A waiting row deleted from the sheet: the question first, then the delete, which puts up no line and holds
@@ -170,6 +223,12 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(sheet.askTitle, "送信待ちの予約を削除しますか？")
         let asked = try XCTUnwrap(sheet.ask)
         XCTAssertEqual(sheet.actionLabel(for: asked)?.destructive, true)
+        let question = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(question.title, "送信待ちの予約を削除しますか？")
+        XCTAssertTrue(question.message.hasPrefix("\(Format.dateTime.string(from: program.start)) \(program.title)\n"),
+                      question.message)
+        XCTAssertEqual(question.action, .init(label: "削除する", destructive: true, held: false))
+        XCTAssertEqual(question.closing, "キャンセル")
         try press(sheet, acting: true)
         XCTAssertNil(sheet.requestLine, "the delete of a waiting row put up a line")
         XCTAssertTrue(sheet.holdsTheSheet, "the sheet was not held while the delete was out")
@@ -202,6 +261,10 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertNotEqual(sheet.checkKey, key, "the next recorder was not asked what the reservation clashes with")
 
         sheet.delete(reservation)
+        let question = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(question.title, "この予約を削除しますか？")
+        XCTAssertEqual(question.action, .init(label: "削除する", destructive: true, held: false))
+        XCTAssertEqual(question.closing, "キャンセル")
         try press(sheet, acting: true)
         XCTAssertEqual(sheet.requestLine, RecorderDriver.deletingLine)
         try await until("the delete never came back") { !sheet.holdsTheSheet }
@@ -262,6 +325,8 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(shown(sheet), "reserve on \(DeviceSlot.tv.label)")
         let asked = try XCTUnwrap(sheet.ask)
         XCTAssertTrue(sheet.message(for: asked).hasSuffix(TVDriver.confirming), sheet.message(for: asked))
+        let value = try XCTUnwrap(sheet.asked)
+        XCTAssertTrue(value.message.hasSuffix(TVDriver.confirming), value.message)
         try press(sheet, acting: true)
         XCTAssertEqual(sheet.requestLine, TVDriver.reservingLine)
         try await until("the television's reservation never came back") { !sheet.holdsTheSheet }
@@ -281,6 +346,37 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(shown(after), "cancel", "the recorder's let-go took the television's reservation's question")
         after.televisionsListsLetGo()
         XCTAssertEqual(shown(after), "nothing", "a reservation of a television let go of stayed picked")
+    }
+
+    /// A reservation the television would make only by stopping another recording asks whether to make it all the
+    /// same, naming the recording it would stop and no button the question does not have, with それでも予約 and
+    /// キャンセル; the yes makes it and closes the sheet.
+    func testAReservationThatWouldStopAnotherIsAskedAboutAndTheYesMakesIt() async throws {
+        let (television, _, model) = try await atHomeWithTheTelevision()
+        let program = try await programmesNotReserved(model, 1)[0]
+        await television.put([
+            DemoTV.Schedule(id: "recording.21", serviceID: 1032, station: "サンプル放送", title: "サンプル寄席",
+                            start: program.start),
+            DemoTV.Schedule(id: "recording.22", serviceID: 1040, station: "サンプル放送2", title: "サンプル音楽館",
+                            start: program.start),
+        ])
+        let sheet = ProgramSheetState(program: program, model: model)
+        sheet.reserveOnTheTelevision()
+        try press(sheet, acting: true)
+        try await until("the television's answer never came back") { !sheet.holdsTheSheet }
+
+        XCTAssertEqual(shown(sheet), "would stop")
+        let value = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(value.title, "それでも予約しますか？")
+        XCTAssertTrue(value.message.hasPrefix("この予約を入れると、次の予約は録画されません: 「サンプル寄席」"), value.message)
+        XCTAssertFalse(value.message.contains("もう一度送る"), "the question named a button it does not have")
+        XCTAssertEqual(value.action, .init(label: "それでも予約", destructive: false, held: false))
+        XCTAssertEqual(value.closing, "キャンセル")
+
+        try press(sheet, acting: true)
+        try await until("the yes never came back") { !sheet.holdsTheSheet }
+        XCTAssertTrue(sheet.done, shown(sheet))
+        XCTAssertNotNil(model.reservations(for: program).first { $0.device == .tv }, "the yes made nothing")
     }
 
     // MARK: - what the sheet says
@@ -639,6 +735,12 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(sheet.actionLabel(for: asked)?.label, "予約する")
         XCTAssertEqual(sheet.actionLabel(for: asked)?.destructive, false)
         XCTAssertEqual(sheet.closingLabel(for: asked), SheetWords.cancelLabel)
+        let value = try XCTUnwrap(sheet.asked)
+        XCTAssertEqual(value.title, "視聴予約しますか？")
+        XCTAssertEqual(value.message, when + "開始時刻になると、テレビがこの番組に切り替わります。"
+                       + "テレビの電源が切れているときは、開始の約 1 分前に電源が入ります。")
+        XCTAssertEqual(value.action, .init(label: "予約する", destructive: false, held: false))
+        XCTAssertEqual(value.closing, "キャンセル")
         try press(sheet, acting: false)
         expectEqual(await sentToReserve(television), before, "the no sent something")
 
@@ -666,6 +768,7 @@ final class ProgramSheetTests: XCTestCase {
 
         again.delete(held)
         XCTAssertEqual(again.askTitle, "この視聴予約を削除しますか？")
+        XCTAssertEqual(again.asked?.title, "この視聴予約を削除しますか？")
         try press(again, acting: true)
         XCTAssertEqual(again.requestLine, TVDriver.deletingLine)
         try await until("the delete never came back") { again.done }

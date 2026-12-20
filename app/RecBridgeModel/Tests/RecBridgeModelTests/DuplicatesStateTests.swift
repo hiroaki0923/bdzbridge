@@ -103,6 +103,7 @@ final class DuplicatesStateTests: XCTestCase {
         XCTAssertEqual(value.title, "重複した 1 件を削除しますか？")
         XCTAssertTrue(value.message.hasPrefix("合計 "), value.message)
         XCTAssertTrue(value.message.contains("チェックの無いものは残ります。"), value.message)
+        XCTAssertTrue(value.message.hasSuffix("。"), value.message)
         XCTAssertEqual(value.action, .init(label: "1 件を削除する", destructive: true, held: false))
         XCTAssertEqual(value.closing, "キャンセル")
         XCTAssertEqual(value.key, "delete-\(going.id)")

@@ -253,15 +253,15 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertTrue(model.canAlter(recorders), "held by the television's work")
         XCTAssertTrue(tvSheet.holdsConfirmingDelete, "削除する was not held by the television's work")
         XCTAssertFalse(recordersSheet.holdsConfirmingDelete, "削除する was held by the television's work")
-        XCTAssertEqual(tvSheet.asked?.action?.held, tvSheet.holdsConfirmingDelete)
-        XCTAssertEqual(recordersSheet.asked?.action?.held, recordersSheet.holdsConfirmingDelete)
+        XCTAssertEqual(tvSheet.asked?.action?.held, true, "削除する was not held by the television's work")
+        XCTAssertEqual(recordersSheet.asked?.action?.held, false, "削除する was held by the television's work")
         await home.door.letGo()
         await reading.value
         XCTAssertTrue(model.canAlter(tv))
         XCTAssertFalse(tvSheet.holdsConfirmingDelete, "削除する was still held once the television's work was over")
         XCTAssertFalse(recordersSheet.holdsConfirmingDelete, "削除する was held once the television's work was over")
-        XCTAssertEqual(tvSheet.asked?.action?.held, tvSheet.holdsConfirmingDelete)
-        XCTAssertEqual(recordersSheet.asked?.action?.held, recordersSheet.holdsConfirmingDelete)
+        XCTAssertEqual(tvSheet.asked?.action?.held, false, "削除する was still held once the television's work was over")
+        XCTAssertEqual(recordersSheet.asked?.action?.held, false, "削除する was held once the television's work was over")
     }
 
     /// What is said before a delete names the devices it takes from, as the recorder alone, the television alone or
@@ -405,7 +405,7 @@ final class TVTitlesTests: XCTestCase {
 
         sheet.delete()
         XCTAssertEqual(sheet.ask, .switchOn, "the question before a delete went over the one before switching on")
-        XCTAssertEqual(sheet.asked?.title, sheet.askTitle)
+        XCTAssertEqual(sheet.asked?.title, "テレビの電源を入れて再生しますか？")
         XCTAssertEqual(sheet.asked?.action?.label, "電源を入れる")
 
         sheet.askClosed()

@@ -136,14 +136,16 @@ final class TVReservationTests: XCTestCase {
         XCTAssertTrue(own.isViewing)
         XCTAssertEqual(own.title, "視聴予約")
         XCTAssertEqual(own.deleteLabel, "視聴予約を削除")
-        XCTAssertEqual(own.askTitle, "この視聴予約を削除しますか？")
         XCTAssertEqual(own.televisionsRepeats, [])
         XCTAssertFalse(own.changed)
         XCTAssertNil(own.qualityLabel)
         XCTAssertNil(own.howItRecords, "something of how it records was said of a viewing reservation")
+        own.delete()
+        XCTAssertEqual(own.asked?.title, "この視聴予約を削除しますか？")
         let list = ReservationsState(model: model)
         list.delete(viewing)
         XCTAssertEqual(list.askTitle, "この視聴予約を削除しますか？")
+        XCTAssertEqual(list.asked?.title, "この視聴予約を削除しますか？")
         XCTAssertEqual(ReservationSheetState(reservation: recording, model: model).title, "予約")
     }
 

@@ -111,8 +111,12 @@ final class GroupSheetTests: XCTestCase {
         let many = Array(repeating: chosen[0], count: 1234)
         XCTAssertEqual(sheet.askTitle(asked, chosen: many), "選択した \(asATextShowsIt(1234)) 件を削除しますか？")
         XCTAssertEqual(sheet.actionLabel(for: asked, chosen: many)?.label, "\(asATextShowsIt(1234)) 件を削除する")
+        let thousands = try XCTUnwrap(sheet.asked(among: sheet.members, chosen: many))
+        XCTAssertEqual(thousands.title, "選択した \(asATextShowsIt(1234)) 件を削除しますか？")
+        XCTAssertEqual(thousands.action?.label, "\(asATextShowsIt(1234)) 件を削除する")
         if let separator = Locale.current.groupingSeparator, !separator.isEmpty, asATextShowsIt(1234) != "1234" {
             XCTAssertEqual(sheet.askTitle(asked, chosen: many), "選択した 1\(separator)234 件を削除しますか？")
+            XCTAssertEqual(thousands.title, "選択した 1\(separator)234 件を削除しますか？")
         }
         XCTAssertEqual(sheet.actionLabel(for: asked, chosen: chosen)?.destructive, true)
         XCTAssertEqual(sheet.closingLabel(for: asked), "キャンセル")
@@ -121,7 +125,8 @@ final class GroupSheetTests: XCTestCase {
         XCTAssertFalse(sheet.holdsTheAction(for: asked, chosen: chosen))
         let value = try XCTUnwrap(sheet.asked(among: sheet.members, chosen: chosen))
         XCTAssertEqual(value.title, "選択した \(asATextShowsIt(chosen.count)) 件を削除しますか？")
-        XCTAssertEqual(value.message, sheet.message(for: asked, chosen: chosen))
+        XCTAssertTrue(value.message.hasPrefix("合計 "), value.message)
+        XCTAssertTrue(value.message.contains("保護された録画と録画中のものは削除されません。"), value.message)
         XCTAssertEqual(value.action, .init(label: "\(asATextShowsIt(chosen.count)) 件を削除する", destructive: true,
                                            held: false))
         XCTAssertEqual(value.closing, "キャンセル")
@@ -197,6 +202,11 @@ final class GroupSheetTests: XCTestCase {
         XCTAssertEqual(sheet.message(for: asked, chosen: []), AppModel.deleteMessage(title))
         XCTAssertEqual(sheet.actionLabel(for: asked, chosen: [])?.label, "削除する")
         XCTAssertEqual(sheet.closingLabel(for: asked), "キャンセル")
+        let question = try XCTUnwrap(sheet.asked(among: members, chosen: []))
+        XCTAssertEqual(question.title, "この録画を削除しますか？")
+        XCTAssertEqual(question.message, AppModel.deleteMessage(title))
+        XCTAssertEqual(question.action, .init(label: "削除する", destructive: true, held: false))
+        XCTAssertEqual(question.closing, "キャンセル")
         try press(sheet, acting: true)
         XCTAssertTrue(sheet.requestOut, "the sheet was not held while its delete was out")
         try await until("the delete never came back") { !sheet.requestOut }
@@ -204,7 +214,7 @@ final class GroupSheetTests: XCTestCase {
         XCTAssertEqual(sheet.askTitle(sheet.ask(among: members), chosen: []), "エラー")
         let report = try XCTUnwrap(sheet.asked(among: members, chosen: []))
         XCTAssertEqual(report.title, "エラー")
-        XCTAssertEqual(report.message, sheet.message(for: report.subject, chosen: []))
+        XCTAssertEqual(report.message, "レコーダーがこの要求を受け付けませんでした (402: X_DeleteTitle)。")
         XCTAssertNil(report.action, "a report was given a button that does something")
         XCTAssertEqual(report.closing, "OK")
         sheet.toggleSelecting()
