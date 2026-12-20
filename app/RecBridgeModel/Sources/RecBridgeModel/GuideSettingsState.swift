@@ -9,9 +9,12 @@ import RecorderKit
 @Observable
 public final class GuideSettingsState {
     @ObservationIgnored private let model: AppModel
+    /// 番組表を更新 in the settings, and what a refresh that failed had to say there.
+    public let refresh: GuideRefreshPress
 
     public init(model: AppModel) {
         self.model = model
+        refresh = GuideRefreshPress(model: model)
     }
 
     /// The two sources, the recorder's first, where a helper stands beside a recorder that gives a guide; none

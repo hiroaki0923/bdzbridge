@@ -11,8 +11,6 @@ struct GuideScreen: View {
     @State private var row = OpenRow<ProgramSheetState>()
     @State private var welcoming = false
     @State private var arranging = false
-    /// What the last press of 番組表を更新 had to say (`AppModel.refreshGuideByHand`), until it is dismissed.
-    @State private var failure: String?
 
     /// When to ask, after being taken home. The first is as soon as the main actor comes back round, the
     /// rest are there in case the platform's own scroll lands after it.
@@ -127,12 +125,12 @@ struct GuideScreen: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        Task { failure = await model.refreshGuideByHandFromSource() }
+                        Task { await guide.refresh.press() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
                     .accessibilityLabel(AppModel.refreshGuideLabel)
-                    .disabled(!model.canRefreshGuideByHand)
+                    .disabled(guide.refresh.held)
                 }
             }
             .sheet(item: row.sheetShown(inColumn: inColumn)) { ProgramSheet(sheet: $0) }
@@ -140,12 +138,7 @@ struct GuideScreen: View {
             .onChange(of: model.broadcasting) { closeOffTheGuide() }
             .sheet(isPresented: $arranging) { ChannelsSheet(broadcasting: model.broadcasting) }
             // Said here, where it was asked for: the line of what went wrong is not shown over a guide.
-            .alert(AppModel.refreshFailedTitle,
-                   isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-                Button(SheetWords.okLabel, role: .cancel) {}
-            } message: {
-                Text(failure?.asABody ?? "")
-            }
+            .asks(guide.refresh.asked, closed: guide.refresh.failureClosed)
         }
         .welcomesHere($welcoming, model: model)
     }

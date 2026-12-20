@@ -788,6 +788,8 @@ data class Guide(
     val station: Long, val days: List<String>, val day: Int, val canGoBack: Boolean, val canGoForward: Boolean,
     val programmes: List<Programme>, val nowRequests: Long, val canRefresh: Boolean, val demo: Boolean,
     val grid: Boolean, val modeLabel: String, val layout: GridDay,
+    /** The report of a refresh that failed, while it is up, as the sheets' are (`AskDialog`). */
+    val asked: Asked?,
 )
 
 /**
@@ -1046,6 +1048,7 @@ private fun Guide(it: jp.hiroaki.bdbridge.bridge.GuideScreen) = it.getSaid(arena
         it.days.toList(), it.day.toInt(), it.isCanGoBack, it.isCanGoForward,
         it.getProgrammes(arena).map { row -> Programme(row) },
         it.nowRequests, it.isCanRefresh, it.isDemo, it.isGrid, it.modeLabel, GridDay(it.getLayout(arena)),
+        asked(it.isHasAsked, it.getAsked(arena)),
     )
 }
 
@@ -1378,8 +1381,7 @@ private fun ConditionsWords(it: jp.hiroaki.bdbridge.bridge.ConditionsWordsText) 
 /**
  * The settings' words that never change, as the model words them (`SettingsWordsText`): the headings of the devices
  * and of the guide, the recorder's part's with its page's headings, the rest of the screen's with the devices found,
- * 番組表を更新's with the title of what it had to say, and ご利用上の注意. Kept from the model's start
- * (`RecBridge.settingsWords`).
+ * 番組表を更新, and ご利用上の注意. Kept from the model's start (`RecBridge.settingsWords`).
  */
 data class SettingsWords(
     val title: String, val devicesHeading: String, val guideHeading: String, val recorderHeading: String,
@@ -1391,7 +1393,7 @@ data class SettingsWords(
     val causesHeading: String, val foundTelevisionsHeading: String, val inUseLabel: String,
     val registerFoundLabel: String, val connectFoundLabel: String,
     val channelsLabel: String, val guideSourceLabel: String,
-    val refreshGuideLabel: String, val refreshFailedTitle: String, val enterDemoLabel: String,
+    val refreshGuideLabel: String, val enterDemoLabel: String,
     val leaveDemoLabel: String, val appHeading: String, val disclaimerLabel: String, val versionLabel: String,
 )
 
@@ -1402,7 +1404,7 @@ private fun SettingsWords(it: jp.hiroaki.bdbridge.bridge.SettingsWordsText) = Se
     it.searchLabel, it.foundRecordersHeading, it.causesHeading, it.foundTelevisionsHeading, it.inUseLabel,
     it.registerFoundLabel, it.connectFoundLabel,
     it.channelsLabel, it.guideSourceLabel, it.refreshGuideLabel,
-    it.refreshFailedTitle, it.enterDemoLabel, it.leaveDemoLabel, it.appHeading, it.disclaimerLabel, it.versionLabel,
+    it.enterDemoLabel, it.leaveDemoLabel, it.appHeading, it.disclaimerLabel, it.versionLabel,
 )
 
 /**
@@ -1431,6 +1433,8 @@ data class Settings(
     val televisionsFooter: String,
     val canChoose: Boolean, val guideSources: List<Labelled>, val guideSource: String, val guideSourceAlone: String,
     val helperProblem: String, val guideSourceFooter: String, val guide: List<Fact>, val refreshHeld: Boolean,
+    /** The report of a refresh that failed, while it is up, as the sheets' are (`AskDialog`). */
+    val asked: Asked?,
     val demo: Boolean, val demoFooter: String,
     val version: String, val tutorialRow: String, val busy: String, val problem: String, val phoneProblem: String,
 )
@@ -1518,6 +1522,7 @@ private fun Settings(it: jp.hiroaki.bdbridge.bridge.SettingsScreen) = Settings(
     televisions(it.getTelevisions(arena)), it.televisionsFooter, it.isCanChoose, labelled(it.getGuideSources(arena)),
     it.guideSource,
     it.guideSourceAlone, it.helperProblem, it.guideSourceFooter, facts(it.getGuide(arena)), it.isRefreshHeld,
+    asked(it.isHasAsked, it.getAsked(arena)),
     it.isDemo, it.demoFooter, it.version, it.tutorialRow, it.busy, it.problem, it.phoneProblem,
 )
 

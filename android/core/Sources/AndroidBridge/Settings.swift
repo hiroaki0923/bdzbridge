@@ -72,6 +72,9 @@ public struct SettingsScreen: Sendable {
     /// is not said until a run has fetched one (`GuideSettingsState.facts`).
     public var guide: [Fact]
     public var refreshHeld: Bool
+    /// The report of a refresh that failed, while it is up (`hasAsked`), in its words and its OK's.
+    public var hasAsked: Bool
+    public var asked: Asked
     /// Whether the demo is on, and what is said under its button.
     public var demo: Bool
     public var demoFooter: String
@@ -108,12 +111,12 @@ extension Summary {
 }
 
 /// The settings' labels and sentences that never change, as the model words them -- the recorder's part's
-/// (`RecorderSettingsState`), the rest of the screen's (`SettingsWords`), 番組表を更新's with the title of what it had
-/// to say (`AppModel.refreshGuideLabel`, `refreshFailedTitle`), and ご利用上の注意 (`Disclaimer.title`) -- for Kotlin
-/// to keep from the model's start. The television's own words, its part's, its sheets' and its capabilities page's,
-/// are kept the same way (`TelevisionWordsText`). The tutorial says the search's button, the recorders and the
-/// televisions it found, the address field's label and placeholder, このアドレスに接続 and サンプルデータで試す in the
-/// same words, and the guide's tab the title of what 番組表を更新 had to say.
+/// (`RecorderSettingsState`), the rest of the screen's (`SettingsWords`), 番組表を更新 (`AppModel.refreshGuideLabel`),
+/// and ご利用上の注意 (`Disclaimer.title`) -- for Kotlin to keep from the model's start. The television's own words,
+/// its part's, its sheets' and its capabilities page's, are kept the same way (`TelevisionWordsText`). The tutorial
+/// says the search's button, the recorders and the televisions it found, the address field's label and placeholder,
+/// このアドレスに接続 and サンプルデータで試す in the same words, and the guide's tab 番組表を更新. What a refresh
+/// that failed had to say comes in its own words with the read of the screen it was pressed on (`Asked`).
 public struct SettingsWordsText: Sendable {
     public var title: String
     /// The headings over the devices' rows and the search, and over the guide.
@@ -150,7 +153,6 @@ public struct SettingsWordsText: Sendable {
     public var channelsLabel: String
     public var guideSourceLabel: String
     public var refreshGuideLabel: String
-    public var refreshFailedTitle: String
     public var enterDemoLabel: String
     public var leaveDemoLabel: String
     public var appHeading: String
@@ -174,7 +176,7 @@ public struct SettingsWordsText: Sendable {
         foundTelevisionsHeading: SettingsWords.foundTelevisionsHeading, inUseLabel: SettingsWords.inUseLabel,
         registerFoundLabel: SettingsWords.registerFoundLabel, connectFoundLabel: SettingsWords.connectFoundLabel,
         channelsLabel: SettingsWords.channelsLabel, guideSourceLabel: SettingsWords.guideSourceLabel,
-        refreshGuideLabel: AppModel.refreshGuideLabel, refreshFailedTitle: AppModel.refreshFailedTitle,
+        refreshGuideLabel: AppModel.refreshGuideLabel,
         enterDemoLabel: SettingsWords.enterDemoLabel, leaveDemoLabel: SettingsWords.leaveDemoLabel,
         appHeading: SettingsWords.appHeading, disclaimerLabel: Disclaimer.title,
         versionLabel: SettingsWords.versionLabel)
@@ -334,12 +336,15 @@ public final class SettingsWindow: Sendable {
         await MainActor.run { if !model.holdsTheSearchButton { model.scanForDevices() } }
     }
 
-    /// 番組表を更新: what it had to say, for the question that says it, or nothing.
-    public func refreshGuide() async -> String {
-        let refreshing = await MainActor.run {
-            pressed(model.canRefreshGuideByHand) { await self.model.refreshGuideByHandFromSource() }
-        }
-        return (await refreshing?.value ?? nil)?.asABody ?? ""
+    /// 番組表を更新, once it is over: what a refresh that failed had to say is the screen's report
+    /// (`SettingsScreen.asked`).
+    public func refreshGuide() async {
+        await MainActor.run { pressed(!guide.refresh.held) { await self.guide.refresh.press() } }?.value
+    }
+
+    /// The report of a refresh that failed has been closed.
+    public func refreshFailureClosed() async {
+        await MainActor.run { guide.refresh.failureClosed() }
     }
 
     /// サンプルデータで試す, and サンプルデータを終了する.
@@ -390,7 +395,8 @@ public final class SettingsWindow: Sendable {
             // The overnight run's time is read each time the screen is made, as the iOS screen reads it: the run tells
             // nothing of it, and a screen open as it ends says it the next time something else moves.
             guide: guide.facts.map { Fact(label: $0.label, value: $0.value) },
-            refreshHeld: !model.canRefreshGuideByHand, demo: model.demo,
+            refreshHeld: guide.refresh.held,
+            hasAsked: guide.refresh.asked != nil, asked: Asked(guide.refresh.asked), demo: model.demo,
             demoFooter: SettingsWords.demoFooter(inDemo: model.demo), version: version,
             tutorialRow: Tutorial.reviewRow,
             busy: model.busy ?? "", problem: recorder.problem ?? "",
@@ -431,9 +437,8 @@ public struct DisclaimerText: Sendable {
 }
 
 /// Begins `work` now, on the main actor and up to its first wait, if `may` lets it: a press checked and begun in one
-/// turn, so that a second press checks what the first has held by then -- a connect under way, a host changed. The
-/// task's value is what the work came to.
+/// turn, so that a second press checks what the first has held by then -- a connect under way, a host changed.
 @MainActor
-func pressed<Done: Sendable>(_ may: Bool, _ work: @escaping @MainActor () async -> Done) -> Task<Done, Never>? {
+func pressed(_ may: Bool, _ work: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
     may ? Task.immediate { await work() } : nil
 }

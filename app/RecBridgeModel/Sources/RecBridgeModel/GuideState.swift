@@ -10,9 +10,12 @@ import RecorderKit
 @Observable
 public final class GuideState {
     @ObservationIgnored private let model: AppModel
+    /// 番組表を更新 on the guide's tab, and what a refresh that failed had to say there.
+    public let refresh: GuideRefreshPress
 
     public init(model: AppModel) {
         self.model = model
+        refresh = GuideRefreshPress(model: model)
     }
 
     /// The station picker's choice of every station.

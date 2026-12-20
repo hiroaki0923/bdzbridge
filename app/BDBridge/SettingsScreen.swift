@@ -18,8 +18,6 @@ struct SettingsScreen: View {
     /// The television's sheet for a television the search found, tapped (`FoundTelevisionsSection`); this screen puts
     /// it up. The television's page puts up its own, for its own buttons.
     @State private var tvSheet: TVSheetRequest?
-    /// What the last press of 番組表を更新 had to say (`AppModel.refreshGuideByHand`), until it is dismissed.
-    @State private var guideFailure: String?
 
     init(model: AppModel) {
         _recorder = State(initialValue: RecorderSettingsState(model: model))
@@ -114,12 +112,7 @@ struct SettingsScreen: View {
             .sheet(item: $tvSheet) {
                 TVRegisterSheet(model: model, host: $0.host, connectAtOnce: $0.connectAtOnce, again: $0.again)
             }
-            .alert(AppModel.refreshFailedTitle,
-                   isPresented: Binding(get: { guideFailure != nil }, set: { if !$0 { guideFailure = nil } })) {
-                Button(SheetWords.okLabel, role: .cancel) {}
-            } message: {
-                Text(guideFailure?.asABody ?? "")
-            }
+            .asks(guide.refresh.asked, closed: guide.refresh.failureClosed)
         }
     }
 
@@ -192,9 +185,9 @@ struct SettingsScreen: View {
                 LabeledContent(fact.label, value: fact.value)
             }
             Button(AppModel.refreshGuideLabel) {
-                Task { guideFailure = await model.refreshGuideByHandFromSource() }
+                Task { await guide.refresh.press() }
             }
-            .disabled(!model.canRefreshGuideByHand)
+            .disabled(guide.refresh.held)
         } header: {
             Text(SettingsWords.guideHeading)
         } footer: {

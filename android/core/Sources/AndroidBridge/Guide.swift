@@ -62,13 +62,16 @@ public struct GuideScreen: Sendable {
     /// Counts the asks to go back to what is on now (`AppModel.goToNow`), which the list and the grid answer by
     /// scrolling there.
     public var nowRequests: Int64
-    /// Whether 番組表を更新 is live (`AppModel.canRefreshGuideByHand`).
+    /// Whether 番組表を更新 is live (`GuideRefreshPress.held`).
     public var canRefresh: Bool
     public var demo: Bool
     /// Whether the guide is shown as the grid, and what the button that switches says (`GuideState.switchLabel`).
     public var grid: Bool
     public var modeLabel: String
     public var layout: GridDay
+    /// The report of a refresh that failed, while it is up (`hasAsked`), in its words and its OK's.
+    public var hasAsked: Bool
+    public var asked: Asked
 }
 
 public struct Station: Sendable {
@@ -233,14 +236,16 @@ public final class GuideWindow: Sendable {
         await MainActor.run { model.zoomGrid(growing: growing) }
     }
 
-    /// 番組表を更新: every type, from the device the guide comes from. What there is to say of it, or nothing. Nothing
-    /// while the model holds the button back, as the iOS button is then, checked and begun in one turn (`pressed`):
-    /// what Compose shows comes a turn after the model.
-    public func refreshByHand() async -> String {
-        let refreshing = await MainActor.run {
-            pressed(model.canRefreshGuideByHand) { await self.model.refreshGuideByHandFromSource() }
-        }
-        return (await refreshing?.value ?? nil)?.asABody ?? ""
+    /// 番組表を更新: every type, from the device the guide comes from, once it is over; what a refresh that failed had
+    /// to say is the screen's report (`GuideScreen.asked`). Nothing while the model holds the button back, as the iOS
+    /// button is then, checked and begun in one turn (`pressed`): what Compose shows comes a turn after the model.
+    public func refreshByHand() async {
+        await MainActor.run { pressed(!guide.refresh.held) { await self.guide.refresh.press() } }?.value
+    }
+
+    /// The report of a refresh that failed has been closed.
+    public func refreshFailureClosed() async {
+        await MainActor.run { guide.refresh.failureClosed() }
     }
 
     /// The sheet of the programme whose row has `id`, while the day on screen has it: a window of its own, ended
@@ -289,9 +294,10 @@ public final class GuideWindow: Sendable {
             days: model.days.map { Format.day.string(from: $0) },
             day: Int64(guide.dayIndex), canGoBack: guide.canGoBack, canGoForward: guide.canGoForward,
             programmes: grid ? [] : model.filteredPrograms.map { row($0, model) },
-            nowRequests: Int64(model.nowRequests), canRefresh: model.canRefreshGuideByHand, demo: model.demo,
+            nowRequests: Int64(model.nowRequests), canRefresh: !guide.refresh.held, demo: model.demo,
             grid: grid, modeLabel: guide.switchLabel,
-            layout: layout(emptyGrid ? nil : day, model, clock))
+            layout: layout(emptyGrid ? nil : day, model, clock),
+            hasAsked: guide.refresh.asked != nil, asked: Asked(guide.refresh.asked))
     }
 
     @MainActor
