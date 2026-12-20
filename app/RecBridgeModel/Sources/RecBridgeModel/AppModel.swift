@@ -527,3 +527,36 @@ public final class AppModel {
     /// `followTheClock` only when that first day changes, so that the day strip keeps its chips and its place.
     public var days: [Date]
 }
+
+extension AppModel {
+    /// 録画先 as a sheet says it: a picker over `choices` standing on `picked` while there is a disk to choose, and
+    /// otherwise `alone` as a value, or nothing. The programme's 録画予約, the keyword condition's form and a
+    /// reservation's sheet say it alike; what a pick does is each sheet's.
+    public struct DiskRow: Equatable, Sendable {
+        /// A disk of the picker: what is sent for it, and its name (`RecorderDisk.label`).
+        public struct Choice: Equatable, Sendable {
+            public var destination: String
+            public var label: String
+        }
+        public var choices: [Choice]
+        public var picked: String
+        public var alone: String?
+    }
+
+    /// 録画先 on a sheet that makes something new on the recorder, `chosen` being what the reader picked, kept as
+    /// picked (`ProgramSheetState.chosenDisk`, `RecorderRuleSheetState.chosenDisk`): a picker while a USB disk that
+    /// takes recordings is known (`diskChoices`), standing on the internal disk until another is picked; once the
+    /// picker has gone, the disk picked as a value, one let go of since still named and refused when it is sent
+    /// rather than swapped for another; nothing in a home with no USB disk, where nothing is picked.
+    public func newDiskRow(chosen: String?) -> DiskRow {
+        let choices = diskChoices.map(DiskRow.Choice.init)
+        return DiskRow(choices: choices, picked: diskOffered(chosen),
+                       alone: choices.isEmpty ? chosen.map(diskLabel) : nil)
+    }
+}
+
+extension AppModel.DiskRow.Choice {
+    init(_ disk: RecorderDisk) {
+        self.init(destination: disk.destination, label: RecorderDisk.label(disk.destination, named: disk.name))
+    }
+}

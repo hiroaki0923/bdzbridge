@@ -75,11 +75,7 @@ private struct ReservationDetails: View {
                 LabeledContent(SheetWords.starts, value: Format.dateTime.string(from: reservation.start))
                 LabeledContent(SheetWords.length, value: Format.duration(reservation.durationSec))
                 // A viewing reservation records nothing: its title says what it is, and nothing of how it records.
-                if sheet.onTelevision, !sheet.isViewing {
-                    televisionsValues
-                } else if !sheet.onTelevision {
-                    recordersValues
-                }
+                if let how = sheet.howItRecords { howItRecordsRows(how) }
             }
 
             if reservation.recording || reservation.conflict || reservation.createdByRecorder {
@@ -145,72 +141,36 @@ private struct ReservationDetails: View {
         }
     }
 
-    /// What the recorder holds of it beyond the times, and the choices that can still be changed: the mode, the
-    /// repeat, and the disk where there is one to move it to.
+    /// What the sheet says of how it records (`ReservationSheetState.HowItRecords`): the mode and the repeat as
+    /// values once nothing of them can be changed, and otherwise pickers over what they can be changed to, the mode
+    /// a value where none is offered; the disk; and, of the recorder's alone, whether it follows its programme, who
+    /// made it and how large it will be.
     @ViewBuilder
-    private var recordersValues: some View {
+    private func howItRecordsRows(_ how: ReservationSheetState.HowItRecords) -> some View {
         @Bindable var sheet = sheet
-        if sheet.settled {
-            LabeledContent(SheetWords.quality, value: sheet.qualityShown)
-            LabeledContent(SheetWords.repeating, value: SheetWords.repeatShown(reservation))
+        if how.settled {
+            if let quality = how.quality { LabeledContent(SheetWords.quality, value: quality) }
+            LabeledContent(SheetWords.repeating, value: how.repeating)
         } else {
-            Picker(SheetWords.quality, selection: $sheet.quality) {
-                ForEach(RecorderDriver.recordsIn, id: \.self) { code in
-                    Text(SheetWords.qualityLabel(code)).tag(code)
+            if !how.qualities.isEmpty {
+                Picker(SheetWords.quality, selection: $sheet.quality) {
+                    ForEach(how.qualities, id: \.self) { code in
+                        Text(SheetWords.qualityLabel(code)).tag(code)
+                    }
                 }
+            } else if let quality = how.quality {
+                LabeledContent(SheetWords.quality, value: quality)
             }
             Picker(SheetWords.repeating, selection: $sheet.repeating) {
-                ForEach(sheet.repeatOptions, id: \.self) { key in
+                ForEach(how.repeats, id: \.self) { key in
                     Text(SheetWords.repeatLabel(key)).tag(key)
                 }
             }
         }
-        diskRow
-        if let follows = reservation.followsItsProgramme {
-            LabeledContent(ReservationSheetState.followsLabel, value: follows)
-        }
-        LabeledContent(ReservationSheetState.madeByLabel, value: reservation.madeBy)
-        if let size = reservation.sizeMB {
-            LabeledContent(ReservationSheetState.sizeLabel,
-                           value: Format.gigabytes(megabytes: size, on: reservation.device))
-        }
-    }
-
-    /// 録画先: a picker while there is a disk to move it between, and otherwise its disk as a value.
-    @ViewBuilder
-    private var diskRow: some View {
-        let offered = sheet.diskChoices
-        if !offered.isEmpty {
-            Picker(SheetWords.disk, selection: Binding(get: { sheet.disk }, set: { sheet.pick(disk: $0) })) {
-                ForEach(offered, id: \.destination) { choice in
-                    Text(RecorderDisk.label(choice.destination, named: choice.name)).tag(choice.destination)
-                }
-            }
-        } else if let shown = sheet.diskShown {
-            LabeledContent(SheetWords.disk, value: shown)
-        }
-    }
-
-    /// What a television's row says of how it records: the mode as a value, only when the row carries one, which a
-    /// television's need not; and the repeat, a picker over what it can be changed to while there is anything, and
-    /// otherwise a value. Who made it and how large it will be a television's row does not say, and that a
-    /// reservation goes after its programme when the times change is known of the recorder only.
-    @ViewBuilder
-    private var televisionsValues: some View {
-        @Bindable var sheet = sheet
-        if let quality = sheet.qualityLabel {
-            LabeledContent(SheetWords.quality, value: quality)
-        }
-        let offered = sheet.televisionsRepeats
-        if offered.isEmpty {
-            LabeledContent(SheetWords.repeating, value: SheetWords.repeatShown(reservation))
-        } else {
-            Picker(SheetWords.repeating, selection: $sheet.repeating) {
-                ForEach(offered, id: \.self) { key in
-                    Text(SheetWords.repeatLabel(key)).tag(key)
-                }
-            }
-        }
+        DiskRowView(row: how.disk) { sheet.pick(disk: $0) }
+        if let follows = how.follows { LabeledContent(ReservationSheetState.followsLabel, value: follows) }
+        if let madeBy = how.madeBy { LabeledContent(ReservationSheetState.madeByLabel, value: madeBy) }
+        if let size = how.size { LabeledContent(ReservationSheetState.sizeLabel, value: size) }
     }
 
     /// The recorder's 重複, and the reservations at the same hours.

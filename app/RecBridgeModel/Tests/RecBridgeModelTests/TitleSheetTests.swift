@@ -40,6 +40,7 @@ final class TitleSheetTests: XCTestCase {
                       "a recorder's recording was not offered its pause and stop")
         XCTAssertFalse(sheet.holdsPauseAndStop)
         XCTAssertFalse(sheet.holdsPlayback)
+        XCTAssertFalse(sheet.holdsPlaying)
         XCTAssertFalse(sheet.holdsProtect)
         XCTAssertFalse(sheet.holdsDelete)
         XCTAssertFalse(sheet.done)

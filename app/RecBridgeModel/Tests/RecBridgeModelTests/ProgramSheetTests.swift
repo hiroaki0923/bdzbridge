@@ -92,6 +92,16 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertTrue(sheet.offersAReservation(on: .recorder))
         XCTAssertNil(sheet.destinationChoices, "a home with one device was offered a choice of where")
         XCTAssertFalse(sheet.showsTheDestinationAlone)
+        let offer = try XCTUnwrap(sheet.newReservation, "録画予約 was not offered")
+        XCTAssertEqual(offer.device, .recorder)
+        XCTAssertNil(offer.destinations, "a home with one device was offered a choice of where")
+        XCTAssertNil(offer.destinationAlone, "a home with one device was told where it goes")
+        XCTAssertEqual(offer.qualities, RecorderDriver.recordsIn)
+        XCTAssertNil(offer.qualityAlone)
+        XCTAssertEqual(offer.repeats, sheet.repeatOptions)
+        XCTAssertEqual(offer.disk, model.newDiskRow(chosen: sheet.chosenDisk))
+        XCTAssertNotNil(offer.clashes, "the recorder's 録画予約 had no row of what it would clash with")
+        XCTAssertEqual(offer.held, sheet.holdsReservingOnTheRecorder)
 
         sheet.reserveOnTheRecorder()
         XCTAssertEqual(shown(sheet), "reserve on \(DeviceSlot.recorder.label)", "no disk is named with none to pick")
@@ -224,6 +234,8 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(sheet.destinationChoices, [.recorder, .tv])
         XCTAssertEqual(sheet.device, .recorder)
         XCTAssertEqual(sheet.recordersHeading, DeviceSlot.recorder.label)
+        XCTAssertEqual(sheet.newReservation?.destinations, [.recorder, .tv])
+        XCTAssertNil(sheet.newReservation?.destinationAlone, "where it goes was said as a value beside the choice")
 
         sheet.repeating = "daily"
         sheet.choose(.tv)
@@ -231,6 +243,14 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertTrue(sheet.offersAReservation(on: .tv))
         sheet.deviceChanged(to: sheet.device)
         XCTAssertEqual(sheet.repeating, "none", "a repeat picked under the recorder was carried to the television")
+        let offer = try XCTUnwrap(sheet.newReservation, "録画予約 was not offered for the television")
+        XCTAssertEqual(offer.device, .tv)
+        XCTAssertNil(offer.disk, "the recorder's disks were offered for the television")
+        XCTAssertEqual(offer.qualities, [], "a mode was offered for the television, which records in one")
+        XCTAssertEqual(offer.qualityAlone, ProgramSheetState.televisionsQuality)
+        XCTAssertEqual(offer.repeats, sheet.televisionRepeatOptions)
+        XCTAssertNil(offer.clashes, "the television's 録画予約 had a row of what it would clash with")
+        XCTAssertEqual(offer.held, sheet.holdsReservingOnTheTelevision)
 
         sheet.reserveOnTheTelevision()
         XCTAssertEqual(shown(sheet), "reserve on \(DeviceSlot.tv.label)")
@@ -246,6 +266,9 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(after.televisions?.id, made.id)
         XCTAssertEqual(after.destinationChoices, nil, "the television that holds it was offered again")
         XCTAssertTrue(after.showsTheDestinationAlone, "where it goes was not said with one device free")
+        XCTAssertNil(after.newReservation?.destinations, "the television that holds it was offered again")
+        XCTAssertEqual(after.newReservation?.destinationAlone, DeviceSlot.recorder.label,
+                       "the one device free was not said as where it goes")
         after.delete(made)
         XCTAssertEqual(shown(after), "cancel")
         after.recordersListsLetGo()
@@ -417,16 +440,20 @@ final class ProgramSheetTests: XCTestCase {
         let sheet = ProgramSheetState(program: program, model: model)
         await sheet.opened()
         XCTAssertTrue(sheet.offersWatching)
+        XCTAssertEqual(sheet.watchingPlace, .watch)
         XCTAssertFalse(sheet.holdsWatching)
         let ahead = try await onTheAir(model, begun: -3600), over = try await onTheAir(model, begun: 3600)
         XCTAssertFalse(ProgramSheetState(program: ahead, model: model).offersWatching, "offered before it began")
         XCTAssertFalse(ProgramSheetState(program: over, model: model).offersWatching, "offered once it was over")
+        XCTAssertNil(ProgramSheetState(program: over, model: model).watchingPlace, "something stood there once over")
         expectEqual(await sentToSwitch(television), before, "the television was sent something as the sheet opened")
 
         let (_, alone) = try await connected()
         let onTheRecorders = try await onTheAir(alone)
         XCTAssertFalse(ProgramSheetState(program: onTheRecorders, model: alone).offersWatching,
                        "offered with no television")
+        XCTAssertNil(ProgramSheetState(program: onTheRecorders, model: alone).watchingPlace,
+                     "something stood there with no television")
 
         let bench = try aBench()
         try await bench.cacheAGuide()
@@ -559,6 +586,7 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertFalse(sheet.offersWatching)
         XCTAssertNil(sheet.viewing)
         XCTAssertNil(sheet.viewingWaiting)
+        XCTAssertEqual(sheet.watchingPlace, .reserveToWatch)
         XCTAssertFalse(sheet.holdsWatching)
         let watching = ProgramSheetState(program: onAir, model: model)
         XCTAssertTrue(watching.offersWatching)
@@ -616,6 +644,7 @@ final class ProgramSheetTests: XCTestCase {
         let held = try XCTUnwrap(again.viewing)
         XCTAssertEqual(held.kind, .viewing)
         XCTAssertFalse(again.offersAViewingReservation)
+        XCTAssertEqual(again.watchingPlace, .viewingHeld(held))
         XCTAssertNil(again.televisions, "the viewing reservation was taken for the television's recording")
         XCTAssertTrue(model.destinations(for: program).contains(.tv), "a viewing reservation took the television away")
 
@@ -644,6 +673,7 @@ final class ProgramSheetTests: XCTestCase {
         let sheet = ProgramSheetState(program: program, model: model)
         XCTAssertEqual(sheet.viewingWaiting, row)
         XCTAssertFalse(sheet.offersAViewingReservation)
+        XCTAssertEqual(sheet.watchingPlace, .viewingWaiting(row))
         XCTAssertNil(sheet.waiting(on: .tv), "the viewing reservation was taken for the television's recording")
         XCTAssertEqual(ProgramSheetState.viewingWaitingLine, "視聴予約は送信待ちです")
         XCTAssertEqual(GuideMark(reservation: model.reservation(for: program), pending: model.pending(for: program)),
@@ -662,6 +692,30 @@ final class ProgramSheetTests: XCTestCase {
         try await until("the waiting row was never deleted") { sheet.done }
         XCTAssertNil(model.viewingWaiting(for: program))
         XCTAssertEqual(model.pending(for: program, on: .tv)?.id, recording.id)
+    }
+
+    /// A viewing reservation the television holds and one waiting on this phone for the same programme -- one the
+    /// television refused, which no sending takes up on its own -- stand in one place, and it is the one held's.
+    func testTheViewingReservationHeldStandsInThePlaceBeforeOneThatWaits() async throws {
+        let (_, _, model) = try await atHomeWithTheTelevision()
+        let program = try await onTheAir(model, begun: -3600)
+        let sheet = ProgramSheetState(program: program, model: model)
+        sheet.reserveToWatch()
+        try press(sheet, acting: true)
+        try await until("the viewing reservation never came back") { sheet.done }
+        let held = try XCTUnwrap(model.viewing(for: program), "the television did not hold it")
+
+        let request = try XCTUnwrap(ReservationRequest(program: program, quality: TVDriver.recordsIn,
+                                                       repeating: "none"))
+        try await XCTUnwrap(model.store).queue(PendingReservation(
+            request: request, serviceName: program.serviceName, problem: "断られました", target: .tv, kind: .viewing))
+        await model.loadPending()
+        let row = try XCTUnwrap(model.viewingWaiting(for: program), "the viewing reservation did not wait")
+
+        let both = ProgramSheetState(program: program, model: model)
+        XCTAssertEqual(both.viewing, held)
+        XCTAssertEqual(both.viewingWaiting, row)
+        XCTAssertEqual(both.watchingPlace, .viewingHeld(held), "the one waiting stood before the one held")
     }
 
     /// The words of the viewing reservation on the programme's sheet, byte for byte.

@@ -232,21 +232,29 @@ final class TVTitlesTests: XCTestCase {
     }
 
     /// A television's work holds its rows' buttons and not the recorder's, and the reverse; a run holds them all.
+    /// 削除する under a recording's question is held as the row's other buttons are
+    /// (`TitleSheetState.holdsConfirmingDelete`).
     func testEachDevicesWorkHoldsItsOwnRows() async throws {
         let home = try await atHome()
         let model = home.model
         let tv = try tvRow(model), recorders = try XCTUnwrap(model.titles.first)
         XCTAssertTrue(model.canAlter(tv))
         XCTAssertTrue(model.canAlter(recorders))
+        let tvSheet = TitleSheetState(title: tv, model: model)
+        let recordersSheet = TitleSheetState(title: recorders, model: model)
 
         await home.door.hold(only: "getContentList")
         let reading = Task { await model.loadTVTitles() }
         try await until("the read's line never went up") { model.isBusy(for: .tv) }
         XCTAssertFalse(model.canAlter(tv), "held by nothing of its own")
         XCTAssertTrue(model.canAlter(recorders), "held by the television's work")
+        XCTAssertTrue(tvSheet.holdsConfirmingDelete, "削除する was not held by the television's work")
+        XCTAssertFalse(recordersSheet.holdsConfirmingDelete, "削除する was held by the television's work")
         await home.door.letGo()
         await reading.value
         XCTAssertTrue(model.canAlter(tv))
+        XCTAssertFalse(tvSheet.holdsConfirmingDelete, "削除する was still held once the television's work was over")
+        XCTAssertFalse(recordersSheet.holdsConfirmingDelete, "削除する was held once the television's work was over")
     }
 
     /// What is said before a delete names the devices it takes from, as the recorder alone, the television alone or
@@ -282,6 +290,7 @@ final class TVTitlesTests: XCTestCase {
 
         sheet.play("play")
         XCTAssertTrue(sheet.holdsPlayback, "the playback was not held while the play was out")
+        XCTAssertTrue(sheet.holdsPlaying, "再生 was not held while the play was out")
         try await until("the play never came back") { !sheet.asking }
         XCTAssertFalse(sheet.isAsking, "something was said of a play taken: \(sheet.failure ?? "the question")")
         expectEqual(await home.television.recordings.map(\.played), [true, false])
@@ -305,6 +314,7 @@ final class TVTitlesTests: XCTestCase {
         let sheet = TitleSheetState(title: try tvRow(home.model), model: home.model)
         XCTAssertEqual(sheet.whyNotPlayed, TVDriver.notPlayedWhileRecording)
         XCTAssertEqual(sheet.playbackNote, TVDriver.notPlayedWhileRecording)
+        XCTAssertTrue(sheet.holdsPlaying, "再生 was not held for a row being recorded")
     }
 
     /// A television in standby is sent no play: the sheet asks whether to switch it on, in its own words, with 電源を
@@ -320,6 +330,7 @@ final class TVTitlesTests: XCTestCase {
         await sheet.opened()
         XCTAssertTrue(sheet.holdsPauseAndStop, "the pause and the stop were pressable on a television in standby")
         XCTAssertFalse(sheet.holdsPlayback, "再生 was held on a television in standby")
+        XCTAssertFalse(sheet.holdsPlaying, "再生 was held on a television in standby")
 
         sheet.play("play")
         try await until("the play never came back") { !sheet.asking }
@@ -837,7 +848,7 @@ final class TVTitlesTests: XCTestCase {
 
     /// A run holds what it walks and no more: a run of the television's rows alone leaves the recorder's rows, its
     /// pull-down and its connect as they were, and a run of the recorder's alone the television's. One of both holds
-    /// both.
+    /// both. 削除する under a recording's question is held as the row's other buttons are.
     func testARunHoldsOnlyTheDevicesItHasRowsOf() async throws {
         let home = try await atHome()
         let model = home.model
@@ -850,6 +861,9 @@ final class TVTitlesTests: XCTestCase {
         try await until("the delete was never sent") { await home.door.isHolding }
         XCTAssertFalse(model.canAlter(onTV), "its own rows were not held")
         XCTAssertTrue(model.canAlter(onTheRecorder), "a run of the television's rows held the recorder's")
+        XCTAssertTrue(TitleSheetState(title: onTV, model: model).holdsConfirmingDelete, "削除する was not held")
+        XCTAssertFalse(TitleSheetState(title: onTheRecorder, model: model).holdsConfirmingDelete,
+                       "a run of the television's rows held 削除する on the recorder's")
         XCTAssertFalse(model.recorderHost.holdsOffConnect, "and the recorder's connect")
         let reads = await home.recorder.asked("X_GetTitleList")
         await model.pullDownTitles()
@@ -864,6 +878,9 @@ final class TVTitlesTests: XCTestCase {
         try await until("the delete was never sent") { await home.recorder.asked("X_DeleteTitle") > 0 }
         XCTAssertTrue(model.canAlter(try tvRow(model, 2)), "a run of the recorder's rows held the television's")
         XCTAssertFalse(model.canAlterARecording, "its own rows were not held")
+        XCTAssertFalse(TitleSheetState(title: try tvRow(model, 2), model: model).holdsConfirmingDelete,
+                       "a run of the recorder's rows held 削除する on the television's")
+        XCTAssertTrue(TitleSheetState(title: onTheRecorder, model: model).holdsConfirmingDelete, "削除する was not held")
         let tvReads = await home.television.calls.filter { $0.hasPrefix("getContentList") }.count
         await model.pullDownTitles()
         expectTrue(await home.television.calls.filter { $0.hasPrefix("getContentList") }.count > tvReads,

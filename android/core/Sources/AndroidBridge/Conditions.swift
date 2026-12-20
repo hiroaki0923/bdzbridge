@@ -304,7 +304,7 @@ public final class ConditionFormWindow: Sendable {
     @MainActor
     private static func form(_ sheet: RecorderRuleSheetState, _ model: AppModel) -> ConditionForm {
         let draft = sheet.draft
-        let offered = model.diskChoices
+        let disk = model.newDiskRow(chosen: sheet.chosenDisk)
         return ConditionForm(
             keywords: draft.keywords.map { WordRow(id: $0.id.uuidString, text: $0.text) },
             mayAddKeyword: draft.mayAddKeyword, mayRemoveKeyword: draft.mayRemoveKeyword,
@@ -326,9 +326,7 @@ public final class ConditionFormWindow: Sendable {
             times: RecorderRuleDraft.timeScopes.map { Labelled(code: $0.code, label: $0.label) }, time: draft.timeScope,
             qualities: RecorderDriver.recordsIn.map { Labelled(code: $0, label: Codes.qualityLabel[$0] ?? $0) },
             quality: draft.quality,
-            disks: offered.map { Labelled(code: $0.destination, label: RecorderDisk.label($0.destination, named: $0.name)) },
-            disk: model.diskOffered(sheet.chosenDisk),
-            diskAlone: offered.isEmpty ? sheet.chosenDisk.map(model.diskLabel) ?? "" : "",
+            disks: labelled(disk), disk: disk.picked, diskAlone: disk.alone ?? "",
             narrowingFooter: RecorderRuleSheetState.narrowingFooter,
             registerHeld: sheet.holdsRegistering, asking: sheet.asking, failure: sheet.failureMessage ?? "",
             done: sheet.done)

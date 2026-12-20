@@ -110,6 +110,47 @@ public final class ReservationSheetState {
     /// longer offered, or its own when that is off the internal disk. Nil in a home with no USB disk.
     public var diskShown: String? { movedTo.map(model.diskLabel) ?? model.diskShown(reservation) }
 
+    /// 録画先: a picker while there is a disk to move it to, and otherwise its disk as a value.
+    public var diskRow: AppModel.DiskRow {
+        let choices = diskChoices.map(AppModel.DiskRow.Choice.init)
+        return AppModel.DiskRow(choices: choices, picked: disk, alone: choices.isEmpty ? diskShown : nil)
+    }
+
+    /// What the sheet says of how the reservation records, under its times.
+    public struct HowItRecords: Equatable, Sendable {
+        /// Nothing of it can be changed here: the mode and the repeat are said as values. For a television's, no
+        /// repeat can be sent (`televisionsRepeats` empty); for the recorder's, `ReservationSheetState.settled`.
+        public var settled: Bool
+        /// The modes a picker offers (the recorder's, while it can be changed); otherwise `quality` is said as a
+        /// value, where it is not nil.
+        public var qualities: [String]
+        public var quality: String?
+        /// The repeats a picker offers while it can be changed; `repeating` is said once it is settled.
+        public var repeats: [String]
+        public var repeating: String
+        public var disk: AppModel.DiskRow
+        /// The recorder's alone: whether it follows its programme, who made it and how large it will be.
+        public var follows: String?
+        public var madeBy: String?
+        public var size: String?
+    }
+
+    /// Nil for a viewing reservation, which records nothing.
+    public var howItRecords: HowItRecords? {
+        guard !isViewing else { return nil }
+        let fixed = onTelevision ? televisionsRepeats.isEmpty : settled
+        return HowItRecords(
+            settled: fixed,
+            qualities: onTelevision || settled ? [] : RecorderDriver.recordsIn,
+            quality: onTelevision ? qualityLabel : qualityShown,
+            repeats: fixed ? [] : onTelevision ? televisionsRepeats : repeatOptions,
+            repeating: SheetWords.repeatShown(reservation), disk: diskRow,
+            follows: onTelevision ? nil : reservation.followsItsProgramme,
+            madeBy: onTelevision ? nil : reservation.madeBy,
+            size: onTelevision ? nil
+                : reservation.sizeMB.map { Format.gigabytes(megabytes: $0, on: reservation.device) })
+    }
+
     /// The button that sends the change, to the device that holds the row.
     public var changeLabel: String { "変更を\(reservation.device.label)に送る" }
 
