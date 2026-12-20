@@ -137,6 +137,18 @@ extension AppModel {
         case notFetched
         /// A guide, with nothing on this day.
         case nothingThatDay
+
+        /// The button under what is said, if any: the way to the stations shown with every one hidden, and the way
+        /// back to every station with the list narrowed to one with nothing that day. Nothing on the screen puts the
+        /// rest right.
+        public var offer: AppModel.Offer? {
+            switch self {
+            case .everyChannelHidden: .arrangeStations
+            case .narrowedToNothing: .everyStation
+            case .demo, .notCapable, .tvShowsNoProgrammes, .cannotShow, .typeNotAnswered, .notFetched, .nothingThatDay:
+                nil
+            }
+        }
     }
 
     /// Why the guide has nothing for the day: `narrowed` is the list narrowed to one channel, which the grid never is.

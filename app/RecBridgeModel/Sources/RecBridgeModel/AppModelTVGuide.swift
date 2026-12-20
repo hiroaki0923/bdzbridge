@@ -151,13 +151,13 @@ extension AppModel {
     // MARK: - 番組表を更新
 
     /// The press's button, and the title of the alert that says what it had to say, on the guide's tab and in
-    /// Settings alike.
+    /// Settings alike (`GuideRefreshPress`).
     public static let refreshGuideLabel = "番組表を更新"
-    public static let refreshFailedTitle = "番組表を取得できませんでした"
+    static let refreshFailedTitle = "番組表を取得できませんでした"
 
     /// The press of 番組表を更新, on the guide's tab and in Settings, by whichever device the guide is fetched
     /// from: every type, and what there is to say of it, or nil.
-    public func refreshGuideByHandFromSource() async -> String? {
+    func refreshGuideByHandFromSource() async -> String? {
         switch guideSource {
         case .tv: await refreshGuideFromTV(every: true)
         case .recorder: await refreshGuideByHand().said
@@ -167,7 +167,7 @@ extension AppModel {
     /// Whether that press is live: not while a fetch from the television is out; for the recorder, not unless
     /// connected, not while the recorder works, and not for a recorder that has no guide to give, which the
     /// empty guide says in so many words. Held by nothing the other device does.
-    public var canRefreshGuideByHand: Bool {
+    var canRefreshGuideByHand: Bool {
         switch guideSource {
         case .tv: !(tvHelper?.isFetching ?? false)
         case .recorder: connected && !isBusy(for: .recorder) && info?.epgCapable != false

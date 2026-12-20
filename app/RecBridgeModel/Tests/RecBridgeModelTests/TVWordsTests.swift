@@ -62,11 +62,31 @@ final class TVWordsTests: XCTestCase {
         try await untilTheTelevisionIsConnected(model)
         try await until("the television's disk was never read") { model.tvDriver?.facts.storage != nil }
         let settings = TVSettingsState(model: model)
+        // The labels the screens put beside the two, in the order they put them.
+        XCTAssertEqual([TVSettingsState.productLabel, TVSettingsState.storageLabel], ["機種", "USB ハードディスク"])
         XCTAssertEqual(settings.productName, DemoTV.model)
         let storage = try XCTUnwrap(model.tvDriver?.facts.storage)
         XCTAssertEqual(settings.storageLine, Format.storage(mounted: storage.mounted, freeBytes: storage.freeBytes,
                                                            totalBytes: storage.totalBytes, on: .tv))
         XCTAssertTrue(settings.storageLine?.hasPrefix("残り ") == true, "the disk's sizes were not said")
+    }
+
+    /// What the television says of itself as its page lists it: nothing with no television, and once one is
+    /// connected, its model and then its disk.
+    func testTheTelevisionsFactsAreItsModelThenItsDisk() async throws {
+        let empty = try aBench()
+        XCTAssertEqual(TVSettingsState(model: empty.modelWithNoRecorder()).facts, [])
+
+        let bench = try aBench()
+        let television = DemoTV(power: "active")
+        let credentials = await registered(with: television)
+        let model = bench.modelWithNoRecorder(television: television, credentials: credentials)
+        await model.start()
+        try await untilTheTelevisionIsConnected(model)
+        try await until("the television's disk was never read") { model.tvDriver?.facts.storage != nil }
+        let settings = TVSettingsState(model: model)
+        XCTAssertEqual(settings.facts.map(\.label), ["機種", "USB ハードディスク"])
+        XCTAssertEqual(settings.facts.map(\.value), [DemoTV.model, settings.storageLine].compactMap { $0 })
     }
 
     /// 番組表（ヘルパー） says whether the app holds a registration with the helper.

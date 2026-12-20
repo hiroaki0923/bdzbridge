@@ -61,7 +61,7 @@ public struct SettingsScreen: Sendable {
     /// 番組表の取得元: a choice where both a recorder and a registered helper could give the guide, said alone where the
     /// television gives it with no choice to make (`guideSourceAlone`), and nothing otherwise; what is said under the
     /// guide where there is a choice (`guideSourceFooter`, empty otherwise); and what the helper's last fetch said, as
-    /// a body says it, for a line of its own in red, with a choice or none.
+    /// a body says it, for a line of its own in red, with a choice or none (`GuideSettingsState`).
     public var guideSources: [Labelled]
     public var guideSource: String
     public var guideSourceAlone: String
@@ -69,9 +69,12 @@ public struct SettingsScreen: Sendable {
     public var guideSourceFooter: String
     /// What is kept of the guide, under 番組表: each broadcasting type's stations and programmes, when the guide was last
     /// fetched, and when the overnight run last fetched it (最終自動更新), from whichever device gives the guide, which
-    /// is not said until a run has fetched one (`AppModel.lastOvernightRefresh`).
+    /// is not said until a run has fetched one (`GuideSettingsState.facts`).
     public var guide: [Fact]
     public var refreshHeld: Bool
+    /// The report of a refresh that failed, while it is up (`hasAsked`), in its words and its OK's.
+    public var hasAsked: Bool
+    public var asked: Asked
     /// Whether the demo is on, and what is said under its button.
     public var demo: Bool
     public var demoFooter: String
@@ -108,12 +111,12 @@ extension Summary {
 }
 
 /// The settings' labels and sentences that never change, as the model words them -- the recorder's part's
-/// (`RecorderSettingsState`), the rest of the screen's (`SettingsWords`), 番組表を更新's with the title of what it had
-/// to say (`AppModel.refreshGuideLabel`, `refreshFailedTitle`), and ご利用上の注意 (`Disclaimer.title`) -- for Kotlin
-/// to keep from the model's start. The television's own words, its part's, its sheets' and its capabilities page's,
-/// are kept the same way (`TelevisionWordsText`). The tutorial says the search's button, the recorders and the
-/// televisions it found, the address field's label and placeholder, このアドレスに接続 and サンプルデータで試す in the
-/// same words, and the guide's tab the title of what 番組表を更新 had to say.
+/// (`RecorderSettingsState`), the rest of the screen's (`SettingsWords`), 番組表を更新 (`AppModel.refreshGuideLabel`),
+/// and ご利用上の注意 (`Disclaimer.title`) -- for Kotlin to keep from the model's start. The television's own words,
+/// its part's, its sheets' and its capabilities page's, are kept the same way (`TelevisionWordsText`). The tutorial
+/// says the search's button, the recorders and the televisions it found, the address field's label and placeholder,
+/// このアドレスに接続 and サンプルデータで試す in the same words, and the guide's tab 番組表を更新. What a refresh
+/// that failed had to say comes in its own words with the read of the screen it was pressed on (`Asked`).
 public struct SettingsWordsText: Sendable {
     public var title: String
     /// The headings over the devices' rows and the search, and over the guide.
@@ -150,7 +153,6 @@ public struct SettingsWordsText: Sendable {
     public var channelsLabel: String
     public var guideSourceLabel: String
     public var refreshGuideLabel: String
-    public var refreshFailedTitle: String
     public var enterDemoLabel: String
     public var leaveDemoLabel: String
     public var appHeading: String
@@ -174,7 +176,7 @@ public struct SettingsWordsText: Sendable {
         foundTelevisionsHeading: SettingsWords.foundTelevisionsHeading, inUseLabel: SettingsWords.inUseLabel,
         registerFoundLabel: SettingsWords.registerFoundLabel, connectFoundLabel: SettingsWords.connectFoundLabel,
         channelsLabel: SettingsWords.channelsLabel, guideSourceLabel: SettingsWords.guideSourceLabel,
-        refreshGuideLabel: AppModel.refreshGuideLabel, refreshFailedTitle: AppModel.refreshFailedTitle,
+        refreshGuideLabel: AppModel.refreshGuideLabel,
         enterDemoLabel: SettingsWords.enterDemoLabel, leaveDemoLabel: SettingsWords.leaveDemoLabel,
         appHeading: SettingsWords.appHeading, disclaimerLabel: Disclaimer.title,
         versionLabel: SettingsWords.versionLabel)
@@ -203,6 +205,7 @@ public final class SettingsWindow: Sendable {
     let model: AppModel
     let recorder: RecorderSettingsState
     let television: TVSettingsState
+    let guide: GuideSettingsState
     private let typing = Typing()
     private let shown: Watched<SettingsScreen>
     private let follows = Follows()
@@ -212,10 +215,12 @@ public final class SettingsWindow: Sendable {
         self.model = model
         let recorder = RecorderSettingsState(model: model)
         let television = TVSettingsState(model: model)
+        let guide = GuideSettingsState(model: model)
         let typing = typing
         self.recorder = recorder
         self.television = television
-        shown = Watched { SettingsWindow.screen(model, recorder, television, typing, version) }
+        self.guide = guide
+        shown = Watched { SettingsWindow.screen(model, recorder, television, guide, typing, version) }
         // As the iOS screen follows them: `onChange(of: recorder.macShown, initial: true)` and
         // `onChange(of: model.host)`.
         typing.counting(recorder) { recorder.macMoved() }
@@ -331,13 +336,15 @@ public final class SettingsWindow: Sendable {
         await MainActor.run { if !model.holdsTheSearchButton { model.scanForDevices() } }
     }
 
-    /// 番組表を更新: what it had to say, for the question that says it, or nothing.
-    public func refreshGuide() async -> String {
-        let refreshing = await MainActor.run { () -> Task<String?, Never>? in
-            guard model.canRefreshGuideByHand else { return nil }
-            return Task.immediate { await self.model.refreshGuideByHandFromSource() }
-        }
-        return (await refreshing?.value ?? nil)?.asABody ?? ""
+    /// 番組表を更新, once it is over: what a refresh that failed had to say is the screen's report
+    /// (`SettingsScreen.asked`).
+    public func refreshGuide() async {
+        await MainActor.run { pressed(!guide.refresh.held) { await self.guide.refresh.press() } }?.value
+    }
+
+    /// The report of a refresh that failed has been closed.
+    public func refreshFailureClosed() async {
+        await MainActor.run { guide.refresh.failureClosed() }
     }
 
     /// サンプルデータで試す, and サンプルデータを終了する.
@@ -359,20 +366,8 @@ public final class SettingsWindow: Sendable {
 
     @MainActor
     private static func screen(_ model: AppModel, _ recorder: RecorderSettingsState, _ television: TVSettingsState,
-                               _ typing: Typing, _ version: String) -> SettingsScreen {
+                               _ guide: GuideSettingsState, _ typing: Typing, _ version: String) -> SettingsScreen {
         let facts = recorder.facts.map { Fact(label: $0.label, value: $0.value) }
-        var guide = GuideRefresh.offeredTypes(model.counts).map { broadcasting in
-            Fact(label: Codes.broadcastingLabel[broadcasting] ?? broadcasting,
-                 value: SettingsWords.countsLine(model.counts[broadcasting]))
-        }
-        if let refreshed = model.lastGuideRefresh {
-            guide.append(Fact(label: SettingsWords.lastRefreshLabel, value: refreshed))
-        }
-        // Read from what the overnight run wrote each time the screen is made, as the iOS screen reads it: the run
-        // tells nothing of it, and a screen open as it ends says it the next time something else moves.
-        if let overnight = model.lastOvernightRefresh {
-            guide.append(Fact(label: SettingsWords.lastOvernightRefreshLabel, value: overnight))
-        }
         let note = recorder.tidied.note
         let outcome = model.scanOutcome
         let scanning = model.searchProgress
@@ -394,14 +389,14 @@ public final class SettingsWindow: Sendable {
             recorders: model.found.map { FoundRecorder($0, inUse: model.inUse($0)) },
             televisions: FoundTelevision.all(model), televisionsFooter: FoundTelevision.footer(model),
             canChoose: model.canChangeRecorder,
-            guideSources: model.guideSourceIsChoosable
-                ? [Labelled(code: GuideSourceChoice.recorder.rawValue, label: SettingsWords.guideSourceName(.recorder)),
-                   Labelled(code: GuideSourceChoice.tv.rawValue, label: SettingsWords.guideSourceName(.tv))] : [],
-            guideSource: model.guideSourcePreference.rawValue,
-            guideSourceAlone: model.guideSourceAlone ?? "",
-            helperProblem: model.helperProblem?.asABody ?? "",
-            guideSourceFooter: model.guideSourceIsChoosable ? SettingsWords.guideSourceFooter : "",
-            guide: guide, refreshHeld: !model.canRefreshGuideByHand, demo: model.demo,
+            guideSources: guide.sources.map { Labelled(code: $0.rawValue, label: SettingsWords.guideSourceName($0)) },
+            guideSource: guide.chosenSource.rawValue, guideSourceAlone: guide.sourceAlone ?? "",
+            helperProblem: guide.problem ?? "", guideSourceFooter: guide.footer ?? "",
+            // The overnight run's time is read each time the screen is made, as the iOS screen reads it: the run tells
+            // nothing of it, and a screen open as it ends says it the next time something else moves.
+            guide: guide.facts.map { Fact(label: $0.label, value: $0.value) },
+            refreshHeld: guide.refresh.held,
+            hasAsked: guide.refresh.asked != nil, asked: Asked(guide.refresh.asked), demo: model.demo,
             demoFooter: SettingsWords.demoFooter(inDemo: model.demo), version: version,
             tutorialRow: Tutorial.reviewRow,
             busy: model.busy ?? "", problem: recorder.problem ?? "",

@@ -11,17 +11,18 @@ struct SettingsScreen: View {
     @State private var recorder: RecorderSettingsState
     /// The television's part: its row here, and its page, which is handed the same, with テレビを外す's question.
     @State private var television: TVSettingsState
+    /// The guide's section: where the guide comes from, what the cache holds, and what is said under them.
+    @State private var guide: GuideSettingsState
     @State private var showingGuide = false
     @State private var showingDisclaimer = false
     /// The television's sheet for a television the search found, tapped (`FoundTelevisionsSection`); this screen puts
     /// it up. The television's page puts up its own, for its own buttons.
     @State private var tvSheet: TVSheetRequest?
-    /// What the last press of 番組表を更新 had to say (`AppModel.refreshGuideByHand`), until it is dismissed.
-    @State private var guideFailure: String?
 
     init(model: AppModel) {
         _recorder = State(initialValue: RecorderSettingsState(model: model))
         _television = State(initialValue: TVSettingsState(model: model))
+        _guide = State(initialValue: GuideSettingsState(model: model))
     }
 
     /// What the store calls the version, and the build behind it: `0.2 (12)`. The build number comes from
@@ -111,12 +112,7 @@ struct SettingsScreen: View {
             .sheet(item: $tvSheet) {
                 TVRegisterSheet(model: model, host: $0.host, connectAtOnce: $0.connectAtOnce, again: $0.again)
             }
-            .alert(AppModel.refreshFailedTitle,
-                   isPresented: Binding(get: { guideFailure != nil }, set: { if !$0 { guideFailure = nil } })) {
-                Button(SheetWords.okLabel, role: .cancel) {}
-            } message: {
-                Text(guideFailure?.asABody ?? "")
-            }
+            .asks(guide.refresh.asked, closed: guide.refresh.failureClosed)
         }
     }
 
@@ -171,45 +167,37 @@ struct SettingsScreen: View {
     /// The guide held on the phone: where it is fetched from, the stations it shows, what it holds, and 番組表を更新.
     private var guideSection: some View {
         Section {
-            if model.guideSourceIsChoosable {
+            if !guide.sources.isEmpty {
                 Picker(SettingsWords.guideSourceLabel, selection: Binding(
-                    get: { model.guideSourcePreference },
+                    get: { guide.chosenSource },
                     set: { choice in Task { await model.setGuideSourcePreference(choice) } })) {
-                    Text(SettingsWords.guideSourceName(.recorder)).tag(GuideSourceChoice.recorder)
-                    Text(SettingsWords.guideSourceName(.tv)).tag(GuideSourceChoice.tv)
+                    ForEach(guide.sources, id: \.self) { source in
+                        Text(SettingsWords.guideSourceName(source)).tag(source)
+                    }
                 }
-            } else if let alone = model.guideSourceAlone {
+            } else if let alone = guide.sourceAlone {
                 LabeledContent(SettingsWords.guideSourceLabel, value: alone)
             }
             NavigationLink(SettingsWords.channelsLabel) {
                 ChannelsScreen(broadcasting: model.broadcasting, model: model)
             }
-            ForEach(GuideRefresh.offeredTypes(model.counts), id: \.self) { broadcasting in
-                LabeledContent(Codes.broadcastingLabel[broadcasting] ?? broadcasting) {
-                    Text(SettingsWords.countsLine(model.counts[broadcasting]))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if let refreshed = model.lastGuideRefresh {
-                LabeledContent(SettingsWords.lastRefreshLabel, value: refreshed)
-            }
-            if let overnight = model.lastOvernightRefresh {
-                LabeledContent(SettingsWords.lastOvernightRefreshLabel, value: overnight)
+            ForEach(guide.facts, id: \.label) { fact in
+                LabeledContent(fact.label, value: fact.value)
             }
             Button(AppModel.refreshGuideLabel) {
-                Task { guideFailure = await model.refreshGuideByHandFromSource() }
+                Task { await guide.refresh.press() }
             }
-            .disabled(!model.canRefreshGuideByHand)
+            .disabled(guide.refresh.held)
         } header: {
             Text(SettingsWords.guideHeading)
         } footer: {
             // What the helper's last fetch said is a line of its own, in red as what any device said, under the
             // note where there is a source to choose.
-            if model.guideSourceIsChoosable || model.helperProblem != nil {
+            if guide.footer != nil || guide.problem != nil {
                 VStack(alignment: .leading, spacing: 8) {
-                    if model.guideSourceIsChoosable { Text(SettingsWords.guideSourceFooter) }
-                    if let problem = model.helperProblem {
-                        Text(problem.asABody).foregroundStyle(.red).font(.callout)
+                    if let footer = guide.footer { Text(footer) }
+                    if let problem = guide.problem {
+                        Text(problem).foregroundStyle(.red).font(.callout)
                     }
                 }
             }

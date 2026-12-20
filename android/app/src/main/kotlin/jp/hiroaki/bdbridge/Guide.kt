@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -93,13 +92,10 @@ fun GuideScreen(search: () -> Unit, arrange: () -> Unit) {
     val programme = opened?.let { row -> row to rememberProgramme(row.id) { RecBridge.openProgramme(row.id) } }
     // Not while the one open beside the list is held: it would take the request's answer with it.
     val open = { row: Programme -> if (!PaneHold.held) opened = row }
-    var failure by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     if (!wide) programme?.let { (row, windows) -> ProgrammeSheetView(row, windows) { opened = null } }
-    failure?.let { said ->
-        AlertDialog(onDismissRequest = { failure = null },
-                    confirmButton = { TextButton(onClick = { failure = null }) { Text(RecBridge.sheetWords.okLabel) } },
-                    title = { Text(RecBridge.settingsWords.refreshFailedTitle) }, text = { Text(said) })
+    guide.asked?.let { asked ->
+        AskDialog(asked, act = {}, closeAsked = { scope.launch { RecBridge.act { it.guide.refreshFailureClosed() } } })
     }
     Scaffold(topBar = { Refused {
         Column {
@@ -118,9 +114,8 @@ fun GuideScreen(search: () -> Unit, arrange: () -> Unit) {
                     IconButton(onClick = {
                         refreshing = true
                         scope.launch {
-                            val said = RecBridge.ask { it.guide.refreshByHand() }
+                            RecBridge.act { it.guide.refreshByHand() }
                             refreshing = false
-                            if (said.isNotEmpty()) failure = said
                         }
                     }, enabled = guide.canRefresh && !refreshing) {
                         Icon(Icons.Default.Refresh, contentDescription = RecBridge.settingsWords.refreshGuideLabel)
@@ -234,7 +229,7 @@ private fun DayBar(guide: Guide) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center) {
         IconButton(onClick = { scope.launch { RecBridge.act { it.guide.chooseDay((guide.day - 1).toLong()) } } },
-                   enabled = guide.day > 0) {
+                   enabled = guide.canGoBack) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = RecBridge.guideWords.previousDayLabel)
         }
         Box {
@@ -258,7 +253,7 @@ private fun DayBar(guide: Guide) {
             }
         }
         IconButton(onClick = { scope.launch { RecBridge.act { it.guide.chooseDay((guide.day + 1).toLong()) } } },
-                   enabled = guide.day < guide.days.size - 1) {
+                   enabled = guide.canGoForward) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = RecBridge.guideWords.nextDayLabel)
         }
     }

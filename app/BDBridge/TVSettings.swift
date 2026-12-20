@@ -52,11 +52,8 @@ struct TVSettingsScreen: View {
                 }
 
                 Section(TVSettingsState.factsHeading) {
-                    if let name = television.productName {
-                        LabeledContent(TVSettingsState.productLabel, value: name)
-                    }
-                    if let storage = television.storageLine {
-                        LabeledContent(TVSettingsState.storageLabel, value: storage)
+                    ForEach(television.facts, id: \.label) { fact in
+                        LabeledContent(fact.label, value: fact.value)
                     }
                     NavigationLink(TVSettingsState.capabilitiesLabel) { TVCapabilitiesScreen(host: tv.host) }
                 }

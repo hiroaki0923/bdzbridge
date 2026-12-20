@@ -99,6 +99,71 @@ final class EmptyScreenTests: XCTestCase {
         XCTAssertEqual(model.says(.demo).detail, DemoLineUp.guideCoverage)
     }
 
+    /// The button an empty guide offers, by why it is empty: the way to the stations shown with every one hidden, the
+    /// way back to every station with the list narrowed to one with nothing that day, and none for the rest, which
+    /// nothing on the screen puts right. Neither of the two is ever held.
+    func testAnEmptyGuideOffersAButtonOnlyForWhatTheReaderChose() throws {
+        let model = try aBench().modelWithNoRecorder()
+        XCTAssertEqual(AppModel.GuideEmpty.everyChannelHidden.offer, .arrangeStations)
+        XCTAssertEqual(AppModel.GuideEmpty.narrowedToNothing.offer, .everyStation)
+        XCTAssertEqual(AppModel.Offer.arrangeStations.label, "チャンネルの表示と並び順")
+        XCTAssertEqual(AppModel.Offer.everyStation.label, "すべての局を表示")
+        XCTAssertFalse(model.holds(.arrangeStations))
+        XCTAssertFalse(model.holds(.everyStation))
+        let none: [AppModel.GuideEmpty] = [.demo, .notCapable, .tvShowsNoProgrammes, .cannotShow("見えない"),
+                                           .typeNotAnswered, .notFetched, .nothingThatDay]
+        for empty in none {
+            XCTAssertNil(empty.offer, "\(empty) offered a button")
+        }
+    }
+
+    /// The two buttons as the reader reaches them: every station of the type hidden offers the way to the stations,
+    /// and the list narrowed to a station with nothing that day offers every station again, which the grid, showing
+    /// every station, never is.
+    func testTheReadersChoicesAreReachedWithTheirButtons() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let model = bench.model(recorder: SilentRecorder())
+        await model.start()
+        try await untilGivenUp(model)
+
+        let station = try XCTUnwrap(model.channels.last).serviceID
+        model.programs.removeAll { $0.serviceID == station }
+        model.serviceFilter = station
+        XCTAssertEqual(model.guideShows(grid: false), .empty)
+        XCTAssertEqual(model.guideEmpty(narrowed: true).offer, .everyStation)
+        XCTAssertEqual(model.guideShows(grid: true), .programmes, "the grid was narrowed to the station")
+
+        let every = try await model.channelsToArrange(broadcasting: model.broadcasting).map(\.serviceID)
+        try await model.setChannelPreferences(broadcasting: model.broadcasting, hidden: every)
+        XCTAssertEqual(model.guideShows(grid: false), .empty)
+        XCTAssertEqual(model.guideEmpty(narrowed: false).offer, .arrangeStations)
+    }
+
+    /// A guide empty for any other reason the demo or a recorder reaches offers nothing: the demo's days with nothing,
+    /// a type the recorder had no guide of, and a day with nothing.
+    func testAGuideEmptyForAnyOtherReasonOffersNothing() async throws {
+        let demo = try aBench().modelWithNoRecorder()
+        await demo.start()
+        await demo.enterDemo()
+        demo.day = demo.days[7]
+        await demo.reloadFromCache()
+        XCTAssertEqual(demo.guideShows(grid: false), .empty)
+        XCTAssertEqual(demo.guideEmpty(narrowed: false), .demo)
+        XCTAssertNil(demo.guideEmpty(narrowed: false).offer)
+
+        let (_, _, model) = try await connectedHome()
+        model.broadcasting = "cs"
+        await model.reloadFromCache()
+        XCTAssertEqual(model.guideEmpty(narrowed: false), .typeNotAnswered)
+        XCTAssertNil(model.guideEmpty(narrowed: false).offer)
+        model.broadcasting = "td"
+        model.day = model.days[7]
+        await model.reloadFromCache()
+        XCTAssertEqual(model.guideEmpty(narrowed: false), .nothingThatDay)
+        XCTAssertNil(model.guideEmpty(narrowed: false).offer)
+    }
+
     /// An empty list of recordings says there is nothing; the loading line is the recorder's read with none read yet.
     func testAnEmptyListOfRecordingsSaysThereIsNothing() async throws {
         let bench = try aBench()

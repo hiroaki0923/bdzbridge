@@ -41,8 +41,8 @@ public struct GuideScreen: Sendable {
     public var noRecorder: NoRecorder
     /// What is said while the guide is on its way, or when it is empty for the day.
     public var said: Said
-    /// What an empty guide offers: `arrange` (every station hidden: the stations' settings), `everyStation` (the
-    /// list narrowed to a station with nothing that day: back to all of them), or nothing.
+    /// What an empty guide offers (`GuideEmpty.offer`): `arrange` (every station hidden: the stations' settings),
+    /// `everyStation` (the list narrowed to a station with nothing that day: back to all of them), or nothing.
     public var offers: String
     /// The station the list is narrowed to, or the broadcasting type (`AppModel.guideHeading`).
     public var heading: String
@@ -52,21 +52,26 @@ public struct GuideScreen: Sendable {
     /// narrowed to, -1 for all of them.
     public var stations: [Station]
     public var station: Int64
-    /// The days of the guide, `11/8(日)`, and the one shown.
+    /// The days of the guide, `11/8(日)`, and the one shown; whether there is one before it and one after it.
     public var days: [String]
     public var day: Int64
+    public var canGoBack: Bool
+    public var canGoForward: Bool
     /// The list's programmes; none while the guide is the grid, whose are in `layout`.
     public var programmes: [GuideRow]
     /// Counts the asks to go back to what is on now (`AppModel.goToNow`), which the list and the grid answer by
     /// scrolling there.
     public var nowRequests: Int64
-    /// Whether 番組表を更新 is live (`AppModel.canRefreshGuideByHand`).
+    /// Whether 番組表を更新 is live (`GuideRefreshPress.held`).
     public var canRefresh: Bool
     public var demo: Bool
-    /// Whether the guide is shown as the grid, and what the button that switches says (`AppModel.guideModeLabel`).
+    /// Whether the guide is shown as the grid, and what the button that switches says (`GuideState.switchLabel`).
     public var grid: Bool
     public var modeLabel: String
     public var layout: GridDay
+    /// The report of a refresh that failed, while it is up (`hasAsked`), in its words and its OK's.
+    public var hasAsked: Bool
+    public var asked: Asked
 }
 
 public struct Station: Sendable {
@@ -182,34 +187,32 @@ final class MinuteClock {
 
 public final class GuideWindow: Sendable {
     let model: AppModel
+    /// The bar's choices, the app's one (`RecBridgeApp.guideState`).
+    let guide: GuideState
     private let shown: Watched<GuideScreen>
 
-    init(_ model: AppModel, clock: MinuteClock) {
+    init(_ model: AppModel, guide: GuideState, clock: MinuteClock) {
         self.model = model
-        shown = Watched { GuideWindow.screen(model, clock) }
+        self.guide = guide
+        shown = Watched { GuideWindow.screen(model, guide, clock) }
     }
 
     public func read() async -> GuideScreen { await shown.read() }
     public func observe(_ listener: some ScreenListener) { shown.watch(listener) }
 
+    /// A broadcasting type, once the guide has been read again for it.
     public func chooseBroadcasting(_ broadcasting: String) async {
-        await MainActor.run { model.broadcasting = broadcasting }
-        await model.reloadFromCache()
+        await MainActor.run { guide.choose(broadcasting: broadcasting) }.value
     }
 
     /// Narrows the list to one station, or with -1 shows all of them again.
     public func chooseStation(_ serviceID: Int64) async {
-        await MainActor.run { model.serviceFilter = serviceID < 0 ? nil : Int(serviceID) }
+        await MainActor.run { guide.choose(station: Int(serviceID)) }
     }
 
-    /// The day at `index` of `days`.
+    /// The day at `index` of `days`, once the guide has been read again for it; nothing for an index past either end.
     public func chooseDay(_ index: Int64) async {
-        let chosen = await MainActor.run { () -> Bool in
-            guard model.days.indices.contains(Int(index)) else { return false }
-            model.day = model.days[Int(index)]
-            return true
-        }
-        if chosen { await model.reloadFromCache() }
+        await MainActor.run { guide.choose(dayAt: Int(index)) }?.value
     }
 
     /// Back to what is on now: today, scrolled to it.
@@ -219,7 +222,7 @@ public final class GuideWindow: Sendable {
 
     /// The list, or the grid: kept by the model, as on iOS (`AppModel.guideMode`).
     public func showAs(grid: Bool) async {
-        await MainActor.run { model.guideMode = grid ? .grid : .list }
+        await MainActor.run { guide.show(grid ? .grid : .list) }
     }
 
     /// The scale a pinch ended at, in points a minute: kept, held to its bounds. Told once the fingers have left the
@@ -233,9 +236,16 @@ public final class GuideWindow: Sendable {
         await MainActor.run { model.zoomGrid(growing: growing) }
     }
 
-    /// 番組表を更新: every type, from the device the guide comes from. What there is to say of it, or nothing.
-    public func refreshByHand() async -> String {
-        await model.refreshGuideByHandFromSource()?.asABody ?? ""
+    /// 番組表を更新: every type, from the device the guide comes from, once it is over; what a refresh that failed had
+    /// to say is the screen's report (`GuideScreen.asked`). Nothing while the model holds the button back, as the iOS
+    /// button is then, checked and begun in one turn (`pressed`): what Compose shows comes a turn after the model.
+    public func refreshByHand() async {
+        await MainActor.run { pressed(!guide.refresh.held) { await self.guide.refresh.press() } }?.value
+    }
+
+    /// The report of a refresh that failed has been closed.
+    public func refreshFailureClosed() async {
+        await MainActor.run { guide.refresh.failureClosed() }
     }
 
     /// The sheet of the programme whose row has `id`, while the day on screen has it: a window of its own, ended
@@ -249,10 +259,9 @@ public final class GuideWindow: Sendable {
     }
 
     @MainActor
-    private static func screen(_ model: AppModel, _ clock: MinuteClock) -> GuideScreen {
-        let grid = model.guideMode == .grid
-        // The grid shows every station, whatever the list is narrowed to.
-        let narrowed = !grid && model.serviceFilter != nil
+    private static func screen(_ model: AppModel, _ guide: GuideState, _ clock: MinuteClock) -> GuideScreen {
+        let grid = guide.grid
+        let narrowed = guide.narrowed
         let shows = model.guideShows(grid: grid)
         let day = grid && shows == .programmes
             ? GuideGridDay(channels: model.channels, programs: model.programs, day: model.day) : nil
@@ -266,8 +275,7 @@ public final class GuideWindow: Sendable {
         case .empty:
             let empty = model.guideEmpty(narrowed: narrowed)
             said = Said(model.says(empty))
-            if empty == .everyChannelHidden { offers = "arrange" }
-            if empty == .narrowedToNothing { offers = "everyStation" }
+            offers = empty.offer.map(offerCode) ?? ""
         case .programmes where emptyGrid:
             said = Said(model.says(model.guideEmpty(narrowed: false)))
         case .noRecorder, .programmes:
@@ -277,20 +285,19 @@ public final class GuideWindow: Sendable {
         return GuideScreen(
             shows: emptyGrid ? "empty" : "\(shows)", noRecorder: NoRecorder(model), said: said, offers: offers,
             heading: model.guideHeading(grid: grid),
-            broadcastings: GuideRefresh.offeredTypes(model.counts).map {
-                Choice(code: $0, label: Codes.broadcastingLabel[$0] ?? $0)
-            },
+            broadcastings: guide.broadcastings.map { Choice(code: $0.code, label: $0.label) },
             broadcasting: type,
             stations: model.channels.map {
                 Station(serviceID: Int64($0.serviceID), name: $0.name, logo: $0.logo.map { [UInt8]($0) } ?? [])
             },
-            station: Int64(model.serviceFilter ?? -1),
+            station: Int64(guide.station),
             days: model.days.map { Format.day.string(from: $0) },
-            day: Int64(model.days.firstIndex { Calendar.current.isDate($0, inSameDayAs: model.day) } ?? 0),
+            day: Int64(guide.dayIndex), canGoBack: guide.canGoBack, canGoForward: guide.canGoForward,
             programmes: grid ? [] : model.filteredPrograms.map { row($0, model) },
-            nowRequests: Int64(model.nowRequests), canRefresh: model.canRefreshGuideByHand, demo: model.demo,
-            grid: grid, modeLabel: AppModel.guideModeLabel(grid: grid),
-            layout: layout(emptyGrid ? nil : day, model, clock))
+            nowRequests: Int64(model.nowRequests), canRefresh: !guide.refresh.held, demo: model.demo,
+            grid: grid, modeLabel: guide.switchLabel,
+            layout: layout(emptyGrid ? nil : day, model, clock),
+            hasAsked: guide.refresh.asked != nil, asked: Asked(guide.refresh.asked))
     }
 
     @MainActor

@@ -1,9 +1,11 @@
 import Foundation
+import RecorderKit
 
 /// The words of the guide's screen and of a programme's row that are typed in no state of their own, for the screen
 /// to lay out: the menu item that goes to now and the two arrows beside the day, the choice of every station and the
 /// button that shows them again, the word on a programme that is on the air, the front of the line the search puts
-/// under a programme found only in its details, and the way to which stations the guide shows.
+/// under a programme found only in its details, the way to which stations the guide shows, and a broadcasting type's
+/// name.
 public enum GuideWords {
     public static let nowLabel = "今"
     public static let previousDayLabel = "前の日"
@@ -23,4 +25,10 @@ public enum GuideWords {
 
     /// The way to which stations the guide shows and in what order, called as the settings call it.
     public static let channelsLabel = SettingsWords.channelsLabel
+
+    /// A broadcasting type's name, as the guide's bar offers it and the settings count it: `地上デジタル`, `BS` and the
+    /// rest, and a code with no name as it is.
+    public static func broadcastingLabel(_ broadcasting: String) -> String {
+        Codes.broadcastingLabel[broadcasting] ?? broadcasting
+    }
 }

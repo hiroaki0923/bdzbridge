@@ -24,7 +24,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,12 +84,10 @@ fun SettingsScreen(openRecorder: () -> Unit, openTelevision: () -> Unit, arrange
     val scope = rememberCoroutineScope()
     val words = RecBridge.settingsWords
     LaunchedEffect(Unit) { RecBridge.act { it.settings.appeared() } }
-    var guideFailure by remember { mutableStateOf<String?>(null) }
     var tvSheet by remember { mutableStateOf<TVSheetRequest?>(null) }
-    guideFailure?.let { said ->
-        AlertDialog(onDismissRequest = { guideFailure = null },
-                    confirmButton = { TextButton(onClick = { guideFailure = null }) { Text(RecBridge.sheetWords.okLabel) } },
-                    title = { Text(words.refreshFailedTitle) }, text = { Text(said) })
+    shown.asked?.let { asked ->
+        AskDialog(asked, act = {},
+                  closeAsked = { scope.launch { RecBridge.act { it.settings.refreshFailureClosed() } } })
     }
     tvSheet?.let { request -> TVRegisterSheetView(request) { tvSheet = null } }
     Scaffold(topBar = { TopAppBar(title = { Text(words.title) }) }) { padding ->
@@ -140,10 +137,7 @@ fun SettingsScreen(openRecorder: () -> Unit, openTelevision: () -> Unit, arrange
                 items(shown.guide) { FactItem(it) }
                 item {
                     OutlinedButton(onClick = {
-                        scope.launch {
-                            val said = RecBridge.ask { it.settings.refreshGuide() }
-                            if (said.isNotEmpty()) guideFailure = said
-                        }
+                        scope.launch { RecBridge.act { it.settings.refreshGuide() } }
                     }, enabled = !shown.refreshHeld, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(words.refreshGuideLabel)
                     }

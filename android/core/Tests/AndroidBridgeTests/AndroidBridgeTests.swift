@@ -231,6 +231,149 @@ final class AndroidBridgeTests: XCTestCase {
         XCTAssertEqual(back.broadcasting, "bs", "going to now keeps the type")
     }
 
+    /// The day's ends, as the arrows beside the day meet them: the first day has none before it and the last none
+    /// after it, and a day asked for past either end changes nothing.
+    @MainActor
+    func testTheFirstDayHasNoneBeforeItAndTheLastNoneAfterIt() async throws {
+        let guide = await demo().guide()
+        let first = await until(guide.read) { $0.shows == "programmes" }
+        XCTAssertEqual(first.day, 0)
+        XCTAssertFalse(first.canGoBack)
+        XCTAssertTrue(first.canGoForward)
+        await guide.chooseDay(-1)
+        let before = await guide.read()
+        XCTAssertEqual(before.day, 0, "a day before the first was chosen")
+        XCTAssertEqual(before.programmes.map(\.id), first.programmes.map(\.id))
+
+        let last = Int64(first.days.count - 1)
+        await guide.chooseDay(last)
+        let end = await until(guide.read) { $0.day == last }
+        XCTAssertTrue(end.canGoBack)
+        XCTAssertFalse(end.canGoForward)
+        await guide.chooseDay(last + 1)
+        let after = await guide.read()
+        XCTAssertEqual(after.day, last, "a day after the last was chosen")
+        XCTAssertEqual(after.programmes.map(\.id), end.programmes.map(\.id))
+    }
+
+    /// A station chosen narrows the list to it and leaves the grid showing every station, the choice kept for the
+    /// list.
+    @MainActor
+    func testAStationChosenNarrowsTheListAndNotTheGrid() async throws {
+        let guide = await demo().guide()
+        let every = await until(guide.read) { $0.shows == "programmes" }
+        XCTAssertEqual(every.station, -1)
+        let station = try XCTUnwrap(every.stations.last)
+        await guide.chooseStation(station.serviceID)
+        let list = await until(guide.read) { $0.station == station.serviceID }
+        XCTAssertEqual(list.heading, station.name)
+        XCTAssertFalse(list.programmes.isEmpty)
+        XCTAssertTrue(list.programmes.allSatisfy { $0.serviceID == station.serviceID })
+        XCTAssertLessThan(list.programmes.count, every.programmes.count)
+
+        await guide.showAs(grid: true)
+        let grid = await until(guide.read) { $0.grid && !$0.layout.columns.isEmpty }
+        XCTAssertEqual(grid.station, station.serviceID, "the choice was not kept for the list")
+        XCTAssertEqual(grid.heading, "地デジ")
+        XCTAssertTrue(grid.layout.columns.contains { $0.serviceID != station.serviceID })
+    }
+
+    /// What an empty guide offers, in the codes Kotlin goes by: nothing on a day of the demo's with nothing, the way
+    /// back to every station with the list narrowed to one with nothing that day, and the way to the stations shown
+    /// with every station of the type hidden.
+    @MainActor
+    func testAnEmptyGuideOffersTheModelsButton() async throws {
+        let app = await demo()
+        let guide = app.guide()
+        let shown = await until(guide.read) { $0.shows == "programmes" }
+        XCTAssertEqual(shown.offers, "")
+
+        await guide.chooseDay(7)
+        let nothing = await until(guide.read) { $0.day == 7 && $0.shows == "empty" }
+        XCTAssertEqual(nothing.offers, "", "a day of the demo's with nothing offered a button")
+        await guide.chooseDay(0)
+        _ = await until(guide.read) { $0.day == 0 && $0.shows == "programmes" }
+
+        let station = try XCTUnwrap(shown.stations.last).serviceID
+        app.model.programs.removeAll { $0.serviceID == Int(station) }
+        await guide.chooseStation(station)
+        let narrowed = await until(guide.read) { $0.station == station && $0.shows == "empty" }
+        XCTAssertEqual(narrowed.offers, "everyStation")
+        await guide.chooseStation(-1)
+
+        let every = try await app.model.channelsToArrange(broadcasting: "td").map(\.serviceID)
+        try await app.model.setChannelPreferences(broadcasting: "td", hidden: every)
+        let hidden = await until(guide.read) { $0.station == -1 && $0.shows == "empty" }
+        XCTAssertEqual(hidden.offers, "arrange")
+    }
+
+    /// 番組表を更新 pressed while it is held starts nothing, on the guide's tab as in the settings: what Compose shows
+    /// comes a turn after the model, and the model's own hold is what the window goes by. With nothing saved, it is
+    /// held for want of a recorder.
+    @MainActor
+    func testARefreshPressedWhileItIsHeldStartsNothing() async throws {
+        let app = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
+                                    version: "0.1 (1)")
+        await app.start()
+        let guide = app.guide()
+        let shown = await guide.read()
+        XCTAssertFalse(shown.canRefresh, "set up wrong: 番組表を更新 was live with no recorder")
+        await guide.refreshByHand()
+        let fromTheGuide = await guide.read()
+        XCTAssertFalse(fromTheGuide.hasAsked, "a press while it was held said: \(fromTheGuide.asked.message)")
+
+        let settings = await app.settings()
+        let held = await settings.read().refreshHeld
+        XCTAssertTrue(held, "set up wrong: 番組表を更新 was live with no recorder")
+        await settings.refreshGuide()
+        let fromTheSettings = await settings.read()
+        XCTAssertFalse(fromTheSettings.hasAsked, "a press while it was held said: \(fromTheSettings.asked.message)")
+    }
+
+    /// What a refresh that failed had to say is the report of the screen it was pressed on, in the model's words, until
+    /// it is closed: the guide's tab's and the settings' each their own. The television gives the guide here, with no
+    /// television to ask its helper through; the helper's transport is the invented recorder, so that nothing could
+    /// reach the network either way.
+    @MainActor
+    func testARefreshThatFailedIsTheReportOfTheScreenItWasPressedOn() async throws {
+        let app = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path,
+                                    version: "0.1 (1)")
+        app.model.tvHelper = TVHelperGuide(client: TVHelperClient(host: "192.0.2.30", transport: DemoRecorder(),
+                                                                  tokens: MemoryTVHelperToken("token")))
+        await app.start()
+        let guide = app.guide()
+        let settings = await app.settings()
+        // The fetch of what is behind that the start makes, which has no television to ask through either.
+        _ = await until(settings.read) { !$0.helperProblem.isEmpty && !$0.refreshHeld }
+        let live = await guide.read()
+        XCTAssertTrue(live.canRefresh, "set up wrong: 番組表を更新 was held")
+        XCTAssertFalse(live.hasAsked, "the start's fetch put up a report")
+
+        await guide.refreshByHand()
+        let failed = await guide.read()
+        XCTAssertTrue(failed.hasAsked, "a refresh that failed put up no report")
+        XCTAssertEqual(failed.asked.title, "番組表を取得できませんでした")
+        XCTAssertEqual(failed.asked.message, "テレビに接続していません。テレビの電源とネットワーク接続を確かめてください。")
+        XCTAssertEqual(failed.asked.action, "")
+        XCTAssertEqual(failed.asked.closing, "OK")
+        let besideIt = await settings.read()
+        XCTAssertFalse(besideIt.hasAsked, "the guide's tab's report was put up in the settings")
+        await guide.refreshFailureClosed()
+        let closed = await guide.read()
+        XCTAssertFalse(closed.hasAsked, "the report stayed up once closed")
+
+        await settings.refreshGuide()
+        let inTheSettings = await settings.read()
+        XCTAssertTrue(inTheSettings.hasAsked, "a refresh that failed put up no report")
+        XCTAssertEqual(inTheSettings.asked.title, "番組表を取得できませんでした")
+        XCTAssertEqual(inTheSettings.asked.message,
+                       "テレビに接続していません。テレビの電源とネットワーク接続を確かめてください。")
+        XCTAssertEqual(inTheSettings.asked.closing, "OK")
+        await settings.refreshFailureClosed()
+        let closedThere = await settings.read()
+        XCTAssertFalse(closedThere.hasAsked, "the report stayed up once closed")
+    }
+
     @MainActor
     func testAWindowTellsItsListenerOfAChange() async throws {
         let guide = await demo().guide()
@@ -1019,14 +1162,30 @@ extension AndroidBridgeTests {
                         RecorderSettingsState.connectLabel, RecorderSettingsState.reconnectLabel])
         XCTAssertEqual([words.title, words.devicesHeading, words.defaultQualityLabel, words.defaultQualityFooter,
                         words.searchLabel, words.foundRecordersHeading, words.guideHeading, words.channelsLabel,
-                        words.guideSourceLabel, words.refreshGuideLabel, words.refreshFailedTitle, words.enterDemoLabel,
+                        words.guideSourceLabel, words.refreshGuideLabel, words.enterDemoLabel,
                         words.leaveDemoLabel, words.appHeading, words.disclaimerLabel, words.versionLabel],
                        [SettingsWords.title, SettingsWords.devicesHeading, SettingsWords.defaultQualityLabel,
                         SettingsWords.defaultQualityFooter, SettingsWords.searchLabel,
                         SettingsWords.foundRecordersHeading, SettingsWords.guideHeading, SettingsWords.channelsLabel,
-                        SettingsWords.guideSourceLabel, AppModel.refreshGuideLabel, AppModel.refreshFailedTitle,
+                        SettingsWords.guideSourceLabel, AppModel.refreshGuideLabel,
                         SettingsWords.enterDemoLabel, SettingsWords.leaveDemoLabel, SettingsWords.appHeading,
                         Disclaimer.title, SettingsWords.versionLabel])
+    }
+
+    /// When the overnight run last fetched the guide is said after when the guide was fetched, once the run has
+    /// written a time, read from what it wrote as the screen is made.
+    @MainActor
+    func testTheSettingsSayWhenTheOvernightRunLastFetchedTheGuide() async throws {
+        let app = await demo()
+        let settings = await app.settings()
+        let before = await until(settings.read) { $0.guide.contains { $0.label == "最終更新" } }
+        XCTAssertEqual(before.guide.map(\.label), ["地上デジタル", "BS", "CS", "最終更新"])
+
+        WrittenDefaults.android(files: folder.path).set(RecorderTime.format(Date(timeIntervalSince1970: 1_700_000_000)),
+                                                        forKey: DefaultsKey.lastBackgroundRefresh)
+        let after = await app.settings().read()
+        XCTAssertEqual(after.guide.map(\.label), ["地上デジタル", "BS", "CS", "最終更新", "最終自動更新"])
+        XCTAssertEqual(after.guide.last?.value, "11/15(水) 07:13")
     }
 
     /// What the settings say by what the model holds is the model's too: the recorder's facts, its wireless MAC under
@@ -1048,6 +1207,8 @@ extension AndroidBridgeTests {
         XCTAssertEqual(shown.guide.first { $0.label == Codes.broadcastingLabel["td"] }?.value,
                        SettingsWords.countsLine(app.model.counts["td"]))
         XCTAssertTrue(shown.guide.contains { $0.label == SettingsWords.lastRefreshLabel && !$0.value.isEmpty })
+        // The demo's types, the 4K one it has no guide of left out, then when the guide was fetched.
+        XCTAssertEqual(shown.guide.map(\.label), ["地上デジタル", "BS", "CS", "最終更新"])
         XCTAssertEqual(shown.searchFooter, SettingsWords.searchFooter(inDemo: true))
         XCTAssertEqual(shown.demoFooter, SettingsWords.demoFooter(inDemo: true))
         XCTAssertEqual(shown.guideSourceFooter, "", "a footer of a choice was said with no choice to make")
@@ -2173,7 +2334,7 @@ extension AndroidBridgeTests {
             $0.television.facts.contains { $0.label == TVSettingsState.storageLabel }
         }
         let part = TVSettingsState(model: app.model)
-        XCTAssertEqual(said.television.facts.map(\.label), [TVSettingsState.productLabel, TVSettingsState.storageLabel])
+        XCTAssertEqual(said.television.facts.map(\.label), ["機種", "USB ハードディスク"])
         XCTAssertEqual(said.television.facts.map(\.value), [part.productName, part.storageLine].compactMap { $0 })
         XCTAssertEqual(said.television.standing, part.standing)
         XCTAssertEqual(said.television.helperShown, part.helperShown)

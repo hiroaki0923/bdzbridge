@@ -82,6 +82,8 @@ public final class RecBridgeApp: Sendable {
     /// devices they let in (`Surroundings.clientName`), the screens' and the overnight run's alike (`NightRun`).
     static let clientName = "RecBridge (Android)"
     let model: AppModel
+    /// The guide's bar as the reader works it: one for the app, where the iOS guide's screen keeps its own.
+    let guideState: GuideState
     /// The minute it is, for the grid.
     let clock: MinuteClock
     /// What the app's version is called, for the settings to say.
@@ -89,10 +91,12 @@ public final class RecBridgeApp: Sendable {
     let tiles: Tiles
     let network: NetworkReports
 
-    init(model: AppModel, clock: MinuteClock, version: String, tiles: Tiles, network: NetworkReports) {
+    init(model: AppModel, guideState: GuideState, clock: MinuteClock, version: String, tiles: Tiles,
+         network: NetworkReports) {
         self.tiles = tiles
         self.network = network
         self.model = model
+        self.guideState = guideState
         self.clock = clock
         self.version = version
     }
@@ -126,7 +130,8 @@ public final class RecBridgeApp: Sendable {
                                                 tiles: tiles, network: network)
         if let scanProbeTimeout { surroundings.scanProbeTimeout = scanProbeTimeout }
         let model = AppModel(surroundings: surroundings)
-        return RecBridgeApp(model: model, clock: MinuteClock(), version: version, tiles: tiles, network: network)
+        return RecBridgeApp(model: model, guideState: GuideState(model: model), clock: MinuteClock(), version: version,
+                            tiles: tiles, network: network)
     }
 
     /// Who draws the demo's station tiles. Told before `start`, which seeds the demo's guide when the demo is on.
@@ -171,7 +176,7 @@ public final class RecBridgeApp: Sendable {
     public func devices() async -> DevicesWindow {
         await MainActor.run { DevicesWindow(model) }
     }
-    public func guide() -> GuideWindow { GuideWindow(model, clock: clock) }
+    public func guide() -> GuideWindow { GuideWindow(model, guide: guideState, clock: clock) }
     public func reservations() async -> ReservationsWindow {
         await MainActor.run { ReservationsWindow(model) }
     }

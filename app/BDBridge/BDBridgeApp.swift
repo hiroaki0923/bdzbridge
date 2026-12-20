@@ -51,7 +51,7 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: selection) {
-            GuideScreen()
+            GuideScreen(model: model)
                 .modifier(TabBarBackground())
                 .tabItem { tabLabel(TabWords.guide, "squareshape.split.3x3", "guide") }
                 .tag("guide")
