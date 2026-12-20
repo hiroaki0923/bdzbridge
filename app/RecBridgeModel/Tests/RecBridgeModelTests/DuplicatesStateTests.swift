@@ -98,9 +98,17 @@ final class DuplicatesStateTests: XCTestCase {
         XCTAssertEqual(state.actionLabel, "1 件を削除する")
         XCTAssertEqual(state.closingLabel, "キャンセル")
         XCTAssertFalse(state.holdsTheAction)
+        let value = try XCTUnwrap(state.asked)
+        XCTAssertEqual(value.subject, .delete)
+        XCTAssertEqual(value.title, "重複した 1 件を削除しますか？")
+        XCTAssertTrue(value.message.hasPrefix("合計 "), value.message)
+        XCTAssertTrue(value.message.contains("チェックの無いものは残ります。"), value.message)
+        XCTAssertEqual(value.action, .init(label: "1 件を削除する", destructive: true, held: false))
+        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.key, "delete-\(going.id)")
 
-        state.act()
-        state.confirming = false
+        state.act(on: .delete)
+        state.askClosed()
         XCTAssertTrue(model.jobRunning || model.job?.finished == true, "the run was not started")
         XCTAssertTrue(state.holdsTheTick(going) || model.job?.finished == true, "a tick was live while the run worked from the ticks")
         try await until("the run never ended") { !model.jobRunning }
@@ -124,6 +132,36 @@ final class DuplicatesStateTests: XCTestCase {
         XCTAssertTrue(state.askMessage.hasSuffix("・\(set.title)"), state.askMessage)
         XCTAssertNil(state.actionLabel)
         XCTAssertEqual(state.closingLabel, "OK")
+        let report = try XCTUnwrap(state.asked)
+        XCTAssertEqual(report.subject, .emptied)
+        XCTAssertEqual(report.title, "1 本も残らない組があります")
+        XCTAssertTrue(report.message.hasPrefix("次の組はすべてにチェックが付いていて、削除すると 1 本も残りません。"),
+                      report.message)
+        XCTAssertTrue(report.message.hasSuffix("・\(set.title)"), report.message)
+        XCTAssertNil(report.action, "a report was given a button that does something")
+        XCTAssertEqual(report.closing, "OK")
+        XCTAssertEqual(report.key, "emptied-\(set.id)")
+        state.askClosed()
+        XCTAssertNil(state.asked, "the answer stayed up once closed")
+    }
+
+    /// N 件を削除する under the question is held while the recorder works -- a read of its recordings, held at the
+    /// recorder -- as the question up says, and free again once the read is over.
+    func testTheDeleteUnderTheQuestionIsHeldWhileTheRecorderWorks() async throws {
+        let (recorder, model, state) = try await withACopy()
+        addTeardownBlock { await recorder.letGo() }
+        try await scan(model)
+        state.delete()
+
+        await recorder.hold(only: "X_GetTitleList")
+        let reading = Task { await model.loadTitles(force: true) }
+        try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
+        XCTAssertTrue(state.holdsTheAction)
+        XCTAssertEqual(state.asked?.action, .init(label: "1 件を削除する", destructive: true, held: true))
+        await recorder.letGo()
+        await reading.value
+        try await until("the recorder was still busy after its read") { !model.isBusy(for: .recorder) }
+        XCTAssertEqual(state.asked?.action?.held, false, "N 件を削除する stayed held once the recorder was done")
     }
 
     /// もう一度調べる, among the sets, is held while the recorder works -- a read of its recordings, held at the

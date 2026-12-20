@@ -635,6 +635,8 @@ final class AndroidBridgeTests: XCTestCase {
         XCTAssertTrue(asking.asked.title.hasPrefix("重複した "), asking.asked.title)
         XCTAssertTrue(asking.asked.action.hasSuffix(" 件を削除する"), asking.asked.action)
         XCTAssertEqual(asking.asked.closing, "キャンセル")
+        XCTAssertTrue(asking.asked.destructive, "the delete was not drawn as one")
+        XCTAssertFalse(asking.actionHeld, "the delete was held with the recorder at rest")
         await duplicates.act("another question")
         let still = await duplicates.read()
         XCTAssertTrue(still.hasAsked)

@@ -391,26 +391,27 @@ public final class DuplicatesWindow: Sendable {
         }
     }
 
-    /// N 件を削除する, under the question shown with `key`, and the question closed with it.
+    /// N 件を削除する, under the question shown with `key`, and the question closed with it. The answer that names a
+    /// set has no such button, and is closed only by its own.
     public func act(_ key: String) async {
         await MainActor.run {
-            guard state.confirming, Self.key(state) == key, state.actionLabel != nil, !state.holdsTheAction else { return }
-            state.act()
-            state.confirming = false
+            guard let asked = state.asked, asked.key == key, let action = asked.action, !action.held else { return }
+            state.act(on: asked.subject)
+            state.askClosed()
         }
     }
 
     /// The question or the answer shown with `key` closed.
     public func closeAsked(_ key: String) async {
         await MainActor.run {
-            guard state.confirming, Self.key(state) == key else { return }
-            state.confirming = false
+            guard let asked = state.asked, asked.key == key else { return }
+            state.askClosed()
         }
     }
 
     /// The view has left the screen: a question up goes with it, as the iOS view's own state does.
     public func gone() async {
-        await MainActor.run { state.confirming = false }
+        await MainActor.run { state.askClosed() }
     }
 
     /// The sheet of the copy with `id`, while a set has it.
@@ -425,16 +426,9 @@ public final class DuplicatesWindow: Sendable {
         model.duplicates.flatMap(\.items).first { $0.id == id }
     }
 
-    /// What tells the question from the next: what it would delete, or the sets it names.
-    @MainActor
-    static func key(_ state: DuplicatesState) -> String {
-        state.emptied.isEmpty ? "delete-" + state.chosen.map(\.id).joined(separator: ",")
-            : "emptied-" + state.emptied.map(\.id).joined(separator: ",")
-    }
-
     @MainActor
     private static func screen(_ state: DuplicatesState, _ model: AppModel) -> DuplicatesScreen {
-        let none = Asked(key: "", title: "", message: "", action: "", destructive: false, closing: "")
+        let asked = state.asked
         return DuplicatesScreen(
             hasSets: !model.duplicates.isEmpty, prompt: Said(state.promptTitle, state.promptDetail),
             scanLabel: state.scanLabel, scanHeld: state.holdsTheScan, explanation: DuplicatesState.explanation,
@@ -449,10 +443,6 @@ public final class DuplicatesWindow: Sendable {
                 })
             },
             deleteLabel: state.deleteLabel ?? "", deleteHeld: state.holdsDeleting,
-            hasAsked: state.confirming,
-            asked: !state.confirming ? none
-                : Asked(key: key(state), title: state.askTitle, message: state.askMessage,
-                        action: state.actionLabel ?? "", destructive: true, closing: state.closingLabel),
-            actionHeld: state.holdsTheAction)
+            hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false)
     }
 }
