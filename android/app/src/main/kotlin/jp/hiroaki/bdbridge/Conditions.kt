@@ -105,15 +105,15 @@ fun ConditionsPage(close: () -> Unit) {
                     LazyColumn(Modifier.fillMaxSize()) {
                         when (shown.listSays) {
                             "failed" -> item(key = "says") {
-                                ListItem(headlineContent = { Text(shown.saidTitle) },
-                                         supportingContent = { Text(shown.saidDetail) })
+                                ListItem(headlineContent = { Text(shown.said.title) },
+                                         supportingContent = { Text(shown.said.detail) })
                             }
                             "empty" -> item(key = "says") {
-                                ListItem(headlineContent = { Text(shown.saidTitle, color = colors.onSurfaceVariant) })
+                                ListItem(headlineContent = { Text(shown.said.title, color = colors.onSurfaceVariant) })
                             }
                             "loading" -> item(key = "says") {
                                 ListItem(leadingContent = { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) },
-                                         headlineContent = { Text(shown.saidTitle, color = colors.onSurfaceVariant) })
+                                         headlineContent = { Text(shown.said.title, color = colors.onSurfaceVariant) })
                             }
                         }
                         items(shown.rows, key = { it.id }) { row ->

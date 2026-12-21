@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.RecordingRow
 import jp.hiroaki.bdbridge.shown.ReservationRow
 
 /**
@@ -78,7 +79,7 @@ fun SearchScreen() {
     val wide = twoPanes()
     var programme by remember { mutableStateOf<FoundProgramme?>(null) }
     var reservation by remember { mutableStateOf<ReservationRow?>(null) }
-    var recording by remember { mutableStateOf<RecordingItem?>(null) }
+    var recording by remember { mutableStateOf<RecordingRow?>(null) }
     // The window of each, opened here and handed to the sheet or the pane, whichever shows it (`rememberOpened`).
     val programmeOpened = programme?.let { found ->
         found to rememberProgramme(found.row.id) { RecBridge.openFoundProgramme(found.row.id) }
@@ -92,7 +93,7 @@ fun SearchScreen() {
     }
     val focus = LocalFocusManager.current
     // Beside the results one at a time, and not while that one is held: it would take the request's answer with it.
-    val open = { found: FoundProgramme?, row: ReservationRow?, title: RecordingItem? ->
+    val open = { found: FoundProgramme?, row: ReservationRow?, title: RecordingRow? ->
         if (!PaneHold.held) {
             // The box lets go of the keyboard, which would cover the pane and take the back key before it.
             if (wide) focus.clearFocus()
@@ -183,7 +184,7 @@ fun SearchScreen() {
                                                   contentPadding = PaddingValues(bottom = remoteRoom())) {
                                     items(shown.recordings, key = { it.id }) { row ->
                                         val current = wide && row.id == recording?.id
-                                        RecordingRow(row, logo = logos[row.logo], current = current) {
+                                        RecordingRowView(row, logo = logos[row.logo], current = current) {
                                             open(null, null, row)
                                         }
                                     }

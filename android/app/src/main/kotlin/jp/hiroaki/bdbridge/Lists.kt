@@ -58,7 +58,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.rememberCoroutineScope
+import jp.hiroaki.bdbridge.shown.DuplicatesScreen
+import jp.hiroaki.bdbridge.shown.GroupRow
 import jp.hiroaki.bdbridge.shown.Labelled
+import jp.hiroaki.bdbridge.shown.RecordingRow
+import jp.hiroaki.bdbridge.shown.RecordingsScreen
 import jp.hiroaki.bdbridge.shown.ReservationRow
 import jp.hiroaki.bdbridge.shown.ReservationsScreen
 import jp.hiroaki.bdbridge.shown.WaitingRow
@@ -299,7 +303,7 @@ private fun WaitingRowView(item: WaitingRow) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
+fun RecordingsView(search: () -> Unit, openGroup: (GroupRow) -> Unit) {
     val shown = RecBridge.recordings.collectAsState().value ?: return
     val scope = rememberCoroutineScope()
     LaunchedEffect(shown.loadKey) { RecBridge.act { it.recordings.load() } }
@@ -313,23 +317,23 @@ fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
     val wide = twoPanes()
     // The recording whose sheet is open, or that is open beside the list, and its window, opened here and handed to
     // the sheet or the pane, whichever shows it (`rememberOpened`).
-    var opened by remember { mutableStateOf<RecordingItem?>(null) }
+    var opened by remember { mutableStateOf<RecordingRow?>(null) }
     val recording = opened?.let { row -> row to rememberOpened(row.id) { RecBridge.openRecording(row.id) } }
     if (!wide) recording?.let { (row, window) -> TitleSheetView(row, window) { opened = null } }
     val logos = rememberLogos(shown.logos)
     // A copy among the duplicates, whose sheet is opened from its set, and its window, the same way.
-    var openedCopy by remember { mutableStateOf<RecordingItem?>(null) }
+    var openedCopy by remember { mutableStateOf<RecordingRow?>(null) }
     val copy = openedCopy?.let { row -> row to rememberOpened(row.id) { RecBridge.openCopy(row.id) } }
     if (!wide) copy?.let { (row, window) -> TitleSheetView(row, window) { openedCopy = null } }
     // Beside the list one at a time, a recording of 一覧 or a copy of 重複, and not while that one is held: it would
     // take the request's answer with it.
-    val open = { row: RecordingItem ->
+    val open = { row: RecordingRow ->
         if (!PaneHold.held) {
             opened = row
             openedCopy = null
         }
     }
-    val openCopy = { row: RecordingItem ->
+    val openCopy = { row: RecordingRow ->
         if (!PaneHold.held) {
             openedCopy = row
             opened = null
@@ -384,7 +388,9 @@ fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
             val besideAPane = shown.mode != "groups"
             RemoteButtonPlace(Modifier.padding(padding), besideAPane) {
                 // The empty state is the list's one item, so that an empty list can be pulled down as well.
-                val empty = @Composable { Unavailable(Icons.Outlined.VideoLibrary, shown.emptyTitle, shown.emptyDetail) }
+                val empty = @Composable {
+                    Unavailable(Icons.Outlined.VideoLibrary, shown.empty.title, shown.empty.detail)
+                }
                 val anything = shown.noRecorder == null && !shown.isLoading &&
                     (if (shown.mode == "dups") duplicates?.hasSets == true else shown.rows.isNotEmpty())
                 ListAndDetail(opened != null || openedCopy != null,
@@ -417,7 +423,8 @@ fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
                     when {
                         shown.noRecorder != null ->
                             NoRecorderView(Icons.Outlined.VideoLibrary, shown.noRecorder, search)
-                        shown.isLoading -> Unavailable(Icons.Outlined.VideoLibrary, shown.loadingTitle, shown.loadingDetail)
+                        shown.isLoading ->
+                            Unavailable(Icons.Outlined.VideoLibrary, shown.loading.title, shown.loading.detail)
                         shown.mode == "dups" -> {
                             DuplicatesView(pulled, current = if (wide) openedCopy?.id else null, open = openCopy)
                         }
@@ -434,7 +441,7 @@ fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
                                     RecordingSwipes(row, delete = { scope.launch { RecBridge.act { it.recordings.delete(row.id) } } },
                                                     unprotect = { scope.launch { RecBridge.act { it.recordings.unprotect(row.id) } } }) {
                                         val current = wide && row.id == opened?.id
-                                        RecordingRow(row, logo = logos[row.logo], current = current) { open(row) }
+                                        RecordingRowView(row, logo = logos[row.logo], current = current) { open(row) }
                                     }
                                 }
                             }
@@ -447,16 +454,16 @@ fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
 }
 
 /** Whether 一覧, as it is narrowed and with a recorder to list, has the recording with `id`. */
-private fun Recordings.lists(id: String): Boolean =
+private fun RecordingsScreen.lists(id: String): Boolean =
     mode == "list" && noRecorder == null && !isLoading && rows.any { it.id == id }
 
 /** Whether the duplicates' sets have the copy with `id`. */
-private fun Duplicates?.lists(id: String): Boolean =
+private fun DuplicatesScreen?.lists(id: String): Boolean =
     this != null && hasSets && sets.any { set -> set.copies.any { it.id == id } }
 
 /** 一覧, まとめ and 重複: the menu of the three views, under the icon of the one that is on. */
 @Composable
-private fun Views(shown: Recordings) {
+private fun Views(shown: RecordingsScreen) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     val icon = { mode: String ->
@@ -483,7 +490,7 @@ private fun Views(shown: Recordings) {
 
 /** The menu of what the recordings are narrowed and sorted by, its icon filled while any is not its default. */
 @Composable
-private fun Filters(shown: Recordings) {
+private fun Filters(shown: RecordingsScreen) {
     val scope = rememberCoroutineScope()
     val words = RecBridge.listWords
     var open by remember { mutableStateOf(false) }
@@ -517,8 +524,8 @@ private fun Filters(shown: Recordings) {
  * was watched. `current` when it is the one open beside the list.
  */
 @Composable
-internal fun RecordingRow(item: RecordingItem, selected: Boolean? = null, logo: ImageBitmap? = null,
-                          current: Boolean = false, open: () -> Unit) {
+internal fun RecordingRowView(item: RecordingRow, selected: Boolean? = null, logo: ImageBitmap? = null,
+                              current: Boolean = false, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     ListItem(
         headlineContent = {
@@ -531,7 +538,7 @@ internal fun RecordingRow(item: RecordingItem, selected: Boolean? = null, logo: 
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (logo == null) Text(item.details) else {
-                    val at = item.logoAt.coerceIn(0, item.details.length)
+                    val at = item.logoAt.toInt().coerceIn(0, item.details.length)
                     LogoLine(item.details.substring(0, at), logo, item.details.substring(at), holdSpace = false)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

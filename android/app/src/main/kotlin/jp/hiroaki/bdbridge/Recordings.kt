@@ -58,6 +58,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.Copy
+import jp.hiroaki.bdbridge.shown.GroupRow
+import jp.hiroaki.bdbridge.shown.RecordingRow
 import kotlinx.coroutines.launch
 
 // What the recordings' screen has beyond its list, as the iOS app has it: the bulk job's bar, a programme's page with
@@ -103,7 +106,7 @@ fun JobBarView() {
 /** A programme's row in まとめ: its name, how many and how big with what is new or protected, and from when to when. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun GroupRowView(group: GroupItem, open: () -> Unit) {
+fun GroupRowView(group: GroupRow, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     ListItem(
         headlineContent = { Text(group.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -130,7 +133,7 @@ fun GroupRowView(group: GroupItem, open: () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun GroupPage(group: GroupItem, close: () -> Unit) {
+fun GroupPage(group: GroupRow, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val words = RecBridge.recordingsWords
@@ -140,7 +143,7 @@ fun GroupPage(group: GroupItem, close: () -> Unit) {
     val held = shown?.requestOut ?: false
     BackHandler(enabled = true) { if (!held) close() }
     LaunchedEffect(shown?.done) { if (shown?.done == true) close() }
-    var opened by remember { mutableStateOf<RecordingItem?>(null) }
+    var opened by remember { mutableStateOf<RecordingRow?>(null) }
     opened?.let { row -> TitleSheetView(row, rememberOpened(row.id) { handle?.open(row.id) }) { opened = null } }
     shown?.asked?.let { asked ->
         AskDialog(asked, act = { act { act(asked.key) } }, closeAsked = { act { closeAsked(asked.key) } },
@@ -205,14 +208,14 @@ fun GroupPage(group: GroupItem, close: () -> Unit) {
                                  contentDescription = null, Modifier.padding(start = 16.dp),
                                  tint = if (member.wouldBeDeleted) colors.primary else colors.onSurfaceVariant)
                             Column(Modifier.weight(1f)) {
-                                RecordingRow(row, selected = member.selected, logo = logos[row.logo]) {
+                                RecordingRowView(row, selected = member.selected, logo = logos[row.logo]) {
                                     act { toggle(row.id) }
                                 }
                             }
                         }
                     } else {
                         RecordingSwipes(row, delete = { act { delete(row.id) } }, unprotect = { act { unprotect(row.id) } }) {
-                            RecordingRow(row, logo = logos[row.logo]) { opened = row }
+                            RecordingRowView(row, logo = logos[row.logo]) { opened = row }
                         }
                     }
                 }
@@ -247,7 +250,7 @@ private fun ProtectAll(enabled: Boolean, protect: (Boolean) -> Unit) {
  * 保護解除 on a protected one, which has to happen before it can be deleted; nothing where it offers nothing.
  */
 @Composable
-fun RecordingSwipes(row: RecordingItem, delete: () -> Unit, unprotect: () -> Unit, content: @Composable () -> Unit) {
+fun RecordingSwipes(row: RecordingRow, delete: () -> Unit, unprotect: () -> Unit, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val marks = LocalMarks.current
     val action = when (row.swipe) {
@@ -264,7 +267,7 @@ fun RecordingSwipes(row: RecordingItem, delete: () -> Unit, unprotect: () -> Uni
  */
 @Composable
 fun DuplicatesView(pulled: @Composable (@Composable () -> Unit) -> Unit, current: String? = null,
-                   open: (RecordingItem) -> Unit) {
+                   open: (RecordingRow) -> Unit) {
     val shown = RecBridge.duplicates.collectAsState().value ?: return
     val scope = rememberCoroutineScope()
     // The question goes with the view, as the iOS view's own does: drawn again later -- the recorder back, the view
@@ -278,7 +281,7 @@ fun DuplicatesView(pulled: @Composable (@Composable () -> Unit) -> Unit, current
                   actionEnabled = !shown.actionHeld)
     }
     if (!shown.hasSets) {
-        return Unavailable(Icons.Outlined.ContentCopy, shown.promptTitle, shown.promptDetail) {
+        return Unavailable(Icons.Outlined.ContentCopy, shown.prompt.title, shown.prompt.detail) {
             Button(onClick = scan, enabled = !shown.scanHeld) { Text(shown.scanLabel) }
         }
     }
@@ -325,10 +328,14 @@ fun DuplicatesView(pulled: @Composable (@Composable () -> Unit) -> Unit, current
  * was recorded and what it is. The row opens the recording's sheet.
  */
 @Composable
-private fun CopyRow(copy: Copy, title: String, current: Boolean, open: (RecordingItem) -> Unit) {
+private fun CopyRow(copy: Copy, title: String, current: Boolean, open: (RecordingRow) -> Unit) {
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().openedBeside(current).clickable { open(RecordingItem(copy.id, title)) }
+    // A copy is known by its id and its set's title alone, which is all the sheet is opened from.
+    val row = RecordingRow(copy.id, title, recording = false, protected = false, details = "", watched = "",
+                           unwatched = false, resume = -1, genre = "", swipe = "", swipeLabel = "", held = false,
+                           logo = "", logoAt = 0)
+    Row(Modifier.fillMaxWidth().openedBeside(current).clickable { open(row) }
             .padding(end = 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = !copy.keeping, enabled = !copy.tickHeld,

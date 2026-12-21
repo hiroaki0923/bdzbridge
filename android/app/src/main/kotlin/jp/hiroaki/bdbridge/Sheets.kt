@@ -68,6 +68,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.ui.window.DialogProperties
 import jp.hiroaki.bdbridge.shown.Asked
 import jp.hiroaki.bdbridge.shown.Labelled
+import jp.hiroaki.bdbridge.shown.RecordingRow
 import kotlinx.coroutines.launch
 
 // The programme's sheet, the reservation's and the recording's, as the iOS sheets lay them out: what each holds,
@@ -523,7 +524,7 @@ fun ReservationSheetView(title: String, window: Opened<RecBridge.ReservationShee
  * has the recording.
  */
 @Composable
-fun TitleSheetView(row: RecordingItem, window: Opened<RecBridge.TitleSheetHandle>, inPane: Boolean = false,
+fun TitleSheetView(row: RecordingRow, window: Opened<RecBridge.TitleSheetHandle>, inPane: Boolean = false,
                    listed: Boolean = true, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val handle = window.handle

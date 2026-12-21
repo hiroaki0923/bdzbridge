@@ -32,8 +32,18 @@ import jp.hiroaki.bdbridge.bridge.StripWindow
 import jp.hiroaki.bdbridge.bridge.TVRegisterWindow
 import jp.hiroaki.bdbridge.bridge.TitleSheetWindow
 import jp.hiroaki.bdbridge.shown.Asked
+import jp.hiroaki.bdbridge.shown.ConditionForm
+import jp.hiroaki.bdbridge.shown.ConditionsScreen
+import jp.hiroaki.bdbridge.shown.ConditionsWordsText
+import jp.hiroaki.bdbridge.shown.DuplicatesScreen
+import jp.hiroaki.bdbridge.shown.GroupScreen
+import jp.hiroaki.bdbridge.shown.JobBar
 import jp.hiroaki.bdbridge.shown.Labelled
+import jp.hiroaki.bdbridge.shown.ListWordsText
 import jp.hiroaki.bdbridge.shown.NoRecorder
+import jp.hiroaki.bdbridge.shown.RecordingRow
+import jp.hiroaki.bdbridge.shown.RecordingsScreen
+import jp.hiroaki.bdbridge.shown.RecordingsWordsText
 import jp.hiroaki.bdbridge.shown.ReservationRow
 import jp.hiroaki.bdbridge.shown.ReservationsScreen
 import jp.hiroaki.bdbridge.shown.StationLogo
@@ -79,24 +89,24 @@ object RecBridge {
     private val _devices = MutableStateFlow<Devices?>(null)
     private val _guide = MutableStateFlow<Guide?>(null)
     private val _reservations = MutableStateFlow<ReservationsScreen?>(null)
-    private val _recordings = MutableStateFlow<Recordings?>(null)
+    private val _recordings = MutableStateFlow<RecordingsScreen?>(null)
     private val _strip = MutableStateFlow<Strip?>(null)
     private val _sheetStrip = MutableStateFlow<Strip?>(null)
     private val _settings = MutableStateFlow<Settings?>(null)
     private val _search = MutableStateFlow<Search?>(null)
     private val _job = MutableStateFlow<JobBar?>(null)
-    private val _duplicates = MutableStateFlow<Duplicates?>(null)
+    private val _duplicates = MutableStateFlow<DuplicatesScreen?>(null)
     private val _remoteOffer = MutableStateFlow<RemoteOffer?>(null)
     val devices: StateFlow<Devices?> = _devices
     val guide: StateFlow<Guide?> = _guide
     val reservations: StateFlow<ReservationsScreen?> = _reservations
-    val recordings: StateFlow<Recordings?> = _recordings
+    val recordings: StateFlow<RecordingsScreen?> = _recordings
     val strip: StateFlow<Strip?> = _strip
     val sheetStrip: StateFlow<Strip?> = _sheetStrip
     val settings: StateFlow<Settings?> = _settings
     val search: StateFlow<Search?> = _search
     val job: StateFlow<JobBar?> = _job
-    val duplicates: StateFlow<Duplicates?> = _duplicates
+    val duplicates: StateFlow<DuplicatesScreen?> = _duplicates
     /** The remote's round button on each tab's screen: whether it is offered, and its name. */
     val remoteOffer: StateFlow<RemoteOffer?> = _remoteOffer
 
@@ -148,21 +158,21 @@ object RecBridge {
      * The words of the reservations' list and of the recordings' that never change, as the model words them, kept the
      * same way: the lists' rows, their menus and their swipes have them from their first frame.
      */
-    lateinit var listWords: ListWords
+    lateinit var listWords: ListWordsText
         private set
 
     /**
      * The words of the bulk job's bar, of a programme's page and of the duplicates that never change, as the model
      * words them, kept the same way.
      */
-    lateinit var recordingsWords: RecordingsWords
+    lateinit var recordingsWords: RecordingsWordsText
         private set
 
     /**
      * The words of the keyword conditions' page and of its form that never change, as the model words them, kept the
      * same way: the page's top bar has its title before the page is first read.
      */
-    lateinit var conditionsWords: ConditionsWords
+    lateinit var conditionsWords: ConditionsWordsText
         private set
 
     /**
@@ -191,9 +201,9 @@ object RecBridge {
             televisionWords = TelevisionWords(app.televisionWords(arena))
             guideWords = GuideWords(app.guideWords(arena))
             tabWords = TabWords(app.tabWords(arena))
-            listWords = ListWords(app.listWords(arena))
-            recordingsWords = RecordingsWords(app.recordingsWords(arena))
-            conditionsWords = ConditionsWords(app.conditionsWords(arena))
+            listWords = ListWordsText(app.listWords(arena), arena)
+            recordingsWords = RecordingsWordsText(app.recordingsWords(arena), arena)
+            conditionsWords = ConditionsWordsText(app.conditionsWords(arena), arena)
             // Before the start, which seeds the demo's guide with its tiles when the demo is on.
             app.drawsTiles(Tiles)
             watchTheNetwork(context.applicationContext, app)
@@ -206,13 +216,15 @@ object RecBridge {
             watch({ windows.guide.observe(it) }, { Guide(call { windows.guide.read(arena) }) }, _guide)
             watch({ windows.reservations.observe(it) },
                   { ReservationsScreen(call { windows.reservations.read(arena) }, arena) }, _reservations)
-            watch({ windows.recordings.observe(it) }, { Recordings(call { windows.recordings.read(arena) }) }, _recordings)
+            watch({ windows.recordings.observe(it) },
+                  { RecordingsScreen(call { windows.recordings.read(arena) }, arena) }, _recordings)
             watch({ windows.strip.observe(it) }, { Strip(call { windows.strip.read(arena) }) }, _strip)
             watch({ windows.sheetStrip.observe(it) }, { Strip(call { windows.sheetStrip.read(arena) }) }, _sheetStrip)
             watch({ windows.settings.observe(it) }, { Settings(call { windows.settings.read(arena) }) }, _settings)
             watch({ windows.search.observe(it) }, { Search(call { windows.search.read(arena) }) }, _search)
-            watch({ windows.job.observe(it) }, { JobBar(call { windows.job.read(arena) }) }, _job)
-            watch({ windows.duplicates.observe(it) }, { Duplicates(call { windows.duplicates.read(arena) }) }, _duplicates)
+            watch({ windows.job.observe(it) }, { JobBar(call { windows.job.read(arena) }, arena) }, _job)
+            watch({ windows.duplicates.observe(it) },
+                  { DuplicatesScreen(call { windows.duplicates.read(arena) }, arena) }, _duplicates)
             watch({ windows.remoteOffer.observe(it) }, { RemoteOffer(call { windows.remoteOffer.read(arena) }) }, _remoteOffer)
             // The box starts with what the model has in it; nothing but the reader changes it after that.
             launch { searchField.follow(search.filterNotNull().first().query, 0) }
@@ -550,7 +562,7 @@ object RecBridge {
 
     /** The conditions' page: the list, a row's delete and its question, and the form for a new one. */
     class ConditionsHandle(private val window: ConditionsWindow) :
-        Sheet<Conditions>({ window.observe(it) }, { Conditions(call { window.read(arena) }) }) {
+        Sheet<ConditionsScreen>({ window.observe(it) }, { ConditionsScreen(call { window.read(arena) }, arena) }) {
         override suspend fun ended() = call<Void> { window.closed() }.let {}
         suspend fun load() = call<Void> { window.load() }.let {}
         suspend fun pullDown() = call<Void> { window.pullDown() }.let {}
@@ -565,7 +577,7 @@ object RecBridge {
      * done, and レコーダーに登録 after all of it, so that the condition sent is the one on screen.
      */
     class ConditionFormHandle(private val window: ConditionFormWindow) :
-        Sheet<ConditionForm>({ window.observe(it) }, { ConditionForm(call { window.read(arena) }) }) {
+        Sheet<ConditionForm>({ window.observe(it) }, { ConditionForm(call { window.read(arena) }, arena) }) {
         private val inTurn = Channel<suspend () -> Unit>(Channel.UNLIMITED).also { operations ->
             scope.launch { for (operation in operations) operation() }
         }
@@ -594,7 +606,7 @@ object RecBridge {
 
     /** A programme's page: its recordings, the selection, and what is asked of them. */
     class GroupHandle(private val window: GroupWindow) :
-        Sheet<Group>({ window.observe(it) }, { Group(call { window.read(arena) }) }) {
+        Sheet<GroupScreen>({ window.observe(it) }, { GroupScreen(call { window.read(arena) }, arena) }) {
         override suspend fun ended() = call<Void> { window.closed() }.let {}
         suspend fun toggleSelecting() = call<Void> { window.toggleSelecting() }.let {}
         suspend fun toggle(id: String) = call<Void> { window.toggle(id) }.let {}
@@ -817,143 +829,9 @@ data class Programme(
     val dated: String,
 )
 
-/**
- * The recordings (`RecordingsWindow`): 一覧 (`rows`), まとめ (`groups`) or 重複, which has a window of its own
- * (`Duplicates`); the menu's filters; and the one question or answer up at a time, its button held with `actionHeld`.
- */
-data class Recordings(
-    val modes: List<Labelled>, val mode: String, val noRecorder: NoRecorder?, val isLoading: Boolean,
-    val loadingTitle: String, val loadingDetail: String, val emptyTitle: String, val emptyDetail: String,
-    val heading: String, val subtitle: String, val destinations: List<Labelled>, val destination: String,
-    val genres: List<Labelled>, val genre: String, val sorts: List<Labelled>, val sort: String,
-    val states: List<Labelled>, val state: String,
-    val filtering: Boolean, val filterMenuLabel: String, val tvNote: String, val rows: List<RecordingItem>, val groups: List<GroupItem>,
-    val asked: Asked?, val actionHeld: Boolean, val loadKey: String, val tvKey: String, val outdatedKey: String,
-    val logos: List<StationLogo>,
-)
-
-/**
- * A recording's row. `resume` is how far one watched partway was watched, in hundredths, and -1 for any other; `swipe`
- * what the row offers under a swipe (`delete`, `unprotect` or nothing) and the button's word for it (`swipeLabel`,
- * empty for nothing), held with `held`.
- */
-data class RecordingItem(
-    val id: String, val title: String, val recording: Boolean = false, val protected: Boolean = false,
-    val details: String = "", val watched: String = "", val unwatched: Boolean = false, val resume: Long = -1,
-    val genre: String = "", val swipe: String = "", val swipeLabel: String = "", val held: Boolean = false,
-    /** The key of its station's logo among the screen's `logos` (empty for none), and where in `details` it goes. */
-    val logo: String = "", val logoAt: Int = 0,
-)
-
-/** A programme's row in まとめ. */
-data class GroupItem(
-    val id: String, val name: String, val count: String, val size: String, val unwatched: String,
-    val locked: String, val span: String,
-)
-
-/** The bulk job's bar (`JobWindow`): `progress` in hundredths. */
-data class JobBar(
-    val hasJob: Boolean, val finished: Boolean, val line: String, val stopping: String, val progress: Long,
-    val note: String, val why: String, val passedOver: List<String>,
-)
-
-private fun JobBar(it: jp.hiroaki.bdbridge.bridge.JobBar) =
-    JobBar(it.isHasJob, it.isFinished, it.line, it.stopping, it.progress, it.note, it.why, it.passedOver.toList())
-
-/** A programme's page (`GroupWindow`). */
-data class Group(
-    val name: String, val selecting: Boolean, val selectLabel: String, val selectHeld: Boolean,
-    val protectAllHeld: Boolean, val rows: List<GroupMember>, val count: String, val offersActions: Boolean,
-    val deleteLabel: String, val actionsHeld: Boolean, val asked: Asked?, val actionHeld: Boolean,
-    val requestOut: Boolean, val done: Boolean, val logos: List<StationLogo>,
-)
-
-data class GroupMember(val row: RecordingItem, val selected: Boolean, val wouldBeDeleted: Boolean)
-
-private fun Group(it: jp.hiroaki.bdbridge.bridge.GroupScreen) = Group(
-    it.name, it.isSelecting, it.selectLabel, it.isSelectHeld, it.isProtectAllHeld,
-    it.getRows(arena).map { member -> GroupMember(RecordingItem(member.getRow(arena)), member.isSelected, member.isWouldBeDeleted) },
-    it.count, it.isOffersActions, it.deleteLabel, it.isActionsHeld, asked(it.getAsked(arena)),
-    it.isActionHeld, it.isRequestOut, it.isDone, it.getLogos(arena).map { logo -> StationLogo(logo, arena) },
-)
-
-/** The recorder's own keyword conditions (`ConditionsWindow`): `listSays` is `failed`, `empty`, `loading` or empty. */
-data class Conditions(
-    val title: String, val listSays: String, val saidTitle: String, val saidDetail: String,
-    val rows: List<ConditionItem>, val footer: String, val addHeld: Boolean, val deleteHeld: Boolean,
-    val asked: Asked?, val actionHeld: Boolean, val loadKey: String,
-)
-
-data class ConditionItem(val id: String, val name: String, val details: String)
-
-private fun Conditions(it: jp.hiroaki.bdbridge.bridge.ConditionsScreen) = it.getSaid(arena).let { said ->
-    Conditions(
-        it.title, it.listSays, said.title, said.detail,
-        it.getRows(arena).map { row -> ConditionItem(row.id, row.name, row.details) }, it.footer, it.isAddHeld,
-        it.isDeleteHeld, asked(it.getAsked(arena)), it.isActionHeld, it.loadKey,
-    )
-}
-
-/** The form for a new condition (`ConditionFormWindow`). */
-data class ConditionForm(
-    val keywords: List<Word>, val mayAddKeyword: Boolean, val mayRemoveKeyword: Boolean, val keywordFooter: String,
-    val excluded: List<Word>, val mayAddExclusion: Boolean, val excludedFooter: String,
-    val asksHowToCombine: Boolean, val logics: List<Labelled>, val logic: String,
-    val genres: List<Labelled>, val genre: String, val subGenres: List<Labelled>, val subGenre: String,
-    val scopes: List<Labelled>, val scope: String, val times: List<Labelled>, val time: String,
-    val qualities: List<Labelled>, val quality: String, val disks: List<Labelled>, val disk: String,
-    val diskAlone: String, val narrowingFooter: String, val registerHeld: Boolean, val requestOut: Boolean,
-    val asked: Asked?, val done: Boolean,
-)
-
-data class Word(val id: String, val text: String)
-
-private fun ConditionForm(it: jp.hiroaki.bdbridge.bridge.ConditionForm) = ConditionForm(
-    it.getKeywords(arena).map { word -> Word(word.id, word.text) }, it.isMayAddKeyword, it.isMayRemoveKeyword,
-    it.keywordFooter, it.getExcluded(arena).map { word -> Word(word.id, word.text) }, it.isMayAddExclusion,
-    it.excludedFooter, it.isAsksHowToCombine, labelled(it.getLogics(arena)), it.logic,
-    labelled(it.getGenres(arena)), it.genre, labelled(it.getSubGenres(arena)), it.subGenre,
-    labelled(it.getScopes(arena)), it.scope, labelled(it.getTimes(arena)), it.time,
-    labelled(it.getQualities(arena)), it.quality, labelled(it.getDisks(arena)), it.disk, it.diskAlone,
-    it.narrowingFooter, it.isRegisterHeld, it.isRequestOut, asked(it.getAsked(arena)), it.isDone,
-)
-
-/** The recordings that look like copies of one broadcast (`DuplicatesWindow`). */
-data class Duplicates(
-    val hasSets: Boolean, val promptTitle: String, val promptDetail: String, val scanLabel: String,
-    val scanHeld: Boolean, val explanation: String, val unread: String, val scanAgainHeld: Boolean,
-    val sets: List<CopySet>, val deleteLabel: String, val deleteHeld: Boolean, val asked: Asked?,
-    val actionHeld: Boolean,
-)
-
-data class CopySet(val id: String, val title: String, val details: String, val copies: List<Copy>)
-
-data class Copy(
-    val id: String, val keeping: Boolean, val mark: String, val deletable: Boolean, val tickHeld: Boolean,
-    val tickLabel: String, val reason: String, val protected: Boolean, val recorded: String, val details: String,
-)
-
-private fun Duplicates(it: jp.hiroaki.bdbridge.bridge.DuplicatesScreen) = it.getPrompt(arena).let { prompt ->
-    Duplicates(
-        it.isHasSets, prompt.title, prompt.detail, it.scanLabel, it.isScanHeld, it.explanation, it.unread,
-        it.isScanAgainHeld,
-        it.getSets(arena).map { set ->
-            CopySet(set.id, set.title, set.details, set.getCopies(arena).map { copy ->
-                Copy(copy.id, copy.isKeeping, copy.mark, copy.isDeletable, copy.isTickHeld, copy.tickLabel, copy.reason,
-                     copy.isProtected, copy.recorded, copy.details)
-            })
-        },
-        it.deleteLabel, it.isDeleteHeld, asked(it.getAsked(arena)), it.isActionHeld,
-    )
-}
-
 private fun Programme(row: jp.hiroaki.bdbridge.bridge.GuideRow) =
     Programme(row.id, row.serviceID, row.time, row.length, row.title, row.station, row.mark, row.isMarkIsRed, row.genre,
               row.summary, row.starts, row.ends, row.dated)
-
-private fun RecordingItem(row: jp.hiroaki.bdbridge.bridge.RecordingRow) =
-    RecordingItem(row.id, row.title, row.isRecording, row.isProtected, row.details, row.watched, row.isUnwatched,
-                  row.resume, row.genre, row.swipe, row.swipeLabel, row.isHeld, row.logo, row.logoAt.toInt())
 
 /**
  * The search (`SearchWindow`): what is said in place of the results, or what was found in the scope picked. A
@@ -963,7 +841,7 @@ data class Search(
     val shows: String, val title: String, val detail: String, val scopes: List<Labelled>, val scope: String,
     val prompt: String, val query: String, val countLine: String, val moreLine: String,
     val programmes: List<FoundProgramme>, val logos: List<StationLogo>, val reservations: List<ReservationRow>,
-    val recordings: List<RecordingItem>,
+    val recordings: List<RecordingRow>,
 )
 
 data class FoundProgramme(
@@ -981,7 +859,7 @@ private fun Search(it: jp.hiroaki.bdbridge.bridge.SearchScreen) = it.getSaid(are
         },
         it.getLogos(arena).map { logo -> StationLogo(logo, arena) },
         it.getReservations(arena).map { row -> ReservationRow(row, arena) },
-        it.getRecordings(arena).map { row -> RecordingItem(row) },
+        it.getRecordings(arena).map { row -> RecordingRow(row, arena) },
     )
 }
 
@@ -1022,26 +900,6 @@ private fun GridDay(it: jp.hiroaki.bdbridge.bridge.GridDay) = GridDay(
     it.key, it.minutes, it.leadIn, it.opening, it.now, it.hours.toList(), it.scale, it.smallest, it.largest,
     it.isCanShrink, it.isCanGrow, it.growLabel, it.shrinkLabel,
 )
-
-private fun Recordings(it: jp.hiroaki.bdbridge.bridge.RecordingsScreen): Recordings {
-    val loading = it.getLoading(arena)
-    val empty = it.getEmpty(arena)
-    return Recordings(
-        labelled(it.getModes(arena)), it.mode,
-        it.getNoRecorder(arena).map { present -> NoRecorder(present, arena) }.orElse(null),
-        it.isLoading, loading.title, loading.detail,
-        empty.title, empty.detail, it.heading, it.subtitle, labelled(it.getDestinations(arena)), it.destination,
-        labelled(it.getGenres(arena)), it.genre, labelled(it.getSorts(arena)), it.sort, labelled(it.getStates(arena)),
-        it.state, it.isFiltering, it.filterMenuLabel, it.tvNote,
-        it.getRows(arena).map { row -> RecordingItem(row) },
-        it.getGroups(arena).map { group ->
-            GroupItem(group.id, group.name, group.count, group.size, group.unwatched, group.locked, group.span)
-        },
-        asked(it.getAsked(arena)), it.isActionHeld,
-        it.loadKey, it.tvKey, it.outdatedKey,
-        it.getLogos(arena).map { logo -> StationLogo(logo, arena) },
-    )
-}
 
 /** The strip at the top of every screen (`StripWindow`): `kind` is empty when it has nothing to say. */
 data class Strip(val kind: String, val text: String, val inFull: Boolean, val action: String, val actionLabel: String,
@@ -1258,62 +1116,6 @@ data class TabWords(val guide: String, val search: String, val reservations: Str
 
 private fun TabWords(it: jp.hiroaki.bdbridge.bridge.TabWordsText) = TabWords(
     it.guide, it.search, it.reservations, it.recordings, it.settings,
-)
-
-/**
- * The words of the reservations' list and of the recordings' that never change, as the model words them
- * (`ListWordsText`). Kept from the model's start (`RecBridge.listWords`).
- */
-data class ListWords(
-    val deleteLabel: String, val sortHeading: String, val recordingMark: String,
-    val reservationsTitle: String, val conditionsLabel: String, val menuLabel: String, val kindHeading: String,
-    val conflictMark: String, val recorderMadeMark: String, val viewingMark: String, val sendAgainLabel: String,
-    val viewMenuLabel: String, val destinationHeading: String, val genreHeading: String, val viewingHeading: String,
-)
-
-private fun ListWords(it: jp.hiroaki.bdbridge.bridge.ListWordsText) = ListWords(
-    it.deleteLabel, it.sortHeading, it.recordingMark, it.reservationsTitle, it.conditionsLabel,
-    it.menuLabel, it.kindHeading, it.conflictMark, it.recorderMadeMark, it.viewingMark, it.sendAgainLabel,
-    it.viewMenuLabel,
-    it.destinationHeading, it.genreHeading, it.viewingHeading,
-)
-
-/**
- * The words of the bulk job's bar, of a programme's page and of the duplicates that never change, as the model words
- * them (`RecordingsWordsText`). Kept from the model's start (`RecBridge.recordingsWords`).
- */
-data class RecordingsWords(
-    val stopLabel: String, val closeLabel: String, val beginSelectingLabel: String,
-    val selectWhatCanBeDeletedLabel: String, val selectNothingLabel: String, val protectLabel: String,
-    val unprotectLabel: String, val protectAllLabel: String, val unprotectAllLabel: String,
-    val protectAllMenuLabel: String, val scanAgainLabel: String,
-)
-
-private fun RecordingsWords(it: jp.hiroaki.bdbridge.bridge.RecordingsWordsText) = RecordingsWords(
-    it.stopLabel, it.closeLabel, it.beginSelectingLabel, it.selectWhatCanBeDeletedLabel, it.selectNothingLabel,
-    it.protectLabel, it.unprotectLabel, it.protectAllLabel, it.unprotectAllLabel, it.protectAllMenuLabel,
-    it.scanAgainLabel,
-)
-
-/**
- * The words of the keyword conditions' page and of its form that never change, as the model words them
- * (`ConditionsWordsText`). Kept from the model's start (`RecBridge.conditionsWords`). A row's swipe is the lists'
- * word (`ListWords`), and the form's genre, mode, disk and キャンセル are the sheets' (`SheetWords`). `addLabel` is
- * the form's title as well as the + button's name, one word in the model. The page's and the form's alerts come in
- * their own words (`Asked`).
- */
-data class ConditionsWords(
-    val title: String, val addLabel: String, val registerLabel: String,
-    val keywordHeading: String, val keywordPlaceholder: String, val addKeywordLabel: String,
-    val excludedHeading: String, val excludedPlaceholder: String, val addExclusionLabel: String,
-    val logicLabel: String, val narrowingHeading: String, val subGenreLabel: String, val scopeLabel: String,
-    val timeLabel: String, val removeRowLabel: String,
-)
-
-private fun ConditionsWords(it: jp.hiroaki.bdbridge.bridge.ConditionsWordsText) = ConditionsWords(
-    it.title, it.addLabel, it.registerLabel, it.keywordHeading, it.keywordPlaceholder,
-    it.addKeywordLabel, it.excludedHeading, it.excludedPlaceholder, it.addExclusionLabel, it.logicLabel,
-    it.narrowingHeading, it.subGenreLabel, it.scopeLabel, it.timeLabel, it.removeRowLabel,
 )
 
 /**

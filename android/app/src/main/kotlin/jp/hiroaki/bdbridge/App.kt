@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import jp.hiroaki.bdbridge.shown.GroupRow
 import kotlinx.coroutines.launch
 
 /**
@@ -97,7 +98,7 @@ fun RecorderScreen(search: () -> Unit) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     // A programme of the recordings' まとめ, whose page goes over the whole as the others do: under it, the navigation
     // would take the reader away from a page whose request is still out.
-    var group by remember { mutableStateOf<GroupItem?>(null) }
+    var group by remember { mutableStateOf<GroupRow?>(null) }
     Box(Modifier.fillMaxSize()) {
         Box(if (page != null || group != null) Modifier.clearAndSetSemantics {} else Modifier) {
             Destinations(search, { page = it }) { group = it }
@@ -126,7 +127,7 @@ fun RecorderScreen(search: () -> Unit) {
 }
 
 @Composable
-private fun Destinations(search: () -> Unit, open: (Page) -> Unit, openGroup: (GroupItem) -> Unit) {
+private fun Destinations(search: () -> Unit, open: (Page) -> Unit, openGroup: (GroupRow) -> Unit) {
     val scope = rememberCoroutineScope()
     var destination by rememberSaveable { mutableStateOf(Destination.Guide) }
     val select = { chosen: Destination ->
@@ -151,7 +152,7 @@ private fun Destinations(search: () -> Unit, open: (Page) -> Unit, openGroup: (G
             Destination.Guide -> GuideScreen(latestSearch) { latestOpen(Page.Channels) }
             Destination.Search -> SearchScreen()
             Destination.Reservations -> ReservationsView(latestSearch) { latestOpen(Page.Conditions) }
-            Destination.Recordings -> RecordingsScreen(latestSearch, latestOpenGroup)
+            Destination.Recordings -> RecordingsView(latestSearch, latestOpenGroup)
             Destination.Settings -> SettingsScreen(
                 { latestOpen(Page.Recorder) }, { latestOpen(Page.Television) }, { latestOpen(Page.Channels) },
                 { latestOpen(Page.Disclaimer) }, { latestOpen(Page.Setup) },
