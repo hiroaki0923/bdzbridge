@@ -150,7 +150,7 @@ private fun Destinations(search: () -> Unit, open: (Page) -> Unit, openGroup: (G
         when (destination) {
             Destination.Guide -> GuideScreen(latestSearch) { latestOpen(Page.Channels) }
             Destination.Search -> SearchScreen()
-            Destination.Reservations -> ReservationsScreen(latestSearch) { latestOpen(Page.Conditions) }
+            Destination.Reservations -> ReservationsView(latestSearch) { latestOpen(Page.Conditions) }
             Destination.Recordings -> RecordingsScreen(latestSearch, latestOpenGroup)
             Destination.Settings -> SettingsScreen(
                 { latestOpen(Page.Recorder) }, { latestOpen(Page.Television) }, { latestOpen(Page.Channels) },
