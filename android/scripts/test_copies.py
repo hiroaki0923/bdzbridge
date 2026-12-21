@@ -28,6 +28,7 @@ public struct Row: Sendable {
 public struct Screen: Sendable {
     public var picked: Row
     public var rows: [Row]
+    public var maybe: Row?
     public static let none = 0
 }
 '''
@@ -66,6 +67,7 @@ internal fun Row(
 data class Screen(
     val picked: Row,
     val rows: List<Row>,
+    val maybe: Row?,
 )
 
 internal fun Screen(
@@ -73,6 +75,7 @@ internal fun Screen(
 ): Screen = Screen(
     picked = Row(it.getPicked(arena), arena),
     rows = it.getRows(arena).map { element -> Row(element, arena) },
+    maybe = it.getMaybe(arena).map { present -> Row(present, arena) }.orElse(null),
 )
 '''
 
@@ -82,10 +85,13 @@ class CopiesTests(unittest.TestCase):
         self.assertEqual(copies.generate({"Fixture.swift": SWIFT}), {"Fixture.kt": KOTLIN})
 
     def test_a_type_it_does_not_know_stops_it(self):
-        for swift in ("Int", "String?", "[String: String]", "Elsewhere"):
+        # Beside a struct the file knows, so that it is the shape that is refused.
+        row = "public struct Row: Sendable {\n    public var id: String\n}\n"
+        for swift in ("Int", "String?", "Int64?", "[Row]?", "[Row?]", "Elsewhere?", "[String: String]", "Elsewhere"):
             refused = r"^F\.swift: Odd\.count: .*: " + re.escape(swift) + "$"
             with self.subTest(swift), self.assertRaisesRegex(copies.Refused, refused):
-                copies.generate({"F.swift": f"public struct Odd: Sendable {{\n    public var count: {swift}\n}}\n"})
+                odd = f"public struct Odd: Sendable {{\n    public var count: {swift}\n}}\n"
+                copies.generate({"F.swift": row + odd})
 
     def test_a_declaration_it_cannot_read_stops_it(self):
         for line in ("public var count: Int64 = 0", "public private(set) var count: Int64", "public struct Inner {}"):
