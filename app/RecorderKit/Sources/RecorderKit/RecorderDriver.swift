@@ -599,65 +599,66 @@ public final class RecorderDriver: LinkDriver {
     /// unless the recorder has been let go of meanwhile: the client, retired, sends nothing, and the round stops
     /// with every row as it waited (`SendingStop.letGo`). What became of the round is the host's to say.
     public func sendWhatWaits() async -> (round: PendingQueue.Outcome?, list: [Reservation]?) {
-        await sendWhatWaits(sendingAgain: nil)
-    }
-
-    /// The sending. `row`: the id of the one row `resend` sends again, or `reserve` sends as it was asked, and nil
-    /// for what waits. For that row the round is the row's alone (`PendingQueue.flush`'s `only`), under the line
-    /// of whoever asked, which has made the check already, and `consent` the reason of a row held after silence
-    /// that the reader sent again, handed to the round as their consent (`PendingQueue.flush`'s `consenting`).
-    /// `slotWaitedFor`: the one asking has waited for the USB slot itself, as a reservation does (`withholds`),
-    /// so the round reads no slot of its own (`SlotWaitedFor`). It runs whatever the queue holds of the
-    /// row as it is looked at: a row another sending has taken meanwhile is answered from the list. The list is
-    /// read after it, for `resend` to hand back, as a television's row sent again has it (`TVDriver.sendOne`):
-    /// when the round did not leave the row waiting or drop it as over and nothing stopped it -- after a row
-    /// made, and after a round that had the row in none of its lists, where the list is all that says what
-    /// became of it -- while the recorder can be asked.
-    private func sendWhatWaits(sendingAgain row: String?, consentingTo consent: String? = nil, now: Date = Date(),
-                               slotWaitedFor: Bool = false) async -> (round: PendingQueue.Outcome?,
-                                                                     list: [Reservation]?) {
         guard let link, link.client is RecorderClient, let store = link.owner?.cache, canBeAsked(on: link) else {
             return (nil, nil)
         }
-        let forARowSentAgain = row != nil
-        let began = link.generation
+        let now = Date(), began = link.generation
         await link.owner?.queueWritten()
-        let rows = ((try? await store.pendingReservations()) ?? [])
-            .filter { $0.target == RecorderClient.slot && (row == nil || $0.id == row) }
+        let rows = ((try? await store.pendingReservations()) ?? []).filter { $0.target == RecorderClient.slot }
         let toGo = PendingQueue.hasSomethingToSend(rows, for: RecorderClient.slot, now: now)
         // Asked again once the queue has been read: the recorder may have been let go of meanwhile, or a check
         // have heard something in its place.
-        guard forARowSentAgain || toGo || rows.contains(where: { $0.request.end < now }),
-              !link.session.unreachable, !link.letGo(since: began), canBeAsked(on: link) else {
+        guard toGo || rows.contains(where: { $0.request.end < now }),
+              !link.session.unreachable, !link.letGo(since: began), canBeAsked(on: link) else { return (nil, nil) }
+        // Rows only to drop, whose programmes are over, ask the recorder nothing: no line and no check for them.
+        return await link.underALine(toGo ? named(Self.sendingLine, on: link) : nil) { _ -> OneSent in
+            if toGo { guard case .up = await link.check(evenIfRecent: link.checksAgain) else { return (nil, nil) } }
+            guard let round = await self.flush(store, on: link, since: began, now: now) else { return (nil, nil) }
+            guard !round.sent.isEmpty, link.session.waking, !link.session.connecting else { return (round, nil) }
+            return (round, await self.reservations(since: began, underALine: false))
+        }
+    }
+
+    /// One waiting row sent because the reader asked for that reservation, as a television's is
+    /// (`TVDriver.sendOne`): sent again by `resend`, or as it was asked by `reserve`. Under the line of whoever
+    /// asked, which has made the check already, in a round of the row's own, and with the list read after it by
+    /// what the round came to (`readsTheList`). The round runs whatever the queue holds of the row: one another
+    /// sending has taken meanwhile is answered from the list.
+    ///
+    /// `reason` is the reason of a row held after silence that the reader sent again, handed to the round as their
+    /// consent. `slotWaitedFor`: whoever asks has waited for the USB slot itself, as a reservation does
+    /// (`withholds`), so the round reads no slot of its own (`SlotWaitedFor`).
+    private func sendOne(_ row: PendingReservation, consentingTo reason: String? = nil, on link: DeviceLink,
+                         now: Date = Date(), slotWaitedFor: Bool = false) async -> OneSent {
+        guard link.client is RecorderClient, let store = link.owner?.cache, canBeAsked(on: link) else {
             return (nil, nil)
         }
-        // Rows only to drop, whose programmes are over, ask the recorder nothing: no line and no check for them.
-        return await link.underALine(forARowSentAgain || !toGo ? nil : named(Self.sendingLine, on: link))
-            { _ -> (round: PendingQueue.Outcome?, list: [Reservation]?) in
-            if !forARowSentAgain, toGo {
-                guard case .up = await link.check(evenIfRecent: link.checksAgain) else { return (nil, nil) }
-            }
-            // The client is the one the link holds now, once the check has answered.
-            guard !link.session.unreachable, !link.letGo(since: began), link.mayBeSent,
-                  let client = link.client as? RecorderClient else {
-                return (nil, nil)
-            }
-            let consenting = row.flatMap { id in consent.map { [id: $0] } } ?? [:]
-            let round = slotWaitedFor
-                ? await PendingQueue.flush(client: SlotWaitedFor(client), store: store, consenting: consenting,
-                                           only: row, now: now)
-                : await PendingQueue.flush(client: client, store: store, consenting: consenting, only: row, now: now)
-            if !link.letGo(since: began) { self.say(stopped: round.stopped, on: link) }
-            await link.owner?.queueWritten()
-            if let row {
-                guard self.readsTheList(after: round, for: row, on: link) else { return (round, nil) }
-                return (round, await self.reservations(since: began, underALine: false))
-            }
-            let readsAfter = link.session.waking && !link.session.connecting
-            let list = round.sent.isEmpty || !readsAfter
-                ? nil : await self.reservations(since: began, underALine: false)
-            return (round, list)
-        }
+        let began = link.generation
+        await link.owner?.queueWritten()
+        let consenting = reason.map { [row.id: $0] } ?? [:]
+        guard canBeAsked(on: link),
+              let round = await flush(store, on: link, since: began, only: row.id, consenting: consenting, now: now,
+                                      slotWaitedFor: slotWaitedFor) else { return (nil, nil) }
+        guard readsTheList(after: round, for: row.id, on: link) else { return (round, nil) }
+        return (round, await reservations(since: began, underALine: false))
+    }
+
+    /// The flush, on the link's client as it stands now, with what stopped its round said -- unless the recorder was
+    /// let go of since `began` -- and the host told that the queue may have changed. Whether the recorder can be sent
+    /// to is asked here, in the turn the client is read: nil when it cannot, and no round runs. `only` and
+    /// `consenting` are the queue's own (`PendingQueue.flush`), for a row the reader asked to have sent.
+    private func flush(_ store: GuideStore, on link: DeviceLink, since began: Int, only: String? = nil,
+                       consenting: [String: String] = [:], now: Date,
+                       slotWaitedFor: Bool = false) async -> PendingQueue.Outcome? {
+        guard !link.session.unreachable, !link.letGo(since: began), link.mayBeSent,
+              let client = link.client as? RecorderClient else { return nil }
+        let round = slotWaitedFor
+            ? await PendingQueue.flush(client: SlotWaitedFor(client), store: store, consenting: consenting, only: only,
+                                       now: now)
+            : await PendingQueue.flush(client: client, store: store, consenting: consenting, only: only, now: now)
+        if !link.letGo(since: began) { say(stopped: round.stopped, on: link) }
+        await link.owner?.queueWritten()
+        return round
     }
 
     /// What a round that stopped is said as, through the link, as a television's round is
@@ -810,7 +811,7 @@ public final class RecorderDriver: LinkDriver {
                     self.sayWhyNotSent(on: link)
                     return (nil, nil)
                 }
-                return await self.sendWhatWaits(sendingAgain: row.id, consentingTo: consent)
+                return await self.sendOne(row, consentingTo: consent, on: link)
             }
         }
         // A connect, and then the row held after silence sent from here, where the connect leaves the recorder
@@ -1493,24 +1494,27 @@ public final class RecorderDriver: LinkDriver {
     /// two rounds, answered as below: one that did not see the row, which another sending took first and may have
     /// made on the recorder let go of, and one whose create met silence, which may have arrived there.
     ///
-    /// Then the reservation is kept on the phone before anything is sent (`keep`), and the save alone says whether
-    /// it was: one that could not be saved is not done, and nothing is sent. The queue is then asked to send that
-    /// one row, as a television's reservation is (`TVDriver.reserve`) and as a row sent again is: a round of its
-    /// own (`PendingQueue.flush`'s `only`), which reads the recorder's list as it opens, sends the create once on
-    /// the client the link holds in the round's turn, and leaves everything else that waits as it is. So the
-    /// question before a create, the look for the row in the list, silence and every reason are the round's own
-    /// rules here, as they are when what waits is sent. That turn is the queue's, which every sending in the
-    /// process takes: a sending of the television's, or of a run with no screen, that is out has the reservation
-    /// wait under its line for as long as that round takes. Nothing in the turn goes through the link's check,
-    /// which was made before the row was kept. Let go of while the row was written, the row is taken out again
-    /// and the reservation is not done, as above; and so it is when the recorder was let go of after that --
-    /// while the row waited for the queue's turn, which another sending can hold for as long as its round takes,
-    /// or while its own round was out -- unless that round made it. The row is then taken out in the queue's
-    /// turn, where no sending has it in hand, whatever the round left on it: the reason another recorder's
-    /// arrival wrote, or none. A round whose create met silence across that let-go may have made it on the
-    /// recorder let go of: the row is taken out all the same -- nothing is kept for another recorder answering --
-    /// and the line and the result say that it may have arrived (`mayHaveArrived`), as a delete's or a change's
-    /// silence across such an arrival does, losing nobody (`DeviceLink.say(_:since:ofARead:)`).
+    /// Then the reservation is kept on the phone before anything is sent (`keep`), and the save alone says whether it
+    /// was: one that could not be saved is not done, and nothing is sent. A television's is written before anything
+    /// is asked (`TVDriver.reserve`), and the recorder's only here: the check can wake the recorder, and the waking's
+    /// attach sends whatever waits. The queue is then asked to send that one row (`sendOne`), as a row sent again is:
+    /// a round of its own (`PendingQueue.flush`'s `only`), which reads the recorder's list as it opens, sends the
+    /// create once on the client the link holds in the round's turn, and leaves everything else that waits as it is.
+    /// So the question before a create, the look for the row in the list, silence and every reason are the round's
+    /// own rules here, as they are when what waits is sent. That turn is the queue's, which every sending in the
+    /// process takes: a sending of the television's, or of a run with no screen, that is out has the reservation wait
+    /// under its line for as long as that round takes. Nothing in the turn goes through the link's check, which was
+    /// made before the row was kept.
+    ///
+    /// Let go of while the row was written, the row is taken out again and the reservation is not done, as above;
+    /// and so it is when the recorder was let go of after that -- while the row waited for the queue's turn, which
+    /// another sending can hold for as long as its round takes, or while its own round was out -- unless that
+    /// round made it. The row is then taken out in the queue's turn, where no sending has it in hand, whatever the
+    /// round left on it: the reason another recorder's arrival wrote, or none. A round whose create met silence
+    /// across that let-go may have made it on the recorder let go of: the row is taken out all the same -- nothing
+    /// is kept for another recorder answering -- and the line and the result say that it may have arrived
+    /// (`mayHaveArrived`), as a delete's or a change's silence across such an arrival does, losing nobody
+    /// (`DeviceLink.say(_:since:ofARead:)`).
     ///
     /// What it came to is read from the round as a row sent again is (`came`), the list read after the round
     /// with it:
@@ -1605,7 +1609,7 @@ public final class RecorderDriver: LinkDriver {
             guard link.mayBeSent else { return await keptAfterTheCheck() }
             let kept = await keptForIt()
             guard case .waiting(let row, _) = kept, let store = owner?.cache else { return (kept, nil) }
-            let sent = await self.sendWhatWaits(sendingAgain: row.id, now: now, slotWaitedFor: true)
+            let sent = await self.sendOne(row, on: link, now: now, slotWaitedFor: true)
             let came = await self.came(row, sent, from: store, now: now)
             // Let go of while the row waited for the queue's turn, or while its round was out: kept, it would wait
             // for whichever recorder answers next. Taken out in the queue's turn, where no sending has it in hand,

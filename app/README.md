@@ -40,9 +40,11 @@
   let go of on the way, and what a result says of a failure. Of a delete and a change of the recorder's
   reservations it is the write that goes through it, the reads on either side being the list's own. What is left,
   the making of a reservation on the recorder among it, is written on the link's parts.
-  A device's line is written by the package alone -- the link and the driver -- and taken down by its host as it lets the device go; a search for devices leaves both lines as they are.
-  What goes wrong with the phone's own cache is on a line of the phone's own (`AppModel.phoneProblem`), and why
-  テレビを外す left the television in place is that button's answer (`AppModel.whyTheTelevisionStays`).
+  What one waiting row came to, sent by a reservation or sent again, is read once for both too (`OneRowDriver`).
+  A device's line is written by the package alone -- the link and the driver -- and taken down by its host as it
+  lets the device go; a search for devices leaves both lines as they are. What goes wrong with the phone's own
+  cache is on a line of the phone's own (`AppModel.phoneProblem`), and why テレビを外す left the television in
+  place is that button's answer (`AppModel.whyTheTelevisionStays`).
   The recorder's host (`RecorderHost`) is made once with the model and its link and kept for as long as the
   model is: the recorder's link is never dropped, and takes a newcomer up in the middle of an attach. It answers
   the link (`RecorderLinkHost`: what only a recorder's link asks -- its cache, its MAC and where it was read,
