@@ -134,6 +134,12 @@ jobs:
           .build/checkouts/swift-java/gradlew --project-dir .build/checkouts/swift-java \
               :SwiftKitCore:publishToMavenLocal -PswiftJavaJdk=21
 
+      # The script that writes the Kotlin copies of the bridge's values as the app is built, by its own tests.
+      - name: Test the script that writes the Kotlin copies
+        if: steps.changed.outputs.app == 'true'
+        working-directory: android/scripts
+        run: python3 -m unittest
+
       # The build reads where swiftly and the Swift SDKs are from these two, as it does on a Mac.
       - name: Build the debug APK
         if: steps.changed.outputs.app == 'true'

@@ -68,6 +68,21 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
+// The Kotlin copies of the values the Swift bridge hands over (package jp.hiroaki.bdbridge.shown), written from the
+// bridge's Swift sources by scripts/copies.py, so that each value is declared once, in Swift.
+val copies = tasks.register<Exec>("writeCopies") {
+    val script = file("../scripts/copies.py")
+    val sources = file("../core/Sources/AndroidBridge")
+    val written = layout.buildDirectory.dir("generated/copies")
+    inputs.file(script)
+    inputs.dir(sources)
+    outputs.dir(written)
+    commandLine("python3", script, sources, written.get().asFile)
+}
+android.sourceSets.getByName("main").kotlin.srcDir(copies)
+// The directory alone does not make the Kotlin wait for the task.
+tasks.named("preBuild") { dependsOn(copies) }
+
 dependencies {
     implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
