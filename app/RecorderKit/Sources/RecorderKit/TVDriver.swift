@@ -1288,7 +1288,7 @@ public final class TVDriver: LinkDriver {
     /// What a row sent again is answered as where it is kept with a sentence a reservation just asked for is
     /// kept with: in that sentence's own for a row sent again (`stillWaitsNotConnected` and the three after
     /// it). Any other answer is as it came.
-    private static func sentAgain(_ came: Reserved?) -> Reserved? {
+    static func sentAgain(_ came: Reserved?) -> Reserved? {
         guard case .waiting(let row, let said)? = came, let still = keptStill[said] else { return came }
         return .waiting(row, saying: still)
     }

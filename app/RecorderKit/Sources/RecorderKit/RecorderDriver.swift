@@ -850,7 +850,7 @@ public final class RecorderDriver: LinkDriver {
     /// What a row sent again is answered as where it is kept with a sentence a reservation just asked for is
     /// kept with: in that sentence's own for a row sent again (`stillKeptUnsent`, `stillPassedOver`), as a
     /// television's (`TVDriver.sentAgain`). Any other answer is as it came.
-    private static func sentAgain(_ came: Reserved?) -> Reserved? {
+    static func sentAgain(_ came: Reserved?) -> Reserved? {
         guard case .waiting(let row, let said)? = came, let still = keptStill[said] else { return came }
         return .waiting(row, saying: still)
     }
@@ -860,7 +860,7 @@ public final class RecorderDriver: LinkDriver {
 
     /// What a round for one row, and the list read after it, hand back: nil for a round that never ran, and
     /// for a list that was not read.
-    private typealias OneSent = (round: PendingQueue.Outcome?, list: [Reservation]?)
+    typealias OneSent = (round: PendingQueue.Outcome?, list: [Reservation]?)
 
     /// What one row's round came to, as `came` read it, when the recorder was let go of while the row waited for
     /// the round or the round was out (`DeviceLink.letGo(since:)`, by the count `began` noted as the operation
@@ -884,8 +884,8 @@ public final class RecorderDriver: LinkDriver {
     /// shows whose own read of the queue failed: so the queue is read once more, and a row that waits still is
     /// said to wait (`notSent`), rather than be answered by a list that does not have what was never sent.
     /// Otherwise the round is read by `reserved`.
-    private func came(_ row: PendingReservation, _ sent: OneSent, from store: GuideStore,
-                      now: Date = Date()) async -> Reserved {
+    func came(_ row: PendingReservation, _ sent: OneSent, from store: GuideStore,
+              now: Date = Date()) async -> Reserved {
         guard let round = sent.round else { return notSent(row) }
         if round == PendingQueue.Outcome(slot: RecorderClient.slot),
            let waits = (try? await store.pendingReservations())?.first(where: { $0.id == row.id }) {
@@ -915,8 +915,8 @@ public final class RecorderDriver: LinkDriver {
     /// is not read as made. The answer is taken from the recorder's list as read after the round (`list`) and
     /// from nothing else: a reservation there that answers for the row (`ByProgram.lists`) is made; with none,
     /// or no list read, nothing is known to have been made.
-    private func reserved(_ row: PendingReservation, by round: PendingQueue.Outcome, listing list: [Reservation]?,
-                          now: Date = Date()) -> Reserved {
+    func reserved(_ row: PendingReservation, by round: PendingQueue.Outcome, listing list: [Reservation]?,
+                  now: Date = Date()) -> Reserved {
         func has(_ rows: [PendingReservation]) -> Bool { rows.contains { $0.id == row.id } }
         if has(round.sent) { return .made(saying: nil) }
         if has(round.alreadyThere) { return .made(saying: Self.foundThere) }
