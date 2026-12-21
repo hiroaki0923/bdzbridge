@@ -72,6 +72,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.GuideRow
+import jp.hiroaki.bdbridge.shown.GuideScreen
+import jp.hiroaki.bdbridge.shown.Station
 import kotlinx.coroutines.launch
 
 /**
@@ -82,16 +85,16 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GuideScreen(search: () -> Unit, arrange: () -> Unit) {
+fun GuideView(search: () -> Unit, arrange: () -> Unit) {
     val guide = RecBridge.guide.collectAsState().value ?: return
     val scope = rememberCoroutineScope()
     val wide = twoPanes()
     // The programme whose sheet is open, or that is open beside the list: shown at once with what its row says.
-    var opened by remember { mutableStateOf<Programme?>(null) }
+    var opened by remember { mutableStateOf<GuideRow?>(null) }
     // Its windows, opened here and handed to the sheet or the pane, whichever shows it (`rememberOpened`).
     val programme = opened?.let { row -> row to rememberProgramme(row.id) { RecBridge.openProgramme(row.id) } }
     // Not while the one open beside the list is held: it would take the request's answer with it.
-    val open = { row: Programme -> if (!PaneHold.held) opened = row }
+    val open = { row: GuideRow -> if (!PaneHold.held) opened = row }
     var refreshing by remember { mutableStateOf(false) }
     if (!wide) programme?.let { (row, windows) -> ProgrammeSheetView(row, windows) { opened = null } }
     guide.asked?.let { asked ->
@@ -144,9 +147,11 @@ fun GuideScreen(search: () -> Unit, arrange: () -> Unit) {
                           }) {
                 when (guide.shows) {
                     "noRecorder" -> NoRecorderView(Icons.Outlined.GridView, guide.noRecorder, search)
-                    "fetching" -> Unavailable(Icons.Outlined.GridView, guide.title, guide.detail) { CircularProgressIndicator() }
+                    "fetching" -> Unavailable(Icons.Outlined.GridView, guide.said.title, guide.said.detail) {
+                        CircularProgressIndicator()
+                    }
                     "empty" -> Unavailable(if (guide.offers == "arrange") Icons.Outlined.VisibilityOff else Icons.Outlined.GridView,
-                                           guide.title, guide.detail) {
+                                           guide.said.title, guide.said.detail) {
                         if (guide.offers == "arrange") Button(onClick = arrange) { Text(RecBridge.guideWords.channelsLabel) }
                         if (guide.offers == "everyStation") {
                             TextButton(onClick = { scope.launch { RecBridge.act { it.guide.chooseStation(-1) } } }) {
@@ -167,12 +172,12 @@ fun GuideScreen(search: () -> Unit, arrange: () -> Unit) {
 }
 
 /** Whether what is shown -- the list, or the grid, which shows every station -- has the programme with `id`. */
-private fun Guide.lists(id: String): Boolean =
+private fun GuideScreen.lists(id: String): Boolean =
     if (grid) layout.columns.any { column -> column.blocks.any { it.row.id == id } } else programmes.any { it.id == id }
 
 /** The type, or the station the list is narrowed to, as the top app bar's title: a menu of the types and the stations. */
 @Composable
-private fun WhatIsShown(guide: Guide, arrange: () -> Unit) {
+private fun WhatIsShown(guide: GuideScreen, arrange: () -> Unit) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     Box {
@@ -223,18 +228,18 @@ private fun Choosable(label: String, chosen: Boolean, choose: () -> Unit) {
 
 /** The day, with a step either side; the day itself opens the days and 今, as the iOS guide's does. */
 @Composable
-private fun DayBar(guide: Guide) {
+private fun DayBar(guide: GuideScreen) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center) {
-        IconButton(onClick = { scope.launch { RecBridge.act { it.guide.chooseDay((guide.day - 1).toLong()) } } },
+        IconButton(onClick = { scope.launch { RecBridge.act { it.guide.chooseDay(guide.day - 1) } } },
                    enabled = guide.canGoBack) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = RecBridge.guideWords.previousDayLabel)
         }
         Box {
             TextButton(onClick = { open = true }) {
-                Text(guide.days.getOrElse(guide.day) { "" }, style = MaterialTheme.typography.titleMedium)
+                Text(guide.days.getOrElse(guide.day.toInt()) { "" }, style = MaterialTheme.typography.titleMedium)
                 Icon(Icons.Default.ArrowDropDown, contentDescription = null)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -245,14 +250,14 @@ private fun DayBar(guide: Guide) {
                                  })
                 HorizontalDivider()
                 guide.days.forEachIndexed { index, day ->
-                    Choosable(day, index == guide.day) {
+                    Choosable(day, index.toLong() == guide.day) {
                         open = false
                         scope.launch { RecBridge.act { it.guide.chooseDay(index.toLong()) } }
                     }
                 }
             }
         }
-        IconButton(onClick = { scope.launch { RecBridge.act { it.guide.chooseDay((guide.day + 1).toLong()) } } },
+        IconButton(onClick = { scope.launch { RecBridge.act { it.guide.chooseDay(guide.day + 1) } } },
                    enabled = guide.canGoForward) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = RecBridge.guideWords.nextDayLabel)
         }
@@ -264,7 +269,7 @@ private fun DayBar(guide: Guide) {
  * goes back there each time 今 is asked for.
  */
 @Composable
-private fun Programmes(guide: Guide, logos: Map<Long, ImageBitmap?>, current: String?, open: (Programme) -> Unit) {
+private fun Programmes(guide: GuideScreen, logos: Map<Long, ImageBitmap?>, current: String?, open: (GuideRow) -> Unit) {
     val now = minuteNow()
     val opening = guide.programmes.indexOfFirst { it.ends > now }.coerceAtLeast(0)
     // Made again for each list, so that a new one opens at its own place: by the programmes themselves, since the
@@ -308,7 +313,7 @@ private fun rememberStationLogos(stations: List<Station>): Map<Long, ImageBitmap
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ProgrammeRow(item: Programme, logo: ImageBitmap?, now: Long, day: String = "",
+internal fun ProgrammeRow(item: GuideRow, logo: ImageBitmap?, now: Long, day: String = "",
                           found: AnnotatedString? = null, current: Boolean = false, open: () -> Unit) {
     val onAir = item.starts <= now && now < item.ends
     val ended = item.ends <= now

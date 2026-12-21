@@ -67,8 +67,11 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Switch
 import androidx.compose.ui.window.DialogProperties
 import jp.hiroaki.bdbridge.shown.Asked
+import jp.hiroaki.bdbridge.shown.GuideRow
+import jp.hiroaki.bdbridge.shown.HeldReservation
 import jp.hiroaki.bdbridge.shown.Labelled
-import jp.hiroaki.bdbridge.shown.RecordingRow
+import jp.hiroaki.bdbridge.shown.ProgrammeSheetScreen
+import jp.hiroaki.bdbridge.shown.WaitingReservation
 import kotlinx.coroutines.launch
 
 // The programme's sheet, the reservation's and the recording's, as the iOS sheets lay them out: what each holds,
@@ -226,7 +229,7 @@ internal fun AskDialog(asked: Asked, act: () -> Unit, closeAsked: () -> Unit, ac
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean = false, listed: Boolean = true,
+fun ProgrammeSheetView(row: GuideRow, opened: ProgrammeOpened, inPane: Boolean = false, listed: Boolean = true,
                        close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val handle = opened.programme.handle
@@ -254,7 +257,7 @@ fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean 
             val viewingWaiting = sheet.viewingWaiting
             when {
                 sheet.offersWatching -> Watch(sheet, free) { act { watch() } }
-                sheet.viewing -> Viewing(sheet, free) { act { deleteViewing() } }
+                sheet.hasViewing -> Viewing(sheet, free) { act { deleteViewing() } }
                 viewingWaiting != null -> ViewingWaiting(viewingWaiting, sheet, free,
                                                          sendAgain = { act { sendAgain("viewing") } },
                                                          delete = { act { deleteWaiting("viewing") } })
@@ -524,7 +527,7 @@ fun ReservationSheetView(title: String, window: Opened<RecBridge.ReservationShee
  * has the recording.
  */
 @Composable
-fun TitleSheetView(row: RecordingRow, window: Opened<RecBridge.TitleSheetHandle>, inPane: Boolean = false,
+fun TitleSheetView(title: String, details: String, window: Opened<RecBridge.TitleSheetHandle>, inPane: Boolean = false,
                    listed: Boolean = true, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val handle = window.handle
@@ -535,12 +538,12 @@ fun TitleSheetView(row: RecordingRow, window: Opened<RecBridge.TitleSheetHandle>
 
     SheetOrPane(inPane, held, done = sheet?.done ?: false,
                 gone = (window.missing || !listed) && !held && sheet?.asked == null, close = close) {
-        Title(sheet?.title ?: row.title)
+        Title(sheet?.title ?: title)
         // Not on the pane, under the strip that says it already. The strip, as on iOS, rather than the waking alone:
         // turning the recorder on to play takes as long as waking it, and the strip says how long it has been.
         if (!inPane) StripBar(inSheet = true)
         if (sheet == null) {
-            Footnote(row.details, Modifier.padding(horizontal = 24.dp))
+            Footnote(details, Modifier.padding(horizontal = 24.dp))
             return@SheetOrPane Working("")
         }
         Value(words.station, sheet.station)

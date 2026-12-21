@@ -319,12 +319,12 @@ fun RecordingsView(search: () -> Unit, openGroup: (GroupRow) -> Unit) {
     // the sheet or the pane, whichever shows it (`rememberOpened`).
     var opened by remember { mutableStateOf<RecordingRow?>(null) }
     val recording = opened?.let { row -> row to rememberOpened(row.id) { RecBridge.openRecording(row.id) } }
-    if (!wide) recording?.let { (row, window) -> TitleSheetView(row, window) { opened = null } }
+    if (!wide) recording?.let { (row, window) -> TitleSheetView(row.title, row.details, window) { opened = null } }
     val logos = rememberLogos(shown.logos)
     // A copy among the duplicates, whose sheet is opened from its set, and its window, the same way.
-    var openedCopy by remember { mutableStateOf<RecordingRow?>(null) }
+    var openedCopy by remember { mutableStateOf<OpenedCopy?>(null) }
     val copy = openedCopy?.let { row -> row to rememberOpened(row.id) { RecBridge.openCopy(row.id) } }
-    if (!wide) copy?.let { (row, window) -> TitleSheetView(row, window) { openedCopy = null } }
+    if (!wide) copy?.let { (row, window) -> TitleSheetView(row.title, "", window) { openedCopy = null } }
     // Beside the list one at a time, a recording of 一覧 or a copy of 重複, and not while that one is held: it would
     // take the request's answer with it.
     val open = { row: RecordingRow ->
@@ -333,7 +333,7 @@ fun RecordingsView(search: () -> Unit, openGroup: (GroupRow) -> Unit) {
             openedCopy = null
         }
     }
-    val openCopy = { row: RecordingRow ->
+    val openCopy = { row: OpenedCopy ->
         if (!PaneHold.held) {
             openedCopy = row
             opened = null
@@ -405,14 +405,15 @@ fun RecordingsView(search: () -> Unit, openGroup: (GroupRow) -> Unit) {
                                   // By the recording, so that nothing of one carries to the next.
                                   recording?.let { (row, window) ->
                                       key(row.id) {
-                                          TitleSheetView(row, window, inPane = true, listed = shown.lists(row.id)) {
+                                          TitleSheetView(row.title, row.details, window, inPane = true,
+                                                         listed = shown.lists(row.id)) {
                                               opened = null
                                           }
                                       }
                                   }
                                   copy?.let { (row, window) ->
                                       key("copy-" + row.id) {
-                                          TitleSheetView(row, window, inPane = true,
+                                          TitleSheetView(row.title, "", window, inPane = true,
                                                          listed = shown.mode == "dups" && duplicates.lists(row.id)) {
                                               openedCopy = null
                                           }

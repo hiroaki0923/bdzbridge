@@ -149,8 +149,8 @@ private fun Destinations(search: () -> Unit, open: (Page) -> Unit, openGroup: (G
     // its composition.
     val screen = remember { movableContentOf {
         when (destination) {
-            Destination.Guide -> GuideScreen(latestSearch) { latestOpen(Page.Channels) }
-            Destination.Search -> SearchScreen()
+            Destination.Guide -> GuideView(latestSearch) { latestOpen(Page.Channels) }
+            Destination.Search -> SearchView()
             Destination.Reservations -> ReservationsView(latestSearch) { latestOpen(Page.Conditions) }
             Destination.Recordings -> RecordingsView(latestSearch, latestOpenGroup)
             Destination.Settings -> SettingsScreen(

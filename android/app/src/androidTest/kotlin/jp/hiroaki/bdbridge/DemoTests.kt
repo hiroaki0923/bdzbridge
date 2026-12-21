@@ -65,6 +65,8 @@ import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import jp.hiroaki.bdbridge.shown.GridDay
+import jp.hiroaki.bdbridge.shown.GuideRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.runBlocking
@@ -493,7 +495,7 @@ class DemoTests {
         openTheDemo()
         registerTheDemosTelevision()
         destination("番組表").performClick()
-        var onTheAir: Programme? = null
+        var onTheAir: GuideRow? = null
         withTheScreenOnFailure {
             compose.waitUntil(10_000) {
                 val now = System.currentTimeMillis() / 1000
@@ -1106,7 +1108,7 @@ class DemoTests {
         compose.waitUntilAtLeastOneExists(hasText("放送中"), 10_000)
         compose.onNodeWithText(NothingOpenedSays.programme).assertExists()
         val guide = RecBridge.guide.value!!
-        compose.onNode(hasText(guide.days[guide.day]) and hasClickAction()).performClick()
+        compose.onNode(hasText(guide.days[guide.day.toInt()]) and hasClickAction()).performClick()
         // The menu's 今: the top app bar's has it only as its description.
         val now = hasText("今") and hasClickAction()
         compose.waitUntilAtLeastOneExists(now, 10_000)

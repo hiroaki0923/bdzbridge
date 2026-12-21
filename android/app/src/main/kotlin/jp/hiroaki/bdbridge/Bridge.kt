@@ -37,16 +37,23 @@ import jp.hiroaki.bdbridge.shown.ConditionsScreen
 import jp.hiroaki.bdbridge.shown.ConditionsWordsText
 import jp.hiroaki.bdbridge.shown.DuplicatesScreen
 import jp.hiroaki.bdbridge.shown.GroupScreen
+import jp.hiroaki.bdbridge.shown.GuideScreen
+import jp.hiroaki.bdbridge.shown.GuideWordsText
 import jp.hiroaki.bdbridge.shown.JobBar
 import jp.hiroaki.bdbridge.shown.Labelled
 import jp.hiroaki.bdbridge.shown.ListWordsText
 import jp.hiroaki.bdbridge.shown.NoRecorder
+import jp.hiroaki.bdbridge.shown.ProgrammeSheetScreen
 import jp.hiroaki.bdbridge.shown.RecordingRow
 import jp.hiroaki.bdbridge.shown.RecordingsScreen
 import jp.hiroaki.bdbridge.shown.RecordingsWordsText
 import jp.hiroaki.bdbridge.shown.ReservationRow
+import jp.hiroaki.bdbridge.shown.ReservationSheetScreen
 import jp.hiroaki.bdbridge.shown.ReservationsScreen
+import jp.hiroaki.bdbridge.shown.SearchScreen
+import jp.hiroaki.bdbridge.shown.SheetWordsText
 import jp.hiroaki.bdbridge.shown.StationLogo
+import jp.hiroaki.bdbridge.shown.TitleSheetScreen
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -87,24 +94,24 @@ object RecBridge {
     )
 
     private val _devices = MutableStateFlow<Devices?>(null)
-    private val _guide = MutableStateFlow<Guide?>(null)
+    private val _guide = MutableStateFlow<GuideScreen?>(null)
     private val _reservations = MutableStateFlow<ReservationsScreen?>(null)
     private val _recordings = MutableStateFlow<RecordingsScreen?>(null)
     private val _strip = MutableStateFlow<Strip?>(null)
     private val _sheetStrip = MutableStateFlow<Strip?>(null)
     private val _settings = MutableStateFlow<Settings?>(null)
-    private val _search = MutableStateFlow<Search?>(null)
+    private val _search = MutableStateFlow<SearchScreen?>(null)
     private val _job = MutableStateFlow<JobBar?>(null)
     private val _duplicates = MutableStateFlow<DuplicatesScreen?>(null)
     private val _remoteOffer = MutableStateFlow<RemoteOffer?>(null)
     val devices: StateFlow<Devices?> = _devices
-    val guide: StateFlow<Guide?> = _guide
+    val guide: StateFlow<GuideScreen?> = _guide
     val reservations: StateFlow<ReservationsScreen?> = _reservations
     val recordings: StateFlow<RecordingsScreen?> = _recordings
     val strip: StateFlow<Strip?> = _strip
     val sheetStrip: StateFlow<Strip?> = _sheetStrip
     val settings: StateFlow<Settings?> = _settings
-    val search: StateFlow<Search?> = _search
+    val search: StateFlow<SearchScreen?> = _search
     val job: StateFlow<JobBar?> = _job
     val duplicates: StateFlow<DuplicatesScreen?> = _duplicates
     /** The remote's round button on each tab's screen: whether it is offered, and its name. */
@@ -125,7 +132,7 @@ object RecBridge {
      * The words the sheets say alike, as the model words them: kept as the model opens and before any window is read,
      * so a sheet -- always opened from a row a window has read -- has them from its first frame.
      */
-    lateinit var sheetWords: SheetWords
+    lateinit var sheetWords: SheetWordsText
         private set
 
     /**
@@ -147,7 +154,7 @@ object RecBridge {
      * The guide's words and the stations' screen's that never change, as the model words them, kept the same way: the
      * guide's rows, its menus and its empty states, and the stations' page, have them from their first frame.
      */
-    lateinit var guideWords: GuideWords
+    lateinit var guideWords: GuideWordsText
         private set
 
     /** The names of the tabs, as the model words them, kept the same way. */
@@ -196,10 +203,10 @@ object RecBridge {
         val build = info.longVersionCode.toString()
         scope.launch {
             val app = call { RecBridgeApp.open(files, kept, release, build, arena) }
-            sheetWords = SheetWords(app.sheetWords(arena))
+            sheetWords = SheetWordsText(app.sheetWords(arena), arena)
             settingsWords = SettingsWords(app.settingsWords(arena))
             televisionWords = TelevisionWords(app.televisionWords(arena))
-            guideWords = GuideWords(app.guideWords(arena))
+            guideWords = GuideWordsText(app.guideWords(arena), arena)
             tabWords = TabWords(app.tabWords(arena))
             listWords = ListWordsText(app.listWords(arena), arena)
             recordingsWords = RecordingsWordsText(app.recordingsWords(arena), arena)
@@ -213,7 +220,7 @@ object RecBridge {
                                   call { app.search(arena) }, app.job(arena), call { app.duplicates(arena) },
                                   app.remoteOffer(arena))
             watch({ windows.devices.observe(it) }, { Devices(call { windows.devices.read(arena) }) }, _devices)
-            watch({ windows.guide.observe(it) }, { Guide(call { windows.guide.read(arena) }) }, _guide)
+            watch({ windows.guide.observe(it) }, { GuideScreen(call { windows.guide.read(arena) }, arena) }, _guide)
             watch({ windows.reservations.observe(it) },
                   { ReservationsScreen(call { windows.reservations.read(arena) }, arena) }, _reservations)
             watch({ windows.recordings.observe(it) },
@@ -221,7 +228,7 @@ object RecBridge {
             watch({ windows.strip.observe(it) }, { Strip(call { windows.strip.read(arena) }) }, _strip)
             watch({ windows.sheetStrip.observe(it) }, { Strip(call { windows.sheetStrip.read(arena) }) }, _sheetStrip)
             watch({ windows.settings.observe(it) }, { Settings(call { windows.settings.read(arena) }) }, _settings)
-            watch({ windows.search.observe(it) }, { Search(call { windows.search.read(arena) }) }, _search)
+            watch({ windows.search.observe(it) }, { SearchScreen(call { windows.search.read(arena) }, arena) }, _search)
             watch({ windows.job.observe(it) }, { JobBar(call { windows.job.read(arena) }, arena) }, _job)
             watch({ windows.duplicates.observe(it) },
                   { DuplicatesScreen(call { windows.duplicates.read(arena) }, arena) }, _duplicates)
@@ -523,7 +530,8 @@ object RecBridge {
     }
 
     class ProgrammeSheetHandle(private val window: ProgrammeSheetWindow) :
-        Sheet<ProgrammeSheetScreen>({ window.observe(it) }, { ProgrammeSheetScreen(call { window.read(arena) }) }) {
+        Sheet<ProgrammeSheetScreen>({ window.observe(it) },
+                                    { ProgrammeSheetScreen(call { window.read(arena) }, arena) }) {
         override suspend fun ended() = call<Void> { window.closed() }.let {}
         suspend fun chooseDevice(code: String) = call<Void> { window.chooseDevice(code) }.let {}
         suspend fun chooseDisk(code: String) = call<Void> { window.chooseDisk(code) }.let {}
@@ -549,7 +557,7 @@ object RecBridge {
     }
 
     class TitleSheetHandle(private val window: TitleSheetWindow) :
-        Sheet<TitleSheetScreen>({ window.observe(it) }, { TitleSheetScreen(call { window.read(arena) }) }) {
+        Sheet<TitleSheetScreen>({ window.observe(it) }, { TitleSheetScreen(call { window.read(arena) }, arena) }) {
         override suspend fun ended() = call<Void> { window.closed() }.let {}
         suspend fun play(operation: String) = call<Void> { window.play(operation) }.let {}
         suspend fun powerOn() = call<Void> { window.powerOn() }.let {}
@@ -701,7 +709,8 @@ object RecBridge {
     }
 
     class ReservationSheetHandle(private val window: ReservationSheetWindow) :
-        Sheet<ReservationSheetScreen>({ window.observe(it) }, { ReservationSheetScreen(call { window.read(arena) }) }) {
+        Sheet<ReservationSheetScreen>({ window.observe(it) },
+                                      { ReservationSheetScreen(call { window.read(arena) }, arena) }) {
         override suspend fun ended() = call<Void> { window.closed() }.let {}
         suspend fun chooseQuality(code: String) = call<Void> { window.chooseQuality(code) }.let {}
         suspend fun chooseRepeat(code: String) = call<Void> { window.chooseRepeat(code) }.let {}
@@ -764,11 +773,6 @@ private object MainQueue {
     }
 }
 
-data class Choice(val code: String, val label: String)
-
-/** A station, and the logo the recorder sent for it as an image file (empty when it never had one). */
-class Station(val serviceID: Long, val name: String, val logo: ByteArray)
-
 data class Devices(
     val welcomes: Boolean, val closeLabel: String, val searching: Boolean, val searchHeld: Boolean,
     val searched: Long, val toSearch: Long, val searchingLine: String, val permissionNotice: String,
@@ -795,74 +799,6 @@ data class FoundTelevision(val host: String, val name: String, val inUse: Boolea
 private fun televisions(list: Array<jp.hiroaki.bdbridge.bridge.FoundTelevision>) =
     list.map { FoundTelevision(it.host, it.name, it.isInUse, it.isRegisters) }
 
-data class Guide(
-    val shows: String, val noRecorder: NoRecorder, val title: String, val detail: String, val offers: String,
-    val heading: String, val broadcastings: List<Choice>, val broadcasting: String, val stations: List<Station>,
-    val station: Long, val days: List<String>, val day: Int, val canGoBack: Boolean, val canGoForward: Boolean,
-    val programmes: List<Programme>, val nowRequests: Long, val canRefresh: Boolean, val demo: Boolean,
-    val grid: Boolean, val modeLabel: String, val layout: GridDay,
-    /** The report of a refresh that failed, while it is up, as the sheets' are (`AskDialog`). */
-    val asked: Asked?,
-)
-
-/**
- * The day as the grid lays it out (`GridDay`): its columns, in minutes of the day, and what the model says of where it
- * opens, of now (-1 outside the day), of its hours and of its scale, in dp a minute.
- */
-data class GridDay(
-    val columns: List<GridColumn>, val key: String, val minutes: Double, val leadIn: Double, val opening: Double,
-    val now: Double, val hours: List<String>, val scale: Double, val smallest: Double, val largest: Double,
-    val canShrink: Boolean, val canGrow: Boolean, val growLabel: String, val shrinkLabel: String,
-)
-
-data class GridColumn(val serviceID: Long, val name: String, val blocks: List<GridBlock>)
-
-/** A programme's block: `top` and `length` in minutes of the day, `accent` as 0xRRGGBB or -1 for none. */
-data class GridBlock(
-    val row: Programme, val top: Double, val length: Double, val accent: Long, val onAir: Boolean, val ended: Boolean,
-    val elapsed: Double, val spoken: String, val held: Boolean, val waiting: Boolean,
-)
-
-data class Programme(
-    val id: String, val serviceID: Long, val time: String, val length: String, val title: String, val station: String, val mark: String,
-    val markIsRed: Boolean, val genre: String, val summary: String, val starts: Long, val ends: Long,
-    val dated: String,
-)
-
-private fun Programme(row: jp.hiroaki.bdbridge.bridge.GuideRow) =
-    Programme(row.id, row.serviceID, row.time, row.length, row.title, row.station, row.mark, row.isMarkIsRed, row.genre,
-              row.summary, row.starts, row.ends, row.dated)
-
-/**
- * The search (`SearchWindow`): what is said in place of the results, or what was found in the scope picked. A
- * programme found says its day, being of any day of the guide, and for one found only in its details, the words found.
- */
-data class Search(
-    val shows: String, val title: String, val detail: String, val scopes: List<Labelled>, val scope: String,
-    val prompt: String, val query: String, val countLine: String, val moreLine: String,
-    val programmes: List<FoundProgramme>, val logos: List<StationLogo>, val reservations: List<ReservationRow>,
-    val recordings: List<RecordingRow>,
-)
-
-data class FoundProgramme(
-    val row: Programme, val day: String, val logo: String, val before: String, val match: String, val after: String,
-    val hasSnippet: Boolean,
-)
-
-private fun Search(it: jp.hiroaki.bdbridge.bridge.SearchScreen) = it.getSaid(arena).let { said ->
-    Search(
-        it.shows, said.title, said.detail, labelled(it.getScopes(arena)), it.scope, it.prompt, it.query, it.countLine,
-        it.moreLine,
-        it.getProgrammes(arena).map { found ->
-            FoundProgramme(Programme(found.getRow(arena)), found.day, found.logo, found.before, found.match, found.after,
-                           found.isHasSnippet)
-        },
-        it.getLogos(arena).map { logo -> StationLogo(logo, arena) },
-        it.getReservations(arena).map { row -> ReservationRow(row, arena) },
-        it.getRecordings(arena).map { row -> RecordingRow(row, arena) },
-    )
-}
-
 private fun Devices(it: jp.hiroaki.bdbridge.bridge.DevicesScreen) = Devices(
     it.isWelcomes, it.closeLabel, it.isSearching, it.isSearchHeld, it.searched, it.toSearch, it.searchingLine,
     it.permissionNotice,
@@ -876,29 +812,6 @@ private fun Devices(it: jp.hiroaki.bdbridge.bridge.DevicesScreen) = Devices(
                      text.step2Detail, text.step3Title, text.step4Title, text.step4Detail, text.addressFooter,
                      text.typeAddressLabel, text.demoFooter)
     },
-)
-
-private fun Guide(it: jp.hiroaki.bdbridge.bridge.GuideScreen) = it.getSaid(arena).let { said ->
-    Guide(
-        it.shows, NoRecorder(it.getNoRecorder(arena), arena), said.title, said.detail, it.offers, it.heading,
-        it.getBroadcastings(arena).map { choice -> Choice(choice.code, choice.label) }, it.broadcasting,
-        it.getStations(arena).map { station -> Station(station.serviceID, station.name, station.logo) }, it.station,
-        it.days.toList(), it.day.toInt(), it.isCanGoBack, it.isCanGoForward,
-        it.getProgrammes(arena).map { row -> Programme(row) },
-        it.nowRequests, it.isCanRefresh, it.isDemo, it.isGrid, it.modeLabel, GridDay(it.getLayout(arena)),
-        asked(it.getAsked(arena)),
-    )
-}
-
-private fun GridDay(it: jp.hiroaki.bdbridge.bridge.GridDay) = GridDay(
-    it.getColumns(arena).map { column ->
-        GridColumn(column.serviceID, column.name, column.getBlocks(arena).map { block ->
-            GridBlock(Programme(block.getRow(arena)), block.top, block.length, block.accent, block.isOnAir,
-                      block.isEnded, block.elapsed, block.spoken, block.isHeld, block.isWaiting)
-        })
-    },
-    it.key, it.minutes, it.leadIn, it.opening, it.now, it.hours.toList(), it.scale, it.smallest, it.largest,
-    it.isCanShrink, it.isCanGrow, it.growLabel, it.shrinkLabel,
 )
 
 /** The strip at the top of every screen (`StripWindow`): `kind` is empty when it has nothing to say. */
@@ -948,167 +861,13 @@ private fun Remote(it: jp.hiroaki.bdbridge.bridge.RemoteScreen) = Remote(
     asked(it.getAsked(arena)),
 )
 
-data class HeldReservation(
-    val heading: String, val quality: String, val repeating: String, val disk: String, val recording: Boolean,
-    val offersChanging: Boolean, val changeHeld: Boolean, val deleteHeld: Boolean, val problem: String,
-)
-
-data class WaitingReservation(
-    val heading: String, val quality: String, val repeating: String, val disk: String, val problem: String,
-    val notYet: String, val sendAgainHeld: Boolean, val deleteHeld: Boolean,
-)
-
-/**
- * The words the sheets say alike -- the programme's, the reservation's and the recording's -- as the model words them
- * (`SheetWords`). Kept from the model's start (`RecBridge.sheetWords`): a programme's sheet labels its rows before its
- * window is first read.
- */
-data class SheetWords(
-    val station: String, val starts: String, val length: String, val genre: String, val quality: String,
-    val repeating: String, val disk: String, val summaryHeading: String, val detailsHeading: String,
-    val recordingLine: String, val deleteReservationLabel: String, val okLabel: String, val cancelLabel: String,
-)
-
-private fun SheetWords(it: jp.hiroaki.bdbridge.bridge.SheetWordsText) = SheetWords(
-    it.station, it.starts, it.length, it.genre, it.quality, it.repeating, it.disk, it.summaryHeading,
-    it.detailsHeading, it.recordingLine, it.deleteReservationLabel, it.okLabel, it.cancelLabel,
-)
-
-/**
- * The programme's sheet. Its first eleven are the words only it says, as the model words them. テレビで見る is offered
- * while the programme is on the air with a television saved (`offersWatching`), and held as the model holds it
- * (`watchHeld`); the question before a television in standby is switched on for it is the sheet's one question.
- * In its place for a programme not yet begun: the viewing reservation the television holds (`viewing`, its delete held
- * with `viewingDeleteHeld`), or one waiting (`viewingWaiting`, whose heading is its line), or else 視聴予約する
- * (`offersAViewingReservation`), held with `watchHeld`.
- */
-data class ProgrammeSheetScreen(
-    val watchLabel: String, val reserveToWatchLabel: String, val viewingReservedLine: String,
-    val deleteViewingLabel: String, val viewingWaitingLine: String,
-    val destinationLabel: String, val reserveHeading: String, val reserveLabel: String,
-    val changeLabel: String, val sendAgainLabel: String, val deleteWaitingLabel: String,
-    val title: String, val station: String, val starts: String, val length: String, val genre: String,
-    val summary: String, val extended: String, val waking: String, val offersWatching: Boolean, val watchHeld: Boolean,
-    val viewing: Boolean, val viewingDeleteHeld: Boolean, val viewingWaiting: WaitingReservation?,
-    val offersAViewingReservation: Boolean,
-    val recorders: HeldReservation?, val televisions: HeldReservation?,
-    val waitingForTheRecorder: WaitingReservation?, val waitingForTheTelevision: WaitingReservation?,
-    val requestLine: String, val held: Boolean, val offer: String,
-    val destinations: List<Labelled>, val destinationAlone: String, val device: String,
-    val disks: List<Labelled>, val disk: String, val diskAlone: String,
-    val qualities: List<Labelled>, val quality: String, val qualityAlone: String,
-    val repeats: List<Labelled>, val repeating: String,
-    val checking: Boolean, val checkingLine: String, val conflictsLine: String, val clashes: Boolean,
-    val conflicts: List<String>, val reserveHeld: Boolean, val problem: String, val asked: Asked?, val done: Boolean,
-)
-
-/**
- * The reservation's sheet. Its first three are the labels only its rows have, as the model words them. `sheetTitle`
- * is what it is of, 視聴予約 or 予約; a viewing reservation (`isViewing`) shows its station, start and length alone,
- * offers no change, and is deleted under `deleteLabel`.
- */
-data class ReservationSheetScreen(
-    val followsLabel: String, val madeByLabel: String, val sizeLabel: String,
-    val sheetTitle: String, val isViewing: Boolean, val deleteLabel: String,
-    val title: String, val station: String, val starts: String, val length: String, val waking: String,
-    val onTelevision: Boolean, val settled: Boolean, val qualityValue: String, val repeatValue: String,
-    val qualities: List<Labelled>, val quality: String, val repeats: List<Labelled>, val repeating: String,
-    val disks: List<Labelled>, val disk: String, val diskAlone: String, val follows: String, val madeBy: String,
-    val size: String, val recording: Boolean, val conflict: Boolean, val clashLine: String,
-    val overlappingHeading: String, val overlapping: List<String>, val noneOverlapping: String,
-    val madeByItself: String, val summary: String, val extended: String, val requestLine: String, val changed: Boolean,
-    val changeLabel: String, val changeFooter: String, val buttonsHeld: Boolean, val problem: String,
-    val asked: Asked?, val done: Boolean,
-)
-
 private fun labelled(list: Array<jp.hiroaki.bdbridge.bridge.Labelled>) = list.map { Labelled(it, arena) }
 
 private fun asked(it: java.util.Optional<jp.hiroaki.bdbridge.bridge.Asked>) =
     it.map { present -> Asked(present, arena) }.orElse(null)
 
-private fun held(it: java.util.Optional<jp.hiroaki.bdbridge.bridge.HeldReservation>) =
-    it.map { present ->
-        HeldReservation(present.heading, present.quality, present.repeating, present.disk, present.isRecording,
-                        present.isOffersChanging, present.isChangeHeld, present.isDeleteHeld, present.problem)
-    }.orElse(null)
-
-private fun waiting(it: java.util.Optional<jp.hiroaki.bdbridge.bridge.WaitingReservation>) =
-    it.map { present ->
-        WaitingReservation(present.heading, present.quality, present.repeating, present.disk, present.problem,
-                           present.notYet, present.isSendAgainHeld, present.isDeleteHeld)
-    }.orElse(null)
-
-private fun ProgrammeSheetScreen(it: jp.hiroaki.bdbridge.bridge.ProgrammeSheetScreen) = ProgrammeSheetScreen(
-    it.watchLabel, it.reserveToWatchLabel, it.viewingReservedLine, it.deleteViewingLabel, it.viewingWaitingLine,
-    it.destinationLabel, it.reserveHeading, it.reserveLabel, it.changeLabel, it.sendAgainLabel,
-    it.deleteWaitingLabel,
-    it.title, it.station, it.starts, it.length, it.genre, it.summary, it.extended, it.waking, it.isOffersWatching,
-    it.isWatchHeld, it.isHasViewing, it.isViewingDeleteHeld,
-    waiting(it.getViewingWaiting(arena)), it.isOffersAViewingReservation,
-    held(it.getRecorders(arena)), held(it.getTelevisions(arena)),
-    waiting(it.getWaitingForTheRecorder(arena)), waiting(it.getWaitingForTheTelevision(arena)),
-    it.requestLine, it.isHeld, it.offer, labelled(it.getDestinations(arena)), it.destinationAlone, it.device,
-    labelled(it.getDisks(arena)), it.disk, it.diskAlone, labelled(it.getQualities(arena)), it.quality, it.qualityAlone,
-    labelled(it.getRepeats(arena)), it.repeating, it.isChecking, it.checkingLine, it.conflictsLine, it.isClashes,
-    it.conflicts.toList(), it.isReserveHeld, it.problem, asked(it.getAsked(arena)), it.isDone,
-)
-
-private fun ReservationSheetScreen(it: jp.hiroaki.bdbridge.bridge.ReservationSheetScreen) = ReservationSheetScreen(
-    it.followsLabel, it.madeByLabel, it.sizeLabel, it.sheetTitle, it.isViewing, it.deleteLabel,
-    it.title, it.station, it.starts, it.length, it.waking, it.isOnTelevision, it.isSettled, it.qualityValue,
-    it.repeatValue, labelled(it.getQualities(arena)), it.quality, labelled(it.getRepeats(arena)), it.repeating,
-    labelled(it.getDisks(arena)), it.disk, it.diskAlone, it.follows, it.madeBy, it.size, it.isRecording, it.isConflict,
-    it.clashLine, it.overlappingHeading, it.overlapping.toList(), it.noneOverlapping, it.madeByItself, it.summary,
-    it.extended, it.requestLine, it.isChanged, it.changeLabel, it.changeFooter, it.isButtonsHeld, it.problem,
-    asked(it.getAsked(arena)), it.isDone,
-)
-
-/**
- * The recording's sheet. Its first eight are the words only it says, as the model words them. 一時停止 / 再開 and 停止
- * are each offered or not (a television's where it lists their keys), and held together (`pauseAndStopHeld`) as the
- * playback's buttons are and while the television is known to be in standby.
- */
-data class TitleSheetScreen(
-    val recordedLabel: String, val sizeLabel: String, val viewingLabel: String, val playbackHeading: String,
-    val pauseLabel: String, val stopLabel: String, val powerLabel: String, val deleteLabel: String,
-    val title: String, val station: String, val recorded: String, val length: String, val size: String,
-    val quality: String, val disk: String, val viewing: String, val genre: String, val offersPlayback: Boolean,
-    val playLabel: String, val playHeld: Boolean, val playbackHeld: Boolean, val offersPause: Boolean,
-    val offersStop: Boolean, val pauseAndStopHeld: Boolean, val offersPower: Boolean,
-    val playbackNote: String, val protected: Boolean, val protectLabel: String, val protectHeld: Boolean,
-    val deleteHeld: Boolean, val whyNotDeleted: String, val summary: String, val details: List<String>,
-    val problem: String, val requestOut: Boolean, val asked: Asked?, val actionHeld: Boolean,
-    val done: Boolean,
-)
-
-private fun TitleSheetScreen(it: jp.hiroaki.bdbridge.bridge.TitleSheetScreen) = TitleSheetScreen(
-    it.recordedLabel, it.sizeLabel, it.viewingLabel, it.playbackHeading, it.pauseLabel, it.stopLabel, it.powerLabel,
-    it.deleteLabel,
-    it.title, it.station, it.recorded, it.length, it.size, it.quality, it.disk, it.viewing, it.genre,
-    it.isOffersPlayback, it.playLabel, it.isPlayHeld, it.isPlaybackHeld, it.isOffersPause, it.isOffersStop,
-    it.isPauseAndStopHeld, it.isOffersPower, it.playbackNote,
-    it.isProtected, it.protectLabel, it.isProtectHeld, it.isDeleteHeld, it.whyNotDeleted, it.summary,
-    it.details.toList(), it.problem, it.isRequestOut, asked(it.getAsked(arena)), it.isActionHeld,
-    it.isDone,
-)
-
 /** A label and what is said beside it. */
 data class Fact(val label: String, val value: String)
-
-/**
- * The guide's words and the stations' screen's that never change, as the model words them (`GuideWordsText`). Kept from
- * the model's start (`RecBridge.guideWords`).
- */
-data class GuideWords(
-    val nowLabel: String, val previousDayLabel: String, val nextDayLabel: String, val allStationsLabel: String,
-    val showAllStationsLabel: String, val onAirLabel: String, val detailsPrefix: String, val channelsLabel: String,
-    val channelsTitle: String,
-)
-
-private fun GuideWords(it: jp.hiroaki.bdbridge.bridge.GuideWordsText) = GuideWords(
-    it.nowLabel, it.previousDayLabel, it.nextDayLabel, it.allStationsLabel, it.showAllStationsLabel, it.onAirLabel,
-    it.detailsPrefix, it.channelsLabel, it.channelsTitle,
-)
 
 /** The names of the five tabs, as the model words them (`TabWordsText`). Kept from the model's start (`RecBridge.tabWords`). */
 data class TabWords(val guide: String, val search: String, val reservations: String, val recordings: String,
