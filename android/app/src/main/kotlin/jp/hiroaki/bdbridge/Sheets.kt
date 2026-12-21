@@ -67,7 +67,11 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Switch
 import androidx.compose.ui.window.DialogProperties
 import jp.hiroaki.bdbridge.shown.Asked
+import jp.hiroaki.bdbridge.shown.GuideRow
+import jp.hiroaki.bdbridge.shown.HeldReservation
 import jp.hiroaki.bdbridge.shown.Labelled
+import jp.hiroaki.bdbridge.shown.ProgrammeSheetScreen
+import jp.hiroaki.bdbridge.shown.WaitingReservation
 import kotlinx.coroutines.launch
 
 // The programme's sheet, the reservation's and the recording's, as the iOS sheets lay them out: what each holds,
@@ -225,7 +229,7 @@ internal fun AskDialog(asked: Asked, act: () -> Unit, closeAsked: () -> Unit, ac
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean = false, listed: Boolean = true,
+fun ProgrammeSheetView(row: GuideRow, opened: ProgrammeOpened, inPane: Boolean = false, listed: Boolean = true,
                        close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val handle = opened.programme.handle
@@ -253,7 +257,7 @@ fun ProgrammeSheetView(row: Programme, opened: ProgrammeOpened, inPane: Boolean 
             val viewingWaiting = sheet.viewingWaiting
             when {
                 sheet.offersWatching -> Watch(sheet, free) { act { watch() } }
-                sheet.viewing -> Viewing(sheet, free) { act { deleteViewing() } }
+                sheet.hasViewing -> Viewing(sheet, free) { act { deleteViewing() } }
                 viewingWaiting != null -> ViewingWaiting(viewingWaiting, sheet, free,
                                                          sendAgain = { act { sendAgain("viewing") } },
                                                          delete = { act { deleteWaiting("viewing") } })

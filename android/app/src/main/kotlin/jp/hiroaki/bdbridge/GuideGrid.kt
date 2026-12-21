@@ -90,6 +90,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import jp.hiroaki.bdbridge.shown.GridBlock
+import jp.hiroaki.bdbridge.shown.GridDay
+import jp.hiroaki.bdbridge.shown.GuideRow
+import jp.hiroaki.bdbridge.shown.GuideScreen
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -122,7 +126,7 @@ private val UnderTheLabel = 34.dp
  * where they are laid out and drawn (`GridPosition`): nothing goes to Swift as the fingers move.
  */
 @Composable
-internal fun GuideGrid(guide: Guide, logos: Map<Long, ImageBitmap?>, current: String?, open: (Programme) -> Unit) {
+internal fun GuideGrid(guide: GuideScreen, logos: Map<Long, ImageBitmap?>, current: String?, open: (GuideRow) -> Unit) {
     val grid = guide.layout
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -357,7 +361,7 @@ private class Spot(val column: Int, val top: Double, val length: Double)
  * programme open beside the grid.
  */
 @Composable
-private fun Body(grid: GridDay, window: Window, position: GridPosition, current: String?, open: (Programme) -> Unit,
+private fun Body(grid: GridDay, window: Window, position: GridPosition, current: String?, open: (GuideRow) -> Unit,
                  modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val hourLine = colors.outlineVariant.copy(alpha = 0.5f)

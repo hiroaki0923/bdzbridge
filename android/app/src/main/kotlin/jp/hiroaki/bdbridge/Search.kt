@@ -58,8 +58,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.FoundProgramme
 import jp.hiroaki.bdbridge.shown.RecordingRow
 import jp.hiroaki.bdbridge.shown.ReservationRow
+import jp.hiroaki.bdbridge.shown.SearchScreen
 
 /**
  * The search, as the iOS app's 検索: one box over the programmes still to come, what is set to record and what is
@@ -191,7 +193,7 @@ fun SearchView() {
                                 }
                             }
                         }
-                        else -> Unavailable(Icons.Default.Search, shown.title, shown.detail)
+                        else -> Unavailable(Icons.Default.Search, shown.said.title, shown.said.detail)
                     }
                 }
             }
@@ -236,7 +238,7 @@ private fun SearchBox(prompt: String) {
 
 /** 番組表, 予約 and 録画, the one searched ticked. */
 @Composable
-private fun Scopes(shown: Search) {
+private fun Scopes(shown: SearchScreen) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         for (scope in shown.scopes) {
@@ -252,7 +254,7 @@ private fun Scopes(shown: Search) {
  * says the words found under 詳細, as the iOS row does.
  */
 @Composable
-private fun FoundProgrammes(shown: Search, current: String?, open: (FoundProgramme) -> Unit) {
+private fun FoundProgrammes(shown: SearchScreen, current: String?, open: (FoundProgramme) -> Unit) {
     val now = minuteNow()
     val logos = rememberLogos(shown.logos)
     val strong = SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
