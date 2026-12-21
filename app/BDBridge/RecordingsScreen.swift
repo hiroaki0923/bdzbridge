@@ -114,10 +114,7 @@ struct RecordingsScreen: View {
                         RecordingsState.filterMenuLabel(hasDestinations: !model.titleDestinations.isEmpty))
                 }
             }
-            // Keyed on `connected`, and on what the load itself checks, as the keyword conditions' screen is.
-            // `connected` turns true partway through a connect, while the recorder is still marked silent
-            // from before, and a load set going by it alone finds nothing to ask and is not tried again.
-            .task(id: model.connected && !model.offline) { await model.loadTitles() }
+            .task(id: model.recordersListsToRead) { await model.loadTitles() }
             // The television's beside them, at each opening and each time it is attached: neither waits on the
             // other, and what becomes of the television is no reason to ask the recorder again.
             .task(id: model.tvTitlesToRead) { await model.loadTVTitles() }
@@ -131,11 +128,6 @@ struct RecordingsScreen: View {
             // Another view takes the recording in the column off the list beside it, and the column goes too, unless
             // a request of its own is out. A sheet covers the list and stays.
             .onChange(of: model.recordingsMode) { if inColumn { row.closeUnlessAsking() } }
-            // The recording picked for deletion is the last recorder's when its lists are let go of: see
-            // `timesForgotten`. The sheets close themselves. A television's rows go with its host, and a row of
-            // the other device's stays picked.
-            .onChange(of: model.timesForgotten) { state.recordersListsLetGo() }
-            .onChange(of: model.tvTimesForgotten) { state.televisionsListsLetGo() }
             .asks(state.asked, act: state.act(on:), closed: state.askClosed)
         }
         .welcomesHere($welcoming, model: model)
@@ -350,6 +342,7 @@ struct GroupRowView: View {
 /// model's (`GroupSheetState`); the sheet lays it out.
 struct GroupSheet: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     @State private var sheet: GroupSheetState
 
     /// The episode opened, in a sheet over this one, so that closing it comes back to this programme rather
@@ -394,7 +387,7 @@ struct GroupSheet: View {
             .interactiveDismissDisabled(sheet.requestOut)
             .safeAreaInset(edge: .bottom) { if sheet.offersActions(on: chosen) { actions(chosen) } }
             .sheet(item: $opened) { TitleSheet(title: $0, model: model) }
-            .closesWithItsRecorder()
+            .onChange(of: sheet.done) { if $1 { dismiss() } }
             .asks(asked, act: { sheet.act(on: $0, chosen: chosen) }, closed: sheet.askClosed)
         }
     }

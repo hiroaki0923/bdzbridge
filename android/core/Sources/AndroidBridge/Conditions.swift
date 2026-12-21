@@ -79,8 +79,6 @@ public final class ConditionsWindow: Sendable {
         let state = RecorderRulesState(model: model)
         self.state = state
         shown = Watched { ConditionsWindow.screen(state, model) }
-        // As the iOS screen follows it with `onChange`, for as long as the page is open.
-        follows.add(onChange(of: { model.timesForgotten }) { _ in state.recordersListsLetGo() })
     }
 
     public func read() async -> ConditionsScreen { await shown.read() }
@@ -157,7 +155,7 @@ public final class ConditionsWindow: Sendable {
             rows: model.recorderRules.map { ConditionRow(id: $0.id, name: $0.name, details: state.details(of: $0)) },
             footer: RecorderRulesState.footer, addHeld: state.holdsAdding, deleteHeld: state.holdsDeleting,
             hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
-            loadKey: "\(model.connected && !model.offline)")
+            loadKey: "\(model.recordersListsToRead)")
     }
 }
 

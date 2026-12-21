@@ -14,11 +14,11 @@ public final class ReservationsState {
     /// The row swiped, by its key in the list rather than by value: the reservation itself is read back out of the
     /// model when the question asks, so a delete can only ever be sent for a row the list still holds. By its key
     /// and not its id, which each device numbers for itself: a television's row is found by no id among the
-    /// recorder's, and an id the two share would find the recorder's row for the television's. The device that
-    /// holds it is kept with the key: the row is let go of when that device's lists are, and not when the other's
-    /// are.
+    /// recorder's, and an id the two share would find the recorder's row for the television's. Read through
+    /// `picked`.
     private var removing: Picked?
-    /// The same for a reservation waiting to be sent, read back out of the queue.
+    /// The same for a reservation waiting to be sent, read back out of the queue. It is the reader's and no
+    /// device's, and stays picked whichever device's lists are let go of.
     private var removingPending: String?
     private var failure: String?
     /// What a waiting reservation sent again came to, where its row does not say it, or what a sending made of one
@@ -28,6 +28,14 @@ public final class ReservationsState {
     private struct Picked {
         var listKey: String
         var device: DeviceSlot
+        /// How many times the lists of the device that holds the row had been let go of as it was picked.
+        var letGoAsPicked: Int
+    }
+
+    /// The row picked for deletion, while the lists of the device that holds it have not been let go of since
+    /// (`AppModel.timesLetGo(of:)`). The other device's going leaves it picked.
+    private var picked: Picked? {
+        removing.flatMap { model.timesLetGo(of: $0.device) == $0.letGoAsPicked ? $0 : nil }
     }
 
     public init(model: AppModel) {
@@ -49,7 +57,7 @@ public final class ReservationsState {
     var ask: Ask? {
         if let failure { return .failed(failure) }
         if let said { return .said(said) }
-        if let removing, let reservation = model.reservation(listKey: removing.listKey) {
+        if let picked, let reservation = model.reservation(listKey: picked.listKey) {
             return .confirm(reservation)
         }
         if let id = removingPending, let waiting = model.pending.first(where: { $0.id == id }) {
@@ -127,7 +135,8 @@ public final class ReservationsState {
 
     /// 削除 on a reservation's row: asked first.
     public func delete(_ reservation: Reservation) {
-        removing = Picked(listKey: reservation.listKey, device: reservation.device)
+        removing = Picked(listKey: reservation.listKey, device: reservation.device,
+                          letGoAsPicked: model.timesLetGo(of: reservation.device))
     }
 
     /// A row stays listed until its delete has read the list again, the recorder's as a television's, and a second
@@ -155,18 +164,6 @@ public final class ReservationsState {
         Task {
             if let more = await model.sendAgain(waiting)?.besideItsRow { said = more }
         }
-    }
-
-    /// The reservation picked for deletion is the last recorder's when its lists are let go of (`timesForgotten`).
-    /// Not a waiting reservation picked for deletion, which is the reader's and no recorder's.
-    public func recordersListsLetGo() {
-        if removing?.device == .recorder { removing = nil }
-    }
-
-    /// A television's row goes the same way with the television's lists (`tvTimesForgotten`), and neither device's
-    /// going lets go of a row of the other's.
-    public func televisionsListsLetGo() {
-        if removing?.device == .tv { removing = nil }
     }
 
     // MARK: - what the screen says

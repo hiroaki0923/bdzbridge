@@ -28,11 +28,19 @@ public final class GroupSheetState {
     /// answered, so that what it came to is said here rather than lost with a closed sheet, and the swipes and the
     /// delete's confirm are held, so that a second is not sent meanwhile.
     public private(set) var requestOut = false
+    /// How many times the recorder's lists had been let go of as the page was made.
+    @ObservationIgnored private let letGoAsMade: Int
 
     public init(group: TitleGroup, model: AppModel) {
         self.group = group
         self.model = model
+        letGoAsMade = model.timesLetGo(of: .recorder)
     }
+
+    /// Set once the page is to close: the recorder's lists were let go of since it was made
+    /// (`AppModel.timesLetGo(of:)`), whatever devices its rows are of. The television's going takes that
+    /// television's rows off the page and leaves it open.
+    public var done: Bool { model.timesLetGo(of: .recorder) != letGoAsMade }
 
     /// The programme's recordings, through the screen's filters and in its order.
     public var members: [RecordedTitle] { model.members(of: group) }

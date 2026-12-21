@@ -30,14 +30,13 @@ struct ReservationSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { SheetCloseButton().disabled(sheet.requestLine != nil) }
                 .onChange(of: sheet.done) { if $1 { dismiss() } }
-                .closesWithItsDevice(sheet.reservation.device)
         }
     }
 }
 
 /// The reservation in the inspector beside the list it was opened from, on a regular width, an iPad's, under a row
 /// with its title and its close (`columnTitle`). It closes wherever the sheet closes itself (`done`): after a delete
-/// or a change, and after the report of one that failed. And with the lists of the device that holds it.
+/// or a change, after the report of one that failed, and with the lists of the device that holds it.
 struct ReservationColumn: View {
     let sheet: ReservationSheetState
     /// What the close does: an inspector is closed by its binding, not by the system's dismiss.
@@ -47,7 +46,6 @@ struct ReservationColumn: View {
         ReservationDetails(sheet: sheet)
             .columnTitle(sheet.title, held: sheet.requestLine != nil, close: close)
             .onChange(of: sheet.done) { if $1 { close() } }
-            .closesWithItsDevice(sheet.reservation.device, close: close)
     }
 }
 

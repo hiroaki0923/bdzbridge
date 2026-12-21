@@ -12,8 +12,21 @@ import RecorderKit
 public final class RecorderRulesState {
     @ObservationIgnored private let model: AppModel
 
-    private var removing: RecorderRule?
+    /// The condition swiped, read through `picked`.
+    private var removing: Picked?
     private var failure: String?
+
+    private struct Picked {
+        var rule: RecorderRule
+        /// How many times the recorder's lists had been let go of as the condition was picked.
+        var letGoAsPicked: Int
+    }
+
+    /// The condition picked for deletion, while the recorder's lists have not been let go of since
+    /// (`AppModel.timesLetGo(of:)`). One being typed is the form's and nobody's yet, and stays.
+    private var picked: RecorderRule? {
+        removing.flatMap { model.timesLetGo(of: .recorder) == $0.letGoAsPicked ? $0.rule : nil }
+    }
 
     public init(model: AppModel) {
         self.model = model
@@ -79,7 +92,7 @@ public final class RecorderRulesState {
     /// A failure wins: it is the answer to what was just asked.
     var ask: Ask? {
         if let failure { return .failed(failure) }
-        if let removing { return .confirm(removing) }
+        if let picked { return .confirm(picked) }
         return nil
     }
 
@@ -115,17 +128,11 @@ public final class RecorderRulesState {
 
     /// 削除 on a row: asked first.
     public func delete(_ rule: RecorderRule) {
-        removing = rule
+        removing = Picked(rule: rule, letGoAsPicked: model.timesLetGo(of: .recorder))
     }
 
     /// A row's 削除 is held while the recorder works.
     public var holdsDeleting: Bool { model.isBusy(for: .recorder) }
-
-    /// The condition picked for deletion is the last recorder's when its lists are let go of (`timesForgotten`).
-    /// One being typed is nobody's yet, and stays.
-    public func recordersListsLetGo() {
-        removing = nil
-    }
 }
 
 /// The form for a new condition, over what the recorder takes (`RecorderRuleDraft`), as the reader works it: the

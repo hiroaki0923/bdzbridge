@@ -78,6 +78,8 @@ public final class ProgramSheetState {
     /// asked what the reservation would clash with there; `checks` is what has it asked.
     @ObservationIgnored private var lastRecorderGone = false
     private var checks = 0
+    /// What was under the sheet when it was last told (`movedUnderTheSheet`), or as it was made.
+    @ObservationIgnored private var seen: UnderTheSheet?
     /// The device the reader picked under 予約先, for as long as it is free for the programme.
     private var chosen: DeviceSlot?
     /// The recorder's disk the reader picked under 録画先, kept as picked though it is no longer offered: a
@@ -118,6 +120,7 @@ public final class ProgramSheetState {
         self.program = program
         self.model = model
         quality = model.defaultQuality
+        seen = underTheSheet
     }
 
     // MARK: - what the sheet shows
@@ -591,10 +594,41 @@ public final class ProgramSheetState {
         }
     }
 
+    /// What the sheet is told of when it moves (`movedUnderTheSheet`): where 録画予約 goes, and what the model does
+    /// under the sheet that it lets go of something for or asks again at.
+    public struct UnderTheSheet: Equatable, Sendable {
+        var device: DeviceSlot?
+        var recordersLetGo: Int
+        var usbDisk: RecorderDisk?
+        var televisionsLetGo: Int
+        var recordersAttached: Int
+    }
+
+    /// For the screen to follow, and to tell the sheet of each time it moves (`movedUnderTheSheet`).
+    public var underTheSheet: UnderTheSheet {
+        UnderTheSheet(device: device, recordersLetGo: model.timesLetGo(of: .recorder), usbDisk: model.usbDisk,
+                      televisionsLetGo: model.timesLetGo(of: .tv), recordersAttached: model.timesAttached)
+    }
+
+    /// What is under the sheet has moved since it was last told, or since it was made: each part that moved is
+    /// answered, in this order. What an answer moves itself, 録画予約's device as a question it held goes, is
+    /// answered at the next telling, which its move brings: it is taken as seen only from what was there as this
+    /// began.
+    public func movedUnderTheSheet() {
+        let now = underTheSheet
+        let before = seen ?? now
+        seen = now
+        if now.device != before.device { deviceChanged(to: now.device) }
+        if now.recordersLetGo != before.recordersLetGo { recordersListsLetGo() }
+        if now.usbDisk != before.usbDisk { usbDiskChanged() }
+        if now.televisionsLetGo != before.televisionsLetGo { televisionsListsLetGo() }
+        if now.recordersAttached != before.recordersAttached { recorderAttached() }
+    }
+
     /// 録画予約 changed devices. A repeat picked under the recorder is not carried to the television, which is not
     /// sent all of them: whenever 録画予約 becomes the television's, by the reader's choice or by the recorder
     /// turning out to hold the programme, it starts from none.
-    public func deviceChanged(to device: DeviceSlot?) {
+    private func deviceChanged(to device: DeviceSlot?) {
         if device == .tv { repeating = "none" }
     }
 
@@ -604,7 +638,7 @@ public final class ProgramSheetState {
     /// reservation's sheet open over this one closes itself. What the reader picked of the recorder goes too: a
     /// disk picked, and the question that names one off the internal disk, a disk of the recorder let go of. One
     /// naming none, as in a home with no USB disk, stays.
-    public func recordersListsLetGo() {
+    private func recordersListsLetGo() {
         if case .cancel(let picked) = ask, picked.device == .recorder { ask = nil }
         if case .reserve(.recorder, let named?) = ask, named != RecorderDisk.internalID {
             (ask, turn) = (nil, nil)
@@ -616,7 +650,7 @@ public final class ProgramSheetState {
 
     /// The USB disk known changed. A disk let go of while the question that names it is up: the question would
     /// promise a registration the recorder's driver is about to refuse. It goes, as above, and 録画予約する says why.
-    public func usbDiskChanged() {
+    private func usbDiskChanged() {
         if case .reserve(.recorder, let named?) = ask, !RecorderDisk.offers(named, with: model.usbDisk) {
             (ask, turn) = (nil, nil)
         }
@@ -626,7 +660,7 @@ public final class ProgramSheetState {
     /// deletion is not the recorder's to take, and goes with them. So does the question whether to make a
     /// reservation that would stop others there: the names in it are that television's. So does the question
     /// whether to switch it on: it was about a television that was in standby.
-    public func televisionsListsLetGo() {
+    private func televisionsListsLetGo() {
         if case .cancel(let picked) = ask, picked.device == .tv { ask = nil }
         if case .wouldStop = ask { (ask, turn) = (nil, nil) }
         if case .switchOnToWatch = ask { ask = nil }
@@ -634,7 +668,7 @@ public final class ProgramSheetState {
 
     /// A recorder was attached (`AppModel.timesAttached`): after the lists of the last were let go of, it is asked
     /// what the reservation would clash with.
-    public func recorderAttached() {
+    private func recorderAttached() {
         guard lastRecorderGone else { return }
         lastRecorderGone = false
         checks += 1

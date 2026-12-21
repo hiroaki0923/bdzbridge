@@ -86,11 +86,11 @@ struct ReservationsScreen: View {
                     .disabled(state.holdsTheConditions)
                 }
             }
-            // Keyed as the recordings are, on `connected` and on what the load itself checks. A connect reads
-            // this list by itself, but the waking that a check before an operation does reads it only when it
-            // has sent something from the queue, and the screen would go on showing what was read before the
-            // recorder slept. A connect that follows silence, with this tab in front, reads the list twice.
-            .task(id: model.connected && !model.offline) {
+            // A connect reads this list by itself, but the waking that a check before an operation does reads it
+            // only when it has sent something from the queue, and the screen would go on showing what was read
+            // before the recorder slept. A connect that follows silence, with this tab in front, reads the list
+            // twice.
+            .task(id: model.recordersListsToRead) {
                 // The queue is on this device and costs nothing to read, so it is read first: behind the
                 // reservations it would wait out a timeout before appearing.
                 await model.loadPending()
@@ -103,12 +103,6 @@ struct ReservationsScreen: View {
             .task { await model.loadReservations(of: .tv) }
             .sheet(item: row.sheetShown(inColumn: inColumn)) { ReservationSheet(sheet: $0) }
             .onChange(of: openedIsListed) { if !$1 { closeOffTheList() } }
-            // The reservation picked for deletion is the last recorder's when its lists are let go of: see
-            // `timesForgotten`. The sheet closes itself. Not a waiting reservation picked for deletion, which
-            // is the reader's and no recorder's. A television's row goes the same way with the television's
-            // lists (`tvTimesForgotten`), and neither device's going lets go of a row of the other's.
-            .onChange(of: model.timesForgotten) { state.recordersListsLetGo() }
-            .onChange(of: model.tvTimesForgotten) { state.televisionsListsLetGo() }
             .asks(state.asked, act: state.act(on:), closed: state.askClosed)
             // What the app is doing, or what went wrong, in red: the model's (`ReservationsState.line`).
             .safeAreaInset(edge: .bottom) {

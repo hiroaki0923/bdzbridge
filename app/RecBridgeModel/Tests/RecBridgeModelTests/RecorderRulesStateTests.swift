@@ -90,8 +90,8 @@ final class RecorderRulesStateTests: XCTestCase {
     }
 
     /// A delete the recorder turns down is said once the question has closed, under エラー with OK alone, and wins
-    /// over a question put up since; the pick goes with the recorder's lists.
-    func testADeleteTurnedDownIsSaidAndThePickGoesWithTheRecordersLists() async throws {
+    /// over a question put up since.
+    func testADeleteTurnedDownIsSaidAndWinsOverAQuestion() async throws {
         let (_, recorder, model) = try await withConditions()
         let rule = try XCTUnwrap(model.recorderRules.first)
         let state = RecorderRulesState(model: model)
@@ -107,10 +107,30 @@ final class RecorderRulesStateTests: XCTestCase {
         state.delete(rule)
         XCTAssertEqual(shown(state), "failed", "a question went over the failure")
         state.askClosed()
+    }
 
+    /// The condition picked is let go of with the recorder's lists, for good: another recorder chosen takes it, though
+    /// the recorder answering there lists a condition under the same id.
+    func testThePickGoesWithTheRecordersLists() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let model = bench.model(recorders: [Bench.host: NamedRecorder(1), Bench.otherHost: NamedRecorder(2)])
+        await model.start()
+        try await until("the first connect never finished") { model.connected && !isConnecting(model) }
+        await model.loadRecorderRules()
+        let rule = try XCTUnwrap(model.recorderRules.first, "the demo was meant to hold a keyword condition")
+        let state = RecorderRulesState(model: model)
         state.delete(rule)
-        state.recordersListsLetGo()
+        XCTAssertEqual(shown(state), "confirm")
+        XCTAssertEqual(state.asked?.title, "この条件を削除しますか？")
+
+        await model.adopt(host: Bench.otherHost)
+        XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
         XCTAssertEqual(shown(state), "nothing", "the recorder's lists went and its condition stayed picked")
+        XCTAssertTrue(model.connected, "the recorder chosen was not connected: \(model.problem(for: .recorder) ?? "")")
+        await model.loadRecorderRules()
+        XCTAssertTrue(model.recorderRules.contains { $0.id == rule.id }, "set up wrong: no condition under the same id")
+        XCTAssertEqual(shown(state), "nothing", "a condition of the next recorder under the same id was picked")
     }
 
     /// 削除する under the question is held while the recorder works -- a read of its recordings, held at the

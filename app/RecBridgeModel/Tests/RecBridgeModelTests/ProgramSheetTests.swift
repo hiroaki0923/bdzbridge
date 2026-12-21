@@ -232,9 +232,17 @@ final class ProgramSheetTests: XCTestCase {
 
     /// The recorder's reservation deleted from the sheet: asked, held under the deleting line, and the sheet
     /// closes. Picked for deletion and then let go of with the recorder's lists, the question goes; the next
-    /// recorder attached is asked afresh what a reservation would clash with, and only after a let-go.
+    /// recorder attached is asked afresh what a reservation would clash with, and only after a let-go. The
+    /// recorder answers at a second address as well, where it is held as it is chosen there: its lists are let
+    /// go of as it is chosen, and it is attached once what it was asked is let go.
     func testTheRecordersReservationIsDeletedAndALetGoTakesThePickGoes() async throws {
-        let (_, model) = try await connected()
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let recorder = NamedRecorder(1)
+        addTeardownBlock { await recorder.letGo() }
+        let model = bench.model(recorders: [Bench.host: recorder, Bench.otherHost: recorder])
+        await model.start()
+        try await until("the first connect never finished") { model.connected && !isConnecting(model) }
         let programs = try await programmesNotReserved(model, 1)
         let program = try XCTUnwrap(programs.first)
         expectEqual(await model.reserve(program, on: .recorder, quality: "DR", repeating: "none"), .made(saying: nil))
@@ -243,14 +251,24 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(sheet.recordersHeading, "この番組は予約済みです")
         XCTAssertTrue(sheet.offersChanging(reservation))
 
-        let key = sheet.checkKey
-        sheet.recorderAttached()
+        let (key, attached) = (sheet.checkKey, model.timesAttached)
+        await reconnect(model)
+        XCTAssertEqual(model.timesAttached, attached + 1, "set up wrong: connecting again attached nothing")
+        sheet.movedUnderTheSheet()
         XCTAssertEqual(sheet.checkKey, key, "an attach with nothing let go of had the recorder asked again")
         sheet.delete(reservation)
         XCTAssertEqual(shown(sheet), "cancel")
-        sheet.recordersListsLetGo()
+
+        await recorder.hold()
+        let letGo = model.timesForgotten
+        let choosing = Task { await model.adopt(host: Bench.otherHost) }
+        try await until("the recorder's lists were never let go of") { model.timesForgotten == letGo + 1 }
+        sheet.movedUnderTheSheet()
         XCTAssertEqual(shown(sheet), "nothing", "a reservation of a recorder let go of stayed picked")
-        sheet.recorderAttached()
+        await recorder.letGo()
+        await choosing.value
+        XCTAssertTrue(model.connected, "the recorder chosen was not connected: \(model.problem(for: .recorder) ?? "")")
+        sheet.movedUnderTheSheet()
         XCTAssertNotEqual(sheet.checkKey, key, "the next recorder was not asked what the reservation clashes with")
 
         sheet.delete(reservation)
@@ -305,7 +323,8 @@ final class ProgramSheetTests: XCTestCase {
         sheet.choose(.tv)
         XCTAssertEqual(sheet.device, .tv)
         XCTAssertTrue(sheet.offersAReservation(on: .tv))
-        sheet.deviceChanged(to: sheet.device)
+        XCTAssertEqual(sheet.repeating, "daily")
+        sheet.movedUnderTheSheet()
         XCTAssertEqual(sheet.repeating, "none", "a repeat picked under the recorder was carried to the television")
         let offer = try XCTUnwrap(sheet.newReservation, "録画予約 was not offered for the television")
         XCTAssertEqual(offer.device, .tv)
@@ -335,9 +354,15 @@ final class ProgramSheetTests: XCTestCase {
                        "the one device free was not said as where it goes")
         after.delete(made)
         XCTAssertEqual(shown(after), "cancel")
-        after.recordersListsLetGo()
+        await model.adopt(host: Bench.otherHost)
+        XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
+        after.movedUnderTheSheet()
         XCTAssertEqual(shown(after), "cancel", "the recorder's let-go took the television's reservation's question")
-        after.televisionsListsLetGo()
+        try await until("the television was still at work") { !model.isBusy(for: .tv) }
+        let televisionLetGo = model.tvTimesForgotten
+        expectEqual(await model.registerTV(at: Bench.tvHost, pin: nil), .registered)
+        XCTAssertEqual(model.tvTimesForgotten, televisionLetGo + 1, "set up wrong: the television's lists stayed")
+        after.movedUnderTheSheet()
         XCTAssertEqual(shown(after), "nothing", "a reservation of a television let go of stayed picked")
     }
 
@@ -622,10 +647,112 @@ final class ProgramSheetTests: XCTestCase {
         let asking = ProgramSheetState(program: try await onTheAir(model), model: model)
         asking.watchOnTheTelevision()
         try await until("the television in standby was not asked about") { asking.ask != nil }
-        asking.recordersListsLetGo()
+        await model.adopt(host: Bench.otherHost)
+        XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
+        asking.movedUnderTheSheet()
         XCTAssertEqual(shown(asking), "switch on to watch", "the recorder's let-go took the television's question")
-        asking.televisionsListsLetGo()
+        try await until("the television was still at work") { !model.isBusy(for: .tv) }
+        let settings = TVSettingsState(model: model)
+        await settings.remove()
+        await settings.confirmRemoving()
+        XCTAssertNil(model.tv, "set up wrong: the television was not taken away")
+        asking.movedUnderTheSheet()
         XCTAssertEqual(shown(asking), "nothing", "the question stayed with the television's lists let go of")
+    }
+
+    // MARK: - what moves under the sheet
+
+    /// Told with nothing moved under it, the sheet keeps all it holds: a television's reservation picked for
+    /// deletion, a repeat and a disk picked, and what the recorder is to be asked.
+    func testTheSheetToldWithNothingMovedKeepsWhatItHolds() async throws {
+        let model = try await atHome()
+        let programs = try await programmesNotReserved(model, 1)
+        let program = try XCTUnwrap(programs.first)
+        expectEqual(await model.reserve(program, on: .tv, quality: "DR", repeating: "none"), .made(saying: nil))
+        let sheet = ProgramSheetState(program: program, model: model)
+        let made = try XCTUnwrap(sheet.televisions)
+        sheet.delete(made)
+        sheet.repeating = "daily"
+        sheet.chosenDisk = "HDD"
+        let key = sheet.checkKey
+
+        sheet.movedUnderTheSheet()
+        sheet.movedUnderTheSheet()
+        XCTAssertEqual([shown(sheet), sheet.repeating, sheet.chosenDisk], ["cancel", "daily", "HDD"])
+        XCTAssertEqual(sheet.checkKey, key, "the recorder was to be asked again with nothing moved")
+    }
+
+    /// What an answer moves is answered at the next telling, which that move brings, and not before: the USB disk
+    /// let go of under the question that names it, the recorder holding the programme by then, has 録画予約 go to
+    /// the television as the question goes, and the television's 録画予約 start from no repeat as the sheet is
+    /// told again.
+    func testWhatAnAnswerMovesIsAnsweredAtTheNextTelling() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        bench.slotReadAgainAfter = .milliseconds(50)
+        bench.slotSettling = SlotSettling(every: .milliseconds(5), for: .milliseconds(25),
+                                          connectFor: SlotSettling.aConnect)
+        let recorder = NamedRecorder(1)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBDiskTests.slot()), times: 1)
+        let television = DemoLineUp.television()
+        let credentials = await registered(with: television)
+        let model = bench.model(recorder: recorder, television: HeldTelevision(television, holding: false),
+                                credentials: credentials)
+        await model.start()
+        try await untilConnected(model)
+        try await untilTheTelevisionIsConnected(model)
+        XCTAssertEqual(model.usbDisk, USBDiskTests.disk)
+        let programs = try await programmesNotReserved(model, 1)
+        let program = try XCTUnwrap(programs.first)
+        let sheet = ProgramSheetState(program: program, model: model)
+        sheet.repeating = "daily"
+        sheet.chosenDisk = "USBHDD"
+        sheet.reserve()
+        XCTAssertEqual(shown(sheet), "reserve on レコーダー, USBHDD")
+        expectEqual(await model.reserve(program, on: .recorder, quality: "DR", repeating: "none"), .made(saying: nil))
+        XCTAssertEqual(sheet.device, .recorder, "録画予約 left the recorder with its question up")
+
+        await reconnect(model)
+        try await until("the disk was not let go") { model.usbDisk == nil }
+        sheet.movedUnderTheSheet()
+        XCTAssertEqual([shown(sheet), sheet.repeating], ["nothing", "daily"])
+        XCTAssertEqual(sheet.device, .tv)
+        sheet.movedUnderTheSheet()
+        XCTAssertEqual(sheet.repeating, "none", "a repeat picked under the recorder was carried to the television")
+    }
+
+    /// The demo left lets go of the invented recorder's lists and of its USB disk in the same turn: the question
+    /// that names the disk goes, and the disk picked with it. The recorder after it, attached, is asked again what
+    /// the reservation would clash with.
+    func testLeavingTheDemoMovesTheRecordersListsAndItsDiskAtOnce() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        let recorder = NamedRecorder(1)
+        addTeardownBlock { await recorder.letGo() }
+        let model = bench.model(recorders: [Bench.host: recorder])
+        await model.start()
+        try await untilConnected(model)
+        await model.enterDemo()
+        try await until("the demo's USB disk was never known") { model.usbDisk != nil }
+        let programs = try await programmesNotReserved(model, 1)
+        let sheet = ProgramSheetState(program: try XCTUnwrap(programs.first), model: model)
+        sheet.chosenDisk = try XCTUnwrap(model.usbDisk).destination
+        sheet.reserve()
+        XCTAssertEqual(shown(sheet), "reserve on レコーダー, USBHDD")
+        let key = sheet.checkKey
+
+        await recorder.hold()
+        let letGo = model.timesForgotten
+        let leaving = Task { await model.leaveDemo() }
+        try await until("the demo's recorder was never let go of") { model.timesForgotten == letGo + 1 }
+        XCTAssertNil(model.usbDisk, "set up wrong: the demo's USB disk stayed")
+        sheet.movedUnderTheSheet()
+        XCTAssertEqual([shown(sheet), sheet.chosenDisk ?? "none"], ["nothing", "none"])
+        await recorder.letGo()
+        await leaving.value
+        XCTAssertTrue(model.connected, "the recorder from before the demo was not connected")
+        sheet.movedUnderTheSheet()
+        XCTAssertNotEqual(sheet.checkKey, key, "the recorder after the demo was not asked what it clashes with")
     }
 
     // MARK: - 視聴予約

@@ -149,9 +149,6 @@ public final class ReservationsWindow: Sendable {
         let state = ReservationsState(model: model)
         self.state = state
         shown = Watched { ReservationsWindow.screen(state, model) }
-        // As the iOS screen follows them with `onChange`, for as long as the app runs: the screen is the app's.
-        _ = onChange(of: { model.timesForgotten }) { _ in state.recordersListsLetGo() }
-        _ = onChange(of: { model.tvTimesForgotten }) { _ in state.televisionsListsLetGo() }
     }
 
     public func read() async -> ReservationsScreen { await shown.read() }
@@ -277,7 +274,7 @@ public final class ReservationsWindow: Sendable {
             sections: sections,
             hasAsked: asked != nil, asked: Asked(asked),
             line: line?.says ?? "", lineIsAProblem: line?.isAProblem ?? false,
-            loadKey: "\(model.connected && !model.offline)", logos: shelf.logos)
+            loadKey: "\(model.recordersListsToRead)", logos: shelf.logos)
     }
 
     /// A reservation's row as the model says it (`AppModel.listRow(for:dated:)`), its delete held as the caller says.
@@ -397,9 +394,6 @@ public final class RecordingsWindow: Sendable {
         let state = RecordingsState(model: model)
         self.state = state
         shown = Watched { RecordingsWindow.screen(state, model) }
-        // As the iOS screen follows them with `onChange`, for as long as the app runs: the screen is the app's.
-        _ = onChange(of: { model.timesForgotten }) { _ in state.recordersListsLetGo() }
-        _ = onChange(of: { model.tvTimesForgotten }) { _ in state.televisionsListsLetGo() }
     }
 
     /// The screen has come on, or gone: told in the order it happened. While it is on, the window waits for a
@@ -541,7 +535,7 @@ public final class RecordingsWindow: Sendable {
                          locked: $0.protectedSaid ?? "", span: $0.span)
             },
             hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
-            loadKey: "\(model.connected && !model.offline)", tvKey: model.tvTitlesToRead,
+            loadKey: "\(model.recordersListsToRead)", tvKey: model.tvTitlesToRead,
             outdatedKey: "\(model.titlesOutOfStep)", logos: shelf.logos)
     }
 

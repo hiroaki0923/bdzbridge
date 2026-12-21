@@ -40,8 +40,8 @@ public final class AppModel {
     public var tvHelper: TVHelperGuide?
     /// What went wrong with the last fetch of the television's guide, said in the settings; nil for nothing.
     public var helperProblem: String?
-    /// Bumped each time the television's link is let go of (`dropTVLink`), for the screens to let go of what
-    /// they hold of that television, as `timesForgotten` has them do for a recorder.
+    /// Bumped each time the television's link is let go of (`dropTVLink`): what is open over one of that
+    /// television's rows lets go of it (`timesLetGo(of:)`), as for a recorder by `timesForgotten`.
     public var tvTimesForgotten = 0
     /// The television's lines among `activities`: what the television does is no reason to hold the recorder's
     /// rules or buttons back (`isBusy`), nor the recorder's the television's.
@@ -414,6 +414,12 @@ public final class AppModel {
     /// than one per screen.
     public var offline: Bool { client == nil || unreachable }
 
+    /// What says when the recorder's lists are to be read again: each time it changes, a connection made or the
+    /// recorder no longer marked silent. Not `connected` alone, which turns true partway through a connect, while the
+    /// recorder is still marked silent from before: a read set going by that finds nothing to ask, and is not tried
+    /// again.
+    public var recordersListsToRead: Bool { connected && !offline }
+
     /// Whether this device is on a different network from the one the last attempt was made on.
     var networkChanged: Bool { recorder.networkChanged }
 
@@ -423,6 +429,14 @@ public final class AppModel {
 
     /// Bumped each time what a recorder said is let go of (`RecorderHost.timesForgotten`).
     public var timesForgotten: Int { recorderHost.timesForgotten }
+
+    /// How many times the lists of `device` have been let go of (`timesForgotten`, `tvTimesForgotten`). What is
+    /// open over one of its rows notes this as it is made and is over once it has moved: the row is the last
+    /// device's from then on, and a button under it would send the row's number to the next one. A sheet closes
+    /// (`done`), whichever screen opened it, and a reservation, a recording or a keyword condition picked for
+    /// deletion is no longer picked. What becomes of the other device is nothing to the row, but for a recording
+    /// picked, which the recorder's going takes whatever its device (`RecordingsState`).
+    func timesLetGo(of device: DeviceSlot) -> Int { device == .tv ? tvTimesForgotten : timesForgotten }
 
     /// Opens the cache and shows what is in it. Every screen awaits this before asking for anything, and
     /// only the first caller does the work.

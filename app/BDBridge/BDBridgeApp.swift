@@ -414,36 +414,6 @@ extension View {
     func recorderActivity(inSheet: Bool = false) -> some View {
         modifier(RecorderActivity(inSheet: inSheet))
     }
-
-    /// For a sheet that holds one of a recorder's rows -- a recording, a programme's recordings: closes it
-    /// when that recorder's lists are let go of (`AppModel.timesForgotten`). The row is the last recorder's
-    /// from then on, and the buttons on the sheet would send its number to the next one. Said in the sheet
-    /// rather than by whatever opened it, so that it holds whichever screen that was.
-    func closesWithItsRecorder() -> some View {
-        closesWithItsDevice(.recorder)
-    }
-
-    /// The same for a sheet whose row is either device's -- a reservation: closes it when the lists of the
-    /// device that holds the row are let go of, the recorder's as above or the television's
-    /// (`AppModel.tvTimesForgotten`). What becomes of the other device is nothing to the row, and leaves the
-    /// sheet up. `close` is what closes it where the system's dismiss closes nothing: an iPad's inspector column,
-    /// which is closed by its binding.
-    func closesWithItsDevice(_ device: DeviceSlot, close: (() -> Void)? = nil) -> some View {
-        modifier(ClosesWithItsDevice(device: device, close: close))
-    }
-}
-
-private struct ClosesWithItsDevice: ViewModifier {
-    let device: DeviceSlot
-    let close: (() -> Void)?
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-
-    func body(content: Content) -> some View {
-        content.onChange(of: device == .tv ? model.tvTimesForgotten : model.timesForgotten) {
-            if let close { close() } else { dismiss() }
-        }
-    }
 }
 
 /// What to say when there is no recorder to talk to, in two situations that need different words: nothing has

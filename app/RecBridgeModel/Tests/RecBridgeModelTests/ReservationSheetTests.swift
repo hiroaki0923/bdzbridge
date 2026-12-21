@@ -139,6 +139,31 @@ final class ReservationSheetTests: XCTestCase {
         XCTAssertFalse(model.reservations.contains { $0.id == row.id })
     }
 
+    /// The sheet closes with the lists of the device that holds its row, and the other device's going leaves it
+    /// open: another recorder chosen closes the sheet over the recorder's row and leaves the television's, which
+    /// closes as テレビを外す takes the television away.
+    func testTheSheetClosesWithTheListsOfTheDeviceThatHoldsItsRow() async throws {
+        let (_, _, model) = try await atHomeWithBothDevices()
+        let recorders = try XCTUnwrap(model.reservations.first, "the recorder held no reservation")
+        let televisions = try XCTUnwrap(model.tvHost?.reservations.first, "the television held no reservation")
+        let onTheRecorder = ReservationSheetState(reservation: recorders, model: model)
+        let onTheTelevision = ReservationSheetState(reservation: televisions, model: model)
+        XCTAssertEqual([onTheRecorder.onTelevision, onTheTelevision.onTelevision], [false, true])
+        XCTAssertEqual([onTheRecorder.done, onTheTelevision.done], [false, false])
+
+        await model.adopt(host: Bench.otherHost)
+        XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
+        XCTAssertTrue(onTheRecorder.done, "the sheet stayed over the row of a recorder let go of")
+        XCTAssertFalse(onTheTelevision.done, "the recorder's going closed a sheet over the television's row")
+
+        try await until("the television was still at work") { !model.isBusy(for: .tv) }
+        let settings = TVSettingsState(model: model)
+        await settings.remove()
+        await settings.confirmRemoving()
+        XCTAssertNil(model.tv, "set up wrong: the television was not taken away")
+        XCTAssertTrue(onTheTelevision.done, "the sheet stayed over the row of a television taken away")
+    }
+
     // MARK: - what the sheet says
 
     /// The words the sheet has always said, byte for byte: its own, and the buttons of its question and of its report,

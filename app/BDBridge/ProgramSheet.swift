@@ -140,12 +140,10 @@ private struct ProgramDetails: View {
             await sheet.opened()
             await sheet.followTheClock()
         }
-        .onChange(of: sheet.device) { sheet.deviceChanged(to: $1) }
+        // Told as the sheet is shown as well: a state kept from before (`OpenRow`) is shown again under a view that
+        // did not see what moved meanwhile.
+        .onChange(of: sheet.underTheSheet, initial: true) { sheet.movedUnderTheSheet() }
         .sheet(item: $sheet.editing) { ReservationSheet(reservation: $0, model: model) }
-        .onChange(of: model.timesForgotten) { sheet.recordersListsLetGo() }
-        .onChange(of: model.usbDisk) { sheet.usbDiskChanged() }
-        .onChange(of: model.tvTimesForgotten) { sheet.televisionsListsLetGo() }
-        .onChange(of: model.timesAttached) { sheet.recorderAttached() }
         .asks(sheet.asked, act: sheet.act(on:), close: sheet.close(_:), closed: sheet.askClosed)
     }
 
