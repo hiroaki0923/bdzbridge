@@ -350,8 +350,9 @@ extension TVDriver {
     /// What a write came to, with its sentence, and whether the list is to be read again.
     public typealias Written = (altered: Altered, readAgain: Bool)
 
-    /// One write, written on the link's parts as a change of a reservation is (`update`): under `line`, the
-    /// television made sure of first, and sent on the link's client once the check has answered. A check that said
+    /// One write, asked through the link's parts as a change of a reservation is (`update`): under `line`, the
+    /// television made sure of first, and sent on the link's client once the check has answered, the read before it
+    /// and the write in one turn under that check (`Asking.aWriteAfterAsking`). A check that said
     /// no, or heard something else than the television saying which it is, has nothing sent, and the result says
     /// what it left on the line.
     ///
@@ -368,13 +369,13 @@ extension TVDriver {
     /// delete of a reservation is.
     private func written(_ title: RecordedTitle, by rule: (RecordedTitle) -> String?, on link: DeviceLink,
                          under line: String, _ send: @MainActor (ScalarClient) async throws -> Written) async -> Written {
+        // Held to the end: what the result says is read off the line of the host the write began under.
         let owner = link.owner
-        return await link.underALine(line) { _ -> Written in
-            guard await link.ensureUp(evenIfRecent: link.checksAgain), self.mayBeSent(on: link),
-                  let client = link.client as? ScalarClient else {
-                return (.notDone(owner?.problem ?? self.whyNotConnected), false)
-            }
-            var sending = false
+        let sending = Sending()
+        // Whether the television answered 41020, its disk away: the list is to be read again.
+        var diskAway = false
+        let came = await asked(line, .aWriteAfterAsking(sending: Self.mayHaveArrived, from: sending), on: link,
+                               since: nil) { _, client -> Written in
             // On the client the write was asked on, which sends nothing once the television has been let go of
             // (`RecorderDriver.afterTheListRead`).
             await self.afterTheListRead()
@@ -387,26 +388,23 @@ extension TVDriver {
                 case .found(let row):
                     if let why = rule(row) { return (.notDone(why), true) }
                 }
-                sending = true
+                sending.begin()
                 let came = try await send(client)
                 owner?.problem = nil
                 return came
-            } catch let error as any DeviceError where error.failure == .silent {
-                guard sending else {
-                    self.say(error, on: link)
-                    return (.notDone(owner?.problem ?? self.whyNotConnected), false)
-                }
-                _ = link.say(.silentAfterSending(sentence: Self.mayHaveArrived))
-                return (.notDone(Self.mayHaveArrived), false)
-            } catch is DeviceLetGo {
-                // Not sent: the client was retired, as for a delete of a reservation.
-                return (.notDone(Self.notConnected), false)
-            } catch {
-                self.say(error, on: link)
-                let said = (error as? any DeviceError)?.explanation ?? String(describing: error)
-                if case ScalarError.rpc(_, _, 41020, _) = error { return (.notDone(said), true) }
-                return (.notDone(said), false)
+            } catch let error as ScalarError {
+                if case .rpc(_, _, 41020, _) = error { diskAway = true }
+                throw error
             }
+        }
+        switch came {
+        case .went(let written):
+            return written
+        case .notSent(let why):
+            // Not sent after the check, or by a client retired with its link, as for a delete of a reservation.
+            return (.notDone(why), false)
+        case .failed(let failure):
+            return (.notDone(sentence(for: failure, onTheLineOf: owner)), diskAway)
         }
     }
 
