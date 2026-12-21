@@ -46,7 +46,8 @@ struct TVReservationBody: Sendable, Equatable {
     var type: String
 
     /// Nil for a request with no programme id -- a reservation made by its times goes by another version of
-    /// the method, which is not sent -- and for a repeat a television is not sent (`repeatType(for:start:)`).
+    /// the method, which is sent only to a television that lists its reservations in 1.0 -- and for a repeat a
+    /// television is not sent (`repeatType(for:start:)`).
     /// Nil as well for a station that is not the request's own channel, by its broadcasting type and its
     /// service id: a programme id means something only on its own service, and what a television makes of
     /// one under another station's uri has never been sent. This is the last place that can refuse it.

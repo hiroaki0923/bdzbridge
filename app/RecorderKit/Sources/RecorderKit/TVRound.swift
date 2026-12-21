@@ -44,7 +44,7 @@ extension ScalarClient {
     /// (41230), when its list has no reminder of the programme.
     static let viewingSaidThereNotListed = "テレビはこの番組を視聴予約済みと答えましたが、予約一覧に見つかりませんでした。"
     /// Written on a reservation with no programme id: one made by its times goes by another version of the
-    /// method, which is not sent.
+    /// method, which is sent only to a television that lists its reservations in 1.0.
     static let needsAProgramme = "時刻を指定した予約は、テレビにはまだ送れません。"
     /// Written on a viewing reservation for an older television, which lists its reservations in 1.0 and is
     /// sent one by its times: a reminder has not been sent to one so, and one by its programme goes by a
