@@ -1853,7 +1853,7 @@ database, and shown on the reservations tab under 送信待ち where it can be d
 recorder answers -- a launch at home, a pull on the reservations list, the overnight refresh -- what is
 waiting is sent, by one set of rules in `RecorderKit/PendingQueue.swift` that the screens and the overnight run
 share. The queue holds the order and what becomes of each row; how one row is sent is the device's own
-(`QueueTarget`, in `DeviceEndpoint.swift`), and the queue reads only what it came to. The recorder's way is a
+(`QueueTarget`, in `QueueTarget.swift`), and the queue reads only what it came to. The recorder's way is a
 round of its own (`RecorderClient` as a `QueueTarget`). It reads the recorder's list once as it opens, when it
 has a row to send, and a row a reservation there answers for leaves the queue unsent, as there already -- the
 same programme, by broadcasting type, service and programme id, on a repeat that is all the row asks for, and
