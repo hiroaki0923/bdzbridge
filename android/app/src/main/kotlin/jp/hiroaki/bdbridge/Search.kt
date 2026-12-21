@@ -173,7 +173,7 @@ fun SearchScreen() {
                                 "reservations" -> LazyColumn(Modifier.fillMaxSize(), state = listKeptAtItsTop(),
                                                                contentPadding = PaddingValues(bottom = remoteRoom())) {
                                     items(shown.reservations, key = { it.id }) { row ->
-                                        ReservationRow(row, logos[row.logo], current = wide && row.id == reservation?.id) {
+                                        ReservationRowView(row, logos[row.logo], current = wide && row.id == reservation?.id) {
                                             open(null, row, null)
                                         }
                                     }

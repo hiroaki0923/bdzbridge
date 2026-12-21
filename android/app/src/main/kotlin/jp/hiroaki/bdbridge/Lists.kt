@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun ReservationsScreen(search: () -> Unit, openConditions: () -> Unit) {
+fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
     val shown = RecBridge.reservations.collectAsState().value ?: return
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
@@ -158,7 +158,7 @@ fun ReservationsScreen(search: () -> Unit, openConditions: () -> Unit) {
                                     }
                                 SwipeActions(toTheRight = again, toTheLeft = delete(words.deleteLabel, waiting.held) {
                                     RecBridge.act { it.reservations.deleteWaiting(waiting.id) }
-                                }) { WaitingRow(waiting) }
+                                }) { WaitingRowView(waiting) }
                             }
                             if (shown.waitingSays.isNotEmpty()) {
                                 item(key = "waiting-says") { Footnote(shown.waitingSays, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
@@ -170,7 +170,7 @@ fun ReservationsScreen(search: () -> Unit, openConditions: () -> Unit) {
                                 SwipeActions(toTheRight = null, toTheLeft = delete(words.deleteLabel, row.deleteHeld) {
                                     RecBridge.act { it.reservations.delete(row.id) }
                                 }) {
-                                    ReservationRow(row, logos[row.logo], current = wide && row.id == opened?.id) {
+                                    ReservationRowView(row, logos[row.logo], current = wide && row.id == opened?.id) {
                                         open(row)
                                     }
                                 }
@@ -240,7 +240,7 @@ private fun LazyListScope.heading(title: String) {
  * `current` when it is the one open beside the list.
  */
 @Composable
-internal fun ReservationRow(item: ReservationItem, logo: ImageBitmap?, current: Boolean = false, open: () -> Unit) {
+internal fun ReservationRowView(item: ReservationItem, logo: ImageBitmap?, current: Boolean = false, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val marks = LocalMarks.current
     ListItem(
@@ -265,7 +265,7 @@ internal fun ReservationRow(item: ReservationItem, logo: ImageBitmap?, current: 
 
 /** A reservation the device has not heard yet: what was asked for, and what the device said if it refused it. */
 @Composable
-private fun WaitingRow(item: Waiting) {
+private fun WaitingRowView(item: Waiting) {
     val marks = LocalMarks.current
     ListItem(
         leadingContent = { Icon(Icons.Outlined.Schedule, contentDescription = null, tint = marks.onReserved) },
