@@ -650,9 +650,7 @@ public final class RecorderDriver: LinkDriver {
             if !link.letGo(since: began) { self.say(stopped: round.stopped, on: link) }
             await link.owner?.queueWritten()
             if let row {
-                let waitsOrIsOver = round.refused + round.held + round.deferred + round.expired
-                guard round.stopped == nil, !waitsOrIsOver.contains(where: { $0.id == row }),
-                      self.canBeAsked(on: link) else { return (round, nil) }
+                guard self.readsTheList(after: round, for: row, on: link) else { return (round, nil) }
                 return (round, await self.reservations(since: began, underALine: false))
             }
             let readsAfter = link.session.waking && !link.session.connecting
@@ -847,21 +845,6 @@ public final class RecorderDriver: LinkDriver {
         return (sent.round, sent.list, again(await came(row, sent, from: store)))
     }
 
-    /// What a row sent again is answered as where it is kept with a sentence a reservation just asked for is
-    /// kept with: in that sentence's own for a row sent again (`stillKeptUnsent`, `stillPassedOver`), as a
-    /// television's (`TVDriver.sentAgain`). Any other answer is as it came.
-    static func sentAgain(_ came: Reserved?) -> Reserved? {
-        guard case .waiting(let row, let said)? = came, let still = keptStill[said] else { return came }
-        return .waiting(row, saying: still)
-    }
-
-    private static let keptStill = [keptUnsent: stillKeptUnsent, waitsPassedOver: stillPassedOver,
-                                    waitsForTheRegistration: stillWaitsForTheRegistration]
-
-    /// What a round for one row, and the list read after it, hand back: nil for a round that never ran, and
-    /// for a list that was not read.
-    typealias OneSent = (round: PendingQueue.Outcome?, list: [Reservation]?)
-
     /// What one row's round came to, as `came` read it, when the recorder was let go of while the row waited for
     /// the round or the round was out (`DeviceLink.letGo(since:)`, by the count `began` noted as the operation
     /// began): made, when the round made it, as ever; that it could not be confirmed, when the round did not see
@@ -876,81 +859,6 @@ public final class RecorderDriver: LinkDriver {
         guard sent.round?.stopped == .silent(afterSending: true) else { return .notDone(whyLetGo(on: link)) }
         _ = link.say(.silentAfterSending(sentence: Self.mayHaveArrived), since: began)
         return .notDone(Self.mayHaveArrived)
-    }
-
-    /// What one row sent again came to, as a television's (`TVDriver.came`). `row` is the row as it waits now,
-    /// its reason gone where that was taken off. With no round the row was not sent (`notSent`). A round for
-    /// one row that has it in none of its lists, with nothing stopped, is an empty one, and that is all a round
-    /// shows whose own read of the queue failed: so the queue is read once more, and a row that waits still is
-    /// said to wait (`notSent`), rather than be answered by a list that does not have what was never sent.
-    /// Otherwise the round is read by `reserved`.
-    func came(_ row: PendingReservation, _ sent: OneSent, from store: GuideStore,
-              now: Date = Date()) async -> Reserved {
-        guard let round = sent.round else { return notSent(row) }
-        if round == PendingQueue.Outcome(slot: RecorderClient.slot),
-           let waits = (try? await store.pendingReservations())?.first(where: { $0.id == row.id }) {
-            return notSent(waits)
-        }
-        return reserved(row, by: round, listing: sent.list, now: now)
-    }
-
-    /// What a round for one row came to, the first of these that fits, as a television's
-    /// (`TVDriver.reserved`):
-    ///
-    /// - Made: made, with nothing to add -- a recorder says nothing of what it makes.
-    /// - Found in the recorder's list: made, and said to have been there already.
-    /// - Refused now, or held with a reason written since it was freed: kept with that reason on it.
-    /// - Dropped because its programme was over: neither made nor kept.
-    /// - Passed over: kept with no reason, to go by itself (`waitsPassedOver`).
-    /// - The round stopped at silence after its create: held with the reason the round wrote on it
-    ///   (`heldAfterSilence`). At silence before it, at the list or the USB slot: kept as it was (`notSent`).
-    /// - The round stopped because the recorder has not let this device in: kept, and said to wait for that
-    ///   (`waitsForTheRegistration`), where to let it in being on the line.
-    /// - The round stopped with nothing sent for a row held after silence, its list not able to say the row was
-    ///   not there: held with its reason, and said so, by why the list could not say it -- too long
-    ///   (`notKnownThere`) or not read (`notKnownThereUnread`).
-    ///
-    /// A row in none of the round's lists, with nothing stopped, was not in the queue when the round came to
-    /// it: another sending took it first, the reader deleted it, or the queue could not be read. Its absence
-    /// is not read as made. The answer is taken from the recorder's list as read after the round (`list`) and
-    /// from nothing else: a reservation there that answers for the row (`ByProgram.lists`) is made; with none,
-    /// or no list read, nothing is known to have been made.
-    func reserved(_ row: PendingReservation, by round: PendingQueue.Outcome, listing list: [Reservation]?,
-                  now: Date = Date()) -> Reserved {
-        func has(_ rows: [PendingReservation]) -> Bool { rows.contains { $0.id == row.id } }
-        if has(round.sent) { return .made(saying: nil) }
-        if has(round.alreadyThere) { return .made(saying: Self.foundThere) }
-        if let kept = (round.refused + round.held).first(where: { $0.id == row.id }), let reason = kept.problem {
-            return .waiting(kept, saying: reason)
-        }
-        if has(round.expired) { return .notDone(Self.programmeIsOver) }
-        if has(round.deferred) { return .waiting(row, saying: Self.waitsPassedOver) }
-        switch round.stopped {
-        case .silent(afterSending: true)?:
-            var held = row
-            held.problem = Self.heldAfterSilence
-            return .waiting(held, saying: Self.heldAfterSilence)
-        case .notKnownThere(let listRead)?:
-            return .waiting(row, saying: listRead ? Self.notKnownThere : Self.notKnownThereUnread)
-        case .needsPairing?:
-            return .waiting(row, saying: Self.waitsForTheRegistration)
-        case .silent(afterSending: false)?, .cannotRecord?, .saysNothing?, .letGo?:
-            return notSent(row)
-        case nil:
-            break
-        }
-        if let list, ByProgram.lists(row, in: list) { return .made(saying: nil) }
-        return .notDone(row.request.end < now ? Self.programmeIsOver : Self.couldNotBeConfirmed)
-    }
-
-    /// What a row sent again is answered as when nothing could be asked about it: the check said no, or heard
-    /// something else than the recorder saying which it is, or the recorder could not be sent to in the turn
-    /// the round's client was read, or fell silent before the round had sent anything. One with no reason goes
-    /// the next time the recorder answers, and is said so, as a reservation kept on the phone is (`keptUnsent`).
-    /// One that still carries a reason -- one that could not be taken off, or one held after silence, which
-    /// keeps it -- waits for the reader, and why it was not sent is that the app is not connected.
-    private func notSent(_ row: PendingReservation) -> Reserved {
-        .waiting(row, saying: row.problem == nil ? keptUnsentSentence : whyNotConnected)
     }
 
     /// What a reservation kept on the phone unsent is said to wait for: the recorder to let this device in, while
@@ -1873,4 +1781,56 @@ extension RecorderDriver: OperationDriver {
     func sentence(for failure: OperationFailure, onTheLineOf owner: (any LinkHost)?) -> String {
         failure.sentence ?? owner?.problem ?? whyNotConnected
     }
+}
+
+/// The recorder's answers for one waiting row sent because the reader asked for it (`OneRowDriver`), beside
+/// `canBeAsked(on:)` above.
+extension RecorderDriver: OneRowDriver {
+    static var passedOver: String { waitsPassedOver }
+
+    static let keptStill = [keptUnsent: stillKeptUnsent, waitsPassedOver: stillPassedOver,
+                            waitsForTheRegistration: stillWaitsForTheRegistration]
+
+    func saysFoundThere(_ row: PendingReservation) -> String { Self.foundThere }
+
+    func saysLapsed(_ row: PendingReservation) -> String { Self.programmeIsOver }
+
+    func held(_ row: PendingReservation, for reason: String) -> Reserved { .waiting(row, saying: reason) }
+
+    /// Silence at the create holds the row with the reason the round wrote on it (`heldAfterSilence`). Silence
+    /// before it, at the list or the USB slot, sent nothing (`notSent`), nor did a client retired. A recorder that has
+    /// not let this device in has the row wait for that, where to let it in being on the line. And a row held after
+    /// silence that the round's list could not say was not there keeps its reason, and is said so by why the list
+    /// could not say it: too long, or not read.
+    func stopped(_ row: PendingReservation, by stop: SendingStop) -> Reserved {
+        switch stop {
+        case .silent(afterSending: true):
+            var held = row
+            held.problem = Self.heldAfterSilence
+            return .waiting(held, saying: Self.heldAfterSilence)
+        case .notKnownThere(let listRead):
+            return .waiting(row, saying: listRead ? Self.notKnownThere : Self.notKnownThereUnread)
+        case .needsPairing:
+            return .waiting(row, saying: Self.waitsForTheRegistration)
+        case .silent(afterSending: false), .cannotRecord, .saysNothing, .letGo:
+            return notSent(row)
+        }
+    }
+
+    /// Made, where a reservation in the list answers for the row (`ByProgram.lists`).
+    func listed(_ row: PendingReservation, in list: [Reservation]) -> Reserved? {
+        ByProgram.lists(row, in: list) ? .made(saying: nil) : nil
+    }
+
+    /// The check said no, or heard something else than the recorder saying which it is, or the recorder could not
+    /// be sent to in the turn the round's client was read, or fell silent before the round had sent anything. A row
+    /// with no reason goes the next time the recorder answers, and is said so, as a reservation kept on the phone is
+    /// (`keptUnsent`). One that still carries a reason -- one that could not be taken off, or one held after
+    /// silence, which keeps it -- waits for the reader, and why it was not sent is that the app is not connected.
+    func notSent(_ row: PendingReservation) -> Reserved {
+        .waiting(row, saying: row.problem == nil ? keptUnsentSentence : whyNotConnected)
+    }
+
+    /// Not sent, as with no round.
+    func notSeen(_ row: PendingReservation) -> Reserved { notSent(row) }
 }

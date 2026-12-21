@@ -118,6 +118,30 @@ final class OneRowTests: XCTestCase {
                     .waiting(held, saying: driver.whyNotConnected))
     }
 
+    /// The device's list is read after a round that made the row, found it there or saw nothing of it; not after one
+    /// that left it waiting or dropped it, nor after one that stopped, whatever stopped it, nor from a device that
+    /// can no longer be asked.
+    func testTheListIsReadOnlyAfterARoundThatLeavesNothingOfTheRowWaiting() async throws {
+        let (_, _, driver, link) = try await connected()
+        let row = pending("サンプル劇場", eventID: 0x3121), other = pending("サンプル紀行", eventID: 0x3122)
+        func reads(_ round: PendingQueue.Outcome) -> Bool { driver.readsTheList(after: round, for: row.id, on: link) }
+        let empty = PendingQueue.Outcome(slot: .recorder)
+        let read = [empty, .init(slot: .recorder, sent: [row]), .init(slot: .recorder, alreadyThere: [row]),
+                    .init(slot: .recorder, refused: [other])]
+        for round in read { XCTAssertTrue(reads(round), "\(round)") }
+        for round in [.init(slot: .recorder, expired: [row]), .init(slot: .recorder, refused: [row]),
+                      .init(slot: .recorder, deferred: [row]), .init(slot: .recorder, held: [row])]
+            as [PendingQueue.Outcome] {
+            XCTAssertFalse(reads(round), "\(round)")
+        }
+        for stop in [.silent(afterSending: true), .silent(afterSending: false), .needsPairing, .saysNothing, .letGo,
+                     .cannotRecord(reason: TVDriver.diskNotFound), .notKnownThere(listRead: true)] as [SendingStop] {
+            XCTAssertFalse(reads(.init(slot: .recorder, stopped: stop)), "\(stop)")
+        }
+        driver.facts.needsPairing = true
+        for round in read { XCTAssertFalse(reads(round), "not to be asked: \(round)") }
+    }
+
     /// A row kept with a sentence a reservation just asked for is kept with is said, sent again, to be left on the
     /// phone, in that sentence's own; any other answer is as it came.
     func testARowSentAgainIsSaidToBeLeftInEachSentencesOwn() {
@@ -154,18 +178,8 @@ final class OneRowTests: XCTestCase {
             (.aReservation, [told, told, list, list, told, list]),
         ]
         for (road, events) in sent {
-            let world = LinkWorld()
-            let store = try temporaryStore()
-            world.cache = store
-            let recorder = try ScriptedRecorder(at: Stub.host, udn: DeviceLinkTests.udn, world: world)
-            await recorder.keep(RecorderReservations([], guide: Data()))
-            world.devices[Stub.host] = recorder
-            let driver = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0)
-            let link = DeviceLink(host: Stub.host, session: SessionState(mac: nil), driver: driver,
-                                  environment: world.environment)
-            link.owner = world
-            await link.connect()
-            XCTAssertTrue(driver.canBeAsked, world.problem ?? "no reason given")
+            let (world, store, driver, link) = try await connected()
+            defer { withExtendedLifetime(link) {} }
             let row = try XCTUnwrap(Self.row(for: program))
             if road != .aReservation { try await store.queue(row) }
             world.events = []
@@ -212,6 +226,24 @@ final class OneRowTests: XCTestCase {
     /// The roads that send a waiting row.
     private enum Road {
         case whatWaits, aRowSentAgain, aReservation
+    }
+
+    /// A recorder that holds nothing, connected to a moment ago, and the world and the cache its driver sends from.
+    /// The link is handed back with the driver, which holds it weakly.
+    private func connected() async throws -> (LinkWorld, GuideStore, RecorderDriver, DeviceLink) {
+        let world = LinkWorld()
+        let store = try temporaryStore()
+        world.cache = store
+        let recorder = try ScriptedRecorder(at: Stub.host, udn: DeviceLinkTests.udn, world: world)
+        await recorder.keep(RecorderReservations([], guide: Data()))
+        world.devices[Stub.host] = recorder
+        let driver = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0)
+        let link = DeviceLink(host: Stub.host, session: SessionState(mac: nil), driver: driver,
+                              environment: world.environment)
+        link.owner = world
+        await link.connect()
+        XCTAssertTrue(driver.canBeAsked, world.problem ?? "no reason given")
+        return (world, store, driver, link)
     }
 
     /// A reservation of `row` as the recorder lists it, made by an app unless said.
