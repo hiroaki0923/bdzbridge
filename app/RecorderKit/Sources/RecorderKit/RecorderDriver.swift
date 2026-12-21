@@ -1121,19 +1121,19 @@ public final class RecorderDriver: LinkDriver {
     /// from the list just read (`renumbered`). The read has cleared the line in both.
     ///
     /// The delete's line goes up before the read and stays up until the last read after it, as a television's
-    /// does: the reads on the way have none of their own. The delete is sent once, on the client the link holds
-    /// after the read: a connect made while the read was out has a client of its own, and one kept from before
-    /// would send beside it, or to an address the recorder has left. That client is asked again whether it may
-    /// be written to (`DeviceLink.mayBeSent`): one whose connect is still under way, which the read went through
-    /// on, sends nothing, and the result says that the app is not connected -- or what a check heard in place of
-    /// the recorder saying which it is, which goes on the line as well, being the recorder's answer. Silence
-    /// there may be a delete that arrived: nothing is sent after it, the recorder is lost, and the line and the
-    /// result say it may have arrived. 804 or 820 -- the list just read was itself out of date -- has the list
-    /// read again first, and then the result says so (`renumbered`), as a television's does; when that read does
-    /// not go through, what it failed with is left on the line and said in the result, the list not having been
-    /// updated. Any other failure is said on the line by the link (`DeviceLink.say`) and in the result: a
-    /// refusal in the recorder's words, the recorder kept and nothing read after it, and an error that is no
-    /// device's as Swift describes it.
+    /// does: the reads on the way have none of their own. The delete is sent once, through the drivers' skeleton
+    /// (`whyNotWritten`, `OperationDriver.asked`), on the client the link holds after the read: a connect made
+    /// while the read was out has a client of its own, and one kept from before would send beside it, or to an
+    /// address the recorder has left. That client is asked again whether it may be written to
+    /// (`DeviceLink.mayBeSent`): one whose connect is still under way, which the read went through on, sends
+    /// nothing, and the result says that the app is not connected -- or what a check heard in place of the recorder
+    /// saying which it is, which goes on the line as well, being the recorder's answer. Silence there may be a
+    /// delete that arrived: nothing is sent after it, the recorder is lost, and the line and the result say it may
+    /// have arrived. 804 or 820 -- the list just read was itself out of date -- has the list read again first, and
+    /// then the result says so (`renumbered`), as a television's does; when that read does not go through, what it
+    /// failed with is left on the line and said in the result, the list not having been updated. Any other failure
+    /// is said on the line by the link (`DeviceLink.say`) and in the result: a refusal in the recorder's words, the
+    /// recorder kept and nothing read after it, and an error that is no device's as Swift describes it.
     ///
     /// After a delete that went through the list is read once more, and the row is taken out of whatever comes
     /// back -- that read, or the one before it when that read did not go through: a recorder a moment behind
@@ -1187,13 +1187,14 @@ public final class RecorderDriver: LinkDriver {
     /// again who answers and could send.
     ///
     /// The list is the one read, but nil where the write was not sent for a let-go, and the one read again after
-    /// 804 or 820 where that read goes through.
+    /// 804 or 820 where that read goes through. A `write` that has said the recorder's answer itself throws
+    /// `TurnedAway` with what it said: the write was sent, whatever was let go of since.
     private func whyNotWritten(from read: [Reservation], on link: DeviceLink, since began: Int,
                                _ write: @MainActor (RecorderClient) async throws -> Void) async
         -> (why: String, list: [Reservation]?)? {
         guard link.mayBeSent else { return (whyNotSent(on: link), read) }
         let owner = link.owner
-        var notHeld = false
+        var notHeld = false, answered = false
         let came = await asked(nil, .aWrite(sending: Self.mayHaveArrived), on: link, since: began) { _, client in
             do {
                 try await write(client)
@@ -1202,6 +1203,9 @@ public final class RecorderDriver: LinkDriver {
                 // another operation sent may have arrived, and which only the read below is to clear.
                 notHeld = true
                 throw TurnedAway(why: Self.renumbered)
+            } catch let away as TurnedAway {
+                answered = true
+                throw away
             }
         }
         if notHeld {
@@ -1210,7 +1214,7 @@ public final class RecorderDriver: LinkDriver {
         }
         switch came {
         case .went: return nil
-        case .notSent(let why): return (why, link.letGo(since: began) ? nil : read)
+        case .notSent(let why): return (why, !answered && link.letGo(since: began) ? nil : read)
         case .failed(let failure): return (sentence(for: failure, onTheLineOf: owner), read)
         }
     }
@@ -1293,14 +1297,15 @@ public final class RecorderDriver: LinkDriver {
     ///
     /// The change's line goes up before the read and stays up until the last read after it, the slot's line above
     /// it while the slot is waited for; the reads on the way have none of their own, as a television's change has
-    /// it. The change is sent once. Silence there may be a change that arrived: nothing is sent after it, the
-    /// recorder is lost, and the line and the result say it may have arrived (`DeviceLink.say`). 804 or 820 has
-    /// the list read again first, and then the result says so; a read that does not go through leaves what it
-    /// failed with, as for a delete. Any other answer of the recorder's is said by the disk the change named
-    /// (`RecorderDisk.turnedDown`), and an error that is no device's as Swift describes it, on the line and in
-    /// the result. After a change that went through the line is cleared and the list read again; when that read
-    /// does not go through, the list handed back is the one read before, with the row given the mode, the repeat
-    /// and the disk sent, as a television's change hands back what it sent: the change was answered as made.
+    /// it. The change is sent once, as the delete is (`whyNotWritten`). Silence there may be a change that arrived:
+    /// nothing is sent after it, the recorder is lost, and the line and the result say it may have arrived
+    /// (`DeviceLink.say`). 804 or 820 has the list read again first, and then the result says so; a read that does
+    /// not go through leaves what it failed with, as for a delete. Any other answer of the recorder's is said by
+    /// the disk the change named (`RecorderDisk.turnedDown`), and an error that is no device's as Swift describes
+    /// it, on the line and in the result. After a change that went through the line is cleared and the list read
+    /// again; when that read does not go through, the list handed back is the one read before, with the row given
+    /// the mode, the repeat and the disk sent, as a television's change hands back what it sent: the change was
+    /// answered as made.
     ///
     /// The list read after it says whether it shows the change, as a television's does (`TVDriver.update`): the
     /// reservation is found in it again as before the write (`current`), and one gone, or whose id now stands on
@@ -1374,32 +1379,21 @@ public final class RecorderDriver: LinkDriver {
             case .givenUp?:
                 return (.notDone(Self.slotWaitGivenUp), read)
             }
-            guard link.mayBeSent else { return (.notDone(self.whyNotSent(on: link)), read) }
-            // The client the link holds now: a connect to the same recorder made while the slot was waited for
+            // On the client the link holds now: a connect to the same recorder made while the slot was waited for
             // has one of its own, and the one before may be at an address the recorder has left.
-            guard let client = link.client as? RecorderClient else { return (.notDone(self.whyNotConnected), read) }
-            do {
-                try await client.updateReservation(id: target.id, request)
-            } catch let error as any DeviceError where error.failure == .silent {
-                _ = link.say(.silentAfterSending(sentence: Self.mayHaveArrived), since: began)
-                return (.notDone(Self.mayHaveArrived), read)
-            } catch let error as any DeviceError where error.failure == .unknownItem {
-                let newer = await self.reservations(since: began, underALine: false)
-                return (newer == nil ? whatTheLinkSaid() : .notDone(Self.renumbered), newer ?? read)
-            } catch let error as any DeviceError {
-                // A move turned down is said by the disk moved to; a change that leaves the disk, as it always was.
-                let said = RecorderDisk.turnedDown(error, sentTo: disk ?? RecorderDisk.internalID,
-                                                   usb: link.session.usbDisk)
-                owner?.problem = said
-                return (.notDone(said), read)
-            } catch is DeviceLetGo {
-                // Not sent: the client was retired, the recorder let go of while the change waited its turn.
-                return (.notDone(self.whyLetGo(on: link)), nil)
-            } catch {
-                owner?.problem = String(describing: error)
-                return (.notDone(String(describing: error)), read)
-            }
-            if !link.letGo(since: began) { owner?.problem = nil }
+            if let ended = await self.whyNotWritten(from: read, on: link, since: began, { client in
+                do {
+                    try await client.updateReservation(id: target.id, request)
+                } catch let error as any DeviceError where ![.silent, .unknownItem].contains(error.failure) {
+                    // A move turned down is said by the disk moved to; a change that leaves the disk, as it always
+                    // was. Said here and not by the link, so that a want of registration is not put down
+                    // (`saidRefusal`).
+                    let said = RecorderDisk.turnedDown(error, sentTo: disk ?? RecorderDisk.internalID,
+                                                       usb: link.session.usbDisk)
+                    owner?.problem = said
+                    throw TurnedAway(why: said)
+                }
+            }) { return (.notDone(ended.why), ended.list) }
             if let after = await self.reservations(since: began, underALine: false) {
                 guard let listed = after.current(target) else { return (.notDone(Self.goneAfterAChange), after) }
                 guard listed.qualityCode == request.qualityCode, listed.destination == request.destination else {

@@ -199,8 +199,9 @@ public extension Reserved {
 /// keeps. An operation a driver hands the app goes through the same four in the drivers' one skeleton
 /// (`OperationDriver.asked`), which hands it the driver's own client: the television's deletes and changes of its
 /// reservations, its writes to a recording, its keys and what is shown on it, and the recorder's operations on its
-/// recordings, its keyword conditions and its remote. What waits is sent in rounds of its own. One of several
-/// requests can be written on the parts themselves, as the recorder's delete, change and reservation are.
+/// recordings, its keyword conditions and its remote, with the write of a delete and of a change of its
+/// reservations, the list read before it and after it as any read of the list is. What waits is sent in rounds of
+/// its own. One of several requests can be written on the parts themselves, as the recorder's reservation is.
 extension DeviceLink {
     /// Runs `body` under a line of its own on the host's screen, taken away when it ends; with no text, under
     /// whatever line is up already. `body` is handed the line's token, to say how far it has got, or nil with
@@ -369,7 +370,7 @@ enum Asked<T> {
 
 /// Thrown by a step of an operation that turns the rest of it away before a later request, with the sentence
 /// for its result: nothing more is sent, and the link says nothing of it. Thrown too by a write the device answered
-/// with what the operation is to say itself (`RecorderDriver.cancel`, of a reservation the recorder does not hold).
+/// with what the operation is to say itself (`RecorderDriver.whyNotWritten`).
 struct TurnedAway: Error {
     let why: String
 }
