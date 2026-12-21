@@ -89,7 +89,7 @@ fun SearchView() {
     if (!wide) {
         programmeOpened?.let { (found, windows) -> ProgrammeSheetView(found.row, windows) { programme = null } }
         reservationOpened?.let { (row, window) -> ReservationSheetView(row.title, window) { reservation = null } }
-        recordingOpened?.let { (row, window) -> TitleSheetView(row, window) { recording = null } }
+        recordingOpened?.let { (row, window) -> TitleSheetView(row.title, row.details, window) { recording = null } }
     }
     val focus = LocalFocusManager.current
     // Beside the results one at a time, and not while that one is held: it would take the request's answer with it.
@@ -150,7 +150,7 @@ fun SearchView() {
                     }
                     recordingOpened?.let { (row, window) ->
                         key("recording-" + row.id) {
-                            TitleSheetView(row, window, inPane = true,
+                            TitleSheetView(row.title, row.details, window, inPane = true,
                                            listed = results && shown.scope == "recordings" &&
                                                shown.recordings.any { it.id == row.id }) { recording = null }
                         }

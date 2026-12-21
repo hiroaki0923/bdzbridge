@@ -144,7 +144,9 @@ fun GroupPage(group: GroupRow, close: () -> Unit) {
     BackHandler(enabled = true) { if (!held) close() }
     LaunchedEffect(shown?.done) { if (shown?.done == true) close() }
     var opened by remember { mutableStateOf<RecordingRow?>(null) }
-    opened?.let { row -> TitleSheetView(row, rememberOpened(row.id) { handle?.open(row.id) }) { opened = null } }
+    opened?.let { row ->
+        TitleSheetView(row.title, row.details, rememberOpened(row.id) { handle?.open(row.id) }) { opened = null }
+    }
     shown?.asked?.let { asked ->
         AskDialog(asked, act = { act { act(asked.key) } }, closeAsked = { act { closeAsked(asked.key) } },
                   actionEnabled = !shown.actionHeld)
@@ -267,7 +269,7 @@ fun RecordingSwipes(row: RecordingRow, delete: () -> Unit, unprotect: () -> Unit
  */
 @Composable
 fun DuplicatesView(pulled: @Composable (@Composable () -> Unit) -> Unit, current: String? = null,
-                   open: (RecordingRow) -> Unit) {
+                   open: (OpenedCopy) -> Unit) {
     val shown = RecBridge.duplicates.collectAsState().value ?: return
     val scope = rememberCoroutineScope()
     // The question goes with the view, as the iOS view's own does: drawn again later -- the recorder back, the view
@@ -323,19 +325,18 @@ fun DuplicatesView(pulled: @Composable (@Composable () -> Unit) -> Unit, current
     }
 }
 
+/** A copy among the duplicates as it is opened: its id and its set's title, which is all its sheet is opened from. */
+data class OpenedCopy(val id: String, val title: String)
+
 /**
  * One copy: its tick, read out as what it does; 残す or 削除 with why, and the lock on a protected one; then when it
  * was recorded and what it is. The row opens the recording's sheet.
  */
 @Composable
-private fun CopyRow(copy: Copy, title: String, current: Boolean, open: (RecordingRow) -> Unit) {
+private fun CopyRow(copy: Copy, title: String, current: Boolean, open: (OpenedCopy) -> Unit) {
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
-    // A copy is known by its id and its set's title alone, which is all the sheet is opened from.
-    val row = RecordingRow(copy.id, title, recording = false, protected = false, details = "", watched = "",
-                           unwatched = false, resume = -1, genre = "", swipe = "", swipeLabel = "", held = false,
-                           logo = "", logoAt = 0)
-    Row(Modifier.fillMaxWidth().openedBeside(current).clickable { open(row) }
+    Row(Modifier.fillMaxWidth().openedBeside(current).clickable { open(OpenedCopy(copy.id, title)) }
             .padding(end = 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = !copy.keeping, enabled = !copy.tickHeld,
