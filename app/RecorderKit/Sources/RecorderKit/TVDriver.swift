@@ -500,9 +500,17 @@ public final class TVDriver: LinkDriver {
     /// What the driver keeps of a failure the link has said. A refusal for want of a registration is put down
     /// at once: the app was taken off the television's list while the link stood, the next attach may be a
     /// long way off, and the screens are to ask for the registration now; the next attach that goes through
-    /// takes it back.
+    /// takes it back. The link puts it down itself as it says a refusal (`saidRefusal`); this is for a failure it
+    /// did not say -- a read's refusal across a let-go, a run's refusal of one recording -- and is asked after
+    /// it says one as well, which puts down nothing more.
     func note(_ failure: OperationFailure) {
         if case .refused(.needsPairing, _) = failure { facts.needsPairing = true }
+    }
+
+    /// What the link keeps of a refusal it has just said (`DeviceLink.say`): as `note`, a refusal for want of a
+    /// registration is put down at once.
+    public func saidRefusal(_ failure: DeviceFailure?) {
+        if failure == .needsPairing { facts.needsPairing = true }
     }
 
     /// Takes a reservation off the television. What it came to, with its sentence, and the freshest list read on
@@ -1365,6 +1373,36 @@ public final class TVDriver: LinkDriver {
             if heard.failure == .needsPairing { facts.needsPairing = true }
             link.owner?.problem = heard.explanation
             return (heard.failure, false)
+        }
+    }
+}
+
+/// The television's answers for the operations asked through the link's parts (`OperationDriver.asked`), beside
+/// `mayBeSent(on:)` above, which adds the registration to the link's rule.
+extension TVDriver: OperationDriver {
+    /// The link's client as it is once the check has answered, and not the one the check was asked with: its
+    /// operations were sent so before they went through the link's parts, and are still (`readNow` says why).
+    func client(checked: any LinkClient, on link: DeviceLink) -> ScalarClient? {
+        link.client as? ScalarClient
+    }
+
+    /// What the line holds -- what the check before it left there --, or that the app is not connected.
+    func whyNoClient(on link: DeviceLink) -> String { link.owner?.problem ?? whyNotConnected }
+
+    /// The same.
+    func whyNotSent(on link: DeviceLink) -> String { link.owner?.problem ?? whyNotConnected }
+
+    /// That the app is not connected: what was asked was for a television the app has let go of.
+    func whyLetGo(on link: DeviceLink) -> String { Self.notConnected }
+
+    /// A refusal and silence on something sent in their own sentences; anything else as the line holds it, or
+    /// that the app is not connected. A read's silence is on the line where the link said it, and where it did
+    /// not -- the session no longer connected (`takesSilenceOnARead`) -- what is there is what the reader has to go
+    /// by.
+    func sentence(for failure: OperationFailure, onTheLineOf owner: (any LinkHost)?) -> String {
+        switch failure {
+        case .refused(_, let sentence), .silentAfterSending(let sentence): sentence
+        case .notSent, .silentOnARead, .letGoMeanwhile: owner?.problem ?? whyNotConnected
         }
     }
 }

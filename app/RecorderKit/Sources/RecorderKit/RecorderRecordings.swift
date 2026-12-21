@@ -568,116 +568,7 @@ extension RecorderDriver {
         return altered(came, on: link)
     }
 
-    // MARK: - one request
-
-    /// What is asked through `asked`, for the check before it and for its failure: a read of a list, or
-    /// something that acts on the recorder, `sending` being the sentence for its silence -- nil where that is
-    /// said as a read's, for the question a delete asks before it.
-    enum Asking {
-        case aRead
-        case aWrite(sending: String?)
-    }
-
-    /// What an operation asked through `asked` came to.
-    enum Asked<T> {
-        /// It went through, and what it brought back.
-        case went(T)
-        /// Something that acts on the recorder, not sent after the check before it, and why, for its result
-        /// (`whyNotSent`).
-        case notSent(String)
-        /// The check said no, or what was asked failed, as the link tells it.
-        case failed(OperationFailure)
-
-        /// Whether it went through.
-        var wentThrough: Bool {
-            if case .went = self { return true }
-            return false
-        }
-
-        /// Whether what was sent met silence: it may have arrived.
-        var silentAfterSending: Bool {
-            if case .failed(.silentAfterSending) = self { return true }
-            return false
-        }
-    }
-
-    /// Thrown by a step of an operation that turns the rest of it away before a later request, with the sentence
-    /// for its result: nothing more is sent, and the link says nothing of it.
-    struct TurnedAway: Error {
-        let why: String
-    }
-
-    /// One thing the reader asked of the recorder, as `DeviceLink.run` makes it, written out so that what is asked
-    /// in it can be the operation's own: under `line` -- nil for a step of an operation that has put up its own
-    /// --, the recorder made sure of first (`DeviceLink.check`),
-    /// then `work`, handed the line's token and the client the check was asked with. What `work` returned, or
-    /// why not: the check said no -- it has said why -- or `work` was turned away part way (`TurnedAway`), or
-    /// failed, which is said (`DeviceLink.say`), silence on something sent in the sentence `asking` gives. Going
-    /// through clears the line of what went wrong, once `work` is over.
-    ///
-    /// After a check that heard something in place of the recorder saying which it is -- busy with somebody
-    /// else, a fault (`DeviceLink.heardInstead`) -- nothing goes, as for the reservations and the television: a
-    /// read fails with what it heard, which the link says; something that acts on the recorder is not sent
-    /// (`DeviceLink.mayBeSent`), and what was heard goes on the line, being the recorder's answer, outside any
-    /// clear of it, or with nothing heard -- the client not one an attach went through -- the result says that
-    /// the app is not connected (`whyNotSent`). The check after such a check asks however lately the recorder
-    /// answered (`DeviceLink.checksAgain`).
-    ///
-    /// `began` is the count the operation noted at its door (`DeviceLink.generation`): what is asked is for the
-    /// recorder in play then. Something that acts on the recorder, let go of by the time the check has answered,
-    /// is not sent, and says why (`whyLetGo`), whatever the check said; so too what was handed to the client and
-    /// waited its turn there, which the client, retired with the recorder it was made for, does not send
-    /// (`LinkClients`) -- a read is then let go of meanwhile, as below. What was sent before the let-go, and what
-    /// comes back once the recorder has been let go of, is about that one: a read's list is not handed back
-    /// (`OperationFailure.letGoMeanwhile`),
-    /// something that acts on it is done, and the line, which is the newcomer's, is not cleared either way; a
-    /// failure is said by that count (`DeviceLink.say(_:since:ofARead:)`), silence on something sent losing
-    /// nobody. `work` reads the count too, for what it keeps. A client made anew for the same recorder meanwhile
-    /// lets go of nothing.
-    ///
-    /// `leavingTheLine` is for a request of a run over many recordings (`asked(in:_:_:)`), whose recordings come
-    /// and go under whatever the line of what went wrong holds: going through does not clear it, and a refusal
-    /// is handed back and not said, being the run's to list beside that recording. Everything else is as for
-    /// any request: what the check says, what was heard in place of the recorder, and silence, which is said.
-    func asked<T>(_ line: String?, _ asking: Asking, on link: DeviceLink, since began: Int,
-                  leavingTheLine: Bool = false,
-                  _ work: @MainActor (Activities.Token?, RecorderClient) async throws -> T) async -> Asked<T> {
-        let owner = link.owner
-        let read: Bool
-        if case .aRead = asking { read = true } else { read = false }
-        return await link.underALine(line) { token in
-            switch await link.check(evenIfRecent: link.checksAgain) {
-            case .notUp(let why):
-                // Something that acts on the recorder, let go of while the check was out, says so, as a reservation
-                // does: what the check met was the recorder let go of.
-                if !read, link.letGo(since: began) { return .notSent(self.whyLetGo(on: link)) }
-                return .failed(.notSent(why))
-            case .up(let checked):
-                guard let client = checked as? RecorderClient else { return .notSent(self.whyNotConnected) }
-                var sending: String?
-                if case .aWrite(let silence) = asking {
-                    guard !link.letGo(since: began) else { return .notSent(self.whyLetGo(on: link)) }
-                    guard link.mayBeSent else { return .notSent(self.whyNotSent(on: link)) }
-                    sending = silence
-                }
-                do {
-                    if read, let heard = link.heardInstead { throw heard }
-                    let value = try await work(token, client)
-                    if link.letGo(since: began) { return read ? .failed(.letGoMeanwhile) : .went(value) }
-                    if !leavingTheLine { owner?.problem = nil }
-                    return .went(value)
-                } catch let away as TurnedAway {
-                    return .notSent(away.why)
-                } catch {
-                    let failure = OperationFailure(error, sending: sending)
-                    // Not sent: the client was retired, the recorder let go of while the write waited its turn.
-                    if !read, failure == .letGoMeanwhile { return .notSent(self.whyLetGo(on: link)) }
-                    if leavingTheLine, case .refused = failure { return .failed(failure) }
-                    return .failed(link.say(failure, since: began, ofARead: read))
-                }
-            }
-        }
-    }
+    // MARK: - one list read at a time
 
     /// A read of a list that is out, for whoever asks for the same list meanwhile (`folded`): under which count of
     /// recorders let go of (`DeviceLink.generation`) and on which client it went out, and which read it is, by the
@@ -726,19 +617,5 @@ extension RecorderDriver {
     /// for: one begun after it reads what the write has done.
     public func afterTheListRead() async {
         if let reading = titlesReading { _ = await reading.value.value }
-    }
-
-    /// What a write asked through `asked` came to, for its result: done, or not, saying why. What was sent and
-    /// failed is the link's sentence on the line; where the check before it said no, whatever it left there, and
-    /// that the app is not connected where it left nothing -- the reservations' rule (`Reserved`).
-    func altered<T>(_ came: Asked<T>, on link: DeviceLink) -> Altered {
-        switch came {
-        case .went:
-            .done(saying: nil)
-        case .notSent(let why):
-            .notDone(why)
-        case .failed(let failure):
-            .notDone(failure.sentence ?? link.owner?.problem ?? whyNotConnected)
-        }
     }
 }

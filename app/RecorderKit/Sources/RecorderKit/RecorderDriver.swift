@@ -1842,3 +1842,24 @@ public final class RecorderDriver: LinkDriver {
         return heard.explanation
     }
 }
+
+/// The recorder's answers for the operations asked through the link's parts (`OperationDriver.asked`), beside
+/// `whyNotSent(on:)` and `whyLetGo(on:)` above.
+extension RecorderDriver: OperationDriver {
+    /// The client the check before an operation was asked with, which is the one it has made sure of.
+    func client(checked: any LinkClient, on link: DeviceLink) -> RecorderClient? {
+        checked as? RecorderClient
+    }
+
+    /// That the app is not connected.
+    func whyNoClient(on link: DeviceLink) -> String { whyNotConnected }
+
+    /// The link's rule alone.
+    func mayBeSent(on link: DeviceLink) -> Bool { link.mayBeSent }
+
+    /// The failure's own sentence, which the link has put on the line unless the recorder was known to be away
+    /// already; for a check's no, what the check left there, or that the app is not connected.
+    func sentence(for failure: OperationFailure, onTheLineOf owner: (any LinkHost)?) -> String {
+        failure.sentence ?? owner?.problem ?? whyNotConnected
+    }
+}

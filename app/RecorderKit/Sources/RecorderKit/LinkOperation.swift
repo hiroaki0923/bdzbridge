@@ -195,10 +195,11 @@ public extension Reserved {
 
 /// What an operation asked of a device is made of, whichever device it is, beside the check before it (`check`)
 /// and what silence leaves behind (`lost`), which are the link's already: the line on the screen while it is
-/// out, and what is said and done about the way it failed. `run` is the four in the order an operation of one
-/// request keeps. One of several requests can be written on the parts themselves, as the television's change
-/// is, and the recorder's delete, change and reservation; the television's delete is not yet, and still puts up
-/// its own line and says its own silence.
+/// out, and what is said and done about the way it failed. `run` is the four in the order a read of one request
+/// keeps. An operation a driver hands the app goes through the same four in the drivers' one skeleton
+/// (`OperationDriver.asked`), which hands it the driver's own client; one of several requests can be written on
+/// the parts themselves, as the television's change is, and the recorder's delete, change and reservation. The
+/// television's delete is not yet on either, and still puts up its own line and says its own silence.
 extension DeviceLink {
     /// Runs `body` under a line of its own on the host's screen, taken away when it ends; with no text, under
     /// whatever line is up already. `body` is handed the line's token, to say how far it has got, or nil with
@@ -265,6 +266,12 @@ extension DeviceLink {
     /// (`OperationFailure.letGoMeanwhile`), and a failure is said by that count (`say(_:since:ofARead:)`), a read
     /// being one with no `sending`. A client made anew for the same device meanwhile lets go of nothing, and the
     /// value is handed back.
+    ///
+    /// The three reads that go through it -- each device's reservations and the television's recordings -- are the
+    /// skeleton's read (`OperationDriver.asked` with `Asking.aRead`) in all but one thing: `work` is handed the
+    /// client as it is, of whatever kind, and a read that makes nothing of it goes through with nothing, clearing
+    /// the line, where the skeleton turns a client not of its driver's kind away before `work`, with a sentence
+    /// and the line left. So they stay here.
     public func run<T>(line: String? = nil, sending: String? = nil, evenIfRecent: Bool = false, since: Int? = nil,
                        _ work: @MainActor (_ client: any LinkClient) async throws -> T)
         async -> Result<T, OperationFailure> {
@@ -296,6 +303,201 @@ extension OperationFailure {
         switch self {
         case .refused(_, let sentence), .silentAfterSending(let sentence), .silentOnARead(let sentence): sentence
         case .notSent, .letGoMeanwhile: nil
+        }
+    }
+}
+
+// MARK: - one thing the reader asked, on either device
+
+/// What is asked through `OperationDriver.asked`, for the check before it and for its failure: a read of a list,
+/// or something that acts on the device, `sending` being the sentence for its silence -- nil where that is said as
+/// a read's, for the question a delete asks before it.
+///
+/// Or something that acts on the device after asking it what it goes by, in the same turn and under the one check
+/// (`aWriteAfterAsking`): silence is a read's until the work has begun to send (`Sending.begin`), and `sending`'s
+/// from then on. The line of what went wrong is then the work's to clear, as each of its requests goes through,
+/// as the line of a question and a write asked one after the other is cleared after each; `asked` does not clear it
+/// once the work is over. The television's operations are written so: its delete and its change read the list
+/// first, a write to a recording reads the recordings, a key and anything shown read the power.
+enum Asking {
+    case aRead
+    case aWrite(sending: String?)
+    case aWriteAfterAsking(sending: String, from: Sending)
+
+    /// The sentence for silence met now: nil while it is a read's.
+    @MainActor
+    var silence: String? {
+        switch self {
+        case .aRead: nil
+        case .aWrite(let sending): sending
+        case .aWriteAfterAsking(let sending, let from): from.begun ? sending : nil
+        }
+    }
+}
+
+/// Where an operation asked as `Asking.aWriteAfterAsking` marks that what it asks from now on acts on the device.
+@MainActor
+final class Sending {
+    private(set) var begun = false
+
+    func begin() { begun = true }
+}
+
+/// What an operation asked through `asked` came to.
+enum Asked<T> {
+    /// It went through, and what it brought back.
+    case went(T)
+    /// Something that acts on the device, not sent after the check before it, and why, for its result
+    /// (`OperationDriver.whyNotSent`); or turned away part way (`TurnedAway`).
+    case notSent(String)
+    /// The check said no, or what was asked failed, as the link tells it.
+    case failed(OperationFailure)
+
+    /// Whether it went through.
+    var wentThrough: Bool {
+        if case .went = self { return true }
+        return false
+    }
+
+    /// Whether what was sent met silence: it may have arrived.
+    var silentAfterSending: Bool {
+        if case .failed(.silentAfterSending) = self { return true }
+        return false
+    }
+}
+
+/// Thrown by a step of an operation that turns the rest of it away before a later request, with the sentence
+/// for its result: nothing more is sent, and the link says nothing of it.
+struct TurnedAway: Error {
+    let why: String
+}
+
+/// What a driver answers for the operations asked of its device through `asked`, where the two devices differ:
+/// the client a request goes on, whether something that acts on the device may be sent once the check before it
+/// has answered, and what a result says where it was not, or failed. The rest of an operation -- the line, the
+/// check, the device let go of, how a failure is told and said -- is the same for both, and written once, here.
+@MainActor
+protocol OperationDriver: LinkDriver {
+    /// The kind of client the driver's requests go on.
+    associatedtype Client
+
+    /// The client to send on, once the check before an operation has said the device is up; nil where there is
+    /// none of the driver's kind. `checked` is the one the check was asked with, which the recorder's sends on.
+    /// The television's sends on the link's client as it is once the check has answered, as its operations did
+    /// before they went through here (`TVDriver.readNow` says why that was kept).
+    func client(checked: any LinkClient, on link: DeviceLink) -> Client?
+    /// What the result says where there is no such client: the recorder's, that the app is not connected
+    /// (`LinkDriver.whyNotConnected`); the television's, what the line holds, or that.
+    func whyNoClient(on link: DeviceLink) -> String
+    /// Whether something that acts on the device may be sent, read after the check before it has answered: the
+    /// link's rule (`DeviceLink.mayBeSent`), to which the television's adds that no registration is wanted.
+    func mayBeSent(on link: DeviceLink) -> Bool
+    /// Why it may not, for the result. The recorder's puts what its check heard on the line as well; the
+    /// television's says what the line holds, or that the app is not connected.
+    func whyNotSent(on link: DeviceLink) -> String
+    /// What something that acts on the device says when the device it was asked of was let go of on the way:
+    /// the recorder's goes by what took its place (`RecorderDriver.whyLetGo`); the television's says that the
+    /// app is not connected.
+    func whyLetGo(on link: DeviceLink) -> String
+    /// What a result says of a failure as the link tells it, the line being the one of `owner`, the host the
+    /// operation began under. A refusal and silence on something sent are said in their own sentences by both;
+    /// so is a read's silence by the recorder, whose link says it unless the recorder was known to be away
+    /// already. The television's says what the line holds there, which is that sentence where the link said it,
+    /// and what an earlier operation left where it did not -- a television the session no longer has connected
+    /// (`TVDriver.takesSilenceOnARead`). A check's no is what the check left on the line, or that the app is not
+    /// connected.
+    func sentence(for failure: OperationFailure, onTheLineOf owner: (any LinkHost)?) -> String
+}
+
+extension OperationDriver {
+    /// One thing the reader asked of the device, as `DeviceLink.run` makes it, written out so that what is asked
+    /// in it can be the operation's own: under `line` -- nil for a step of an operation that has put up its own,
+    /// or for one that puts up none --, the device made sure of first (`DeviceLink.check`), then `work`, handed the
+    /// line's token and the client to send on (`client(checked:on:)`). What `work` returned, or why not: the check
+    /// said no -- it has said why -- or `work` was turned away part way (`TurnedAway`), or failed, which is said
+    /// (`DeviceLink.say`), silence on something sent in the sentence `asking` gives. Going through clears the line
+    /// of what went wrong, once `work` is over, unless `asking` leaves that to the work.
+    ///
+    /// After a check that heard something in place of the device saying which it is -- busy with somebody else, a
+    /// fault (`DeviceLink.heardInstead`) -- nothing goes: a read fails with what it heard, which the link says;
+    /// something that acts on the device is not sent (`mayBeSent(on:)`), and the result says why
+    /// (`whyNotSent(on:)`). The check after such a check asks however lately the device answered
+    /// (`DeviceLink.checksAgain`).
+    ///
+    /// `began` is the count the operation noted at its door (`DeviceLink.generation`): what is asked is for the
+    /// device in play then. Something that acts on it, let go of by the time the check has answered, is not sent,
+    /// and says why (`whyLetGo(on:)`), whatever the check said; so too what was handed to the client and waited its
+    /// turn there, which the client, retired with the device it was made for, does not send (`LinkClients`) -- a
+    /// read is then let go of meanwhile, as below. What was sent before the let-go, and what comes back once the
+    /// device has been let go of, is about that one: a read's list is not handed back
+    /// (`OperationFailure.letGoMeanwhile`), something that acts on it is done, and the line, which is the
+    /// newcomer's, is not cleared either way; a failure is said by that count (`DeviceLink.say(_:since:ofARead:)`),
+    /// silence on something sent losing nobody. `work` reads the count too, for what it keeps. A client made anew
+    /// for the same device meanwhile lets go of nothing. With no count -- the television's operations, which do not
+    /// ask -- none of that is asked; what the retired client did not send still says why (`whyLetGo(on:)`).
+    ///
+    /// `leavingTheLine` is for a request of a run over many recordings (`RecorderDriver.asked(in:_:_:)`), whose
+    /// recordings come and go under whatever the line of what went wrong holds: going through does not clear it,
+    /// and a refusal is handed back and not said, being the run's to list beside that recording. Everything else
+    /// is as for any request: what the check says, what was heard in place of the device, and silence, which is
+    /// said.
+    func asked<T>(_ line: String?, _ asking: Asking, on link: DeviceLink, since began: Int?,
+                  leavingTheLine: Bool = false,
+                  _ work: @MainActor (Activities.Token?, Client) async throws -> T) async -> Asked<T> {
+        let owner = link.owner
+        let read: Bool, clears: Bool
+        switch asking {
+        case .aRead: (read, clears) = (true, !leavingTheLine)
+        case .aWrite: (read, clears) = (false, !leavingTheLine)
+        case .aWriteAfterAsking: (read, clears) = (false, false)
+        }
+        func letGo() -> Bool { began.map { link.letGo(since: $0) } ?? false }
+        return await link.underALine(line) { token in
+            switch await link.check(evenIfRecent: link.checksAgain) {
+            case .notUp(let why):
+                // Something that acts on the device, let go of while the check was out, says so, as a reservation
+                // does: what the check met was the device let go of.
+                if !read, letGo() { return .notSent(self.whyLetGo(on: link)) }
+                return .failed(.notSent(why))
+            case .up(let checked):
+                guard let client = self.client(checked: checked, on: link) else {
+                    return .notSent(self.whyNoClient(on: link))
+                }
+                if !read {
+                    guard !letGo() else { return .notSent(self.whyLetGo(on: link)) }
+                    guard self.mayBeSent(on: link) else { return .notSent(self.whyNotSent(on: link)) }
+                }
+                do {
+                    if read, let heard = link.heardInstead { throw heard }
+                    let value = try await work(token, client)
+                    if letGo() { return read ? .failed(.letGoMeanwhile) : .went(value) }
+                    if clears { owner?.problem = nil }
+                    return .went(value)
+                } catch let away as TurnedAway {
+                    return .notSent(away.why)
+                } catch {
+                    let failure = OperationFailure(error, sending: asking.silence)
+                    // Not sent: the client was retired, the device let go of while the write waited its turn.
+                    if !read, failure == .letGoMeanwhile { return .notSent(self.whyLetGo(on: link)) }
+                    if leavingTheLine, case .refused = failure { return .failed(failure) }
+                    return .failed(link.say(failure, since: began, ofARead: read))
+                }
+            }
+        }
+    }
+
+    /// What a write asked through `asked` came to, for its result: done, or not, saying why. What was sent and
+    /// failed is the link's sentence on the line; where the check before it said no, whatever it left there, and
+    /// that the app is not connected where it left nothing -- the reservations' rule (`Reserved`). As the driver
+    /// says it (`sentence(for:onTheLineOf:)`).
+    func altered<T>(_ came: Asked<T>, on link: DeviceLink) -> Altered {
+        switch came {
+        case .went:
+            .done(saying: nil)
+        case .notSent(let why):
+            .notDone(why)
+        case .failed(let failure):
+            .notDone(sentence(for: failure, onTheLineOf: link.owner))
         }
     }
 }
