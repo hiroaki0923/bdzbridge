@@ -1,9 +1,9 @@
 import Foundation
 
-/// The words of the tutorial that name no device and no system dialog, for the screens to lay out beside it: the steps
-/// the reader goes through, the two footers, and the settings' row that opens it again. What names the device the app
-/// runs on, the introduction and step 2's title, and what describes the system's own question, step 3's detail, are
-/// each platform's.
+/// The words of the tutorial, for the screens to lay out: the steps the reader goes through, the two footers, and the
+/// settings' row that opens it again. The two sentences that name the device the app runs on, the introduction and
+/// step 2's title, are worded here too, given the name. Only what describes the system's own question, step 3's
+/// detail, is each platform's.
 public enum Tutorial {
     public static let heading = "セットアップ"
 
@@ -15,6 +15,34 @@ public enum Tutorial {
         + "次回からはアプリがレコーダーを自動で起動します。"
         + "レコーダーは、電源を入れた直後は見つからないことがあるので、少し待ってから探してください。"
         + "テレビは、登録のときに画面に番号が出るので、放送を映しておいてください。"
+
+    /// What the app is, with the device the reader holds named: `iPhone`, `iPad` or `この端末`.
+    public static func introduction(on device: String) -> String {
+        "ソニーのブルーレイディスクレコーダー（BDZ シリーズ）用のアプリです。"
+            + "レコーダーの番組表を\(inSentence(device))で見て、録画予約や録画した番組の整理ができます。"
+            + "USB ハードディスクに録画できるソニーのテレビにも、録画予約を送れます。"
+            + "テレビにアプリ「RecBridge ヘルパー」を入れると、レコーダーがなくても、テレビの番組表から録画予約ができます。"
+            + "まず、お使いのレコーダーとテレビを追加しましょう。"
+    }
+
+    /// Step 2's title, which begins with the device's name.
+    public static func step2Title(on device: String) -> String {
+        "\(atStart(device))をレコーダーやテレビと同じ Wi-Fi につなぐ"
+    }
+
+    /// A name in Latin letters (iPhone) is set off by a space from the Japanese round it, and has none before it
+    /// where it begins the sentence; a Japanese name (この端末) has none.
+    private static func inSentence(_ device: String) -> String {
+        isLatin(device) ? " \(device) " : device
+    }
+
+    private static func atStart(_ device: String) -> String {
+        isLatin(device) ? "\(device) " : device
+    }
+
+    private static func isLatin(_ device: String) -> Bool {
+        device.unicodeScalars.allSatisfy { $0.isASCII }
+    }
 
     public static let step2Detail = "同じネットワーク上にある機器だけが見つかります。"
 

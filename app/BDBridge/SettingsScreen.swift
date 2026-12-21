@@ -358,9 +358,7 @@ struct RecorderSettingsScreen: View {
             Section {
                 Picker(SettingsWords.defaultQualityLabel,
                        selection: Binding(get: { model.defaultQuality }, set: { model.choose(defaultQuality: $0) })) {
-                    ForEach(RecorderDriver.recordsIn, id: \.self) { code in
-                        Text(SheetWords.qualityLabel(code)).tag(code)
-                    }
+                    ForEach(RecorderDriver.recordingModes, id: \.self) { Text($0.label).tag($0.code) }
                 }
             } header: {
                 Text(RecorderSettingsState.reservingHeading)

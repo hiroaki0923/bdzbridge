@@ -28,6 +28,13 @@ final class SmallTablesTests: XCTestCase {
                        "from the best picture to the longest")
     }
 
+    func testAPickerOffersEveryModeByItsLabel() {
+        XCTAssertEqual(RecorderDriver.recordingModes.map(\.code),
+                       ["DR", "XR", "XSR", "SR", "LSR", "LR", "ER", "EER"])
+        XCTAssertEqual(RecorderDriver.recordingModes.map(\.label),
+                       ["DR(高画質)", "XR", "XSR", "SR(標準)", "LSR", "LR", "ER", "EER(長時間)"])
+    }
+
     func testAConditionsRowSaysWhatItLooksForAndWhereItRecords() {
         var rule = RecorderRule(id: "1", name: "天気", keywords: ["天気", "予報"], excluded: ["再"], logic: "AND",
                                 genreLevel1: nil, genreLevel2: nil, timeScope: "NIGHT", broadcastingScope: "BSD",

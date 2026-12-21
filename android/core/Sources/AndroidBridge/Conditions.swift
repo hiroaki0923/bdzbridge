@@ -307,7 +307,7 @@ public final class ConditionFormWindow: Sendable {
             scopes: sheet.broadcastingScopes.map { Labelled(code: $0.code, label: $0.label) },
             scope: draft.broadcastingScope,
             times: RecorderRuleDraft.timeScopes.map { Labelled(code: $0.code, label: $0.label) }, time: draft.timeScope,
-            qualities: RecorderDriver.recordsIn.map { Labelled(code: $0, label: Codes.qualityLabel[$0] ?? $0) },
+            qualities: RecorderDriver.recordingModes.map { Labelled(code: $0.code, label: $0.label) },
             quality: draft.quality,
             disks: labelled(disk), disk: disk.picked, diskAlone: disk.alone ?? "",
             narrowingFooter: RecorderRuleSheetState.narrowingFooter,

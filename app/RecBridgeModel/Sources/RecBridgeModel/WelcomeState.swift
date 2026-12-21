@@ -67,7 +67,7 @@ public final class WelcomeState {
     /// あとで設定 while nothing is set up; opened again from the settings, or once a television is registered here,
     /// there is nothing to put off, only a screen to leave. Read live, since it changes under the reader when a
     /// television is registered from here.
-    public var closeLabel: String { model.welcomes ? "あとで設定" : "閉じる" }
+    public var closeLabel: String { model.welcomes ? "あとで設定" : SheetWords.close }
 
     /// A recorder chosen here has answered: the tutorial has done its work and closes.
     public var done: Bool { chosenAt.map { model.timesAttached > $0 } ?? false }

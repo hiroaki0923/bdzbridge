@@ -110,7 +110,7 @@
   `whatWaitsSays`, whose sentences are the queue's, `PendingQueue.whatWaits`), and which one line the strip at
   the top of every screen shows, its words and its button, when that is held and what a press and a close do
   (`AppModel.strip`, `Strip.says`, `Strip.offer`, `AppModel.Offer`, in `AppModelStrip.swift`; the view that draws
-  it, with its icons, is in `BDBridgeApp.swift`). What
+  it, with its icons, is in `ActivityStrip.swift`). What
   the app knows of the recorder and of the link to it -- described, unreachable, given up on, being woken -- is
   `SessionState`, which changes only by what happened to it; the screens read it through `AppModel`.
 - `BDBridgeTests/` — the few tests that need the app itself: the Keychain's, the guide grid's and the app's

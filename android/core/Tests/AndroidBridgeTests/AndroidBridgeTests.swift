@@ -1232,6 +1232,13 @@ extension AndroidBridgeTests {
         let tutorial = await until(devices.read) { $0.toSearch == 1024 }
         XCTAssertEqual(tutorial.searchingLine, SettingsWords.searchingLine((done: 3, total: 1024)))
         XCTAssertEqual(tutorial.tutorial.typeAddressLabel, Tutorial.typeAddressLabel)
+        XCTAssertEqual(tutorial.tutorial.introduction,
+                       "ソニーのブルーレイディスクレコーダー（BDZ シリーズ）用のアプリです。"
+                       + "レコーダーの番組表をこの端末で見て、録画予約や録画した番組の整理ができます。"
+                       + "USB ハードディスクに録画できるソニーのテレビにも、録画予約を送れます。"
+                       + "テレビにアプリ「RecBridge ヘルパー」を入れると、レコーダーがなくても、テレビの番組表から録画予約ができます。"
+                       + "まず、お使いのレコーダーとテレビを追加しましょう。")
+        XCTAssertEqual(tutorial.tutorial.step2Title, "この端末をレコーダーやテレビと同じ Wi-Fi につなぐ")
         app.model.scanning = nil
 
         await settings.leaveDemo()

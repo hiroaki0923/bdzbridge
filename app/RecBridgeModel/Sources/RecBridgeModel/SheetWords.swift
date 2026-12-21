@@ -19,6 +19,9 @@ public enum SheetWords {
     public static let repeating = "毎回録画"
     public static let disk = "録画先"
 
+    /// The button that closes a sheet, a line, or the bar of a finished job, and what it is called for a screen reader.
+    public static let close = "閉じる"
+
     /// The headings of the programme's summary and of the rest that is said of it.
     public static let summaryHeading = "番組内容"
     public static let detailsHeading = "詳細"

@@ -118,7 +118,7 @@ extension AppModel {
 
         public var label: String {
             switch self {
-            case .close: "閉じる"
+            case .close: SheetWords.close
             case .leaveDemo: "終了"
             case .reconnect, .reconnectTV: "再接続"
             case .search: "レコーダーを探す"

@@ -53,15 +53,18 @@ public struct DevicesScreen: Sendable {
     public var demo: Bool
     /// A recorder chosen here has answered: the screen has done its work and closes, as the tutorial does.
     public var done: Bool
-    /// The tutorial's words that name no device and no system question (`Tutorial`).
+    /// The tutorial's words (`Tutorial`).
     public var tutorial: TutorialText
 }
 
-/// What `Tutorial` says, for the screen to lay out beside its own three sentences.
+/// What `Tutorial` says, for the screen to lay out, with the device named as Android's screen names it.
 public struct TutorialText: Sendable {
     public var heading: String
     public var step1Title: String
     public var step1Detail: String
+    /// The introduction and step 2's title, naming this device (`Tutorial`).
+    public var introduction: String
+    public var step2Title: String
     public var step2Detail: String
     public var step3Title: String
     public var step4Title: String
@@ -71,9 +74,14 @@ public struct TutorialText: Sendable {
     public var typeAddressLabel: String
     public var demoFooter: String
 
+    /// What Android's screen calls the device the reader holds, where the iOS app says iPhone or iPad.
+    static let deviceName = "この端末"
+
     static let all = TutorialText(
         heading: Tutorial.heading, step1Title: Tutorial.step1Title,
-        step1Detail: Tutorial.step1Detail, step2Detail: Tutorial.step2Detail, step3Title: Tutorial.step3Title,
+        step1Detail: Tutorial.step1Detail,
+        introduction: Tutorial.introduction(on: deviceName), step2Title: Tutorial.step2Title(on: deviceName),
+        step2Detail: Tutorial.step2Detail, step3Title: Tutorial.step3Title,
         step4Title: Tutorial.step4Title, step4Detail: Tutorial.step4Detail, addressFooter: Tutorial.addressFooter,
         typeAddressLabel: Tutorial.typeAddressLabel, demoFooter: Tutorial.demoFooter)
 }

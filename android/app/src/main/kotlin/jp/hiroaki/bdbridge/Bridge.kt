@@ -767,11 +767,11 @@ data class Devices(
     val demo: Boolean, val done: Boolean, val tutorial: TutorialText,
 )
 
-/** The tutorial's words that name no device and no system question (the model's `Tutorial`). */
+/** The tutorial's words (the model's `Tutorial`), the device named as この端末. */
 data class TutorialText(
-    val heading: String, val step1Title: String, val step1Detail: String, val step2Detail: String,
-    val step3Title: String, val step4Title: String, val step4Detail: String, val addressFooter: String,
-    val typeAddressLabel: String, val demoFooter: String,
+    val heading: String, val step1Title: String, val step1Detail: String, val introduction: String,
+    val step2Title: String, val step2Detail: String, val step3Title: String, val step4Title: String,
+    val step4Detail: String, val addressFooter: String, val typeAddressLabel: String, val demoFooter: String,
 )
 
 data class FoundRecorder(val host: String, val name: String, val details: String, val inUse: Boolean)
@@ -1035,8 +1035,9 @@ private fun Devices(it: jp.hiroaki.bdbridge.bridge.DevicesScreen) = Devices(
     it.typedHost, it.hostSet, it.addressNote, it.isAddressWarning, it.isConnectHeld, it.isDemoHeld, it.isDemo,
     it.isDone,
     it.getTutorial(arena).let { text ->
-        TutorialText(text.heading, text.step1Title, text.step1Detail, text.step2Detail, text.step3Title,
-                     text.step4Title, text.step4Detail, text.addressFooter, text.typeAddressLabel, text.demoFooter)
+        TutorialText(text.heading, text.step1Title, text.step1Detail, text.introduction, text.step2Title,
+                     text.step2Detail, text.step3Title, text.step4Title, text.step4Detail, text.addressFooter,
+                     text.typeAddressLabel, text.demoFooter)
     },
 )
 

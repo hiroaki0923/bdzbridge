@@ -92,7 +92,7 @@ struct SearchScreen: View {
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 0) {
-                        Text("検索").font(.subheadline.weight(.semibold))
+                        Text(SearchState.title).font(.subheadline.weight(.semibold))
                         if let line = search.countLine {
                             Text(line).font(.caption2).foregroundStyle(.secondary)
                         }

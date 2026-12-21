@@ -161,9 +161,7 @@ struct RecorderRuleSheet: View {
                         ForEach(RecorderRuleDraft.timeScopes, id: \.self) { Text($0.label).tag($0.code) }
                     }
                     Picker(SheetWords.quality, selection: $sheet.draft.quality) {
-                        ForEach(RecorderDriver.recordsIn, id: \.self) { code in
-                            Text(Codes.qualityLabel[code] ?? code).tag(code)
-                        }
+                        ForEach(RecorderDriver.recordingModes, id: \.self) { Text($0.label).tag($0.code) }
                     }
                     DiskRowView(row: model.newDiskRow(chosen: sheet.chosenDisk)) { sheet.chosenDisk = $0 }
                 } header: {
