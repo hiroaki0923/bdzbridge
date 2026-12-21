@@ -667,12 +667,12 @@ public final class TVDriver: LinkDriver {
     /// registration is wanted.
     ///
     /// After a change that was answered, the list is read once more. One that shows the row with the repeat
-    /// sent is a change made, with what the change left marked as losing (`ScalarClient.remark(changing:)`).
-    /// The old repeat, or the row gone or another programme's, is said as such. A read that fails still
-    /// counts the change, as a delete counts, and the list handed back is the one read before with the repeat
-    /// that was sent: the television answered the change as taken. A change asks nothing first of what it
-    /// would stop from recording, and is never kept on the phone to go later, as the recorder's change does
-    /// not and is not: what it left marked is said once it is made.
+    /// sent is a change made, with what the change left marked as losing (`remark(changing:)`). The old repeat, or
+    /// the row gone or another programme's, is said as such. A read that fails still counts the change, as a
+    /// delete counts, and the list handed back is the one read before with the repeat that was sent: the
+    /// television answered the change as taken. A change asks nothing first of what it would stop from
+    /// recording, and is never kept on the phone to go later, as the recorder's change does not and is not: what
+    /// it left marked is said once it is made.
     public func update(_ reservation: Reservation,
                        repeating: String) async -> (altered: Altered?, list: [Reservation]?) {
         guard reservation.device == .tv else { return (nil, nil) }
@@ -701,7 +701,7 @@ public final class TVDriver: LinkDriver {
             guard Self.repeats(startingAt: listed.start).contains(repeating),
                   let code = Codes.repeatCodes[repeating],
                   let repeatType = TVReservationBody.repeatType(for: code, start: listed.start) else {
-                return (.notDone(ScalarClient.repeatNotTaken), read)
+                return (.notDone(Self.repeatNotTaken), read)
             }
             do {
                 sending.begin()
@@ -721,7 +721,7 @@ public final class TVDriver: LinkDriver {
                 return (.notDone(Self.goneAfterAChange), after)
             }
             guard found.repeatCode == code else { return (.notDone(Self.changeNotReflected), after) }
-            let remark = ScalarClient.remark(changing: changed.title ?? "", row: changed,
+            let remark = Self.remark(changing: changed.title ?? "", row: changed,
                                              before: read.compactMap(\.tvRow), after: after.compactMap(\.tvRow))
             return (.done(saying: remark), after)
         }
@@ -746,9 +746,6 @@ public final class TVDriver: LinkDriver {
     /// so it is not sent again, and the next sending reads the television's list before it sends anything.
     public nonisolated static let createMetSilence = "送信の途中でテレビの応答がなくなりました。届いている場合もあるため、"
         + "送り直していません。次にテレビにつながったときに一覧で確かめ、届いていなければ送ります。"
-    /// Why nothing is sent while the disk a television records to is away: the client's own sentence, for
-    /// the screens to say while a reservation waits for the disk to come back (`facts.storage`).
-    public static let diskNotFound = ScalarClient.diskNotFound
 
     /// Sends what waits in the phone's queue for the television. What the sending came to, or nil when none
     /// ran.
@@ -971,8 +968,8 @@ public final class TVDriver: LinkDriver {
     /// Nil for a row held for anything else. The consent is still to the reason as it stands on the row,
     /// whole: this is only how it is put to the reader.
     public nonisolated static func asks(of held: PendingReservation) -> String? {
-        guard let reason = held.problem, ScalarClient.holdsForWhatItWouldStop(reason) else { return nil }
-        let tail = ScalarClient.sendAgainToMakeIt
+        guard let reason = held.problem, Self.holdsForWhatItWouldStop(reason) else { return nil }
+        let tail = Self.sendAgainToMakeIt
         return reason.hasSuffix(tail) ? String(reason.dropLast(tail.count)) : reason
     }
 
@@ -1003,7 +1000,7 @@ public final class TVDriver: LinkDriver {
         guard let link else { return (.notDone(Self.notConnected), nil) }
         guard let request = ReservationRequest(program: program, quality: Self.recordsIn, repeating: repeating),
               TVReservationBody.repeatType(for: request.repeatCode, start: request.start) != nil else {
-            return (.notDone(ScalarClient.repeatNotTaken), nil)
+            return (.notDone(Self.repeatNotTaken), nil)
         }
         // After the repeat, which is settled without the clock. A round would drop the row of a programme
         // that is over; with no round it would be kept, and promised to a television that is never sent it.
@@ -1056,12 +1053,12 @@ public final class TVDriver: LinkDriver {
     /// link gone; a programme that has begun (`whyNot(watching:)`); a kind of broadcast the tables do not know,
     /// which no programme of the guide has, as a station the television does not list; and a queue that cannot be
     /// opened or written to. A programme of the guide always has an id, so none is turned away for want of one;
-    /// a row with none would be held by the round (`ScalarClient.needsAProgramme`).
+    /// a row with none would be held by the round (`needsAProgramme`).
     public func reserveToWatch(_ program: GuideProgramRow) async -> (reserved: Reserved, list: [Reservation]?) {
         guard let link else { return (.notDone(Self.notConnected), nil) }
         if let why = Self.whyNot(watching: program) { return (.notDone(why), nil) }
         guard let request = ReservationRequest(program: program, quality: Self.recordsIn, repeating: "none") else {
-            return (.notDone(ScalarClient.stationNotListed), nil)
+            return (.notDone(Self.rowStationNotListed), nil)
         }
         guard let store = link.owner?.cache else { return (.notDone(PendingQueue.noCache), nil) }
         let queuedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
@@ -1134,7 +1131,7 @@ public final class TVDriver: LinkDriver {
     /// it: another sending took it first, the reader deleted it, or the queue could not be read. Its absence
     /// is not read as made. The answer is taken from the television's list as read after the round (`list`)
     /// and from nothing else: a recording of the programme there that is all the row asks for is made; one
-    /// that falls short of its repeat is said in the reason for that (`ScalarClient.shortfall`); and with
+    /// that falls short of its repeat is said in the reason for that (`shortfall`); and with
     /// none listed, or no list read, nothing is known to have been made. Where the queue could not be read
     /// the row waits still: `came` looks for it there, and answers for it, before this is asked.
     func reserved(_ row: PendingReservation, by round: PendingQueue.Outcome?, listing list: [Reservation]?,
@@ -1150,7 +1147,7 @@ public final class TVDriver: LinkDriver {
             return .made(saying: row.kind == .viewing ? Self.foundThereToWatch : Self.foundThere)
         }
         if let kept = (round.refused + round.held).first(where: { $0.id == row.id }), let reason = kept.problem {
-            return ScalarClient.holdsForWhatItWouldStop(reason) ? .wouldStop(kept) : .waiting(kept, saying: reason)
+            return Self.holdsForWhatItWouldStop(reason) ? .wouldStop(kept) : .waiting(kept, saying: reason)
         }
         let lapsed = row.kind == .viewing ? Self.watchingBegun : Self.programmeIsOver
         if has(round.expired) { return .notDone(lapsed) }
@@ -1164,7 +1161,7 @@ public final class TVDriver: LinkDriver {
         case nil: break
         }
         if let held = list?.compactMap(\.tvRow).holding(row) {
-            return ScalarClient.shortfall(of: held, for: row.request).map { .notDone($0) } ?? .made(saying: nil)
+            return Self.shortfall(of: held, for: row.request).map { .notDone($0) } ?? .made(saying: nil)
         }
         return .notDone(row.lapses < now ? lapsed : Self.couldNotBeConfirmed)
     }
@@ -1263,7 +1260,7 @@ public final class TVDriver: LinkDriver {
             return (nil, nil, nil)
         }
         var consent: String?
-        if let reason = row.problem, ScalarClient.holdsForWhatItWouldStop(reason) {
+        if let reason = row.problem, Self.holdsForWhatItWouldStop(reason) {
             guard reason == waiting.problem else { return (nil, nil, .wouldStop(row)) }
             // The sentence the reader pressed on, not the one just read: what a consent is to.
             consent = waiting.problem
@@ -1325,7 +1322,7 @@ public final class TVDriver: LinkDriver {
             return nil
         }
         if let reason = waits.problem {
-            return ScalarClient.holdsForWhatItWouldStop(reason) ? .wouldStop(waits) : .waiting(waits, saying: reason)
+            return Self.holdsForWhatItWouldStop(reason) ? .wouldStop(waits) : .waiting(waits, saying: reason)
         }
         guard canBeAsked(on: link) else {
             let reachedTheRegistration = link.clientIsAttached

@@ -204,7 +204,7 @@ final class TVNoScreenTests: XCTestCase {
             DemoTV.Schedule(id: "recording.22", serviceID: 1040, station: "サンプル放送2", title: "サンプル音楽館",
                             start: held.request.start),
         ]
-        held.problem = ScalarClient.wouldStop(naming: [holding[0].row])
+        held.problem = TVDriver.wouldStop(naming: [holding[0].row])
         let free = waiting("サンプル紀行", 50102, in: 4)
         let home = try await home([held, free])
         await home.television.put(holding)
@@ -493,7 +493,7 @@ final class TVNoScreenTests: XCTestCase {
     func testAStopIsToldOnceUntilSomethingHasChanged() {
         let morning = row("サンプル天気", 50103, at: 420)
         let disk = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv,
-                                                             stopped: .cannotRecord(reason: ScalarClient.diskNotFound)))
+                                                             stopped: .cannotRecord(reason: TVDriver.diskNotFound)))
         let theDisk = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
         let went = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv, sent: [morning]))
         let unread = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv, stopped: .saysNothing))
@@ -568,7 +568,7 @@ final class TVNoScreenTests: XCTestCase {
         let asked = Run(name: "no registration", sending: unregistered, waiting: [morning],
                         queue: "テレビへの登録が必要です。設定の「テレビ」から登録してください")
         let disk = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv,
-                                                             stopped: .cannotRecord(reason: ScalarClient.diskNotFound)))
+                                                             stopped: .cannotRecord(reason: TVDriver.diskNotFound)))
         let theDisk = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
 
         tell([asked, Run(name: "nothing waiting", sending: .nothingWaiting, waiting: [], withdrawsQueue: true)])
@@ -765,7 +765,7 @@ final class TVNoScreenTests: XCTestCase {
             ("silence before any row",
              .sent(PendingQueue.Outcome(slot: .tv, stopped: .silent(afterSending: false))), .registration, first),
             ("nothing that reads", .sent(PendingQueue.Outcome(slot: .tv, stopped: .saysNothing)), .registration, first),
-            ("the disk", .sent(PendingQueue.Outcome(slot: .tv, stopped: .cannotRecord(reason: ScalarClient.diskNotFound))),
+            ("the disk", .sent(PendingQueue.Outcome(slot: .tv, stopped: .cannotRecord(reason: TVDriver.diskNotFound))),
              .disk, again),
             ("a round that went", .sent(PendingQueue.Outcome(slot: .tv, sent: [morning])), nil, again),
             ("nothing waiting", .nothingWaiting, nil, again),

@@ -252,7 +252,7 @@ public struct ToldOnce: Codable, Sendable, Equatable {
 
     /// The rows a notice of reservations not yet at a device names them by: the first by its title and its
     /// start in Japan, and how many more. The start is written out here and not by a formatter, as
-    /// `ScalarClient.said` writes one, so that nothing of the phone's clock style gets in.
+    /// `TVDriver.said` writes one, so that nothing of the phone's clock style gets in.
     static func named(_ rows: [PendingReservation]) -> String {
         guard let first = rows.first else { return "" }
         var calendar = Calendar(identifier: .gregorian)

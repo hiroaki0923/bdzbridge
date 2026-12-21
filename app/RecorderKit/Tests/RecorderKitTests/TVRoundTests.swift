@@ -284,7 +284,7 @@ final class TVRoundTests: XCTestCase {
 
         let household = [owned("recording.21", on: 1, "サンプル紀行", at: begun),
                          owned("recording.22", on: 2, "サンプル討論", at: begun)]
-        let wouldStop = ScalarClient.wouldStop(naming: [household[0].row])
+        let wouldStop = TVDriver.wouldStop(naming: [household[0].row])
         let untouched = ["recording.21 notOverlapped", "recording.22 notOverlapped"]
         let cases: [(name: String, consent: Bool, comes: Came, holds: [String])] = [
             ("no consent", false, Came(.refused(reason: wouldStop), asked: [Self.kind, Self.question]), untouched),
@@ -508,9 +508,9 @@ final class TVRoundTests: XCTestCase {
         // What the reader would have consented to had the television named the other of the two, a
         // reservation of the same title a day later, or one of the same title at the same minute on another
         // station, as a programme sent out on two stations at once is.
-        let other = ScalarClient.wouldStop(naming: [household[1].row])
-        let nextDay = ScalarClient.wouldStop(naming: [owned("recording.21", on: 1, "サンプル紀行", at: 86_400).row])
-        let elsewhere = ScalarClient.wouldStop(naming: [owned("recording.24", on: 2, "サンプル紀行").row])
+        let other = TVDriver.wouldStop(naming: [household[1].row])
+        let nextDay = TVDriver.wouldStop(naming: [owned("recording.21", on: 1, "サンプル紀行", at: 86_400).row])
+        let elsewhere = TVDriver.wouldStop(naming: [owned("recording.24", on: 2, "サンプル紀行").row])
         let asking = [Self.kind, Self.question]
         let untouched = ["recording.21 notOverlapped", "recording.22 notOverlapped"]
         let cases: [(name: String, consented: Bool, written: String?, comes: Came, holds: [String])] = [
@@ -535,7 +535,7 @@ final class TVRoundTests: XCTestCase {
                                    in: &round, on: bench), comes, name)
             expectEqual(await held(bench), holds, name)
         }
-        XCTAssertTrue(reason.hasPrefix(ScalarClient.wouldStop + ": "), "a row held for the clash is known by this")
+        XCTAssertTrue(reason.hasPrefix(TVDriver.wouldStop + ": "), "a row held for the clash is known by this")
 
         // The reservation the reader consented to losing has gone since, and nothing would be stopped now:
         // the television is still asked, and the create goes.
@@ -718,7 +718,7 @@ final class TVRoundTests: XCTestCase {
                                  .reservedOnceSince]
         let stopped = RowSent.stopped(.saysNothing, passedOver: true)
         func held(_ reason: String) -> RowSent { .refused(reason: reason) }
-        let clash = ScalarClient.wouldStop(naming: [owned("recording.71", on: 1, "サンプル紀行", at: 7200).row])
+        let clash = TVDriver.wouldStop(naming: [owned("recording.71", on: 1, "サンプル紀行", at: 7200).row])
         let rounds: [(String, [Kind], [RowSent])] = [
             ("two running", [.unknownAtTheCreate, .unknownAtTheCreate], [.passedOver, stopped]),
             ("at the question, then at the create", [.unknownAtTheQuestion, .unknownAtTheCreate],
@@ -732,22 +732,22 @@ final class TVRoundTests: XCTestCase {
             ("one held for what it would stop in between",
              [.unknownAtTheCreate, .wouldStopAnother, .unknownAtTheCreate], [.passedOver, held(clash), .passedOver]),
             ("one turned down by a code in between", [.unknownAtTheCreate, .turnedDown, .unknownAtTheCreate],
-             [.passedOver, held(ScalarClient.refusals[7] ?? ""), .passedOver]),
+             [.passedOver, held(TVDriver.refusals[7] ?? ""), .passedOver]),
             ("one taken and not listed in between", [.unknownAtTheCreate, .takenAndNotListed, .unknownAtTheCreate],
-             [.passedOver, held(ScalarClient.acceptedNotListed), .passedOver]),
+             [.passedOver, held(TVDriver.acceptedNotListed), .passedOver]),
             ("one whose programme is reserved once after the round opened in between",
              [.unknownAtTheCreate, .reservedOnceSince, .unknownAtTheCreate],
-             [.passedOver, held(ScalarClient.reservedOnceOnly), .passedOver]),
+             [.passedOver, held(TVDriver.reservedOnceOnly), .passedOver]),
             ("one whose station is not in the list in between",
              [.unknownAtTheCreate, .stationNotListed, .unknownAtTheCreate],
-             [.passedOver, held(ScalarClient.stationNotListed), stopped]),
+             [.passedOver, held(TVDriver.rowStationNotListed), stopped]),
             ("one with no programme id in between", [.unknownAtTheCreate, .noProgramme, .unknownAtTheCreate],
-             [.passedOver, held(ScalarClient.needsAProgramme), stopped]),
+             [.passedOver, held(TVDriver.needsAProgramme), stopped]),
             ("one whose repeat is not sent in between", [.unknownAtTheCreate, .repeatNotSent, .unknownAtTheCreate],
-             [.passedOver, held(ScalarClient.repeatNotTaken), stopped]),
+             [.passedOver, held(TVDriver.repeatNotTaken), stopped]),
             ("one whose programme is reserved once in between",
              [.unknownAtTheCreate, .reservedOnce, .unknownAtTheCreate],
-             [.passedOver, held(ScalarClient.reservedOnceOnly), stopped]),
+             [.passedOver, held(TVDriver.reservedOnceOnly), stopped]),
             ("one of a kind that could not be read in between",
              [.unknownAtTheCreate, .kindUnread, .unknownAtTheCreate], [.passedOver, .passedOver, stopped]),
             ("two of a kind that could not be read, then one", [.kindUnread, .kindUnread, .unknownAtTheCreate],
@@ -899,10 +899,10 @@ final class TVRoundTests: XCTestCase {
              marked + "。" + mayLose(recording) + "。" + overlapped(viewing)),
         ]
         for (name, before, after, named, expected) in cases {
-            XCTAssertEqual(ScalarClient.remark(on: "サンプル劇場", made: after[0], before: before, after: after,
-                                               named: named), expected, name)
+            XCTAssertEqual(TVDriver.remark(on: "サンプル劇場", made: after[0], before: before, after: after,
+                                           named: named), expected, name)
         }
-        XCTAssertEqual(ScalarClient.leftMarked("サンプル劇場", [other(lost), reminder(part)]),
+        XCTAssertEqual(TVDriver.leftMarked("サンプル劇場", [other(lost), reminder(part)]),
                        overlapped(recording + "、" + viewing))
     }
 
@@ -1042,7 +1042,7 @@ final class TVRoundTests: XCTestCase {
         let bench = await bench()
         await bench.television.unmount()
         let recording = row("サンプル紀行", 50103, on: 2), watching = viewing("サンプル劇場", 50102, on: 1)
-        let diskAway = SendingStop.cannotRecord(reason: ScalarClient.diskNotFound)
+        let diskAway = SendingStop.cannotRecord(reason: TVDriver.diskNotFound)
 
         expectEqual(await stop(opening: bench, for: [recording]), diskAway)
         await bench.line.forget()
@@ -1082,7 +1082,7 @@ final class TVRoundTests: XCTestCase {
         let made = TVScheduleRow(id: "reminder.31", type: "reminder", uri: Self.stations[1].uri,
                                  startDateTime: "2026-11-01T20:59:59+0900", durationSec: 3600, title: "サンプル劇場",
                                  overlapStatus: "partlyOverlapped", eventId: "50102")
-        XCTAssertEqual(ScalarClient.remark(on: "サンプル劇場", made: made, before: [], after: [made], named: []),
+        XCTAssertEqual(TVDriver.remark(on: "サンプル劇場", made: made, before: [], after: [made], named: []),
                        "視聴予約「サンプル劇場」はほかの予約と重なっています")
     }
 
@@ -1095,18 +1095,18 @@ final class TVRoundTests: XCTestCase {
     /// in the order given. A row whose uri names no station is named by its title and its start, one whose
     /// start cannot be read by its title and its station, and one with neither by its title alone.
     func testTheReasonsAndTheNamesInThemAreWrittenAsTheyAreKept() {
-        XCTAssertEqual(ScalarClient.stationNotListed, "テレビのチャンネル一覧にこの局が見つかりませんでした。")
-        XCTAssertEqual(ScalarClient.wouldStop, "この予約を入れると、次の予約は録画されません")
-        XCTAssertEqual(ScalarClient.acceptedNotListed, "テレビは受け付けたと答えましたが、予約一覧にありません。")
-        XCTAssertEqual(ScalarClient.saidThereNotListed,
+        XCTAssertEqual(TVDriver.rowStationNotListed, "テレビのチャンネル一覧にこの局が見つかりませんでした。")
+        XCTAssertEqual(TVDriver.wouldStop, "この予約を入れると、次の予約は録画されません")
+        XCTAssertEqual(TVDriver.acceptedNotListed, "テレビは受け付けたと答えましたが、予約一覧にありません。")
+        XCTAssertEqual(TVDriver.saidThereNotListed,
                        "テレビはこの番組を予約済みと答えましたが、録画予約の一覧に見つかりませんでした。")
-        XCTAssertEqual(ScalarClient.reservedOnceOnly, "テレビにはこの番組の 1 回だけの予約がすでにあります。"
+        XCTAssertEqual(TVDriver.reservedOnceOnly, "テレビにはこの番組の 1 回だけの予約がすでにあります。"
                        + "毎回録画にするには、テレビの予約の毎回録画を変更してから「もう一度送る」を選んでください。")
-        XCTAssertEqual(ScalarClient.reservedOnFewerDays,
+        XCTAssertEqual(TVDriver.reservedOnFewerDays,
                        "テレビにあるこの番組の予約は、選んだ毎回録画より録画する日が少ない設定です。"
                        + "選んだ設定にするには、テレビの予約の毎回録画を変更してから「もう一度送る」を選んでください。")
-        XCTAssertEqual(ScalarClient.diskNotFound, "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません")
-        XCTAssertEqual(ScalarClient.refusals.keys.sorted(), [7])
+        XCTAssertEqual(TVDriver.diskNotFound, "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません")
+        XCTAssertEqual(TVDriver.refusals.keys.sorted(), [7])
         XCTAssertEqual(ScalarClient.slot, .tv)
 
         // On the first station unless a uri is given: one that ends at its three numbers, one whose name is
@@ -1140,9 +1140,9 @@ final class TVRoundTests: XCTestCase {
             (listed("recording", "サンプル劇場", "あした", uri: numbers), "「サンプル劇場」"),
         ]
         for (row, name) in names {
-            XCTAssertEqual(ScalarClient.name(of: row), name)
+            XCTAssertEqual(TVDriver.name(of: row), name)
         }
-        XCTAssertEqual(ScalarClient.wouldStop(naming: [names[4].0, names[0].0]),
+        XCTAssertEqual(TVDriver.wouldStop(naming: [names[4].0, names[0].0]),
                        "この予約を入れると、次の予約は録画されません: 視聴予約「サンプル音楽館」（サンプル放送1 11/1 21:00）、"
                         + "「サンプル劇場」（サンプル放送1 11/1 21:00）。「もう一度送る」を選ぶと、それでも予約します。")
     }

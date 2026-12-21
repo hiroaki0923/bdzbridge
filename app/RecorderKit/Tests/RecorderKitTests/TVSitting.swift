@@ -1639,18 +1639,18 @@ actor TVSitting {
     /// neither.
     private static func kind(ofAReason reason: String?) -> (said: String, noCreateTaken: Bool) {
         guard let reason else { return ("no reason", false) }
-        if reason.hasPrefix(ScalarClient.wouldStop) { return ("it would stop another from recording", true) }
-        if let code = ScalarClient.refusals.first(where: { $0.value == reason })?.key {
+        if reason.hasPrefix(TVDriver.wouldStop) { return ("it would stop another from recording", true) }
+        if let code = TVDriver.refusals.first(where: { $0.value == reason })?.key {
             return ("turned down with error \(code)", true)
         }
         switch reason {
-        case ScalarClient.stationNotListed: return ("its station is not in the television's list", true)
-        case ScalarClient.saidThereNotListed: return ("answered as there already, and not in the list", true)
-        case ScalarClient.acceptedNotListed: return ("answered as taken, and not in the list", false)
-        case ScalarClient.needsAProgramme, ScalarClient.repeatNotTaken: return ("not one a television is sent", true)
-        case ScalarClient.reservedOnceOnly:
+        case TVDriver.rowStationNotListed: return ("its station is not in the television's list", true)
+        case TVDriver.saidThereNotListed: return ("answered as there already, and not in the list", true)
+        case TVDriver.acceptedNotListed: return ("answered as taken, and not in the list", false)
+        case TVDriver.needsAProgramme, TVDriver.repeatNotTaken: return ("not one a television is sent", true)
+        case TVDriver.reservedOnceOnly:
             return ("a repeat of a programme the television has reserved once", true)
-        case ScalarClient.reservedOnFewerDays:
+        case TVDriver.reservedOnFewerDays:
             return ("a repeat of a programme the television has reserved on fewer days", true)
         default: return ("a reason of another kind", false)
         }

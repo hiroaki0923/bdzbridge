@@ -370,7 +370,7 @@ public extension PendingQueue {
         let waits = targets == [.tv] ? notYetAtTheTelevision
             : targets.contains(.tv) ? notYetAtEither : notYetAtTheRecorder
         return waits + (anyHeld ? reasonsWaitForTheReader : "")
-            + (diskAway ? ScalarClient.diskNotFound + "。" : "")
+            + (diskAway ? TVDriver.diskNotFound + "。" : "")
     }
 
     /// What a screen says of one row that waits for `device`, with no reason held on it.
