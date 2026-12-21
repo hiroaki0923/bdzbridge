@@ -135,6 +135,15 @@ television has been sent; the settings say the time under either.
   its handle to another place), `Night.kt` (the overnight run's worker, and when it is asked for), and `Parts.kt` (the
   empty states, the marks, the strip with its 登録 sheet put up at one place whichever strip it was pressed on, what a
   search found, and a row with what a swipe either way asks for, which never takes the row with it).
+- `scripts/copies.py` — writes the Kotlin of the values a window's read hands over, from the bridge's Swift sources:
+  for each `public struct`, a data class of the same name and fields and the function that copies swift-java's
+  object into one, each field passed by name, in package `jp.hiroaki.bdbridge.shown`. The Gradle task `writeCopies`
+  runs it before the Kotlin is compiled, into `app/build/generated/copies`, so the copies are never committed and a
+  value is declared once, in Swift; a field of a type the script does not know stops the build, naming it. A
+  composable that draws such a value is named for it with `View` (`ReservationRowView`). So far the reservations'
+  list and the small values the screens share (`Asked`, `Labelled`, `Offered`, `NoRecorder`, `StationLogo`) are read
+  so, and what the other screens show is still copied by hand in `Bridge.kt`. Its own tests are
+  `python3 -m unittest` inside `scripts/`.
 
 The model's settings are kept in `files/settings/recbridge.plist`: Foundation on Android keeps a `UserDefaults` suite
 named by the path of its file, and writes it out only when told to, which `WrittenDefaults` does at each change. One
@@ -222,6 +231,8 @@ used; `.github/workflows/checks.yml` runs the bridge's tests on a Mac.
 - JDK 17 or later as `JAVA_HOME`. With Homebrew's, name the JDK's own home
   (`/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`), not the `opt` folder: swift-java reads the
   version from the `release` file there.
+- Python 3.9 or later as `python3`, for the script that writes the Kotlin copies (`scripts/copies.py`); it needs
+  nothing beyond Python's own library.
 - swift-java's Java support library, SwiftKitCore 0.7.0, in the local Maven repository: it is not on Maven Central.
   Once, after `swift package resolve` inside `core/`:
 

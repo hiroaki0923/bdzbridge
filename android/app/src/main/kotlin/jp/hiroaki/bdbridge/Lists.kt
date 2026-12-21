@@ -58,6 +58,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.rememberCoroutineScope
+import jp.hiroaki.bdbridge.shown.Labelled
+import jp.hiroaki.bdbridge.shown.ReservationRow
+import jp.hiroaki.bdbridge.shown.ReservationsScreen
+import jp.hiroaki.bdbridge.shown.WaitingRow
 import kotlinx.coroutines.launch
 
 // The reservations and the recordings as the iOS lists show them, over the model's states of the two screens.
@@ -86,13 +90,13 @@ fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
     }
     val wide = twoPanes()
     // The reservation whose sheet is open, or that is open beside the list.
-    var opened by remember { mutableStateOf<ReservationItem?>(null) }
+    var opened by remember { mutableStateOf<ReservationRow?>(null) }
     // Its window, opened here and handed to the sheet or the pane, whichever shows it (`rememberOpened`).
     val reservation = opened?.let { row -> row to rememberOpened(row.id) { RecBridge.openReservation(row.id) } }
     if (!wide) reservation?.let { (row, window) -> ReservationSheetView(row.title, window) { opened = null } }
     // Not while the one open beside the list is held: it would take the request's answer with it.
-    val open = { row: ReservationItem -> if (!PaneHold.held) opened = row }
-    shown.asked?.let { asked ->
+    val open = { row: ReservationRow -> if (!PaneHold.held) opened = row }
+    shown.asked.takeIf { shown.hasAsked }?.let { asked ->
         AskDialog(asked, act = { scope.launch { RecBridge.act { it.reservations.act(asked.key) } } },
                   closeAsked = { scope.launch { RecBridge.act { it.reservations.closeAsked(asked.key) } } })
     }
@@ -146,7 +150,11 @@ fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
                     // The empty state is the list's one item, so that an empty list can be pulled down as well.
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = remoteRoom())) {
                         if (shown.isEmpty) {
-                            item { Box(Modifier.fillParentMaxSize()) { Unavailable(Icons.Outlined.Schedule, shown.emptyTitle, shown.emptyDetail) } }
+                            item {
+                                Box(Modifier.fillParentMaxSize()) {
+                                    Unavailable(Icons.Outlined.Schedule, shown.empty.title, shown.empty.detail)
+                                }
+                            }
                         }
                         items(stale, key = { "stale-$it" }) { line -> Footnote(line, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                         if (shown.waiting.isNotEmpty()) {
@@ -184,12 +192,12 @@ fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
 }
 
 /** Whether the list under its headings has the reservation with `id`. */
-private fun Reservations.lists(id: String): Boolean =
+private fun ReservationsScreen.lists(id: String): Boolean =
     !hasNoRecorder && sections.any { section -> section.rows.any { it.id == id } }
 
 /** The menu of which kind of reservation is listed and what the list is sorted by, its icon filled while either is not its default. */
 @Composable
-private fun KindAndSort(shown: Reservations) {
+private fun KindAndSort(shown: ReservationsScreen) {
     val scope = rememberCoroutineScope()
     val words = RecBridge.listWords
     var open by remember { mutableStateOf(false) }
@@ -240,7 +248,7 @@ private fun LazyListScope.heading(title: String) {
  * `current` when it is the one open beside the list.
  */
 @Composable
-internal fun ReservationRowView(item: ReservationItem, logo: ImageBitmap?, current: Boolean = false, open: () -> Unit) {
+internal fun ReservationRowView(item: ReservationRow, logo: ImageBitmap?, current: Boolean = false, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val marks = LocalMarks.current
     ListItem(
@@ -265,7 +273,7 @@ internal fun ReservationRowView(item: ReservationItem, logo: ImageBitmap?, curre
 
 /** A reservation the device has not heard yet: what was asked for, and what the device said if it refused it. */
 @Composable
-private fun WaitingRowView(item: Waiting) {
+private fun WaitingRowView(item: WaitingRow) {
     val marks = LocalMarks.current
     ListItem(
         leadingContent = { Icon(Icons.Outlined.Schedule, contentDescription = null, tint = marks.onReserved) },

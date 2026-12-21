@@ -66,6 +66,8 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Switch
 import androidx.compose.ui.window.DialogProperties
+import jp.hiroaki.bdbridge.shown.Asked
+import jp.hiroaki.bdbridge.shown.Labelled
 import kotlinx.coroutines.launch
 
 // The programme's sheet, the reservation's and the recording's, as the iOS sheets lay them out: what each holds,

@@ -31,6 +31,12 @@ import jp.hiroaki.bdbridge.bridge.SettingsWindow
 import jp.hiroaki.bdbridge.bridge.StripWindow
 import jp.hiroaki.bdbridge.bridge.TVRegisterWindow
 import jp.hiroaki.bdbridge.bridge.TitleSheetWindow
+import jp.hiroaki.bdbridge.shown.Asked
+import jp.hiroaki.bdbridge.shown.Labelled
+import jp.hiroaki.bdbridge.shown.NoRecorder
+import jp.hiroaki.bdbridge.shown.ReservationRow
+import jp.hiroaki.bdbridge.shown.ReservationsScreen
+import jp.hiroaki.bdbridge.shown.StationLogo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -72,7 +78,7 @@ object RecBridge {
 
     private val _devices = MutableStateFlow<Devices?>(null)
     private val _guide = MutableStateFlow<Guide?>(null)
-    private val _reservations = MutableStateFlow<Reservations?>(null)
+    private val _reservations = MutableStateFlow<ReservationsScreen?>(null)
     private val _recordings = MutableStateFlow<Recordings?>(null)
     private val _strip = MutableStateFlow<Strip?>(null)
     private val _sheetStrip = MutableStateFlow<Strip?>(null)
@@ -83,7 +89,7 @@ object RecBridge {
     private val _remoteOffer = MutableStateFlow<RemoteOffer?>(null)
     val devices: StateFlow<Devices?> = _devices
     val guide: StateFlow<Guide?> = _guide
-    val reservations: StateFlow<Reservations?> = _reservations
+    val reservations: StateFlow<ReservationsScreen?> = _reservations
     val recordings: StateFlow<Recordings?> = _recordings
     val strip: StateFlow<Strip?> = _strip
     val sheetStrip: StateFlow<Strip?> = _sheetStrip
@@ -198,7 +204,8 @@ object RecBridge {
                                   app.remoteOffer(arena))
             watch({ windows.devices.observe(it) }, { Devices(call { windows.devices.read(arena) }) }, _devices)
             watch({ windows.guide.observe(it) }, { Guide(call { windows.guide.read(arena) }) }, _guide)
-            watch({ windows.reservations.observe(it) }, { Reservations(call { windows.reservations.read(arena) }) }, _reservations)
+            watch({ windows.reservations.observe(it) },
+                  { ReservationsScreen(call { windows.reservations.read(arena) }, arena) }, _reservations)
             watch({ windows.recordings.observe(it) }, { Recordings(call { windows.recordings.read(arena) }) }, _recordings)
             watch({ windows.strip.observe(it) }, { Strip(call { windows.strip.read(arena) }) }, _strip)
             watch({ windows.sheetStrip.observe(it) }, { Strip(call { windows.sheetStrip.read(arena) }) }, _sheetStrip)
@@ -745,12 +752,6 @@ private object MainQueue {
     }
 }
 
-data class NoRecorder(val kind: String, val title: String, val detail: String, val phones: Boolean, val search: Offered,
-                      val reconnect: Offered)
-
-/** A button in the model's words, and whether it is held now. */
-data class Offered(val label: String, val held: Boolean)
-
 data class Choice(val code: String, val label: String)
 
 /** A station, and the logo the recorder sent for it as an image file (empty when it never had one). */
@@ -817,37 +818,6 @@ data class Programme(
 )
 
 /**
- * The reservations (`ReservationsWindow`): the menu's 種類 and 並び順, the rows that wait on this device and the list
- * under its headings, and the one question or answer up at a time. `staleKey` moves when a device's old list does:
- * what is said of it is read each minute.
- */
-data class Reservations(
-    val hasNoRecorder: Boolean, val noRecorder: NoRecorder, val isEmpty: Boolean, val emptyTitle: String,
-    val emptyDetail: String, val subtitle: String, val kinds: List<Labelled>, val kind: String,
-    val sorts: List<Labelled>, val sort: String, val filtering: Boolean, val conditionsHeld: Boolean,
-    val staleKey: String, val waitingHeading: String, val waiting: List<Waiting>, val waitingSays: String, val sections: List<Section>, val asked: Asked?,
-    val line: String, val lineIsAProblem: Boolean, val loadKey: String, val logos: Map<String, ByteArray>,
-)
-
-data class Section(val title: String, val rows: List<ReservationItem>)
-
-data class ReservationItem(
-    val id: String, val time: String, val length: String, val recording: Boolean, val conflict: Boolean,
-    val byTheRecorder: Boolean,
-    /** A viewing reservation, marked beside the time as the iOS row marks it. */
-    val viewing: Boolean,
-    val title: String, val details: String, val deleteHeld: Boolean,
-    /** The key of its station's logo among the screen's `logos`; empty where the station has none. */
-    val logo: String = "",
-)
-
-/** A row that waits on this device: `held` while the device it waits for works, when neither swipe does anything. */
-data class Waiting(
-    val id: String, val title: String, val details: String, val problem: String, val offersSendingAgain: Boolean,
-    val held: Boolean,
-)
-
-/**
  * The recordings (`RecordingsWindow`): 一覧 (`rows`), まとめ (`groups`) or 重複, which has a window of its own
  * (`Duplicates`); the menu's filters; and the one question or answer up at a time, its button held with `actionHeld`.
  */
@@ -858,7 +828,7 @@ data class Recordings(
     val genre: String, val sorts: List<Labelled>, val sort: String, val states: List<Labelled>, val state: String,
     val filtering: Boolean, val filterMenuLabel: String, val tvNote: String, val rows: List<RecordingItem>, val groups: List<GroupItem>,
     val asked: Asked?, val actionHeld: Boolean, val loadKey: String, val tvKey: String, val outdatedKey: String,
-    val logos: Map<String, ByteArray>,
+    val logos: List<StationLogo>,
 )
 
 /**
@@ -894,7 +864,7 @@ data class Group(
     val name: String, val selecting: Boolean, val selectLabel: String, val selectHeld: Boolean,
     val protectAllHeld: Boolean, val rows: List<GroupMember>, val count: String, val offersActions: Boolean,
     val deleteLabel: String, val actionsHeld: Boolean, val asked: Asked?, val actionHeld: Boolean,
-    val requestOut: Boolean, val done: Boolean, val logos: Map<String, ByteArray>,
+    val requestOut: Boolean, val done: Boolean, val logos: List<StationLogo>,
 )
 
 data class GroupMember(val row: RecordingItem, val selected: Boolean, val wouldBeDeleted: Boolean)
@@ -903,7 +873,7 @@ private fun Group(it: jp.hiroaki.bdbridge.bridge.GroupScreen) = Group(
     it.name, it.isSelecting, it.selectLabel, it.isSelectHeld, it.isProtectAllHeld,
     it.getRows(arena).map { member -> GroupMember(RecordingItem(member.getRow(arena)), member.isSelected, member.isWouldBeDeleted) },
     it.count, it.isOffersActions, it.deleteLabel, it.isActionsHeld, asked(it.isHasAsked, it.getAsked(arena)),
-    it.isActionHeld, it.isRequestOut, it.isDone, it.getLogos(arena).associate { logo -> logo.key to logo.image },
+    it.isActionHeld, it.isRequestOut, it.isDone, it.getLogos(arena).map { logo -> StationLogo(logo, arena) },
 )
 
 /** The recorder's own keyword conditions (`ConditionsWindow`): `listSays` is `failed`, `empty`, `loading` or empty. */
@@ -980,10 +950,6 @@ private fun Programme(row: jp.hiroaki.bdbridge.bridge.GuideRow) =
     Programme(row.id, row.serviceID, row.time, row.length, row.title, row.station, row.mark, row.isMarkIsRed, row.genre,
               row.summary, row.starts, row.ends, row.dated)
 
-private fun ReservationItem(row: jp.hiroaki.bdbridge.bridge.ReservationRow) =
-    ReservationItem(row.id, row.time, row.length, row.isRecording, row.isConflict, row.isByTheRecorder,
-                    row.isViewing, row.title, row.details, row.isDeleteHeld, row.logo)
-
 private fun RecordingItem(row: jp.hiroaki.bdbridge.bridge.RecordingRow) =
     RecordingItem(row.id, row.title, row.isRecording, row.isProtected, row.details, row.watched, row.isUnwatched,
                   row.resume, row.genre, row.swipe, row.swipeLabel, row.isHeld, row.logo, row.logoAt.toInt())
@@ -995,7 +961,7 @@ private fun RecordingItem(row: jp.hiroaki.bdbridge.bridge.RecordingRow) =
 data class Search(
     val shows: String, val title: String, val detail: String, val scopes: List<Labelled>, val scope: String,
     val prompt: String, val query: String, val countLine: String, val moreLine: String,
-    val programmes: List<FoundProgramme>, val logos: Map<String, ByteArray>, val reservations: List<ReservationItem>,
+    val programmes: List<FoundProgramme>, val logos: List<StationLogo>, val reservations: List<ReservationRow>,
     val recordings: List<RecordingItem>,
 )
 
@@ -1012,19 +978,11 @@ private fun Search(it: jp.hiroaki.bdbridge.bridge.SearchScreen) = it.getSaid(are
             FoundProgramme(Programme(found.getRow(arena)), found.day, found.logo, found.before, found.match, found.after,
                            found.isHasSnippet)
         },
-        it.getLogos(arena).associate { logo -> logo.key to logo.image },
-        it.getReservations(arena).map { row -> ReservationItem(row) },
+        it.getLogos(arena).map { logo -> StationLogo(logo, arena) },
+        it.getReservations(arena).map { row -> ReservationRow(row, arena) },
         it.getRecordings(arena).map { row -> RecordingItem(row) },
     )
 }
-
-private fun NoRecorder(said: jp.hiroaki.bdbridge.bridge.NoRecorder) =
-    said.getSaid(arena).let {
-        NoRecorder(said.kind, it.title, it.detail, said.isPhones, Offered(said.getSearch(arena)),
-                   Offered(said.getReconnect(arena)))
-    }
-
-private fun Offered(it: jp.hiroaki.bdbridge.bridge.Offered) = Offered(it.label, it.isHeld)
 
 private fun Devices(it: jp.hiroaki.bdbridge.bridge.DevicesScreen) = Devices(
     it.isWelcomes, it.closeLabel, it.isSearching, it.isSearchHeld, it.searched, it.toSearch, it.searchingLine,
@@ -1043,7 +1001,7 @@ private fun Devices(it: jp.hiroaki.bdbridge.bridge.DevicesScreen) = Devices(
 
 private fun Guide(it: jp.hiroaki.bdbridge.bridge.GuideScreen) = it.getSaid(arena).let { said ->
     Guide(
-        it.shows, NoRecorder(it.getNoRecorder(arena)), said.title, said.detail, it.offers, it.heading,
+        it.shows, NoRecorder(it.getNoRecorder(arena), arena), said.title, said.detail, it.offers, it.heading,
         it.getBroadcastings(arena).map { choice -> Choice(choice.code, choice.label) }, it.broadcasting,
         it.getStations(arena).map { station -> Station(station.serviceID, station.name, station.logo) }, it.station,
         it.days.toList(), it.day.toInt(), it.isCanGoBack, it.isCanGoForward,
@@ -1064,29 +1022,12 @@ private fun GridDay(it: jp.hiroaki.bdbridge.bridge.GridDay) = GridDay(
     it.isCanShrink, it.isCanGrow, it.growLabel, it.shrinkLabel,
 )
 
-private fun Reservations(it: jp.hiroaki.bdbridge.bridge.ReservationsScreen) = it.getEmpty(arena).let { empty ->
-    Reservations(
-        it.isHasNoRecorder, NoRecorder(it.getNoRecorder(arena)), it.isEmpty, empty.title, empty.detail, it.subtitle,
-        labelled(it.getKinds(arena)), it.kind, labelled(it.getSorts(arena)), it.sort, it.isFiltering,
-        it.isConditionsHeld, it.staleKey, it.waitingHeading,
-        it.getWaiting(arena).map { row ->
-            Waiting(row.id, row.title, row.details, row.problem, row.isOffersSendingAgain, row.isHeld)
-        },
-        it.waitingSays,
-        it.getSections(arena).map { section ->
-            Section(section.title, section.getRows(arena).map { row -> ReservationItem(row) })
-        },
-        asked(it.isHasAsked, it.getAsked(arena)), it.line, it.isLineIsAProblem, it.loadKey,
-        it.getLogos(arena).associate { logo -> logo.key to logo.image },
-    )
-}
-
 private fun Recordings(it: jp.hiroaki.bdbridge.bridge.RecordingsScreen): Recordings {
     val loading = it.getLoading(arena)
     val empty = it.getEmpty(arena)
     return Recordings(
         labelled(it.getModes(arena)), it.mode,
-        it.isHasNoRecorder, NoRecorder(it.getNoRecorder(arena)), it.isLoading, loading.title, loading.detail,
+        it.isHasNoRecorder, NoRecorder(it.getNoRecorder(arena), arena), it.isLoading, loading.title, loading.detail,
         empty.title, empty.detail, it.heading, it.subtitle, labelled(it.getDestinations(arena)), it.destination,
         labelled(it.getGenres(arena)), it.genre, labelled(it.getSorts(arena)), it.sort, labelled(it.getStates(arena)),
         it.state, it.isFiltering, it.filterMenuLabel, it.tvNote,
@@ -1096,7 +1037,7 @@ private fun Recordings(it: jp.hiroaki.bdbridge.bridge.RecordingsScreen): Recordi
         },
         asked(it.isHasAsked, it.getAsked(arena)), it.isActionHeld,
         it.loadKey, it.tvKey, it.outdatedKey,
-        it.getLogos(arena).associate { logo -> logo.key to logo.image },
+        it.getLogos(arena).map { logo -> StationLogo(logo, arena) },
     )
 }
 
@@ -1107,9 +1048,6 @@ data class Strip(val kind: String, val text: String, val inFull: Boolean, val ac
 private fun Strip(it: jp.hiroaki.bdbridge.bridge.StripLine) =
     Strip(it.kind, it.text, it.isInFull, it.action, it.actionLabel, it.isActionEnabled)
 
-
-/** A value with its words, as a picker offers it. */
-data class Labelled(val code: String, val label: String)
 
 /** The remote's round button (`RemoteOfferWindow`): whether there is a device to open it for, and its name. */
 data class RemoteOffer(val offered: Boolean, val label: String)
@@ -1149,12 +1087,6 @@ private fun Remote(it: jp.hiroaki.bdbridge.bridge.RemoteScreen) = Remote(
     // The question before the recorder is switched on, in the model's value, as the sheets' are (`AskDialog`).
     asked(it.isHasAsked, it.getAsked(arena)),
 )
-
-/**
- * The one question or answer up at a time on a sheet. `action` is empty where there is only the closing button; `key`
- * goes back with a press, which does nothing once another question has taken this one's place.
- */
-data class Asked(val key: String, val title: String, val message: String, val action: String, val destructive: Boolean, val closing: String)
 
 data class HeldReservation(
     val heading: String, val quality: String, val repeating: String, val disk: String, val recording: Boolean,
@@ -1229,10 +1161,10 @@ data class ReservationSheetScreen(
     val asked: Asked?, val done: Boolean,
 )
 
-private fun labelled(list: Array<jp.hiroaki.bdbridge.bridge.Labelled>) = list.map { Labelled(it.code, it.label) }
+private fun labelled(list: Array<jp.hiroaki.bdbridge.bridge.Labelled>) = list.map { Labelled(it, arena) }
 
 private fun asked(present: Boolean, it: jp.hiroaki.bdbridge.bridge.Asked) =
-    if (present) Asked(it.key, it.title, it.message, it.action, it.isDestructive, it.closing) else null
+    if (present) Asked(it, arena) else null
 
 private fun held(present: Boolean, it: jp.hiroaki.bdbridge.bridge.HeldReservation) =
     if (present) HeldReservation(it.heading, it.quality, it.repeating, it.disk, it.isRecording, it.isOffersChanging,

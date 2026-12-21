@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.ReservationRow
 
 /**
  * The search, as the iOS app's 検索: one box over the programmes still to come, what is set to record and what is
@@ -76,7 +77,7 @@ fun SearchScreen() {
     }
     val wide = twoPanes()
     var programme by remember { mutableStateOf<FoundProgramme?>(null) }
-    var reservation by remember { mutableStateOf<ReservationItem?>(null) }
+    var reservation by remember { mutableStateOf<ReservationRow?>(null) }
     var recording by remember { mutableStateOf<RecordingItem?>(null) }
     // The window of each, opened here and handed to the sheet or the pane, whichever shows it (`rememberOpened`).
     val programmeOpened = programme?.let { found ->
@@ -91,7 +92,7 @@ fun SearchScreen() {
     }
     val focus = LocalFocusManager.current
     // Beside the results one at a time, and not while that one is held: it would take the request's answer with it.
-    val open = { found: FoundProgramme?, row: ReservationItem?, title: RecordingItem? ->
+    val open = { found: FoundProgramme?, row: ReservationRow?, title: RecordingItem? ->
         if (!PaneHold.held) {
             // The box lets go of the keyboard, which would cover the pane and take the back key before it.
             if (wide) focus.clearFocus()
