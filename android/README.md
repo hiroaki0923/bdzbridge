@@ -142,9 +142,10 @@ television has been sent; the settings say the time under either.
   value is declared once, in Swift; a field of a type the script does not know stops the build, naming it (an
   optional is known for a struct of the bridge alone: `T?`, read as swift-java's `Optional`). A
   composable that draws such a value is named for it with `View` (`ReservationRowView`). So far the reservations'
-  list and the small values the screens share (`Asked`, `Labelled`, `Offered`, `NoRecorder`, `StationLogo`) are read
-  so, and what the other screens show is still copied by hand in `Bridge.kt`. Its own tests are
-  `python3 -m unittest` inside `scripts/`.
+  list, the recordings (with a programme's page, the duplicates and the job bar), the recorder's keyword conditions
+  with their form and the small values the screens share (`Asked`, `Labelled`, `Offered`, `NoRecorder`,
+  `StationLogo`) are read so, and what the other screens show is still copied by hand in `Bridge.kt`. Its own tests
+  are `python3 -m unittest` inside `scripts/`.
 
 The model's settings are kept in `files/settings/recbridge.plist`: Foundation on Android keeps a `UserDefaults` suite
 named by the path of its file, and writes it out only when told to, which `WrittenDefaults` does at each change. One
