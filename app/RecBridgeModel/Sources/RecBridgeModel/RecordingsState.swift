@@ -232,33 +232,3 @@ public final class RecordingsState {
     /// A row's swipe is held while the device that holds the row works or a run is under way.
     public func holds(_ title: RecordedTitle) -> Bool { !model.canAlter(title) }
 }
-
-extension AppModel {
-    /// What a recording's row offers under a swipe.
-    public enum TitleSwipe: Sendable {
-        /// 削除, asked first.
-        case delete
-        /// 保護解除: the device refuses to delete a protected recording, so that has to happen first.
-        case unprotect
-
-        /// The button's word: the lists' 削除 (`ListWords.deleteLabel`), or 保護解除.
-        public var label: String {
-            switch self {
-            case .delete: ListWords.deleteLabel
-            case .unprotect: "保護解除"
-            }
-        }
-    }
-
-    /// What `title`'s row offers under a swipe, by the delete's own door (`whyNot(deleting:)`): the delete where it
-    /// would be let through, 保護解除 for a protected one, and nothing otherwise -- the device is writing to this
-    /// one and refuses to delete it, and the row says 録画中, which is the answer to why there is no button; or its
-    /// disk has left the slot, and the list is about to be read again.
-    public func swipe(for title: RecordedTitle) -> TitleSwipe? {
-        switch whyNot(deleting: title) {
-        case nil: .delete
-        case RecorderDriver.protectedCannotBeDeleted?: .unprotect
-        default: nil
-        }
-    }
-}
