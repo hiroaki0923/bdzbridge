@@ -80,7 +80,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import jp.hiroaki.bdbridge.shown.FoundRecorder
 import jp.hiroaki.bdbridge.shown.NoRecorder
+import jp.hiroaki.bdbridge.shown.NoRecorderKind
 import jp.hiroaki.bdbridge.shown.StationLogo
+import jp.hiroaki.bdbridge.shown.StripAction
+import jp.hiroaki.bdbridge.shown.StripKind
 import jp.hiroaki.bdbridge.shown.StripLine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -109,9 +112,11 @@ fun NoRecorderView(icon: ImageVector, shown: NoRecorder, search: () -> Unit) {
     // when they are held are the model's.
     Unavailable(if (shown.phones) Icons.Outlined.Warning else icon, shown.said.title, shown.said.detail) {
         when (shown.kind) {
-            "notAdded" -> Button(onClick = search, enabled = !shown.search.held) { Text(shown.search.label) }
-            "working" -> CircularProgressIndicator()
-            "notReached" -> {
+            NoRecorderKind.NotAdded ->
+                Button(onClick = search, enabled = !shown.search.held) { Text(shown.search.label) }
+            NoRecorderKind.Working -> CircularProgressIndicator()
+            NoRecorderKind.Blocked -> {}
+            NoRecorderKind.NotReached -> {
                 Button(onClick = { scope.launch { RecBridge.act { it.app.connect() } } },
                        enabled = !shown.reconnect.held) { Text(shown.reconnect.label) }
                 TextButton(onClick = search, enabled = !shown.search.held) { Text(shown.search.label) }
@@ -210,36 +215,37 @@ fun StripBar(inSheet: Boolean = false) {
     val scope = rememberCoroutineScope()
     // The last line shown, kept while the strip slides away, so that it does not empty itself as it goes.
     var last by remember { mutableStateOf<StripLine?>(null) }
-    if (strip != null && strip.kind.isNotEmpty()) last = strip
-    AnimatedVisibility(visible = strip != null && strip.kind.isNotEmpty()) {
+    if (strip != null && strip.kind != null) last = strip
+    AnimatedVisibility(visible = strip != null && strip.kind != null) {
         val line = last ?: return@AnimatedVisibility
+        val kind = line.kind ?: return@AnimatedVisibility
         Column {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (line.kind == "busy") {
+                    if (kind == StripKind.Busy) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Icon(stripIcon(line.kind), contentDescription = null, Modifier.size(18.dp),
+                        Icon(stripIcon(kind), contentDescription = null, Modifier.size(18.dp),
                              tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(line.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                          maxLines = if (line.inFull) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                     // The button's word, when it is held and what it does are the model's; the line's own window,
                     // the screens' or the sheet's, answers it.
-                    when (line.action) {
-                        "" -> {}
-                        "close" -> IconButton(onClick = {
+                    when (val action = line.action) {
+                        null -> {}
+                        StripAction.Close -> IconButton(onClick = {
                             scope.launch { RecBridge.act { (if (inSheet) it.sheetStrip else it.strip).close() } }
                         }) {
                             Icon(Icons.Default.Close, contentDescription = line.actionLabel, Modifier.size(18.dp))
                         }
-                        "registerTV" -> TextButton(onClick = {
+                        StripAction.RegisterTV -> TextButton(onClick = {
                             StripRegister.request = TVSheetRequest("", connectAtOnce = false, again = true)
                         }, enabled = line.actionEnabled) { Text(line.actionLabel) }
-                        else -> TextButton(onClick = {
+                        StripAction.LeaveDemo, StripAction.Reconnect, StripAction.ReconnectTV -> TextButton(onClick = {
                             scope.launch {
-                                RecBridge.act { (if (inSheet) it.sheetStrip else it.strip).press(line.action) }
+                                RecBridge.act { (if (inSheet) it.sheetStrip else it.strip).press(action.raw) }
                             }
                         }, enabled = line.actionEnabled) { Text(line.actionLabel) }
                     }
@@ -250,14 +256,15 @@ fun StripBar(inSheet: Boolean = false) {
     }
 }
 
-private fun stripIcon(kind: String): ImageVector = when (kind) {
-    "anotherTookOver" -> Icons.Outlined.SwapHoriz
-    "report" -> Icons.Outlined.History
-    "demo" -> Icons.Outlined.TheaterComedy
-    "blocked" -> Icons.Outlined.Shield
-    "recorderGaveUp" -> Icons.Outlined.WifiOff
-    "tvDiskAway" -> Icons.Outlined.Storage
-    else -> Icons.Outlined.Tv
+private fun stripIcon(kind: StripKind): ImageVector = when (kind) {
+    StripKind.AnotherTookOver -> Icons.Outlined.SwapHoriz
+    StripKind.Report -> Icons.Outlined.History
+    StripKind.Demo -> Icons.Outlined.TheaterComedy
+    StripKind.Blocked -> Icons.Outlined.Shield
+    StripKind.RecorderGaveUp -> Icons.Outlined.WifiOff
+    StripKind.TvDiskAway -> Icons.Outlined.Storage
+    // A line under way is drawn with a wait in place of its icon.
+    StripKind.Busy, StripKind.TvNeedsPairing, StripKind.TvGaveUp -> Icons.Outlined.Tv
 }
 
 /** The minute it is now, in seconds since 1970, turning over each minute so that what is on air is marked as it starts. */

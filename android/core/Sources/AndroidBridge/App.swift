@@ -432,15 +432,26 @@ public struct Choice: Sendable {
     public var label: String
 }
 
+/// Which of the four cases the iOS app tells apart a screen with no recorder to talk to is in
+/// (`AppModel.NoRecorderSays`).
+public enum NoRecorderKind: String, Sendable {
+    /// Nothing set up yet: the search is offered.
+    case notAdded
+    /// The recorder's line, with a wait.
+    case working
+    /// The local network's permission, with nothing under it: what the iOS screen says there is the way to the
+    /// switch, the system's, and Android's way to the permission comes with the permission itself.
+    case blocked
+    /// 再接続 and the search are offered.
+    case notReached
+}
+
 /// What a screen with no recorder to talk to says, in the four cases the iOS app tells apart
-/// (`AppModel.noRecorderSays`) and in the model's words for each (`AppModel.says`): `kind` is `notAdded` (offer the
-/// search), `working` (the recorder's line, with a wait), `blocked` (the local network's permission, with nothing
-/// under it: what the iOS screen says there is the way to the switch, the system's, and Android's way to the
-/// permission comes with the permission itself) or `notReached` (offer 再接続 and the search). `phones` is set when
-/// what went wrong is the phone's own cache (the iOS screen shows a warning triangle then). The search and 再接続 are
-/// the model's words, held as the model holds them.
+/// (`AppModel.noRecorderSays`) and in the model's words for each (`AppModel.says`). `phones` is set when what went
+/// wrong is the phone's own cache (the iOS screen shows a warning triangle then). The search and 再接続 are the
+/// model's words, held as the model holds them.
 public struct NoRecorder: Sendable {
-    public var kind: String
+    public var kind: NoRecorderKind
     public var said: Said
     public var phones: Bool
     public var search: Offered
@@ -462,16 +473,21 @@ extension Offered {
 extension NoRecorder {
     @MainActor init(_ model: AppModel) {
         let said = model.noRecorderSays
-        let kind = switch said {
-        case .notAdded: "notAdded"
-        case .working: "working"
-        case .blocked: "blocked"
-        case .notReached: "notReached"
-        }
         var phones = false
         if case .notReached(_, let own) = said { phones = own }
-        self.init(kind: kind, said: Said(model.says(said)), phones: phones, search: Offered(.search, model),
-                  reconnect: Offered(.reconnect, model))
+        self.init(kind: NoRecorderKind(said), said: Said(model.says(said)), phones: phones,
+                  search: Offered(.search, model), reconnect: Offered(.reconnect, model))
+    }
+}
+
+extension NoRecorderKind {
+    init(_ said: AppModel.NoRecorderSays) {
+        self = switch said {
+        case .notAdded: .notAdded
+        case .working: .working
+        case .blocked: .blocked
+        case .notReached: .notReached
+        }
     }
 }
 

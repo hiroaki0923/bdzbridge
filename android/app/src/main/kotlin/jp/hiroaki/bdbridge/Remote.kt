@@ -95,7 +95,10 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import jp.hiroaki.bdbridge.shown.KeyGlyph
+import jp.hiroaki.bdbridge.shown.KeyTint
 import jp.hiroaki.bdbridge.shown.RemoteKey
+import jp.hiroaki.bdbridge.shown.RemoteKeysKind
 import jp.hiroaki.bdbridge.shown.RemoteScreen
 
 // The remote's round button on each tab's screen, and the remote it opens, laid out from the model's state of one
@@ -423,19 +426,20 @@ private fun Keys(remote: RemoteScreen, press: (RemoteKey) -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (block in remote.blocks) {
                 when (block.kind) {
-                    "pad" -> Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RemoteKeysKind.Pad -> Column(Modifier.padding(vertical = 4.dp),
+                                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val (up, left, confirm, right, down) = block.keys
                         KeyRow(listOf(null, up, null), remote, press)
                         KeyRow(listOf(left, confirm, right), remote, press)
                         KeyRow(listOf(null, down, null), remote, press)
                     }
-                    "grid" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RemoteKeysKind.Grid -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val columns = block.columns.toInt().coerceAtLeast(1)
                         for (line in block.keys.chunked(columns)) {
                             KeyRow(line + List(columns - line.size) { null }, remote, press)
                         }
                     }
-                    else -> KeyRow(block.keys, remote, press)
+                    RemoteKeysKind.Row -> KeyRow(block.keys, remote, press)
                 }
             }
         }
@@ -479,12 +483,13 @@ private fun Key(key: RemoteKey, enabled: Boolean, modifier: Modifier, press: () 
             if (icon != null) {
                 // 少し送る is 少し戻る's arrow turned the other way, as the iOS symbols are.
                 Icon(icon, contentDescription = null,
-                     Modifier.size(24.dp).then(if (key.glyph == "skip") Modifier.graphicsLayer(scaleX = -1f) else Modifier))
+                     Modifier.size(24.dp).then(
+                         if (key.glyph == KeyGlyph.Skip) Modifier.graphicsLayer(scaleX = -1f) else Modifier))
             } else {
                 // A colour button keeps its words on its colour, so that the colour is never the only sign of which it
                 // is. The words break where a phrase does, where Android can tell, rather than after any character.
                 Text(key.label, style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading),
-                     fontWeight = if (key.tint.isEmpty()) FontWeight.Medium else FontWeight.SemiBold,
+                     fontWeight = if (key.tint == null) FontWeight.Medium else FontWeight.SemiBold,
                      textAlign = TextAlign.Center, modifier = Modifier.clearAndSetSemantics {})
             }
         }
@@ -496,32 +501,32 @@ private fun Key(key: RemoteKey, enabled: Boolean, modifier: Modifier, press: () 
  * reads on each. The same in light and in dark, being the colours of the device's own remote; each pair reads at 4.5:1
  * or more. Nothing for a button with no colour.
  */
-private fun tinted(tint: String): Pair<Color, Color>? = when (tint) {
-    "blue" -> Color(0xFF1565C0) to Color.White
-    "red" -> Color(0xFFC62828) to Color.White
-    "green" -> Color(0xFF43A047) to Color.Black
-    "yellow" -> Color(0xFFFDD835) to Color.Black
-    else -> null
+private fun tinted(tint: KeyTint?): Pair<Color, Color>? = when (tint) {
+    KeyTint.Blue -> Color(0xFF1565C0) to Color.White
+    KeyTint.Red -> Color(0xFFC62828) to Color.White
+    KeyTint.Green -> Color(0xFF43A047) to Color.Black
+    KeyTint.Yellow -> Color(0xFFFDD835) to Color.Black
+    null -> null
 }
 
-/** Material's icon for a mark the model names (`RemoteGlyph`); nothing for one it does not know, whose words are drawn. */
-private fun glyph(name: String): ImageVector? = when (name) {
-    "power" -> Icons.Filled.PowerSettingsNew
-    "up" -> Icons.Filled.KeyboardArrowUp
-    "down" -> Icons.Filled.KeyboardArrowDown
+/** Material's icon for the mark the model names (`RemoteGlyph`); nothing without one, and the words are drawn. */
+private fun glyph(name: KeyGlyph?): ImageVector? = when (name) {
+    KeyGlyph.Power -> Icons.Filled.PowerSettingsNew
+    KeyGlyph.Up -> Icons.Filled.KeyboardArrowUp
+    KeyGlyph.Down -> Icons.Filled.KeyboardArrowDown
     // Mirrored for nothing: the keys are laid out left to right whatever the reader's language (`Keys`).
-    "left" -> Icons.AutoMirrored.Filled.KeyboardArrowLeft
-    "right" -> Icons.AutoMirrored.Filled.KeyboardArrowRight
-    "previous" -> Icons.Filled.SkipPrevious
-    "rewind" -> Icons.Filled.FastRewind
-    "play" -> Icons.Filled.PlayArrow
-    "fastForward" -> Icons.Filled.FastForward
-    "next" -> Icons.Filled.SkipNext
-    "replay", "skip" -> Icons.Filled.Replay
-    "pause" -> Icons.Filled.Pause
-    "stop" -> Icons.Filled.Stop
-    "mute" -> Icons.AutoMirrored.Filled.VolumeOff
-    else -> null
+    KeyGlyph.Left -> Icons.AutoMirrored.Filled.KeyboardArrowLeft
+    KeyGlyph.Right -> Icons.AutoMirrored.Filled.KeyboardArrowRight
+    KeyGlyph.Previous -> Icons.Filled.SkipPrevious
+    KeyGlyph.Rewind -> Icons.Filled.FastRewind
+    KeyGlyph.Play -> Icons.Filled.PlayArrow
+    KeyGlyph.FastForward -> Icons.Filled.FastForward
+    KeyGlyph.Next -> Icons.Filled.SkipNext
+    KeyGlyph.Replay, KeyGlyph.Skip -> Icons.Filled.Replay
+    KeyGlyph.Pause -> Icons.Filled.Pause
+    KeyGlyph.Stop -> Icons.Filled.Stop
+    KeyGlyph.Mute -> Icons.AutoMirrored.Filled.VolumeOff
+    null -> null
 }
 
 /** The pages, at the foot as a bar the keys scroll under, within the thumb's reach. */

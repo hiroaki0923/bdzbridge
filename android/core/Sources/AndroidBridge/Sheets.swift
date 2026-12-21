@@ -97,6 +97,11 @@ public struct WaitingReservation: Sendable {
     public var deleteHeld: Bool
 }
 
+/// The device 録画予約 is offered for on a programme's sheet (`ProgramSheetState.NewReservation.device`).
+public enum ReserveOn: String, Sendable {
+    case recorder, tv
+}
+
 /// The programme's sheet (`ProgramSheet` on iOS).
 public struct ProgrammeSheetScreen: Sendable {
     /// The words only this sheet says (`ProgramSheetState`): テレビで見る; 視聴予約する, the line of a viewing reservation
@@ -145,8 +150,8 @@ public struct ProgrammeSheetScreen: Sendable {
     /// cannot be closed (`holdsTheSheet`).
     public var requestLine: String
     public var held: Bool
-    /// 録画予約 for `recorder` or `tv`, or nothing.
-    public var offer: String
+    /// The device 録画予約 is offered for, `nil` where it is offered for neither.
+    public var offer: ReserveOn?
     /// 予約先: a choice with both devices free, or one fixed line (`destinationAlone`), or nothing.
     public var destinations: [Labelled]
     public var destinationAlone: String
@@ -544,7 +549,7 @@ public final class ProgrammeSheetWindow: Sendable {
             recorders: recorders, televisions: televisions,
             waitingForTheRecorder: waiting(.recorder), waitingForTheTelevision: waiting(.tv),
             requestLine: sheet.requestLine ?? "", held: sheet.holdsTheSheet,
-            offer: offer?.device.rawValue ?? "",
+            offer: offer.flatMap { ReserveOn($0.device) },
             destinations: (offer?.destinations ?? []).map { Labelled(code: $0.rawValue, label: $0.label) },
             destinationAlone: offer?.destinationAlone ?? "",
             device: sheet.device?.rawValue ?? "",
@@ -563,6 +568,19 @@ public final class ProgrammeSheetWindow: Sendable {
             problem: model.problem(for: .recorder)?.asABody ?? "",
             asked: Asked(asked),
             done: sheet.done)
+    }
+}
+
+extension ReserveOn {
+    /// A device is named by a `DeviceSlot`, a struct rather than an enum, so that a slot written by a version that
+    /// knows more devices is read as what it is: no switch over it leaves none out. A slot with no case here is offered
+    /// nothing; the sheet offers 録画予約 on these two alone (`ProgramSheetState.newReservation`).
+    init?(_ device: DeviceSlot) {
+        switch device {
+        case .recorder: self = .recorder
+        case .tv: self = .tv
+        default: return nil
+        }
     }
 }
 

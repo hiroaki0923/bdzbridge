@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import jp.hiroaki.bdbridge.shown.Copy
 import jp.hiroaki.bdbridge.shown.GroupRow
 import jp.hiroaki.bdbridge.shown.RecordingRow
+import jp.hiroaki.bdbridge.shown.RecordingSwipe
 import kotlinx.coroutines.launch
 
 // What the recordings' screen has beyond its list, as the iOS app has it: the bulk job's bar, a programme's page with
@@ -256,9 +257,10 @@ fun RecordingSwipes(row: RecordingRow, delete: () -> Unit, unprotect: () -> Unit
     val colors = MaterialTheme.colorScheme
     val marks = LocalMarks.current
     val action = when (row.swipe) {
-        "delete" -> SwipeAction(row.swipeLabel, colors.errorContainer, colors.onErrorContainer, !row.held, delete)
-        "unprotect" -> SwipeAction(row.swipeLabel, marks.reserved, marks.onReserved, !row.held, unprotect)
-        else -> null
+        RecordingSwipe.Delete ->
+            SwipeAction(row.swipeLabel, colors.errorContainer, colors.onErrorContainer, !row.held, delete)
+        RecordingSwipe.Unprotect -> SwipeAction(row.swipeLabel, marks.reserved, marks.onReserved, !row.held, unprotect)
+        null -> null
     }
     SwipeActions(toTheRight = null, toTheLeft = action, content = content)
 }

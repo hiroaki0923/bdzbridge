@@ -27,22 +27,40 @@ public final class RemoteOfferWindow: Sendable {
     public func observe(_ listener: some ScreenListener) { shown.watch(listener) }
 }
 
+/// The mark a button of the remote shows in place of its words (`RemoteGlyph`).
+public enum KeyGlyph: String, Sendable {
+    case power, up, down, left, right, previous, rewind, play, fastForward, next, replay, pause, stop, skip, mute
+}
+
+/// The colour of one of the four colour buttons (`RemoteTint`).
+public enum KeyTint: String, Sendable {
+    case blue, red, green, yellow
+}
+
 /// One button of the remote (`RemoteFace`): its words, drawn only where it has no glyph, and what a screen reader says
-/// of it. `glyph` is the mark it shows in place of its words and `tint` the colour of a colour button, each by the
-/// model's name for it (`RemoteGlyph`, `RemoteTint`), or empty where it has none.
+/// of it. `glyph` is the mark it shows in place of its words and `tint` the colour of a colour button, each `nil`
+/// where it has none.
 public struct RemoteKey: Sendable {
     public var id: String
     public var label: String
-    public var glyph: String
-    public var tint: String
+    public var glyph: KeyGlyph?
+    public var tint: KeyTint?
     public var spoken: String
 }
 
-/// A group of the page's buttons, as the screen lays it out (`RemoteBlock`): `kind` is `row`, buttons of equal width
-/// side by side; `pad`, the arrows round the button that confirms, its five buttons up, left, confirm, right and down
-/// in that order; or `grid`, the numbers, `columns` to a line.
+/// How a group of the page's buttons is laid out (`RemoteBlock`).
+public enum RemoteKeysKind: String, Sendable {
+    /// Buttons of equal width side by side.
+    case row
+    /// The arrows round the button that confirms, its five buttons up, left, confirm, right and down in that order.
+    case pad
+    /// The numbers, `columns` to a line.
+    case grid
+}
+
+/// A group of the page's buttons, as the screen lays it out (`RemoteBlock`).
 public struct RemoteKeys: Sendable {
-    public var kind: String
+    public var kind: RemoteKeysKind
     public var columns: Int64
     public var keys: [RemoteKey]
 }
@@ -161,8 +179,8 @@ public final class RemoteWindow: Sendable {
 
 extension RemoteKey {
     init(_ face: RemoteFace) {
-        self.init(id: face.id, label: face.label, glyph: face.glyph?.rawValue ?? "", tint: face.tint?.rawValue ?? "",
-                  spoken: face.spoken)
+        self.init(id: face.id, label: face.label, glyph: face.glyph.map(KeyGlyph.init),
+                  tint: face.tint.map(KeyTint.init), spoken: face.spoken)
     }
 }
 
@@ -170,11 +188,44 @@ extension RemoteKeys {
     init(_ block: RemoteBlock) {
         switch block {
         case .row(let faces):
-            self.init(kind: "row", columns: Int64(faces.count), keys: faces.map(RemoteKey.init))
+            self.init(kind: .row, columns: Int64(faces.count), keys: faces.map(RemoteKey.init))
         case .pad:
-            self.init(kind: "pad", columns: 3, keys: faces(of: block).map(RemoteKey.init))
+            self.init(kind: .pad, columns: 3, keys: faces(of: block).map(RemoteKey.init))
         case .grid(let columns, let faces):
-            self.init(kind: "grid", columns: Int64(columns), keys: faces.map(RemoteKey.init))
+            self.init(kind: .grid, columns: Int64(columns), keys: faces.map(RemoteKey.init))
+        }
+    }
+}
+
+extension KeyGlyph {
+    init(_ glyph: RemoteGlyph) {
+        self = switch glyph {
+        case .power: .power
+        case .up: .up
+        case .down: .down
+        case .left: .left
+        case .right: .right
+        case .previous: .previous
+        case .rewind: .rewind
+        case .play: .play
+        case .fastForward: .fastForward
+        case .next: .next
+        case .replay: .replay
+        case .pause: .pause
+        case .stop: .stop
+        case .skip: .skip
+        case .mute: .mute
+        }
+    }
+}
+
+extension KeyTint {
+    init(_ tint: RemoteTint) {
+        self = switch tint {
+        case .blue: .blue
+        case .red: .red
+        case .green: .green
+        case .yellow: .yellow
         }
     }
 }
