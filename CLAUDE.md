@@ -82,7 +82,7 @@ uv run python -m bdzbridge.tools.portkit # regenerate docs/port/ (conformance ve
 
 Every call to the server's API needs `Authorization: Bearer <BDZBRIDGE_API_TOKEN>`.
 
-Web (inside `web/`): `npm install`, `npm run build` (writes `web/dist`; restart the server to pick it up), `npm run dev`, `npm test` (the rules in `src/api.js`, with Node's own test runner).
+Web (inside `web/`): `npm install`, `npm run build` (writes `web/dist`; restart the server to pick it up), `npm run dev`, `npm test` (the rules in `src/api.js`, with Node's own test runner). `package.json` overrides the glob that workbox-build asks for (`overrides`): the range workbox-build names has no version with the fixes of the security advisories against glob and the minimatch under it. The build came out the same byte for byte with it; take the override away once workbox-build asks for a fixed glob itself.
 
 iOS: inside `app/RecorderKit`, `swift build` and `swift test` (reads the vectors in `docs/port`; the pre-commit hook runs it when `app/` or `docs/port/` is staged); the model's tests are `swift test` inside `app/RecBridgeModel`, which the hook runs too. Live checks, inside `app/RecorderKit`: `RECORDER_HOST=<ip> swift test --filter LiveRecorderTests` reads a real recorder (it writes only with `RECORDER_WRITE=1` as well, and wakes the recorder first with `RECORDER_MAC`); `TV_HOST=<ip> swift test --filter LiveTVTests/<one test>` asks a real television (its header says how the registration is run); `TV_HOST=<ip> swift test --filter LiveTVHelperTests/testWhoAnswers` checks the app's side against the helper on a real television, and `testReadingTheGuide` reads its guide with `TV_HELPER_TOKEN` set as well. For the app, `brew install xcodegen` once, then inside `app/`:
 

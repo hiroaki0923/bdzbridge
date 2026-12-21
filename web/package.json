@@ -15,5 +15,10 @@
     "svelte": "^5.0.0",
     "vite": "^6.0.0",
     "vite-plugin-pwa": "^0.21.0"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^14.0.6"
+    }
   }
 }
