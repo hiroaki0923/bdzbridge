@@ -9,12 +9,15 @@
 /* Begin PBXBuildFile section */
 		02BE7EF967EC7BD51DE37ACC /* DisclaimerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D01E57E04F32F67E91D01B85 /* DisclaimerView.swift */; };
 		05CC0E3C5025BD5A2E4ABD5D /* TitleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69E6BE470039076D6A3C271 /* TitleSheet.swift */; };
+		0D2BFE012B2A7F636A36989F /* Asks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39A62E936B8996C28E4B4596 /* Asks.swift */; };
 		17B18749804B94671F9DBC20 /* GuideScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A483A42044BA0ED0BA176891 /* GuideScreen.swift */; };
 		1920E1768D76AFC60EBBCFF2 /* RemoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F476C2E38084DBC8839AC7F2 /* RemoteView.swift */; };
+		1B2AD85B73FCFB263B3E0631 /* Looks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 574B1C86C147D6AD09613635 /* Looks.swift */; };
 		1FE5752D2A29AA3DDF7B95BF /* GuideGridColumnsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFEDC7D113B8848892DE42BF /* GuideGridColumnsTests.swift */; };
 		2546B2236EE639ADF36357EA /* TVCredentialStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDC3378573C0E6786524BF24 /* TVCredentialStoreTests.swift */; };
 		25AE7746562A9F4C4EEFAE17 /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 140BAB2703B93797DA4E1F5A /* SettingsScreen.swift */; };
 		2904A37BEBE714A804395726 /* Notify.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B8C2E3D4DA26B4C5EF296B4 /* Notify.swift */; };
+		2BF47EDFDF248BC4B8C9992C /* NoRecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D57168E4692A241EA4479FB /* NoRecorderView.swift */; };
 		2CCC4B77D03480BDFB0A3094 /* KeychainTVHelperToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E2B3A524A5DCB6F5D6D7972 /* KeychainTVHelperToken.swift */; };
 		40E9CBF4DBF0824A80D86493 /* DemoTiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4579509AD72C3024BCD9BAAF /* DemoTiles.swift */; };
 		467EA934EB54A71683BFA00F /* KeychainTVCredentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4733264672C0A733226AA131 /* KeychainTVCredentials.swift */; };
@@ -22,6 +25,7 @@
 		494934848327D87696DFD86F /* RecorderKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0B5AB2BB705A18FEF4855A1E /* RecorderKit */; };
 		4E614A1444FEAA3509D42906 /* RecordingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6AFD9E18DB27397EB168352 /* RecordingsScreen.swift */; };
 		519E62AAF83E2A348C704518 /* Tabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0963E5D6C5981F023F1F74E /* Tabs.swift */; };
+		5B07EED9342C64F15A7EDF2E /* ActivityStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 377F93B5439A5572E478EB5A /* ActivityStrip.swift */; };
 		7794FA73C101700EBFF77ABE /* StorageFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A63DFEA68297F0402382A9D /* StorageFolder.swift */; };
 		792EE2D96B041FC466A0A178 /* ReservationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 707BB81A9C87370E84230350 /* ReservationSheet.swift */; };
 		7ECF6FE8456B7117AA41221B /* BackgroundWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 386A018603072D6E7B4D2AB0 /* BackgroundWork.swift */; };
@@ -40,6 +44,7 @@
 		CA7AAF4853F8DABDA9D0DF01 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B57FEE346AAB3BF701F1D01C /* PrivacyInfo.xcprivacy */; };
 		D18CD0A0A58A0B3AC259C754 /* RecBridgeModel in Frameworks */ = {isa = PBXBuildFile; productRef = 8F05A8468E70B57A1E75EDCA /* RecBridgeModel */; };
 		D215463557C8F257EF86EA36 /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48FFEE48446D96BAAA07AEEB /* ScreenshotTests.swift */; };
+		DCD4BD6D15CA84FE70E94805 /* SheetParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15DEE3D1F8394DAB8258677B /* SheetParts.swift */; };
 		E3C2C6C7A702D3C8560EA1D5 /* ChannelsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 126A76C55A44B1C1314D806C /* ChannelsScreen.swift */; };
 		E4F6851508CF48AA555A3A6F /* GuideGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6328D6F84094C9B14A5C500 /* GuideGridView.swift */; };
 		EE0A45F94B0B6419C3D312A6 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C50D9578B5D62CFBB300399 /* WelcomeView.swift */; };
@@ -69,16 +74,20 @@
 		1011B4AEC5B9E782E3A521EE /* SearchScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchScreen.swift; sourceTree = "<group>"; };
 		126A76C55A44B1C1314D806C /* ChannelsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelsScreen.swift; sourceTree = "<group>"; };
 		140BAB2703B93797DA4E1F5A /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreen.swift; sourceTree = "<group>"; };
+		15DEE3D1F8394DAB8258677B /* SheetParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetParts.swift; sourceTree = "<group>"; };
 		18D1A2BAF39645C71E580656 /* RecorderRulesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderRulesScreen.swift; sourceTree = "<group>"; };
 		259E325C2D165A03538F3DC2 /* ReservationsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationsScreen.swift; sourceTree = "<group>"; };
 		320A5AF47092867E2DBFE5F0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		377F93B5439A5572E478EB5A /* ActivityStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityStrip.swift; sourceTree = "<group>"; };
 		386A018603072D6E7B4D2AB0 /* BackgroundWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundWork.swift; sourceTree = "<group>"; };
+		39A62E936B8996C28E4B4596 /* Asks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Asks.swift; sourceTree = "<group>"; };
 		3E2B3A524A5DCB6F5D6D7972 /* KeychainTVHelperToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainTVHelperToken.swift; sourceTree = "<group>"; };
 		4579509AD72C3024BCD9BAAF /* DemoTiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoTiles.swift; sourceTree = "<group>"; };
 		46DA8FBD5CD0194B22078786 /* TheAppsOwnTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TheAppsOwnTests.swift; sourceTree = "<group>"; };
 		4733264672C0A733226AA131 /* KeychainTVCredentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainTVCredentials.swift; sourceTree = "<group>"; };
 		485C78395FD5CF0CA1D70D4B /* RecBridgeModel */ = {isa = PBXFileReference; lastKnownFileType = folder; name = RecBridgeModel; path = RecBridgeModel; sourceTree = SOURCE_ROOT; };
 		48FFEE48446D96BAAA07AEEB /* ScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTests.swift; sourceTree = "<group>"; };
+		574B1C86C147D6AD09613635 /* Looks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Looks.swift; sourceTree = "<group>"; };
 		58160E6F634978F81AD1D797 /* DuplicatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicatesView.swift; sourceTree = "<group>"; };
 		5B8C2E3D4DA26B4C5EF296B4 /* Notify.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notify.swift; sourceTree = "<group>"; };
 		5CB82313F6AAD21CACDFBBE6 /* BDBridgeUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BDBridgeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -86,6 +95,7 @@
 		6877F0161AC1935495FDD550 /* SurroundingsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurroundingsApp.swift; sourceTree = "<group>"; };
 		6C50D9578B5D62CFBB300399 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		707BB81A9C87370E84230350 /* ReservationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationSheet.swift; sourceTree = "<group>"; };
+		7D57168E4692A241EA4479FB /* NoRecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoRecorderView.swift; sourceTree = "<group>"; };
 		9A63DFEA68297F0402382A9D /* StorageFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageFolder.swift; sourceTree = "<group>"; };
 		A483A42044BA0ED0BA176891 /* GuideScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideScreen.swift; sourceTree = "<group>"; };
 		B57FEE346AAB3BF701F1D01C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -138,6 +148,8 @@
 		5B1562A3E57964F0865923D8 /* BDBridge */ = {
 			isa = PBXGroup;
 			children = (
+				377F93B5439A5572E478EB5A /* ActivityStrip.swift */,
+				39A62E936B8996C28E4B4596 /* Asks.swift */,
 				320A5AF47092867E2DBFE5F0 /* Assets.xcassets */,
 				386A018603072D6E7B4D2AB0 /* BackgroundWork.swift */,
 				5E4384383B5509BF7DA6D360 /* BDBridgeApp.swift */,
@@ -151,6 +163,8 @@
 				D86F6D78C94327F25C742A7A /* JobBarView.swift */,
 				4733264672C0A733226AA131 /* KeychainTVCredentials.swift */,
 				3E2B3A524A5DCB6F5D6D7972 /* KeychainTVHelperToken.swift */,
+				574B1C86C147D6AD09613635 /* Looks.swift */,
+				7D57168E4692A241EA4479FB /* NoRecorderView.swift */,
 				5B8C2E3D4DA26B4C5EF296B4 /* Notify.swift */,
 				D17DD90845EB4AEE09C5AC42 /* OpenRow.swift */,
 				B57FEE346AAB3BF701F1D01C /* PrivacyInfo.xcprivacy */,
@@ -164,6 +178,7 @@
 				1011B4AEC5B9E782E3A521EE /* SearchScreen.swift */,
 				BD763834B679DA7C20BD17A4 /* SendWaitingIntent.swift */,
 				140BAB2703B93797DA4E1F5A /* SettingsScreen.swift */,
+				15DEE3D1F8394DAB8258677B /* SheetParts.swift */,
 				9A63DFEA68297F0402382A9D /* StorageFolder.swift */,
 				6877F0161AC1935495FDD550 /* SurroundingsApp.swift */,
 				E69E6BE470039076D6A3C271 /* TitleSheet.swift */,
@@ -351,6 +366,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5B07EED9342C64F15A7EDF2E /* ActivityStrip.swift in Sources */,
+				0D2BFE012B2A7F636A36989F /* Asks.swift in Sources */,
 				8578F28AE633B4D22AAB1600 /* BDBridgeApp.swift in Sources */,
 				7ECF6FE8456B7117AA41221B /* BackgroundWork.swift in Sources */,
 				E3C2C6C7A702D3C8560EA1D5 /* ChannelsScreen.swift in Sources */,
@@ -362,6 +379,8 @@
 				CA5A0155CBF1C4D187148CE1 /* JobBarView.swift in Sources */,
 				467EA934EB54A71683BFA00F /* KeychainTVCredentials.swift in Sources */,
 				2CCC4B77D03480BDFB0A3094 /* KeychainTVHelperToken.swift in Sources */,
+				1B2AD85B73FCFB263B3E0631 /* Looks.swift in Sources */,
+				2BF47EDFDF248BC4B8C9992C /* NoRecorderView.swift in Sources */,
 				2904A37BEBE714A804395726 /* Notify.swift in Sources */,
 				86BE73432C4FCF25DB9691E7 /* OpenRow.swift in Sources */,
 				F093A045622CAE09A8460F71 /* ProgramSheet.swift in Sources */,
@@ -374,6 +393,7 @@
 				9D285EC3CAB8B0E9FA779BA2 /* SearchScreen.swift in Sources */,
 				A2D675299DA83AA65ED2C0F5 /* SendWaitingIntent.swift in Sources */,
 				25AE7746562A9F4C4EEFAE17 /* SettingsScreen.swift in Sources */,
+				DCD4BD6D15CA84FE70E94805 /* SheetParts.swift in Sources */,
 				7794FA73C101700EBFF77ABE /* StorageFolder.swift in Sources */,
 				C360D78658328D811D1A7A6A /* SurroundingsApp.swift in Sources */,
 				48CC5BE81C5376EC2CD46B43 /* TVSettings.swift in Sources */,
