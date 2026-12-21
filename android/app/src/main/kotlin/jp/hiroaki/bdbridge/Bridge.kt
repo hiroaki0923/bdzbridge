@@ -31,28 +31,35 @@ import jp.hiroaki.bdbridge.bridge.SettingsWindow
 import jp.hiroaki.bdbridge.bridge.StripWindow
 import jp.hiroaki.bdbridge.bridge.TVRegisterWindow
 import jp.hiroaki.bdbridge.bridge.TitleSheetWindow
-import jp.hiroaki.bdbridge.shown.Asked
+import jp.hiroaki.bdbridge.shown.CapabilitiesText
+import jp.hiroaki.bdbridge.shown.ChannelsScreen
 import jp.hiroaki.bdbridge.shown.ConditionForm
 import jp.hiroaki.bdbridge.shown.ConditionsScreen
 import jp.hiroaki.bdbridge.shown.ConditionsWordsText
+import jp.hiroaki.bdbridge.shown.DevicesScreen
+import jp.hiroaki.bdbridge.shown.DisclaimerText
 import jp.hiroaki.bdbridge.shown.DuplicatesScreen
 import jp.hiroaki.bdbridge.shown.GroupScreen
 import jp.hiroaki.bdbridge.shown.GuideScreen
 import jp.hiroaki.bdbridge.shown.GuideWordsText
+import jp.hiroaki.bdbridge.shown.HelperRegisterScreen
 import jp.hiroaki.bdbridge.shown.JobBar
-import jp.hiroaki.bdbridge.shown.Labelled
 import jp.hiroaki.bdbridge.shown.ListWordsText
-import jp.hiroaki.bdbridge.shown.NoRecorder
 import jp.hiroaki.bdbridge.shown.ProgrammeSheetScreen
-import jp.hiroaki.bdbridge.shown.RecordingRow
 import jp.hiroaki.bdbridge.shown.RecordingsScreen
 import jp.hiroaki.bdbridge.shown.RecordingsWordsText
-import jp.hiroaki.bdbridge.shown.ReservationRow
+import jp.hiroaki.bdbridge.shown.RemoteOffer
+import jp.hiroaki.bdbridge.shown.RemoteScreen
 import jp.hiroaki.bdbridge.shown.ReservationSheetScreen
 import jp.hiroaki.bdbridge.shown.ReservationsScreen
 import jp.hiroaki.bdbridge.shown.SearchScreen
+import jp.hiroaki.bdbridge.shown.SettingsScreen
+import jp.hiroaki.bdbridge.shown.SettingsWordsText
 import jp.hiroaki.bdbridge.shown.SheetWordsText
-import jp.hiroaki.bdbridge.shown.StationLogo
+import jp.hiroaki.bdbridge.shown.StripLine
+import jp.hiroaki.bdbridge.shown.TVRegisterScreen
+import jp.hiroaki.bdbridge.shown.TabWordsText
+import jp.hiroaki.bdbridge.shown.TelevisionWordsText
 import jp.hiroaki.bdbridge.shown.TitleSheetScreen
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,24 +100,24 @@ object RecBridge {
         val remoteOffer: RemoteOfferWindow,
     )
 
-    private val _devices = MutableStateFlow<Devices?>(null)
+    private val _devices = MutableStateFlow<DevicesScreen?>(null)
     private val _guide = MutableStateFlow<GuideScreen?>(null)
     private val _reservations = MutableStateFlow<ReservationsScreen?>(null)
     private val _recordings = MutableStateFlow<RecordingsScreen?>(null)
-    private val _strip = MutableStateFlow<Strip?>(null)
-    private val _sheetStrip = MutableStateFlow<Strip?>(null)
-    private val _settings = MutableStateFlow<Settings?>(null)
+    private val _strip = MutableStateFlow<StripLine?>(null)
+    private val _sheetStrip = MutableStateFlow<StripLine?>(null)
+    private val _settings = MutableStateFlow<SettingsScreen?>(null)
     private val _search = MutableStateFlow<SearchScreen?>(null)
     private val _job = MutableStateFlow<JobBar?>(null)
     private val _duplicates = MutableStateFlow<DuplicatesScreen?>(null)
     private val _remoteOffer = MutableStateFlow<RemoteOffer?>(null)
-    val devices: StateFlow<Devices?> = _devices
+    val devices: StateFlow<DevicesScreen?> = _devices
     val guide: StateFlow<GuideScreen?> = _guide
     val reservations: StateFlow<ReservationsScreen?> = _reservations
     val recordings: StateFlow<RecordingsScreen?> = _recordings
-    val strip: StateFlow<Strip?> = _strip
-    val sheetStrip: StateFlow<Strip?> = _sheetStrip
-    val settings: StateFlow<Settings?> = _settings
+    val strip: StateFlow<StripLine?> = _strip
+    val sheetStrip: StateFlow<StripLine?> = _sheetStrip
+    val settings: StateFlow<SettingsScreen?> = _settings
     val search: StateFlow<SearchScreen?> = _search
     val job: StateFlow<JobBar?> = _job
     val duplicates: StateFlow<DuplicatesScreen?> = _duplicates
@@ -139,7 +146,7 @@ object RecBridge {
      * The settings' words that never change, as the model words them, kept the same way: the tutorial and the guide
      * say some of them too, and the found recorders' card is drawn on both the tutorial and the settings.
      */
-    lateinit var settingsWords: SettingsWords
+    lateinit var settingsWords: SettingsWordsText
         private set
 
     /**
@@ -147,7 +154,7 @@ object RecBridge {
      * the settings, its page there, the tutorial and the strip's 登録, and its capabilities page from its page, each
      * with them from its first frame.
      */
-    lateinit var televisionWords: TelevisionWords
+    lateinit var televisionWords: TelevisionWordsText
         private set
 
     /**
@@ -158,7 +165,7 @@ object RecBridge {
         private set
 
     /** The names of the tabs, as the model words them, kept the same way. */
-    lateinit var tabWords: TabWords
+    lateinit var tabWords: TabWordsText
         private set
 
     /**
@@ -204,10 +211,10 @@ object RecBridge {
         scope.launch {
             val app = call { RecBridgeApp.open(files, kept, release, build, arena) }
             sheetWords = SheetWordsText(app.sheetWords(arena), arena)
-            settingsWords = SettingsWords(app.settingsWords(arena))
-            televisionWords = TelevisionWords(app.televisionWords(arena))
+            settingsWords = SettingsWordsText(app.settingsWords(arena), arena)
+            televisionWords = TelevisionWordsText(app.televisionWords(arena), arena)
             guideWords = GuideWordsText(app.guideWords(arena), arena)
-            tabWords = TabWords(app.tabWords(arena))
+            tabWords = TabWordsText(app.tabWords(arena), arena)
             listWords = ListWordsText(app.listWords(arena), arena)
             recordingsWords = RecordingsWordsText(app.recordingsWords(arena), arena)
             conditionsWords = ConditionsWordsText(app.conditionsWords(arena), arena)
@@ -219,20 +226,24 @@ object RecBridge {
                                   call { app.settings(arena) },
                                   call { app.search(arena) }, app.job(arena), call { app.duplicates(arena) },
                                   app.remoteOffer(arena))
-            watch({ windows.devices.observe(it) }, { Devices(call { windows.devices.read(arena) }) }, _devices)
+            watch({ windows.devices.observe(it) },
+                  { DevicesScreen(call { windows.devices.read(arena) }, arena) }, _devices)
             watch({ windows.guide.observe(it) }, { GuideScreen(call { windows.guide.read(arena) }, arena) }, _guide)
             watch({ windows.reservations.observe(it) },
                   { ReservationsScreen(call { windows.reservations.read(arena) }, arena) }, _reservations)
             watch({ windows.recordings.observe(it) },
                   { RecordingsScreen(call { windows.recordings.read(arena) }, arena) }, _recordings)
-            watch({ windows.strip.observe(it) }, { Strip(call { windows.strip.read(arena) }) }, _strip)
-            watch({ windows.sheetStrip.observe(it) }, { Strip(call { windows.sheetStrip.read(arena) }) }, _sheetStrip)
-            watch({ windows.settings.observe(it) }, { Settings(call { windows.settings.read(arena) }) }, _settings)
+            watch({ windows.strip.observe(it) }, { StripLine(call { windows.strip.read(arena) }, arena) }, _strip)
+            watch({ windows.sheetStrip.observe(it) },
+                  { StripLine(call { windows.sheetStrip.read(arena) }, arena) }, _sheetStrip)
+            watch({ windows.settings.observe(it) },
+                  { SettingsScreen(call { windows.settings.read(arena) }, arena) }, _settings)
             watch({ windows.search.observe(it) }, { SearchScreen(call { windows.search.read(arena) }, arena) }, _search)
             watch({ windows.job.observe(it) }, { JobBar(call { windows.job.read(arena) }, arena) }, _job)
             watch({ windows.duplicates.observe(it) },
                   { DuplicatesScreen(call { windows.duplicates.read(arena) }, arena) }, _duplicates)
-            watch({ windows.remoteOffer.observe(it) }, { RemoteOffer(call { windows.remoteOffer.read(arena) }) }, _remoteOffer)
+            watch({ windows.remoteOffer.observe(it) },
+                  { RemoteOffer(call { windows.remoteOffer.read(arena) }, arena) }, _remoteOffer)
             // The box starts with what the model has in it; nothing but the reader changes it after that.
             launch { searchField.follow(search.filterNotNull().first().query, 0) }
             launch { devices.collect { shown -> shown?.let { devicesHostField.follow(it.typedHost, it.hostSet) } } }
@@ -334,7 +345,7 @@ object RecBridge {
      * One of the settings' fields as the reader sees it, kept here for as long as the model is, as the iOS screen keeps
      * its fields: a screen made again -- the field scrolled away and back, the settings left and come back to -- shows
      * what was typed, whether or not it has reached Swift yet. What is typed goes to Swift with the field's count it
-     * was typed over (`Settings.hostSet`), and Swift drops a keystroke typed over a value the model has replaced
+     * was typed over (`SettingsScreen.hostSet`), and Swift drops a keystroke typed over a value the model has replaced
      * since; the field takes the model's value when that count moves.
      */
     class Field(private val send: (String, Long) -> Unit) {
@@ -504,15 +515,11 @@ object RecBridge {
     suspend fun openRemote(): RemoteHandle = RemoteHandle(ask { it.app.remote(arena) })
 
     /** 対応状況を調べる: what the television added says it speaks, as rows to show and the whole as text to copy. */
-    suspend fun tvCapabilities(): Capabilities = ask { it.settings.tvCapabilities(arena) }.let {
-        val summary = it.getSummary(arena).map { line -> CapabilityLine(line.label, line.value, line.note) }
-        Capabilities(facts(it.getAbout(arena)), summary, it.text)
-    }
+    suspend fun tvCapabilities(): CapabilitiesText =
+        CapabilitiesText(ask { it.settings.tvCapabilities(arena) }, arena)
 
     /** ご利用上の注意, as the model words it. */
-    suspend fun disclaimer(): Disclaimer = windows().settings.disclaimer(arena).let { text ->
-        Disclaimer(text.title, text.opening, text.getSections(arena).map { Fact(it.label, it.value) }, text.link, text.url)
-    }
+    suspend fun disclaimer(): DisclaimerText = DisclaimerText(windows().settings.disclaimer(arena), arena)
 
     /** A sheet's window, read as the screens' are, until the sheet closes. */
     abstract class Sheet<T>(observe: (ScreenListener) -> Unit, read: suspend () -> T) {
@@ -633,7 +640,7 @@ object RecBridge {
     }
 
     class ChannelsHandle(private val window: ChannelsWindow) :
-        Sheet<Channels>({ window.observe(it) }, { Channels(call { window.read(arena) }) }) {
+        Sheet<ChannelsScreen>({ window.observe(it) }, { ChannelsScreen(call { window.read(arena) }, arena) }) {
         override suspend fun ended() = call<Void> { window.closed() }.let {}
         suspend fun choose(broadcasting: String) = call<Void> { window.choose(broadcasting) }.let {}
         suspend fun show(id: String, on: Boolean) = call<Void> { window.show(id, on) }.let {}
@@ -651,7 +658,7 @@ object RecBridge {
      * the model has emptied it -- a PIN turned down -- and Swift drops what was typed over the value before.
      */
     class TVRegisterHandle(private val window: TVRegisterWindow) :
-        Sheet<TVRegisterScreen>({ window.observe(it) }, { TVRegisterScreen(call { window.read(arena) }) }) {
+        Sheet<TVRegisterScreen>({ window.observe(it) }, { TVRegisterScreen(call { window.read(arena) }, arena) }) {
         private val inTurn = Channel<suspend () -> Unit>(Channel.UNLIMITED).also { operations ->
             scope.launch { for (operation in operations) operation() }
         }
@@ -672,7 +679,8 @@ object RecBridge {
 
     /** The helper's sheet, its keystrokes, its press and its closing in the order they were made. */
     class HelperRegisterHandle(private val window: HelperRegisterWindow) :
-        Sheet<HelperRegisterScreen>({ window.observe(it) }, { HelperRegisterScreen(call { window.read(arena) }) }) {
+        Sheet<HelperRegisterScreen>({ window.observe(it) },
+                                    { HelperRegisterScreen(call { window.read(arena) }, arena) }) {
         private val inTurn = Channel<suspend () -> Unit>(Channel.UNLIMITED).also { operations ->
             scope.launch { for (operation in operations) operation() }
         }
@@ -691,7 +699,7 @@ object RecBridge {
      * question's closing, either way round, reach the state as the reader answered.
      */
     class RemoteHandle(private val window: RemoteWindow) :
-        Sheet<Remote>({ window.observe(it) }, { Remote(call { window.read(arena) }) }) {
+        Sheet<RemoteScreen>({ window.observe(it) }, { RemoteScreen(call { window.read(arena) }, arena) }) {
         private val inTurn = Channel<suspend () -> Unit>(Channel.UNLIMITED).also { operations ->
             scope.launch { for (operation in operations) operation() }
         }
@@ -771,288 +779,4 @@ private object MainQueue {
         running = true
         mainThread.post(runner)
     }
-}
-
-data class Devices(
-    val welcomes: Boolean, val closeLabel: String, val searching: Boolean, val searchHeld: Boolean,
-    val searched: Long, val toSearch: Long, val searchingLine: String, val permissionNotice: String,
-    val outcome: String, val outcomeFailed: Boolean, val outcomeNote: String, val causes: List<String>,
-    val busy: String, val problem: String, val recorders: List<FoundRecorder>, val televisions: List<FoundTelevision>,
-    val televisionsFooter: String,
-    val choosing: Boolean, val canChoose: Boolean, val typing: Boolean, val typedHost: String, val hostSet: Long,
-    val addressNote: String, val addressWarning: Boolean, val connectHeld: Boolean, val demoHeld: Boolean,
-    val demo: Boolean, val done: Boolean, val tutorial: TutorialText,
-)
-
-/** The tutorial's words (the model's `Tutorial`), the device named as この端末. */
-data class TutorialText(
-    val heading: String, val step1Title: String, val step1Detail: String, val introduction: String,
-    val step2Title: String, val step2Detail: String, val step3Title: String, val step4Title: String,
-    val step4Detail: String, val addressFooter: String, val typeAddressLabel: String, val demoFooter: String,
-)
-
-data class FoundRecorder(val host: String, val name: String, val details: String, val inUse: Boolean)
-
-/** A television a search found: `registers` while no television is added, when a tap registers it. */
-data class FoundTelevision(val host: String, val name: String, val inUse: Boolean, val registers: Boolean)
-
-private fun televisions(list: Array<jp.hiroaki.bdbridge.bridge.FoundTelevision>) =
-    list.map { FoundTelevision(it.host, it.name, it.isInUse, it.isRegisters) }
-
-private fun Devices(it: jp.hiroaki.bdbridge.bridge.DevicesScreen) = Devices(
-    it.isWelcomes, it.closeLabel, it.isSearching, it.isSearchHeld, it.searched, it.toSearch, it.searchingLine,
-    it.permissionNotice,
-    it.outcome, it.isOutcomeFailed, it.outcomeNote, it.causes.toList(), it.busy, it.problem,
-    it.getRecorders(arena).map { found -> FoundRecorder(found.host, found.name, found.details, found.isInUse) },
-    televisions(it.getTelevisions(arena)), it.televisionsFooter, it.isChoosing, it.isCanChoose, it.isTyping,
-    it.typedHost, it.hostSet, it.addressNote, it.isAddressWarning, it.isConnectHeld, it.isDemoHeld, it.isDemo,
-    it.isDone,
-    it.getTutorial(arena).let { text ->
-        TutorialText(text.heading, text.step1Title, text.step1Detail, text.introduction, text.step2Title,
-                     text.step2Detail, text.step3Title, text.step4Title, text.step4Detail, text.addressFooter,
-                     text.typeAddressLabel, text.demoFooter)
-    },
-)
-
-/** The strip at the top of every screen (`StripWindow`): `kind` is empty when it has nothing to say. */
-data class Strip(val kind: String, val text: String, val inFull: Boolean, val action: String, val actionLabel: String,
-                 val actionEnabled: Boolean)
-
-private fun Strip(it: jp.hiroaki.bdbridge.bridge.StripLine) =
-    Strip(it.kind, it.text, it.isInFull, it.action, it.actionLabel, it.isActionEnabled)
-
-
-/** The remote's round button (`RemoteOfferWindow`): whether there is a device to open it for, and its name. */
-data class RemoteOffer(val offered: Boolean, val label: String)
-
-private fun RemoteOffer(it: jp.hiroaki.bdbridge.bridge.RemoteOffer) = RemoteOffer(it.isOffered, it.label)
-
-/**
- * One button of the remote: `glyph` is the model's name for the mark it shows in place of its words, `tint` the colour
- * of a colour button, each empty where it has none; `spoken` is what a screen reader says of it.
- */
-data class RemoteKey(val id: String, val label: String, val glyph: String, val tint: String, val spoken: String)
-
-/** A group of the page's buttons: a `row`, the `pad` (up, left, confirm, right, down) or a `grid` of `columns`. */
-data class RemoteBlock(val kind: String, val columns: Int, val keys: List<RemoteKey>)
-
-/**
- * The remote (`RemoteWindow`), as the model has it: the devices and the one it is turned to, the pages and the one on
- * screen with its buttons, the power's button where the device has one, the one line's three sources and the longest
- * it says of a device in standby, and the question before the recorder is switched on, while it is up, in the model's
- * words.
- */
-data class Remote(
-    val devices: List<Labelled>, val device: String, val pages: List<Labelled>, val page: String,
-    val blocks: List<RemoteBlock>, val power: RemoteKey?, val progress: String, val failure: String, val note: String,
-    val longestStandbyNote: String, val subdued: Boolean, val holdsKeys: Boolean, val asked: Asked?,
-)
-
-private fun RemoteKey(it: jp.hiroaki.bdbridge.bridge.RemoteKey) = RemoteKey(it.id, it.label, it.glyph, it.tint, it.spoken)
-
-private fun Remote(it: jp.hiroaki.bdbridge.bridge.RemoteScreen) = Remote(
-    labelled(it.getDevices(arena)), it.device, labelled(it.getPages(arena)), it.page,
-    it.getBlocks(arena).map { block ->
-        RemoteBlock(block.kind, block.columns.toInt(), block.getKeys(arena).map { key -> RemoteKey(key) })
-    },
-    it.getPower(arena).map { present -> RemoteKey(present) }.orElse(null), it.progress, it.failure, it.note,
-    it.longestStandbyNote, it.isSubdued, it.isHoldsKeys,
-    // The question before the recorder is switched on, in the model's value, as the sheets' are (`AskDialog`).
-    asked(it.getAsked(arena)),
-)
-
-private fun labelled(list: Array<jp.hiroaki.bdbridge.bridge.Labelled>) = list.map { Labelled(it, arena) }
-
-private fun asked(it: java.util.Optional<jp.hiroaki.bdbridge.bridge.Asked>) =
-    it.map { present -> Asked(present, arena) }.orElse(null)
-
-/** A label and what is said beside it. */
-data class Fact(val label: String, val value: String)
-
-/** The names of the five tabs, as the model words them (`TabWordsText`). Kept from the model's start (`RecBridge.tabWords`). */
-data class TabWords(val guide: String, val search: String, val reservations: String, val recordings: String,
-                    val settings: String)
-
-private fun TabWords(it: jp.hiroaki.bdbridge.bridge.TabWordsText) = TabWords(
-    it.guide, it.search, it.reservations, it.recordings, it.settings,
-)
-
-/**
- * The settings' words that never change, as the model words them (`SettingsWordsText`): the headings of the devices
- * and of the guide, the recorder's part's with its page's headings, the rest of the screen's with the devices found,
- * 番組表を更新, and ご利用上の注意. Kept from the model's start (`RecBridge.settingsWords`).
- */
-data class SettingsWords(
-    val title: String, val devicesHeading: String, val guideHeading: String, val recorderHeading: String,
-    val factsHeading: String, val linkHeading: String, val reservingHeading: String, val recorderFooter: String,
-    val standingLabel: String,
-    val hostLabel: String, val hostPlaceholder: String, val macLabel: String, val macPlaceholder: String,
-    val wirelessMacLabel: String, val connectLabel: String, val reconnectLabel: String, val defaultQualityLabel: String,
-    val defaultQualityFooter: String, val searchLabel: String, val foundRecordersHeading: String,
-    val causesHeading: String, val foundTelevisionsHeading: String, val inUseLabel: String,
-    val registerFoundLabel: String, val connectFoundLabel: String,
-    val channelsLabel: String, val guideSourceLabel: String,
-    val refreshGuideLabel: String, val enterDemoLabel: String,
-    val leaveDemoLabel: String, val appHeading: String, val disclaimerLabel: String, val versionLabel: String,
-)
-
-private fun SettingsWords(it: jp.hiroaki.bdbridge.bridge.SettingsWordsText) = SettingsWords(
-    it.title, it.devicesHeading, it.guideHeading, it.recorderHeading, it.factsHeading, it.linkHeading,
-    it.reservingHeading, it.recorderFooter, it.standingLabel, it.hostLabel, it.hostPlaceholder, it.macLabel,
-    it.macPlaceholder, it.wirelessMacLabel, it.connectLabel, it.reconnectLabel, it.defaultQualityLabel, it.defaultQualityFooter,
-    it.searchLabel, it.foundRecordersHeading, it.causesHeading, it.foundTelevisionsHeading, it.inUseLabel,
-    it.registerFoundLabel, it.connectFoundLabel,
-    it.channelsLabel, it.guideSourceLabel, it.refreshGuideLabel,
-    it.enterDemoLabel, it.leaveDemoLabel, it.appHeading, it.disclaimerLabel, it.versionLabel,
-)
-
-/**
- * What a device's row on the settings screen says (`Summary`): what comes before how its link stands, how its link
- * stands, and whether that is drawn as a problem, while something is said in red on the device's page.
- */
-data class Summary(val lead: String, val standing: String, val troubled: Boolean)
-
-private fun Summary(it: jp.hiroaki.bdbridge.bridge.Summary) = Summary(it.lead, it.standing, it.isTroubled)
-
-/**
- * The settings (`SettingsWindow`), the screen's and the recorder's page's: the fields' `hostSet` and `macSet` move when
- * the model sets them itself. What is said by what the model holds -- what each device's row says, how far a search
- * has got, the footers in the demo or out of it, the guide's footer where there is a source to choose -- comes with
- * each read, in the model's words.
- */
-data class Settings(
-    val recorderSummary: Summary,
-    val facts: List<Fact>, val standing: String, val typedHost: String, val hostSet: Long, val typedMac: String,
-    val macSet: Long, val wirelessMac: String, val addressNote: String, val addressWarning: Boolean, val offersConnect: Boolean,
-    val connectHeld: Boolean, val offersReconnect: Boolean, val reconnectHeld: Boolean, val qualities: List<Labelled>,
-    val quality: String, val television: TelevisionPart, val searchHeld: Boolean, val searched: Long,
-    val toSearch: Long, val searchingLine: String, val searchFooter: String, val outcome: String,
-    val outcomeFailed: Boolean, val outcomeNote: String,
-    val causes: List<String>, val recorders: List<FoundRecorder>, val televisions: List<FoundTelevision>,
-    val televisionsFooter: String,
-    val canChoose: Boolean, val guideSources: List<Labelled>, val guideSource: String, val guideSourceAlone: String,
-    val helperProblem: String, val guideSourceFooter: String, val guide: List<Fact>, val refreshHeld: Boolean,
-    /** The report of a refresh that failed, while it is up, as the sheets' are (`AskDialog`). */
-    val asked: Asked?,
-    val demo: Boolean, val demoFooter: String,
-    val version: String, val tutorialRow: String, val busy: String, val problem: String, val phoneProblem: String,
-)
-
-/**
- * The television's words that never change, as the model words them (`TelevisionWordsText`): its part of the settings,
- * its two sheets and the page that says what it speaks. Kept from the model's start (`RecBridge.televisionWords`).
- * `hostLabel` is the label of its address on its page as well as of the sheet's field.
- */
-data class TelevisionWords(
-    val heading: String, val standingLabel: String, val factsHeading: String, val linkHeading: String,
-    val capabilitiesLabel: String, val registerLabel: String, val reconnectLabel: String,
-    val helperLabel: String, val helperRegistrationLabel: String, val forgetHelperLabel: String,
-    val registerHelperLabel: String, val removeLabel: String,
-    val removalQuestion: String, val confirmRemovingLabel: String, val cancelRemovingLabel: String,
-    val addLabel: String, val hostLabel: String,
-    val hostPlaceholder: String, val hostNote: String, val pinPlaceholder: String, val helperSheetTitle: String,
-    val codePlaceholder: String, val codeNote: String, val instructionsNote: String, val instructionsLink: String,
-    val instructionsURL: String, val helperPressLabel: String, val capabilitiesTitle: String,
-    val capabilitiesCheckLabel: String, val capabilitiesFooter: String, val capabilitiesCopyLabel: String,
-)
-
-private fun TelevisionWords(it: jp.hiroaki.bdbridge.bridge.TelevisionWordsText) = TelevisionWords(
-    it.heading, it.standingLabel, it.factsHeading, it.linkHeading, it.capabilitiesLabel, it.registerLabel,
-    it.reconnectLabel, it.helperLabel, it.helperRegistrationLabel, it.forgetHelperLabel,
-    it.registerHelperLabel, it.removeLabel, it.removalQuestion, it.confirmRemovingLabel, it.cancelRemovingLabel,
-    it.addLabel, it.hostLabel,
-    it.hostPlaceholder, it.hostNote, it.pinPlaceholder, it.helperSheetTitle, it.codePlaceholder, it.codeNote,
-    it.instructionsNote, it.instructionsLink, it.instructionsURL, it.helperPressLabel, it.capabilitiesTitle,
-    it.capabilitiesCheckLabel, it.capabilitiesFooter, it.capabilitiesCopyLabel,
-)
-
-/**
- * The television's part of the settings (`TelevisionPart`): its row on the settings screen, and on its page, with one
- * added or the way to add one, what depends on what the model holds; its labels and buttons are
- * `RecBridge.televisionWords`.
- */
-data class TelevisionPart(
-    val summary: Summary, val added: Boolean, val standing: String, val facts: List<Fact>, val host: String,
-    val offersRegistering: Boolean, val offersReconnect: Boolean,
-    val reconnectHeld: Boolean, val offersTheHelper: Boolean, val helperShown: String, val helperRegistered: Boolean,
-    val removeHeld: Boolean, val asksToRemove: Boolean, val removalMessage: String, val footer: String,
-    val noTelevisionFooter: String,
-)
-
-private fun TelevisionPart(it: jp.hiroaki.bdbridge.bridge.TelevisionPart) = TelevisionPart(
-    Summary(it.getSummary(arena)), it.isAdded, it.standing, facts(it.getFacts(arena)), it.host,
-    it.isOffersRegistering, it.isOffersReconnect, it.isReconnectHeld,
-    it.isOffersTheHelper, it.helperShown, it.isHelperRegistered, it.isRemoveHeld, it.isAsksToRemove,
-    it.removalMessage, it.footer, it.noTelevisionFooter,
-)
-
-/**
- * The television's sheet (`TVRegisterWindow`): `pinSet` moves when the model has set the PIN field itself. The
- * fields' words are `RecBridge.televisionWords`.
- */
-data class TVRegisterScreen(
-    val title: String, val typedHost: String, val addressHeld: Boolean, val askingForPIN: Boolean, val pin: String,
-    val pinSet: Long, val pinNote: String, val turnedAway: String, val message: String, val pressLabel: String,
-    val pressHeld: Boolean, val working: Boolean, val done: Boolean,
-)
-
-private fun TVRegisterScreen(it: jp.hiroaki.bdbridge.bridge.TVRegisterScreen) = TVRegisterScreen(
-    it.title, it.typedHost, it.isAddressHeld, it.isAskingForPIN, it.pin, it.pinSet, it.pinNote, it.turnedAway,
-    it.message, it.pressLabel, it.isPressHeld, it.isWorking, it.isDone,
-)
-
-/** The helper's sheet (`HelperRegisterWindow`); its words are `RecBridge.televisionWords`. */
-data class HelperRegisterScreen(val pressHeld: Boolean, val working: Boolean, val message: String, val done: Boolean)
-
-private fun HelperRegisterScreen(it: jp.hiroaki.bdbridge.bridge.HelperRegisterScreen) = HelperRegisterScreen(
-    it.isPressHeld, it.isWorking, it.message, it.isDone,
-)
-
-private fun facts(list: Array<jp.hiroaki.bdbridge.bridge.Fact>) = list.map { Fact(it.label, it.value) }
-
-private fun Settings(it: jp.hiroaki.bdbridge.bridge.SettingsScreen) = Settings(
-    Summary(it.getRecorderSummary(arena)), facts(it.getFacts(arena)), it.standing, it.typedHost, it.hostSet,
-    it.typedMac, it.macSet, it.wirelessMac, it.addressNote,
-    it.isAddressWarning, it.isOffersConnect, it.isConnectHeld, it.isOffersReconnect, it.isReconnectHeld,
-    labelled(it.getQualities(arena)), it.quality, TelevisionPart(it.getTelevision(arena)), it.isSearchHeld,
-    it.searched, it.toSearch, it.searchingLine, it.searchFooter, it.outcome, it.isOutcomeFailed, it.outcomeNote,
-    it.causes.toList(),
-    it.getRecorders(arena).map { found -> FoundRecorder(found.host, found.name, found.details, found.isInUse) },
-    televisions(it.getTelevisions(arena)), it.televisionsFooter, it.isCanChoose, labelled(it.getGuideSources(arena)),
-    it.guideSource,
-    it.guideSourceAlone, it.helperProblem, it.guideSourceFooter, facts(it.getGuide(arena)), it.isRefreshHeld,
-    asked(it.getAsked(arena)),
-    it.isDemo, it.demoFooter, it.version, it.tutorialRow, it.busy, it.problem, it.phoneProblem,
-)
-
-data class Disclaimer(val title: String, val opening: String, val sections: List<Fact>, val link: String, val url: String)
-
-/**
- * What the television says it speaks (`CapabilitiesText`): what it is and what it can do, each a row, and the whole as
- * text, which the copy takes, the detail the rows leave out with it.
- */
-data class Capabilities(val about: List<Fact>, val summary: List<CapabilityLine>, val text: String)
-
-/** One thing the app does with the television: what it is, the verdict, and what that goes by, empty where none. */
-data class CapabilityLine(val label: String, val value: String, val note: String)
-
-/** Which stations the guide shows and in what order (`ChannelsWindow`). */
-data class Channels(
-    val types: List<Labelled>, val broadcasting: String, val stations: List<ArrangedStation>, val loaded: Boolean,
-    val emptyTitle: String, val emptyDetail: String, val customised: Boolean, val footer: String,
-    val resetLabel: String, val resetQuestion: String, val confirmResetLabel: String,
-    /** The report of a save that did not go through, while it is up, as the sheets' are (`AskDialog`). */
-    val asked: Asked?,
-)
-
-/** A station of the list, with the logo the recorder sent for it as an image file (empty when it never had one). */
-class ArrangedStation(val id: String, val name: String, val logo: ByteArray, val shown: Boolean)
-
-private fun Channels(it: jp.hiroaki.bdbridge.bridge.ChannelsScreen) = it.getEmpty(arena).let { empty ->
-    Channels(
-        labelled(it.getTypes(arena)), it.broadcasting,
-        it.getStations(arena).map { station -> ArrangedStation(station.id, station.name, station.logo, station.isShown) },
-        it.isLoaded, empty.title, empty.detail, it.isCustomised, it.footer, it.resetLabel, it.resetQuestion,
-        it.confirmResetLabel, asked(it.getAsked(arena)),
-    )
 }

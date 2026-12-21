@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.DevicesScreen
 import kotlinx.coroutines.launch
 
 /**
@@ -53,7 +54,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DevicesView(shown: Devices, close: () -> Unit) {
+fun DevicesView(shown: DevicesScreen, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val address by RecBridge.devicesHostField.text.collectAsState()
     var tvSheet by remember { mutableStateOf<TVSheetRequest?>(null) }

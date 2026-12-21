@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import jp.hiroaki.bdbridge.shown.GroupRow
+import jp.hiroaki.bdbridge.shown.TabWordsText
 import kotlinx.coroutines.launch
 
 /**
@@ -69,7 +70,9 @@ fun App() {
 }
 
 /** The screens the navigation goes between, as the iOS app's tabs, named as the model names them (`RecBridge.tabWords`). */
-enum class Destination(private val named: (TabWords) -> String, val icon: ImageVector, val selectedIcon: ImageVector) {
+enum class Destination(
+    private val named: (TabWordsText) -> String, val icon: ImageVector, val selectedIcon: ImageVector,
+) {
     Guide({ it.guide }, Icons.Outlined.GridView, Icons.Filled.GridView),
     Search({ it.search }, Icons.Outlined.Search, Icons.Filled.Search),
     Reservations({ it.reservations }, Icons.Outlined.Schedule, Icons.Filled.Schedule),

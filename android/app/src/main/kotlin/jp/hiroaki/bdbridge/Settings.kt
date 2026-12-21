@@ -62,6 +62,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.DisclaimerText
+import jp.hiroaki.bdbridge.shown.Fact
+import jp.hiroaki.bdbridge.shown.SettingsScreen
+import jp.hiroaki.bdbridge.shown.Summary
 import kotlinx.coroutines.launch
 
 // The settings, as the iOS settings screen and the device pages pushed from it have them, of what Android has yet
@@ -275,7 +279,7 @@ fun RecorderPage(close: () -> Unit) {
  * recorder found somewhere else (`RecBridge.Field`).
  */
 @Composable
-private fun RecorderFields(shown: Settings) {
+private fun RecorderFields(shown: SettingsScreen) {
     val host by RecBridge.hostField.text.collectAsState()
     val mac by RecBridge.macField.text.collectAsState()
     val words = RecBridge.settingsWords
@@ -295,7 +299,7 @@ private fun RecorderFields(shown: Settings) {
 
 /** 番組表の取得元, where both a recorder and a registered helper could give the guide, chosen from a menu under it. */
 @Composable
-private fun GuideSourceItem(shown: Settings) {
+private fun GuideSourceItem(shown: SettingsScreen) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     Box {
@@ -319,7 +323,7 @@ private fun GuideSourceItem(shown: Settings) {
 
 /** 既定の録画モード, chosen from a menu under it. */
 @Composable
-private fun QualityItem(shown: Settings) {
+private fun QualityItem(shown: SettingsScreen) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     Box {
@@ -343,7 +347,7 @@ private fun QualityItem(shown: Settings) {
 
 /** サンプルデータで試す, or サンプルデータを終了する while it is shown: not while a connect, a load or a job is under way. */
 @Composable
-private fun Demo(shown: Settings) {
+private fun Demo(shown: SettingsScreen) {
     val scope = rememberCoroutineScope()
     val words = RecBridge.settingsWords
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -386,7 +390,7 @@ internal fun ErrorLine(text: String) {
 @Composable
 fun DisclaimerPage(close: () -> Unit) {
     BackHandler(onBack = close)
-    val text by produceState<Disclaimer?>(null) { value = RecBridge.disclaimer() }
+    val text by produceState<DisclaimerText?>(null) { value = RecBridge.disclaimer() }
     val uri = LocalUriHandler.current
     Scaffold(topBar = {
         TopAppBar(title = { Text(text?.title ?: "") },
