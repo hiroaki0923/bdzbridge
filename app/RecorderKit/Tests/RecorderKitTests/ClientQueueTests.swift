@@ -441,6 +441,7 @@ final class ClientQueueTests: XCTestCase {
         expectEqual(await recorder.actions.filter { $0 == "X_UpdateRecordSchedule" }.count, 0,
                     "the change went once the recorder was let go of")
         XCTAssertEqual(changed.altered, .notDone(RecorderDriver.anotherAnswered))
+        XCTAssertNil(changed.list, "a list of the recorder let go of was handed back")
         XCTAssertNil(world.problem, "the change wrote on the line")
     }
 
@@ -481,6 +482,7 @@ final class ClientQueueTests: XCTestCase {
                     "the delete went once another recorder had described itself")
         expectEqual(await newcomer.actions.filter { $0 == "X_DeleteRecordSchedule" }.count, 0)
         XCTAssertEqual(cancelled.deleted, .notDone(RecorderDriver.anotherAnswered))
+        XCTAssertNil(cancelled.list, "a list of the recorder let go of was handed back")
     }
 
     /// A keyword condition's delete the recorder answers as holding no such condition (892) once it has been let
