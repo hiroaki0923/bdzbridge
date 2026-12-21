@@ -197,9 +197,10 @@ public extension Reserved {
 /// and what silence leaves behind (`lost`), which are the link's already: the line on the screen while it is
 /// out, and what is said and done about the way it failed. `run` is the four in the order a read of one request
 /// keeps. An operation a driver hands the app goes through the same four in the drivers' one skeleton
-/// (`OperationDriver.asked`), which hands it the driver's own client, the television's delete among them; one of
-/// several requests can be written on the parts themselves, as the television's change is, and the recorder's
-/// delete, change and reservation.
+/// (`OperationDriver.asked`), which hands it the driver's own client: the television's deletes and changes of its
+/// reservations, its writes to a recording, its keys and what is shown on it, and the recorder's operations on its
+/// recordings, its keyword conditions and its remote. What waits is sent in rounds of its own. One of several
+/// requests can be written on the parts themselves, as the recorder's delete, change and reservation are.
 extension DeviceLink {
     /// Runs `body` under a line of its own on the host's screen, taken away when it ends; with no text, under
     /// whatever line is up already. `body` is handed the line's token, to say how far it has got, or nil with
@@ -484,6 +485,15 @@ extension OperationDriver {
                 }
             }
         }
+    }
+
+    /// Throws why nothing more is to be sent for an operation that began at `began`, part way through: the device
+    /// let go of since (`whyLetGo(on:)`), or not to be sent to now (`whyNotSent(on:)`) -- a check meanwhile heard
+    /// something else than the device saying which it is. A step of an operation asks it before each later request,
+    /// as one that waits for the device it has switched on does.
+    func mayGoOn(_ link: DeviceLink, since began: Int) throws {
+        guard !link.letGo(since: began) else { throw TurnedAway(why: whyLetGo(on: link)) }
+        guard mayBeSent(on: link) else { throw TurnedAway(why: whyNotSent(on: link)) }
     }
 
     /// What a write asked through `asked` came to, for its result: done, or not, saying why. What was sent and

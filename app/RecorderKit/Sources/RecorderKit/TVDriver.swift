@@ -489,14 +489,6 @@ public final class TVDriver: LinkDriver {
         }
     }
 
-    /// What a request sent after the attach failed as, where the screens read it: told apart and said by the
-    /// link (`OperationFailure.init`, `DeviceLink.say`), and noted here. It is said as a read's is, in the
-    /// television's own words: silence met by what changes the television has a sentence of its own, which
-    /// the operation that sent it says itself (`cancel`, `update`).
-    func say(_ error: any Error, on link: DeviceLink) {
-        note(link.say(OperationFailure(error, sending: nil)))
-    }
-
     /// What the driver keeps of a failure the link has said. A refusal for want of a registration is put down
     /// at once: the app was taken off the television's list while the link stood, the next attach may be a
     /// long way off, and the screens are to ask for the registration now; the next attach that goes through

@@ -46,9 +46,11 @@ extension TVDriver {
     var listsAPowerKey: Bool { facts.remoteKeys.contains { $0.name == Self.powerKey } }
 
     /// The steps of showing something on the television, past the door of the step that asks for it, under `line`:
-    /// the television made sure of first, as before any operation (`DeviceLink.ensureUp`), which asks which
-    /// television answers before anything that carries the cookie goes; a check that said no, or heard something
-    /// else than the television saying which it is, has nothing sent, and the result says what it left on the line.
+    /// one operation through the link's parts (`asked`), what it reads first and what it sends asked in one turn
+    /// under one check (`Asking.aWriteAfterAsking`). The television is made sure of first, as before any operation
+    /// (`DeviceLink.check`), which asks which television answers before anything that carries the cookie goes; a
+    /// check that said no, or heard something else than the television saying which it is, has nothing sent, and
+    /// the result says what it left on the line.
     ///
     /// Then the power (`ScalarClient.powerStatus`), unless the television said it was active within
     /// `powerKnownFor`, as before a key. A television that says it is in standby is sent nothing more, and the
@@ -64,23 +66,24 @@ extension TVDriver {
     /// each `powerLookEvery`, `powerLooks` times at most, until it says it is on; then `settleAfterPowerOn`, and the
     /// request. One that has not said so by then is sent nothing more, and nor is the request sent again where it
     /// is answered 40005 after the wait: either is said (`notOnInTime`). Every request after a pause goes only to
-    /// the television the step began with, and only while it may be sent to.
+    /// the television the step began with, and only while it may be sent to (`mayGoOn`); a pause cut short ends the
+    /// step, with nothing more sent, as one not on in time.
     ///
     /// Silence before anything was sent is a read's, said and given up on as the link says one. Silence once the
     /// key or the request has gone may be one that arrived, and is said as a key's silence is
     /// (`instructionMayHaveArrived`), where to look being the television's screen; nothing is sent again. Any other
     /// refusal is said in the television's words, on the line and in the result, and one for the cookie puts down
-    /// that the registration is wanted (`say`); a disk that is away, 41020, has the list read again.
+    /// that the registration is wanted (`saidRefusal`); a disk that is away, 41020, has the list read again.
     func show(under line: String, switchingOn: Bool, on link: DeviceLink,
               find: @MainActor (ScalarClient) async throws -> Showing, taken: @MainActor () -> Void) async -> Played {
+        // Held to the end: what the result says is read off the line of the host the step began under.
         let owner = link.owner
         let began = link.generation
-        return await link.underALine(line) { _ -> Played in
-            guard await link.ensureUp(evenIfRecent: link.checksAgain), self.mayBeSent(on: link),
-                  let client = link.client as? ScalarClient else {
-                return (.notDone(owner?.problem ?? self.whyNotConnected), false)
-            }
-            var sending = false
+        let sending = Sending()
+        // Whether the television answered 41020, its disk away: the list is to be read again.
+        var diskAway = false
+        let came = await asked(line, .aWriteAfterAsking(sending: Self.instructionMayHaveArrived, from: sending),
+                               on: link, since: nil) { _, client -> Played in
             do {
                 var power = DevicePower.on
                 if switchingOn || !self.isKnownActive(link) {
@@ -96,13 +99,13 @@ extension TVDriver {
                 }
                 owner?.problem = nil
                 if power == .standby {
-                    sending = true
+                    sending.begin()
                     guard try await self.switchOn(client, link, since: began) else {
                         return (.notDone(Self.notOnInTime), false)
                     }
                     try self.mayGoOn(link, since: began)
                 }
-                sending = true
+                sending.begin()
                 do {
                     try await client.setPlayContent(uri: uri)
                 } catch let error as any DeviceError where error.failure == .needsPower {
@@ -113,24 +116,20 @@ extension TVDriver {
                 taken()
                 owner?.problem = nil
                 return (.pressed, false)
-            } catch let error as any DeviceError where error.failure == .silent {
-                guard sending else {
-                    self.say(error, on: link)
-                    return (.notDone(owner?.problem ?? self.whyNotConnected), false)
-                }
-                _ = link.say(.silentAfterSending(sentence: Self.instructionMayHaveArrived))
-                return (.notDone(Self.instructionMayHaveArrived), false)
-            } catch is DeviceLetGo {
-                // Not sent: the client was retired, as for a delete of a reservation.
-                return (.notDone(Self.notConnected), false)
-            } catch let stopped as NotGoingOn {
-                return (.notDone(stopped.why), false)
-            } catch {
-                self.say(error, on: link)
-                let said = (error as? any DeviceError)?.explanation ?? String(describing: error)
-                if case ScalarError.rpc(_, _, 41020, _) = error { return (.notDone(said), true) }
-                return (.notDone(said), false)
+            } catch let error as ScalarError {
+                if case .rpc(_, _, 41020, _) = error { diskAway = true }
+                throw error
             }
+        }
+        switch came {
+        case .went(let played):
+            return played
+        case .notSent(let why):
+            // Not sent after the check, turned away part way (`mayGoOn`, `pause`), or by a client retired with its
+            // link, as for a delete of a reservation.
+            return (.notDone(why), false)
+        case .failed(let failure):
+            return (.notDone(sentence(for: failure, onTheLineOf: owner)), diskAway)
         }
     }
 
@@ -157,26 +156,12 @@ extension TVDriver {
         return false
     }
 
-    /// Throws why nothing more is to be sent, part way through a step that began at `began`: the television let go
-    /// of since, or not to be sent to now -- a check meanwhile heard something else than the television saying
-    /// which it is.
-    private func mayGoOn(_ link: DeviceLink, since began: Int) throws {
-        guard !link.letGo(since: began) else { throw NotGoingOn(why: Self.notConnected) }
-        guard mayBeSent(on: link) else { throw NotGoingOn(why: link.owner?.problem ?? whyNotConnected) }
-    }
-
     /// The link's pause between two looks. One cut short ends the step, with nothing more sent.
     private func pause(_ time: Duration, _ link: DeviceLink) async throws {
         do {
             try await link.environment.pauseBetweenLooks(time)
         } catch {
-            throw NotGoingOn(why: Self.notOnInTime)
+            throw TurnedAway(why: Self.notOnInTime)
         }
     }
-}
-
-/// Thrown by a step of showing something that turns the rest of it away before a later request, with the sentence
-/// for its result: nothing more is sent, and the link says nothing of it.
-private struct NotGoingOn: Error {
-    let why: String
 }

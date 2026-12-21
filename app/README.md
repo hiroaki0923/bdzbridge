@@ -33,9 +33,12 @@
   (`LinkEnvironment`, in `AppModelSession` and `AppModelTV`). What an operation is made of, whichever device it
   is asked of, is the link's too (`DeviceLink.run`): the check before it, which says why a device is not to be
   asked, clearing the line of what went wrong when it goes through, and what each kind of failure says and
-  leaves behind. Each device's read of its reservations, which is its driver's, stands on it, and every other
-  operation is written on its parts. A device's line is written by the package alone -- the link and the driver
-  -- and taken down by its host as it lets the device go; a search for devices leaves both lines as they are.
+  leaves behind. Each device's read of its reservations, which is its driver's, stands on it, and so does the
+  television's read of its recordings. The operations the drivers hand the app go through one skeleton written
+  once for both (`OperationDriver.asked`, in `LinkOperation.swift`), in which what differs by device is each
+  driver's answer: the client it sends on, whether something may be sent and why not, what is said of a device
+  let go of on the way, and what a result says of a failure. What is left is written on the link's parts. A
+  device's line is written by the package alone -- the link and the driver -- and taken down by its host as it lets the device go; a search for devices leaves both lines as they are.
   What goes wrong with the phone's own cache is on a line of the phone's own (`AppModel.phoneProblem`), and why
   テレビを外す left the television in place is that button's answer (`AppModel.whyTheTelevisionStays`).
   The recorder's host (`RecorderHost`) is made once with the model and its link and kept for as long as the

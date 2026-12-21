@@ -544,13 +544,6 @@ extension RecorderDriver {
     /// standby (docs/xsrs-api.md).
     nonisolated static let powerOnStatus = "PowerOn"
 
-    /// Throws why nothing more is to be sent for an operation that began at `began`, part way through: the
-    /// recorder let go of since, or not to be written to now.
-    func mayGoOn(_ link: DeviceLink, since began: Int) throws {
-        guard !link.letGo(since: began) else { throw TurnedAway(why: whyLetGo(on: link)) }
-        guard link.mayBeSent else { throw TurnedAway(why: whyNotSent(on: link)) }
-    }
-
     /// Turns the recorder on, which also turns on the television attached to it, and takes the offer to do so
     /// away once the recorder has said it is on. As `play` otherwise.
     @discardableResult

@@ -23,12 +23,12 @@ extension TVDriver {
     /// and the key asked in one turn under one check (`Asking.aWriteAfterAsking`). The television is made sure of
     /// as before any operation (`DeviceLink.check`), which asks which television answers before anything that
     /// carries the cookie goes (`check`); a check that said no, or heard something else than the television saying
-    /// which it is, has nothing sent, and the result says what it left on the line. Then the power (`ScalarClient.powerStatus`), unless the television said it was active within
-    /// `powerKnownFor`, so that keys pressed in a row are not each preceded by a read: a television that says it
-    /// is in standby is sent nothing, and the result says so (`Pressed.inStandby`). A key taken is no word of
-    /// the power, since a television in standby takes keys too. The power key with nothing wanted of it (below)
-    /// goes whatever the power; and once the power key has gone, whatever it came to, the power is not known until
-    /// it is read again.
+    /// which it is, has nothing sent, and the result says what it left on the line. Then the power
+    /// (`ScalarClient.powerStatus`), unless the television said it was active within `powerKnownFor`, so that keys
+    /// pressed in a row are not each preceded by a read: a television that says it is in standby is sent nothing,
+    /// and the result says so (`Pressed.inStandby`). A key taken is no word of the power, since a television in
+    /// standby takes keys too. The power key with nothing wanted of it (below) goes whatever the power; and once
+    /// the power key has gone, whatever it came to, the power is not known until it is read again.
     ///
     /// `wanting` is what the reader wants of the power, pressing the power key: on where the screen showed the
     /// television in standby, standby where it showed it on, nil where it showed neither; for any other key it is
