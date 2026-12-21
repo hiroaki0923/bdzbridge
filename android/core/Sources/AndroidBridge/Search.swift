@@ -2,17 +2,39 @@ import Foundation
 import RecBridgeModel
 import RecorderKit
 
+/// What the search shows (`SearchState.Shows`).
+public enum SearchShows: String, Sendable {
+    /// What can be searched, and that the field is to be tapped for the scopes: never here, where the scopes are on
+    /// the screen at all times (`SearchState.searching`).
+    case invitation
+    /// What the chosen scope searches, and how.
+    case scopeExplained
+    /// The guide's answer on its way, with nothing from before to show meanwhile.
+    case waiting
+    case nothingFound
+    case results
+}
+
+/// What the search looks through (`SearchState.Scope`).
+public enum SearchScope: String, Sendable {
+    /// 番組表: the programmes still to come.
+    case guide
+    /// 予約: what is set to record.
+    case reservations
+    /// 録画: what is recorded.
+    case recordings
+}
+
 /// The search (`SearchScreen` on iOS): one box over the programmes still to come, what is set to record and what is
 /// recorded, as the model's `SearchState` works it.
 public struct SearchScreen: Sendable {
-    /// What is shown (`SearchState.Shows`): `scopeExplained`, `waiting`, `nothingFound` or `results`. The scopes are
-    /// on this screen at all times, so it never says to tap the field for them (`invitation`).
-    public var shows: String
+    /// The results, or what is shown in their place.
+    public var shows: SearchShows
     /// What is said in place of the results: what the chosen scope searches and how, or that nothing was found.
     public var said: Said
-    /// 番組表, 予約 and 録画, and the one searched.
+    /// 番組表, 予約 and 録画, each by its scope's raw value, and the one searched.
     public var scopes: [Labelled]
-    public var scope: String
+    public var scope: SearchScope
     /// What the field says while it is empty.
     public var prompt: String
     /// What is in the box, as the model has it: what the field starts with.
@@ -78,8 +100,13 @@ public final class SearchWindow: Sendable {
         await MainActor.run { search.query = text }
     }
 
+    /// The scope by its raw value (`SearchScope`).
     public func chooseScope(_ code: String) async {
-        await MainActor.run { if let scope = SearchState.Scope(rawValue: code) { search.scope = scope } }
+        await MainActor.run {
+            if let scope = SearchState.Scope.allCases.first(where: { SearchScope($0).rawValue == code }) {
+                search.scope = scope
+            }
+        }
     }
 
     /// The sheet of a programme found, while the results have it.
@@ -144,11 +171,33 @@ public final class SearchWindow: Sendable {
             ? search.recordings.map { RecordingsWindow.row($0, model, shelf: shelf) } : []
         logos += shelf.logos
         return SearchScreen(
-            shows: "\(shows)", said: said,
-            scopes: SearchState.Scope.allCases.map { Labelled(code: $0.rawValue, label: $0.label) },
-            scope: search.scope.rawValue, prompt: search.scope.prompt, query: search.query,
+            shows: SearchShows(shows), said: said,
+            scopes: SearchState.Scope.allCases.map { Labelled(code: SearchScope($0).rawValue, label: $0.label) },
+            scope: SearchScope(search.scope), prompt: search.scope.prompt, query: search.query,
             countLine: search.countLine ?? "", moreLine: search.moreLine ?? "", programmes: programmes, logos: logos,
             reservations: reservations, recordings: recordings)
+    }
+}
+
+extension SearchShows {
+    init(_ shows: SearchState.Shows) {
+        self = switch shows {
+        case .invitation: .invitation
+        case .scopeExplained: .scopeExplained
+        case .waiting: .waiting
+        case .nothingFound: .nothingFound
+        case .results: .results
+        }
+    }
+}
+
+extension SearchScope {
+    init(_ scope: SearchState.Scope) {
+        self = switch scope {
+        case .guide: .guide
+        case .reservations: .reservations
+        case .recordings: .recordings
+        }
     }
 }
 

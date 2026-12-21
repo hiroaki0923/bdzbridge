@@ -31,19 +31,38 @@ public struct GuideWordsText: Sendable {
         channelsTitle: ChannelsState.title)
 }
 
+/// What the guide's screen shows (`AppModel.guideShows`): the programmes, or what is said in their place.
+public enum GuideShows: String, Sendable {
+    /// The day's programmes, as the list or the grid.
+    case programmes
+    /// No recorder to talk to.
+    case noRecorder
+    /// The guide on its way.
+    case fetching
+    /// Nothing for the day, with why, and what that offers.
+    case empty
+}
+
+/// What an empty guide offers (`GuideEmpty.offer`).
+public enum GuideOffer: String, Sendable {
+    /// Every station hidden: the stations' settings.
+    case arrange
+    /// The list narrowed to a station with nothing that day: back to all of them.
+    case everyStation
+}
+
 /// The guide's screen as the iOS app shows it (`GuideScreen`): one broadcasting type and one broadcast day, from the
 /// cache, as the list -- every station or one -- or as the grid (`GuideGridView`), with what it says in place of the
 /// programmes when there are none.
 public struct GuideScreen: Sendable {
-    /// `programmes`, or what is shown in their place (`AppModel.guideShows`): `noRecorder`, `fetching` or `empty`.
-    public var shows: String
+    /// The programmes, or what is shown in their place.
+    public var shows: GuideShows
     /// What is said with no recorder to talk to.
     public var noRecorder: NoRecorder
     /// What is said while the guide is on its way, or when it is empty for the day.
     public var said: Said
-    /// What an empty guide offers (`GuideEmpty.offer`): `arrange` (every station hidden: the stations' settings),
-    /// `everyStation` (the list narrowed to a station with nothing that day: back to all of them), or nothing.
-    public var offers: String
+    /// What an empty guide offers, `nil` with nothing.
+    public var offers: GuideOffer?
     /// The station the list is narrowed to, or the broadcasting type (`AppModel.guideHeading`).
     public var heading: String
     public var broadcastings: [Choice]
@@ -267,14 +286,14 @@ public final class GuideWindow: Sendable {
         // Programmes none of whose stations has a column: said as the iOS grid says it, with no way out offered.
         let emptyGrid = day?.columns.isEmpty == true
         var said = Said("")
-        var offers = ""
+        var offers: GuideOffer?
         switch shows {
         case .fetching:
             said = Said(AppModel.fetchingTheGuide)
         case .empty:
             let empty = model.guideEmpty(narrowed: narrowed)
             said = Said(model.says(empty))
-            offers = empty.offer.map(offerCode) ?? ""
+            offers = empty.offer.flatMap(GuideOffer.init)
         case .programmes where emptyGrid:
             said = Said(model.says(model.guideEmpty(narrowed: false)))
         case .noRecorder, .programmes:
@@ -282,7 +301,7 @@ public final class GuideWindow: Sendable {
         }
         let type = model.broadcasting
         return GuideScreen(
-            shows: emptyGrid ? "empty" : "\(shows)", noRecorder: NoRecorder(model), said: said, offers: offers,
+            shows: emptyGrid ? .empty : GuideShows(shows), noRecorder: NoRecorder(model), said: said, offers: offers,
             heading: model.guideHeading(grid: grid),
             broadcastings: guide.broadcastings.map { Choice(code: $0.code, label: $0.label) },
             broadcasting: type,
@@ -355,5 +374,28 @@ public final class GuideWindow: Sendable {
                  mark: mark?.word ?? "", markIsRed: mark?.isRed ?? false, genre: program.genre?.label ?? "",
                  summary: program.summary, starts: seconds(program.start), ends: seconds(program.end),
                  dated: Format.dateTime.string(from: program.start))
+    }
+}
+
+extension GuideShows {
+    init(_ shows: AppModel.GuideShows) {
+        self = switch shows {
+        case .programmes: .programmes
+        case .noRecorder: .noRecorder
+        case .fetching: .fetching
+        case .empty: .empty
+        }
+    }
+}
+
+extension GuideOffer {
+    /// An empty guide's button, by the model's name for it; nil for one an empty guide never offers.
+    init?(_ offer: AppModel.Offer) {
+        switch offer {
+        case .arrangeStations: self = .arrange
+        case .everyStation: self = .everyStation
+        // The strip's (`StripAction`) and the tutorial's search: never an empty guide's (`GuideEmpty.offer`).
+        case .close, .leaveDemo, .reconnect, .search, .registerTV, .reconnectTV: return nil
+        }
     }
 }

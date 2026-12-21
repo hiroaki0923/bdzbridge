@@ -49,10 +49,10 @@ final class AndroidBridgeTests: XCTestCase {
     @MainActor
     func testASheetsStripLeavesOutTheDemosLine() async throws {
         let app = await demo()
-        let screens = await until(app.strip().read) { $0.kind == "demo" }
-        XCTAssertEqual(screens.action, "leaveDemo")
+        let screens = await until(app.strip().read) { $0.kind == .demo }
+        XCTAssertEqual(screens.action, .leaveDemo)
         let sheets = await app.sheetStrip().read()
-        XCTAssertNotEqual(sheets.kind, "demo")
+        XCTAssertNotEqual(sheets.kind, .demo)
     }
 
     /// The strip's line and its button are the model's (`AppModel.Strip.says`, `offer`, `AppModel.holds`): the demo's,
@@ -63,9 +63,9 @@ final class AndroidBridgeTests: XCTestCase {
     func testTheStripsLineAndItsButtonAreTheModels() async throws {
         let app = await demo()
         let strip = app.strip()
-        let shown = await until(strip.read) { $0.kind == "demo" && $0.actionEnabled }
+        let shown = await until(strip.read) { $0.kind == .demo && $0.actionEnabled }
         XCTAssertEqual(shown.text, "サンプルデータを表示しています")
-        XCTAssertEqual(shown.action, "leaveDemo")
+        XCTAssertEqual(shown.action, .leaveDemo)
         XCTAssertEqual(shown.actionLabel, AppModel.Offer.leaveDemo.label)
 
         await strip.press("reconnect")
@@ -76,8 +76,8 @@ final class AndroidBridgeTests: XCTestCase {
 
         await strip.press("leaveDemo")
         _ = await until(devices.read) { !$0.demo }
-        let guide = await until(app.guide().read) { $0.shows == "noRecorder" }
-        XCTAssertEqual(guide.noRecorder.kind, "notAdded")
+        let guide = await until(app.guide().read) { $0.shows == .noRecorder }
+        XCTAssertEqual(guide.noRecorder.kind, .notAdded)
         XCTAssertEqual(guide.noRecorder.search.label, "レコーダーを探す")
         XCTAssertEqual(guide.noRecorder.reconnect.label, "再接続")
     }
@@ -85,7 +85,7 @@ final class AndroidBridgeTests: XCTestCase {
     @MainActor
     func testTheDemosGuideIsWordedAsTheIOSListWordsIt() async throws {
         let guide = await demo().guide()
-        let shown = await until(guide.read) { $0.shows == "programmes" }
+        let shown = await until(guide.read) { $0.shows == .programmes }
         XCTAssertTrue(shown.demo)
         XCTAssertEqual(shown.broadcasting, "td")
         XCTAssertEqual(shown.heading, "地デジ")
@@ -120,7 +120,7 @@ final class AndroidBridgeTests: XCTestCase {
         app.drawsTiles(Drawing())
         await app.start()
         await app.devices().enterDemo()
-        let shown = await until(app.guide().read) { $0.shows == "programmes" && !$0.stations.isEmpty }
+        let shown = await until(app.guide().read) { $0.shows == .programmes && !$0.stations.isEmpty }
         XCTAssertTrue(shown.stations.allSatisfy { $0.logo.starts(with: [0x89, 0x50, 0x4E, 0x47]) })
         let first = try XCTUnwrap(shown.stations.first)
         XCTAssertEqual(String(decoding: first.logo.dropFirst(8), as: UTF8.self).prefix(2), "0:")
@@ -145,7 +145,7 @@ final class AndroidBridgeTests: XCTestCase {
         XCTAssertTrue(recorded.details.utf16.count >= Int(recorded.logoAt), "the logo goes inside the details")
 
         let bare = await demo().guide()
-        let without = await until(bare.read) { $0.shows == "programmes" && !$0.stations.isEmpty }
+        let without = await until(bare.read) { $0.shows == .programmes && !$0.stations.isEmpty }
         XCTAssertTrue(without.stations.allSatisfy { $0.logo.isEmpty })
     }
 
@@ -209,7 +209,7 @@ final class AndroidBridgeTests: XCTestCase {
     @MainActor
     func testTheGuideFollowsWhatTheReaderChooses() async throws {
         let guide = await demo().guide()
-        let today = await until(guide.read) { $0.shows == "programmes" }
+        let today = await until(guide.read) { $0.shows == .programmes }
         let station = try XCTUnwrap(today.stations.last)
 
         await guide.chooseStation(station.serviceID)
@@ -223,7 +223,7 @@ final class AndroidBridgeTests: XCTestCase {
 
         await guide.chooseStation(-1)
         await guide.chooseBroadcasting("bs")
-        let bs = await until(guide.read) { $0.broadcasting == "bs" && $0.shows == "programmes" }
+        let bs = await until(guide.read) { $0.broadcasting == "bs" && $0.shows == .programmes }
         XCTAssertEqual(bs.heading, "BS")
 
         await guide.goToNow()
@@ -236,7 +236,7 @@ final class AndroidBridgeTests: XCTestCase {
     @MainActor
     func testTheFirstDayHasNoneBeforeItAndTheLastNoneAfterIt() async throws {
         let guide = await demo().guide()
-        let first = await until(guide.read) { $0.shows == "programmes" }
+        let first = await until(guide.read) { $0.shows == .programmes }
         XCTAssertEqual(first.day, 0)
         XCTAssertFalse(first.canGoBack)
         XCTAssertTrue(first.canGoForward)
@@ -261,7 +261,7 @@ final class AndroidBridgeTests: XCTestCase {
     @MainActor
     func testAStationChosenNarrowsTheListAndNotTheGrid() async throws {
         let guide = await demo().guide()
-        let every = await until(guide.read) { $0.shows == "programmes" }
+        let every = await until(guide.read) { $0.shows == .programmes }
         XCTAssertEqual(every.station, -1)
         let station = try XCTUnwrap(every.stations.last)
         await guide.chooseStation(station.serviceID)
@@ -285,26 +285,26 @@ final class AndroidBridgeTests: XCTestCase {
     func testAnEmptyGuideOffersTheModelsButton() async throws {
         let app = await demo()
         let guide = app.guide()
-        let shown = await until(guide.read) { $0.shows == "programmes" }
-        XCTAssertEqual(shown.offers, "")
+        let shown = await until(guide.read) { $0.shows == .programmes }
+        XCTAssertNil(shown.offers)
 
         await guide.chooseDay(7)
-        let nothing = await until(guide.read) { $0.day == 7 && $0.shows == "empty" }
-        XCTAssertEqual(nothing.offers, "", "a day of the demo's with nothing offered a button")
+        let nothing = await until(guide.read) { $0.day == 7 && $0.shows == .empty }
+        XCTAssertNil(nothing.offers, "a day of the demo's with nothing offered a button")
         await guide.chooseDay(0)
-        _ = await until(guide.read) { $0.day == 0 && $0.shows == "programmes" }
+        _ = await until(guide.read) { $0.day == 0 && $0.shows == .programmes }
 
         let station = try XCTUnwrap(shown.stations.last).serviceID
         app.model.programs.removeAll { $0.serviceID == Int(station) }
         await guide.chooseStation(station)
-        let narrowed = await until(guide.read) { $0.station == station && $0.shows == "empty" }
-        XCTAssertEqual(narrowed.offers, "everyStation")
+        let narrowed = await until(guide.read) { $0.station == station && $0.shows == .empty }
+        XCTAssertEqual(narrowed.offers, .everyStation)
         await guide.chooseStation(-1)
 
         let every = try await app.model.channelsToArrange(broadcasting: "td").map(\.serviceID)
         try await app.model.setChannelPreferences(broadcasting: "td", hidden: every)
-        let hidden = await until(guide.read) { $0.station == -1 && $0.shows == "empty" }
-        XCTAssertEqual(hidden.offers, "arrange")
+        let hidden = await until(guide.read) { $0.station == -1 && $0.shows == .empty }
+        XCTAssertEqual(hidden.offers, .arrange)
     }
 
     /// 番組表を更新 pressed while it is held starts nothing, on the guide's tab as in the settings: what Compose shows
@@ -377,7 +377,7 @@ final class AndroidBridgeTests: XCTestCase {
     @MainActor
     func testAWindowTellsItsListenerOfAChange() async throws {
         let guide = await demo().guide()
-        _ = await until(guide.read) { $0.shows == "programmes" }
+        _ = await until(guide.read) { $0.shows == .programmes }
         let listener = Counting()
         guide.observe(listener)
         _ = await until({ listener.count }) { $0 >= 1 }
@@ -411,19 +411,22 @@ final class AndroidBridgeTests: XCTestCase {
     @MainActor
     func testTheSearchFindsProgrammesReservationsAndRecordings() async throws {
         let app = await demo()
-        let today = await until(app.guide().read) { $0.shows == "programmes" }
+        let today = await until(app.guide().read) { $0.shows == .programmes }
         let search = await app.search()
         let blank = await search.read()
-        XCTAssertEqual(blank.shows, "scopeExplained", "the scopes are on the screen from the start")
+        XCTAssertEqual(blank.shows, .scopeExplained, "the scopes are on the screen from the start")
         XCTAssertEqual(blank.said.title, "番組表を検索")
         XCTAssertEqual(blank.scopes.map(\.label), ["番組表", "予約", "録画"])
+        // The code a chip hands back is its scope's raw value, which the screen marks the chosen one by.
+        XCTAssertEqual(blank.scopes.map(\.code), [SearchScope.guide, .reservations, .recordings].map(\.rawValue))
+        XCTAssertEqual(blank.scope, .guide)
         XCTAssertEqual(blank.prompt, "番組名・出演者・番組内容")
 
         // A programme still to come, looked for by its own title.
         let coming = try XCTUnwrap(today.programmes.last)
         await search.shown(true)
         await search.type(coming.title)
-        let found = await until(search.read) { $0.shows == "results" }
+        let found = await until(search.read) { $0.shows == .results }
         XCTAssertTrue(found.countLine.hasPrefix("番組表 "), found.countLine)
         XCTAssertTrue(found.programmes.contains { $0.row.title == coming.title })
         XCTAssertTrue(found.programmes.allSatisfy { $0.day.contains("(") }, "each says its day")
@@ -440,13 +443,13 @@ final class AndroidBridgeTests: XCTestCase {
         // The recordings: read as the scope is turned to, and narrowed by the words in the box.
         await search.type("")
         await search.chooseScope("recordings")
-        let explained = await until(search.read) { $0.scope == "recordings" }
-        XCTAssertEqual(explained.shows, "scopeExplained")
+        let explained = await until(search.read) { $0.scope == .recordings }
+        XCTAssertEqual(explained.shows, .scopeExplained)
         XCTAssertEqual(explained.said.title, "録画を検索")
         let titles = await until(await app.recordings().read) { !$0.rows.isEmpty }
         let recording = try XCTUnwrap(titles.rows.first)
         await search.type(recording.title)
-        let recorded = await until(search.read) { $0.shows == "results" && !$0.recordings.isEmpty }
+        let recorded = await until(search.read) { $0.shows == .results && !$0.recordings.isEmpty }
         XCTAssertTrue(recorded.recordings.contains { $0.id == recording.id })
         XCTAssertEqual(recorded.countLine, "録画 \(recorded.recordings.count) 件", "the rows are the ones counted")
         XCTAssertLessThan(recorded.recordings.count, titles.rows.count, "the words narrowed nothing")
@@ -460,7 +463,7 @@ final class AndroidBridgeTests: XCTestCase {
         let listed = await until(await app.reservations().read) { !$0.sections.isEmpty }
         let reservation = try XCTUnwrap(listed.sections.first?.rows.first)
         await search.type(reservation.title)
-        let reserved = await until(search.read) { $0.shows == "results" && !$0.reservations.isEmpty }
+        let reserved = await until(search.read) { $0.shows == .results && !$0.reservations.isEmpty }
         let foundReservation = try XCTUnwrap(reserved.reservations.first { $0.id == reservation.id })
         XCTAssertEqual(reserved.countLine, "予約 \(reserved.reservations.count) 件", "the rows are the ones counted")
         XCTAssertLessThan(reserved.reservations.count, listed.sections.flatMap(\.rows).count, "the words narrowed nothing")
@@ -472,20 +475,20 @@ final class AndroidBridgeTests: XCTestCase {
 
         // Words nothing has.
         await search.type("どこにもない言葉")
-        let nothing = await until(search.read) { $0.shows == "nothingFound" }
+        let nothing = await until(search.read) { $0.shows == .nothingFound }
         XCTAssertTrue(nothing.said.detail.contains("どこにもない言葉"))
         XCTAssertEqual(nothing.countLine, "")
 
         // With the screen gone the guide is searched no more: the words wait for it to come back.
         await search.chooseScope("guide")
-        _ = await until(search.read) { $0.shows == "nothingFound" || $0.shows == "waiting" }
+        _ = await until(search.read) { $0.shows == .nothingFound || $0.shows == .waiting }
         await search.shown(false)
         await search.type(coming.title)
         try await Task.sleep(for: .milliseconds(600))
         let away = await search.read()
-        XCTAssertEqual(away.shows, "waiting")
+        XCTAssertEqual(away.shows, .waiting)
         await search.shown(true)
-        _ = await until(search.read) { $0.shows == "results" }
+        _ = await until(search.read) { $0.shows == .results }
         await search.shown(false)
     }
 
@@ -495,7 +498,7 @@ final class AndroidBridgeTests: XCTestCase {
     @MainActor
     func testTheReservationsAreNarrowedSortedAndDeletedAfterAQuestion() async throws {
         let app = await demo()
-        _ = await until(app.guide().read) { $0.shows == "programmes" }
+        _ = await until(app.guide().read) { $0.shows == .programmes }
         let list = await app.reservations()
         await list.load()
         let listed = await until(list.read) { !$0.sections.isEmpty && $0.line.isEmpty }
@@ -525,7 +528,7 @@ final class AndroidBridgeTests: XCTestCase {
         // one put in the queue as a device had refused it. Of tomorrow's, which has them at any hour: late in a
         // broadcast day today has none left.
         await app.guide().chooseDay(1)
-        _ = await until(app.guide().read) { $0.day == 1 && $0.shows == "programmes" }
+        _ = await until(app.guide().read) { $0.day == 1 && $0.shows == .programmes }
         let free = app.model.programs.filter {
             app.model.reservation(for: $0) == nil && app.model.pending(for: $0) == nil
         }
@@ -596,17 +599,19 @@ final class AndroidBridgeTests: XCTestCase {
         await recordings.load()
         let listed = await until(recordings.read) { !$0.rows.isEmpty && $0.subtitle == "\($0.rows.count) 件" }
         XCTAssertEqual(listed.modes.map(\.label), ["一覧", "まとめ", "重複"])
-        XCTAssertEqual(listed.mode, "list")
+        XCTAssertEqual(listed.modes.map(\.code), [RecordingsMode.list, .groups, .dups].map(\.rawValue))
+        XCTAssertEqual(listed.mode, .list)
         XCTAssertTrue(listed.groups.isEmpty, "the programmes were worked out with the list on")
         XCTAssertNil(listed.asked)
-        XCTAssertTrue(listed.rows.contains { $0.swipe == "delete" && !$0.protected })
+        XCTAssertTrue(listed.rows.contains { $0.swipe == .delete && !$0.protected })
         let protected = try XCTUnwrap(listed.rows.first { $0.protected && !$0.recording }, "the demo has no protected recording")
-        XCTAssertEqual(protected.swipe, "unprotect")
-        XCTAssertTrue(listed.rows.filter(\.recording).allSatisfy { $0.swipe.isEmpty }, "a recording being recorded offers a swipe")
+        XCTAssertEqual(protected.swipe, .unprotect)
+        XCTAssertTrue(listed.rows.filter(\.recording).allSatisfy { $0.swipe == nil },
+                      "a recording being recorded offers a swipe")
         // The button's word is the model's for what the row offers, and nothing where it offers nothing.
         XCTAssertTrue(listed.rows.allSatisfy {
-            $0.swipeLabel == ($0.swipe == "delete" ? AppModel.TitleSwipe.delete.label
-                              : $0.swipe == "unprotect" ? AppModel.TitleSwipe.unprotect.label : "")
+            $0.swipeLabel == ($0.swipe == .delete ? AppModel.TitleSwipe.delete.label
+                              : $0.swipe == .unprotect ? AppModel.TitleSwipe.unprotect.label : "")
         })
         XCTAssertEqual(protected.swipeLabel, AppModel.TitleSwipe.unprotect.label)
         let partway = try XCTUnwrap(listed.rows.first { $0.resume >= 0 }, "the demo has no recording watched partway")
@@ -614,7 +619,7 @@ final class AndroidBridgeTests: XCTestCase {
         XCTAssertTrue(listed.rows.filter { $0.watched != partway.watched }.allSatisfy { $0.resume == -1 })
 
         await recordings.chooseMode("groups")
-        let grouped = await until(recordings.read) { $0.mode == "groups" }
+        let grouped = await until(recordings.read) { $0.mode == .groups }
         XCTAssertTrue(grouped.rows.isEmpty)
         XCTAssertFalse(grouped.groups.isEmpty)
         XCTAssertEqual(grouped.subtitle, "\(grouped.groups.count) 番組")
@@ -622,17 +627,17 @@ final class AndroidBridgeTests: XCTestCase {
         // Kept where the next start of the app reads it.
         let again = RecBridgeApp.made(files: folder.path, kept: folder.appendingPathComponent("kept").path, version: "0.1 (1)")
         let kept = await again.recordings().read()
-        XCTAssertEqual(kept.mode, "groups")
+        XCTAssertEqual(kept.mode, .groups)
         XCTAssertEqual(WrittenDefaults.android(files: folder.path).string(forKey: DefaultsKey.recordingsMode), "groups")
         // A view the model does not have is no choice at all: the one on stays, and so does what was kept.
         await recordings.chooseMode("everything")
         let still = await recordings.read()
-        XCTAssertEqual(still.mode, "groups")
+        XCTAssertEqual(still.mode, .groups)
         XCTAssertEqual(WrittenDefaults.android(files: folder.path).string(forKey: DefaultsKey.recordingsMode), "groups")
         await recordings.chooseMode("list")
-        _ = await until(recordings.read) { $0.mode == "list" && !$0.rows.isEmpty }
+        _ = await until(recordings.read) { $0.mode == .list && !$0.rows.isEmpty }
 
-        let going = try XCTUnwrap(listed.rows.first { $0.swipe == "delete" && !$0.held })
+        let going = try XCTUnwrap(listed.rows.first { $0.swipe == .delete && !$0.held })
         await recordings.delete(going.id)
         let asking = await until(recordings.read) { $0.asked != nil }
         XCTAssertEqual(asking.asked?.title, "この録画を削除しますか？")
@@ -652,10 +657,10 @@ final class AndroidBridgeTests: XCTestCase {
         XCTAssertNil(gone.asked, "a delete that went through said something: \(gone.asked?.message ?? "")")
 
         // 保護解除 on a row that offers the delete does nothing; on the protected one it takes the protection off.
-        await recordings.unprotect(try XCTUnwrap(gone.rows.first { $0.swipe == "delete" }).id)
+        await recordings.unprotect(try XCTUnwrap(gone.rows.first { $0.swipe == .delete }).id)
         await recordings.unprotect(protected.id)
         let unprotected = await until(recordings.read) { shown in shown.rows.contains { $0.id == protected.id && !$0.protected } }
-        XCTAssertEqual(unprotected.rows.first { $0.id == protected.id }?.swipe, "delete")
+        XCTAssertEqual(unprotected.rows.first { $0.id == protected.id }?.swipe, .delete)
     }
 
     /// A programme's page: the selection, a run over what is ticked with the job's bar following it, a row's own
@@ -695,7 +700,7 @@ final class AndroidBridgeTests: XCTestCase {
         XCTAssertEqual(ticked.count, "1 件")
         XCTAssertTrue(ticked.offersActions)
         XCTAssertTrue(ticked.deleteLabel.hasPrefix("選択した 1 件を削除（"), ticked.deleteLabel)
-        XCTAssertTrue(ticked.rows.allSatisfy { $0.row.swipe.isEmpty }, "a row offers its swipe while picking")
+        XCTAssertTrue(ticked.rows.allSatisfy { $0.row.swipe == nil }, "a row offers its swipe while picking")
         await page.selectWhatCanBeDeleted()
         let all = await until(page.read) { $0.rows.filter(\.selected).count > 1 }
         XCTAssertEqual(Set(all.rows.filter(\.selected).map(\.row.id)), Set(all.rows.filter(\.wouldBeDeleted).map(\.row.id)))
@@ -716,7 +721,7 @@ final class AndroidBridgeTests: XCTestCase {
         _ = await until(job.read) { !$0.hasJob }
 
         // A row's own delete from its swipe, asked first.
-        let going = try XCTUnwrap(after.rows.first { $0.row.swipe == "delete" })
+        let going = try XCTUnwrap(after.rows.first { $0.row.swipe == .delete })
         _ = await until(page.read) { shown in shown.rows.contains { $0.row.id == going.row.id && !$0.row.held } }
         await page.delete(going.row.id)
         let one = await until(page.read) { $0.asked != nil }
@@ -815,7 +820,7 @@ final class AndroidBridgeTests: XCTestCase {
         // Once the recorder's work after the connect is done: while it works, adding and deleting are held.
         let listed = await until(conditions.read) { !$0.rows.isEmpty && !$0.addHeld && !$0.deleteHeld }
         XCTAssertEqual(listed.title, "おまかせ・まる録")
-        XCTAssertEqual(listed.listSays, "")
+        XCTAssertNil(listed.listSays)
         XCTAssertFalse(listed.addHeld)
         XCTAssertTrue(listed.footer.hasPrefix("レコーダー本体が番組を自動で探して録画する条件です。"))
         let rule = try XCTUnwrap(listed.rows.first)
@@ -887,8 +892,8 @@ final class AndroidBridgeTests: XCTestCase {
         await devices.leaveDemo()
         let after = await until(devices.read) { !$0.demo }
         XCTAssertTrue(after.welcomes, "nothing was set up before the demo")
-        let guide = await until(app.guide().read) { $0.shows == "noRecorder" }
-        XCTAssertEqual(guide.noRecorder.kind, "notAdded")
+        let guide = await until(app.guide().read) { $0.shows == .noRecorder }
+        XCTAssertEqual(guide.noRecorder.kind, .notAdded)
         XCTAssertEqual(guide.noRecorder.said.title, AppModel.notAdded.title)
         XCTAssertFalse(guide.noRecorder.phones)
         XCTAssertFalse(guide.noRecorder.search.held, "the search is held with nothing set up")
@@ -969,7 +974,7 @@ extension AndroidBridgeTests {
         // Of tomorrow's, which has programmes ahead at any hour: late in a broadcast day today has none left. More
         // than an hour ahead, since tomorrow's first begin at four, in moments just before then.
         await guide.chooseDay(1)
-        let shown = await until(guide.read) { $0.day == 1 && $0.shows == "programmes" }
+        let shown = await until(guide.read) { $0.day == 1 && $0.shows == .programmes }
         let later = seconds(Date().addingTimeInterval(3600))
         return try XCTUnwrap(shown.programmes.first { $0.mark.isEmpty && $0.starts > later })
     }
@@ -1256,7 +1261,7 @@ extension AndroidBridgeTests {
         let opening = await guide.open(row.id)
         let sheet = try XCTUnwrap(opening)
         defer { Task { await sheet.closed() } }
-        let opened = await until(sheet.read) { $0.offer == "recorder" && !$0.reserveHeld && !$0.conflictsLine.isEmpty }
+        let opened = await until(sheet.read) { $0.offer == .recorder && !$0.reserveHeld && !$0.conflictsLine.isEmpty }
         XCTAssertEqual(opened.title, row.title)
         XCTAssertNil(opened.recorders)
         XCTAssertTrue(opened.qualities.contains { $0.code == opened.quality }, "the mode starts at one offered")
@@ -1289,7 +1294,7 @@ extension AndroidBridgeTests {
         defer { Task { await again.closed() } }
         let reserved = await until(again.read) { $0.recorders != nil }
         XCTAssertEqual(reserved.recorders?.offersChanging, true)
-        XCTAssertNotEqual(reserved.offer, "recorder", "a programme the recorder holds is not offered again")
+        XCTAssertNotEqual(reserved.offer, .recorder, "a programme the recorder holds is not offered again")
         let held = try XCTUnwrap(again.sheet.reservation)
         XCTAssertEqual(reserved.recorders?.quality, ProgramSheetState.qualityName(held))
         XCTAssertEqual(reserved.recorders?.repeating, SheetWords.repeatShown(held))
@@ -1657,7 +1662,7 @@ extension AndroidBridgeTests {
     private func aProgramme(_ app: RecBridgeApp, begun: TimeInterval,
                             lasting: TimeInterval = 1800) async throws -> GuideProgramRow {
         let guide = app.guide()
-        _ = await until(guide.read) { $0.shows == "programmes" }
+        _ = await until(guide.read) { $0.shows == .programmes }
         let model = app.model
         let free = model.programs.first { model.reservation(for: $0) == nil && model.pending(for: $0) == nil }
         var program = try XCTUnwrap(free, "the demo's guide has no programme to move")
@@ -1681,7 +1686,7 @@ extension AndroidBridgeTests {
         let app = await demo()
         let sheet = programmeSheet(try await aProgramme(app, begun: 600), app)
         defer { Task { await sheet.closed() } }
-        let alone = await until(sheet.read) { $0.offer == "recorder" }
+        let alone = await until(sheet.read) { $0.offer == .recorder }
         XCTAssertFalse(alone.offersWatching, "offered with no television")
         await sheet.watch()
         XCTAssertNil(sheet.sheet.requestLine, "a press with no television sent something")
@@ -1799,9 +1804,9 @@ extension AndroidBridgeTests {
         _ = await until(sheet.read) { !$0.watchHeld && !$0.checking && !$0.conflictsLine.isEmpty }
         XCTAssertFalse(ahead.offersWatching, "offered before it began")
         let begun = await until(sheet.read, tries: 400) { $0.offersWatching }
-        XCTAssertEqual(begun.offer, "recorder", "録画予約 went as the programme began")
+        XCTAssertEqual(begun.offer, .recorder, "録画予約 went as the programme began")
         let over = await until(sheet.read, tries: 400) { !$0.offersWatching }
-        XCTAssertEqual(over.offer, "", "録画予約 was still offered once the programme was over")
+        XCTAssertNil(over.offer, "録画予約 was still offered once the programme was over")
         await sheet.watch()
         XCTAssertNil(sheet.sheet.requestLine, "a press for a programme over sent something")
 
@@ -1826,7 +1831,7 @@ extension AndroidBridgeTests {
     private func aProgrammeAhead(_ app: RecBridgeApp) async throws -> GuideProgramRow {
         let guide = app.guide()
         await guide.chooseDay(1)
-        _ = await until(guide.read) { $0.day == 1 && $0.shows == "programmes" }
+        _ = await until(guide.read) { $0.day == 1 && $0.shows == .programmes }
         let model = app.model
         let later = Date().addingTimeInterval(3600)
         let free = model.programs.first {
@@ -1851,7 +1856,7 @@ extension AndroidBridgeTests {
         let program = try await aProgrammeAhead(app)
         let sheet = programmeSheet(program, app)
         defer { Task { await sheet.closed() } }
-        let alone = await until(sheet.read) { $0.offer == "recorder" }
+        let alone = await until(sheet.read) { $0.offer == .recorder }
         XCTAssertFalse(alone.offersAViewingReservation, "offered with no television")
         XCTAssertFalse(alone.hasViewing)
         XCTAssertNil(alone.viewingWaiting)
@@ -1962,7 +1967,7 @@ extension AndroidBridgeTests {
         XCTAssertNil(shown.viewingWaiting)
         XCTAssertFalse(shown.offersWatching)
         XCTAssertNil(shown.televisions, "the viewing reservation was taken for the television's recording")
-        XCTAssertEqual(shown.offer, "recorder", "録画予約 went with the viewing reservation")
+        XCTAssertEqual(shown.offer, .recorder, "録画予約 went with the viewing reservation")
 
         await held.deleteViewing()
         let asking = await until(held.read) { $0.asked != nil }
@@ -2533,7 +2538,7 @@ extension AndroidBridgeTests {
     func testTheStationsAreHiddenMovedAndPutBack() async throws {
         let app = await demo()
         let guide = app.guide()
-        _ = await until(guide.read) { $0.shows == "programmes" }
+        _ = await until(guide.read) { $0.shows == .programmes }
         let channels = await app.channels()
         defer { Task { await channels.closed() } }
         let listed = await until(channels.read) { $0.loaded && $0.stations.count >= 3 }
@@ -2598,7 +2603,7 @@ extension AndroidBridgeTests {
     func testTheGuideTurnsToTheGridAndIsKeptSo() async throws {
         let app = await demo()
         let guide = app.guide()
-        let list = await until(guide.read) { $0.shows == "programmes" }
+        let list = await until(guide.read) { $0.shows == .programmes }
         XCTAssertFalse(list.grid, "the list, until the reader turns it")
         XCTAssertEqual(list.modeLabel, AppModel.guideModeLabel(grid: false))
         XCTAssertTrue(list.layout.columns.isEmpty)
@@ -2608,7 +2613,7 @@ extension AndroidBridgeTests {
 
         await guide.showAs(grid: true)
         let shown = await until(guide.read) { $0.grid && !$0.layout.columns.isEmpty }
-        XCTAssertEqual(shown.shows, "programmes")
+        XCTAssertEqual(shown.shows, .programmes)
         XCTAssertEqual(shown.modeLabel, AppModel.guideModeLabel(grid: true))
         XCTAssertEqual(shown.heading, app.model.guideHeading(grid: true))
         XCTAssertEqual(shown.heading, "地デジ", "the grid shows every station")
@@ -2709,7 +2714,7 @@ extension AndroidBridgeTests {
     func testTheScaleIsKeptHeldToItsBoundsAndSteppedAsTheModelSteps() async throws {
         let app = await demo()
         let guide = app.guide()
-        let first = await until(guide.read) { $0.shows == "programmes" }
+        let first = await until(guide.read) { $0.shows == .programmes }
         XCTAssertEqual(first.layout.scale, 3)
         XCTAssertEqual(first.layout.smallest, GuideGridScale.smallest)
         XCTAssertEqual(first.layout.largest, GuideGridScale.largest)
@@ -2762,7 +2767,7 @@ extension AndroidBridgeTests {
         let opening = await guide.open(row.id)
         let sheet = try XCTUnwrap(opening)
         defer { Task { await sheet.closed() } }
-        _ = await until(sheet.read) { $0.offer == "recorder" && !$0.reserveHeld }
+        _ = await until(sheet.read) { $0.offer == .recorder && !$0.reserveHeld }
         await sheet.reserve()
         let asked = await until(sheet.read) { $0.asked != nil }
         await sheet.act(asked.asked?.key ?? "")
@@ -2788,11 +2793,11 @@ extension AndroidBridgeTests {
     }
 
     /// A block's kind, as the window names it.
-    private func kind(_ block: RemoteBlock) -> String {
+    private func kind(_ block: RemoteBlock) -> RemoteKeysKind {
         switch block {
-        case .row: "row"
-        case .pad: "pad"
-        case .grid: "grid"
+        case .row: .row
+        case .pad: .pad
+        case .grid: .grid
         }
     }
 
@@ -2836,14 +2841,14 @@ extension AndroidBridgeTests {
         XCTAssertEqual(keys.map(\.id), buttons.map(\.id))
         XCTAssertEqual(keys.map(\.label), buttons.map(\.label))
         XCTAssertEqual(keys.map(\.spoken), buttons.map(\.spoken))
-        XCTAssertEqual(keys.map(\.glyph), buttons.map { $0.glyph?.rawValue ?? "" })
-        let pad = try XCTUnwrap(shown.blocks.first { $0.kind == "pad" })
+        XCTAssertEqual(keys.map(\.glyph?.rawValue), buttons.map(\.glyph?.rawValue))
+        let pad = try XCTUnwrap(shown.blocks.first { $0.kind == .pad })
         XCTAssertEqual(pad.keys.map(\.id), ["up", "left", "confirm", "right", "down"])
 
         let power = try XCTUnwrap(window.remote.powerFace)
         XCTAssertNotNil(shown.power)
         XCTAssertEqual(shown.power?.id, power.id)
-        XCTAssertEqual(shown.power?.glyph, "power")
+        XCTAssertEqual(shown.power?.glyph, .power)
         XCTAssertEqual(shown.power?.spoken, power.spoken)
         XCTAssertFalse(keys.contains { $0.id == power.id }, "the power's button was on a page")
 
@@ -2856,11 +2861,11 @@ extension AndroidBridgeTests {
         await window.turnTo("numbers")
         let numbers = await until(window.read) { $0.page == "numbers" }
         let grid = try XCTUnwrap(numbers.blocks.first)
-        XCTAssertEqual(grid.kind, "grid")
+        XCTAssertEqual(grid.kind, .grid)
         XCTAssertEqual(grid.columns, 3)
         XCTAssertEqual(grid.keys.map(\.label), (1...12).map(String.init))
-        let colours = try XCTUnwrap(numbers.blocks.first { $0.keys.contains { !$0.tint.isEmpty } })
-        XCTAssertEqual(colours.keys.map(\.tint), ["blue", "red", "green", "yellow"])
+        let colours = try XCTUnwrap(numbers.blocks.first { $0.keys.contains { $0.tint != nil } })
+        XCTAssertEqual(colours.keys.map(\.tint), [.blue, .red, .green, .yellow])
         await window.turnTo("nowhere")
         let still = await window.read()
         XCTAssertEqual(still.page, "numbers", "a page the model has not was turned to")
@@ -3057,7 +3062,7 @@ extension AndroidBridgeTests {
     private func aProgrammeTwoDaysAhead(_ app: RecBridgeApp) async throws -> GuideRow {
         let guide = app.guide()
         await guide.chooseDay(2)
-        let shown = await until(guide.read) { $0.day == 2 && $0.shows == "programmes" }
+        let shown = await until(guide.read) { $0.day == 2 && $0.shows == .programmes }
         return try XCTUnwrap(shown.programmes.first { $0.mark.isEmpty })
     }
 
@@ -3080,7 +3085,7 @@ extension AndroidBridgeTests {
         let recordings = await app.recordings()
         await recordings.load()
         let listed = await until(recordings.read, tries: 800) { shown in
-            shown.rows.contains { $0.title == Self.aRecording && $0.swipe == "delete" && !$0.held }
+            shown.rows.contains { $0.title == Self.aRecording && $0.swipe == .delete && !$0.held }
         }
         let row = try XCTUnwrap(listed.rows.first { $0.title == Self.aRecording })
         await recordings.delete(row.id)
@@ -3202,7 +3207,7 @@ extension AndroidBridgeTests {
         defer { Task { await onInternal.closed() } }
         for window in [onUSB, onInternal] {
             let offered = await until(window.read, tries: 800) { shown in
-                shown.offer == "recorder" && !shown.reserveHeld && !shown.checking && !shown.conflictsLine.isEmpty
+                shown.offer == .recorder && !shown.reserveHeld && !shown.checking && !shown.conflictsLine.isEmpty
             }
             XCTAssertEqual(offered.disks.map(\.code), ["HDD", "USBHDD"])
         }

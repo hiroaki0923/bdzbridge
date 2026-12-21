@@ -14,6 +14,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import java.io.File
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import jp.hiroaki.bdbridge.shown.GuideShows
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -97,7 +98,7 @@ class NightTests {
                     RecBridge.act { it.devices.enterDemo() }
                     delay(200)
                 }
-                while (RecBridge.guide.value?.shows != "programmes") delay(100)
+                while (RecBridge.guide.value?.shows != GuideShows.Programmes) delay(100)
             }
         }
         val files = context.filesDir

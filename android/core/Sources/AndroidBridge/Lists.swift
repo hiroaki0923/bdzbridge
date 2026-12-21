@@ -289,12 +289,30 @@ public final class ReservationsWindow: Sendable {
     }
 }
 
+/// The recordings' view (`RecordingsState.Mode`).
+public enum RecordingsMode: String, Sendable {
+    /// 一覧: every recording.
+    case list
+    /// まとめ: the same recordings gathered into programmes.
+    case groups
+    /// 重複: the ones recorded more than once.
+    case dups
+}
+
+/// What a recording's row offers under a swipe (`AppModel.TitleSwipe`).
+public enum RecordingSwipe: String, Sendable {
+    /// 削除, asked first.
+    case delete
+    /// 保護解除, which a protected recording needs before it can be deleted.
+    case unprotect
+}
+
 /// The recordings' screen (`RecordingsScreen`): every recording on every disk, newest first, or the same recordings
 /// gathered into programmes; the ones recorded more than once have a window of their own (`DuplicatesWindow`).
 public struct RecordingsScreen: Sendable {
-    /// 一覧, まとめ and 重複, and the one on (`RecordingsState.Mode`).
+    /// 一覧, まとめ and 重複, each by its view's raw value, and the one on.
     public var modes: [Labelled]
-    public var mode: String
+    public var mode: RecordingsMode
     public var noRecorder: NoRecorder?
     /// Being read, with none read yet: what is said in place of the list.
     public var isLoading: Bool
@@ -358,9 +376,9 @@ public struct RecordingRow: Sendable {
     /// How far a recording watched partway was watched, in hundredths; -1 for any other, which has no bar.
     public var resume: Int64
     public var genre: String
-    /// What the row offers under a swipe (`AppModel.swipe(for:)`): `delete`, `unprotect`, or nothing; held while the
-    /// row's device works or a run is under way.
-    public var swipe: String
+    /// What the row offers under a swipe (`AppModel.swipe(for:)`), `nil` with nothing; held while the row's device
+    /// works or a run is under way.
+    public var swipe: RecordingSwipe?
     /// The swipe's button, in the model's word for it (`AppModel.TitleSwipe.label`); empty where nothing is offered.
     public var swipeLabel: String
     public var held: Bool
@@ -437,9 +455,13 @@ public final class RecordingsWindow: Sendable {
         await MainActor.run { model.titleState = WatchState(rawValue: code) }
     }
 
-    /// 一覧, まとめ or 重複, kept by the model, as on iOS (`AppModel.recordingsMode`).
+    /// 一覧, まとめ or 重複, by its raw value (`RecordingsMode`), kept by the model, as on iOS (`AppModel.recordingsMode`).
     public func chooseMode(_ code: String) async {
-        await MainActor.run { if let chosen = RecordingsState.Mode(rawValue: code) { model.recordingsMode = chosen } }
+        await MainActor.run {
+            if let chosen = RecordingsState.Mode.allCases.first(where: { RecordingsMode($0).rawValue == code }) {
+                model.recordingsMode = chosen
+            }
+        }
     }
 
     // A swipe does nothing while the model holds its button back, as the iOS row's disabled button does.
@@ -506,8 +528,8 @@ public final class RecordingsWindow: Sendable {
         let shelf = LogoShelf()
         let rows = listed.map { row($0, model, shelf: shelf) }
         return RecordingsScreen(
-            modes: RecordingsState.Mode.allCases.map { Labelled(code: $0.rawValue, label: $0.label) },
-            mode: mode.rawValue,
+            modes: RecordingsState.Mode.allCases.map { Labelled(code: RecordingsMode($0).rawValue, label: $0.label) },
+            mode: RecordingsMode(mode),
             noRecorder: model.recordingsHaveNoRecorder ? NoRecorder(model) : nil,
             isLoading: model.recordingsAreLoading, loading: Said(AppModel.loadingRecordings),
             empty: Said(model.noRecordingsSays),
@@ -567,8 +589,27 @@ public final class RecordingsWindow: Sendable {
                             unwatched: said.unwatched,
                             resume: said.resume.map { Int64(($0 * 100).rounded()) } ?? -1,
                             genre: said.genre ?? "",
-                            swipe: offered == .delete ? "delete" : offered == .unprotect ? "unprotect" : "",
+                            swipe: offered.map(RecordingSwipe.init),
                             swipeLabel: offered?.label ?? "",
                             held: held ?? !model.canAlter(title))
+    }
+}
+
+extension RecordingsMode {
+    init(_ mode: RecordingsState.Mode) {
+        self = switch mode {
+        case .list: .list
+        case .groups: .groups
+        case .dups: .dups
+        }
+    }
+}
+
+extension RecordingSwipe {
+    init(_ swipe: AppModel.TitleSwipe) {
+        self = switch swipe {
+        case .delete: .delete
+        case .unprotect: .unprotect
+        }
     }
 }

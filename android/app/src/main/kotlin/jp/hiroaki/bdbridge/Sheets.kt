@@ -71,6 +71,7 @@ import jp.hiroaki.bdbridge.shown.GuideRow
 import jp.hiroaki.bdbridge.shown.HeldReservation
 import jp.hiroaki.bdbridge.shown.Labelled
 import jp.hiroaki.bdbridge.shown.ProgrammeSheetScreen
+import jp.hiroaki.bdbridge.shown.ReserveOn
 import jp.hiroaki.bdbridge.shown.WaitingReservation
 import kotlinx.coroutines.launch
 
@@ -276,7 +277,7 @@ fun ProgrammeSheetView(row: GuideRow, opened: ProgrammeOpened, inPane: Boolean =
                 WaitingSection(waiting, sheet, free, sendAgain = { act { sendAgain("tv") } }, delete = { act { deleteWaiting("tv") } })
             }
             if (sheet.requestLine.isNotEmpty()) Working(sheet.requestLine)
-            if (sheet.offer.isNotEmpty()) Offer(sheet, free, act)
+            sheet.offer?.let { offer -> Offer(sheet, offer, free, act) }
         }
         (sheet?.summary ?: row.summary).takeIf { it.isNotEmpty() }?.let { Part(words.summaryHeading, it) }
         sheet?.extended?.takeIf { it.isNotEmpty() }?.let { Part(words.detailsHeading, it) }
@@ -342,7 +343,7 @@ private fun ViewingWaiting(waiting: WaitingReservation, sheet: ProgrammeSheetScr
 /** 録画予約: where it goes, the recorder's disk, the mode, the repeat, what it would clash with, and the button. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Offer(sheet: ProgrammeSheetScreen, free: Boolean,
+private fun Offer(sheet: ProgrammeSheetScreen, offer: ReserveOn, free: Boolean,
                   act: (suspend RecBridge.ProgrammeSheetHandle.() -> Unit) -> Unit) {
     val words = RecBridge.sheetWords
     SectionHeading(sheet.reserveHeading)
@@ -369,7 +370,11 @@ private fun Offer(sheet: ProgrammeSheetScreen, free: Boolean,
     if (sheet.qualities.isNotEmpty()) Pick(words.quality, sheet.qualities, sheet.quality, free) { act { chooseQuality(it) } }
     else Value(words.quality, sheet.qualityAlone)
     Pick(words.repeating, sheet.repeats, sheet.repeating, free) { act { chooseRepeat(it) } }
-    if (sheet.offer == "recorder") Clashes(sheet)
+    when (offer) {
+        ReserveOn.Recorder -> Clashes(sheet)
+        // The television is asked nothing of what it would clash with.
+        ReserveOn.Tv -> {}
+    }
     Button(onClick = { act { reserve() } }, enabled = free && !sheet.reserveHeld,
            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) { Text(sheet.reserveLabel) }
 }

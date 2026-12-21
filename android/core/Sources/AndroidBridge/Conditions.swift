@@ -40,11 +40,21 @@ public struct ConditionsWordsText: Sendable {
         timeLabel: RecorderRuleSheetState.timeLabel, removeRowLabel: RecorderRuleSheetState.removeRowLabel)
 }
 
+/// What is said above the keyword conditions (`RecorderRulesState.ListSays`).
+public enum ConditionsListSays: String, Sendable {
+    /// The list could not be read, with why.
+    case failed
+    /// Read, and empty.
+    case empty
+    /// Not read yet.
+    case loading
+}
+
 /// The conditions' page (`RecorderRulesScreen`).
 public struct ConditionsScreen: Sendable {
     public var title: String
-    /// Above the conditions: `failed` with why, `empty`, `loading`, or nothing; and what is said.
-    public var listSays: String
+    /// Above the conditions, `nil` with nothing; and what is said.
+    public var listSays: ConditionsListSays?
     public var said: Said
     public var rows: [ConditionRow]
     /// Under them.
@@ -134,19 +144,19 @@ public final class ConditionsWindow: Sendable {
     @MainActor
     private static func screen(_ state: RecorderRulesState, _ model: AppModel) -> ConditionsScreen {
         var said = Said("")
-        let says: String
+        let says: ConditionsListSays?
         switch state.listSays {
         case .failed(let why):
-            says = "failed"
+            says = .failed
             said = Said(RecorderRulesState.couldNotRead, why)
         case .empty:
-            says = "empty"
+            says = .empty
             said = Said(RecorderRulesState.noConditions)
         case .loading:
-            says = "loading"
+            says = .loading
             said = Said(RecorderRulesState.loading)
         case .nothing:
-            says = ""
+            says = nil
         }
         let asked = state.asked
         return ConditionsScreen(

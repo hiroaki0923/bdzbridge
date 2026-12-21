@@ -72,8 +72,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.GuideOffer
 import jp.hiroaki.bdbridge.shown.GuideRow
 import jp.hiroaki.bdbridge.shown.GuideScreen
+import jp.hiroaki.bdbridge.shown.GuideShows
 import jp.hiroaki.bdbridge.shown.Station
 import kotlinx.coroutines.launch
 
@@ -130,7 +132,7 @@ fun GuideView(search: () -> Unit, arrange: () -> Unit) {
         }
     } }) { padding ->
         RemoteButtonPlace(Modifier.padding(padding)) {
-            val shown = guide.shows == "programmes"
+            val shown = guide.shows == GuideShows.Programmes
             ListAndDetail(opened != null, close = { opened = null },
                           nothingOpened = {
                               if (shown) NothingOpened(Icons.Outlined.GridView, NothingOpenedSays.programme)
@@ -146,20 +148,30 @@ fun GuideView(search: () -> Unit, arrange: () -> Unit) {
                               }
                           }) {
                 when (guide.shows) {
-                    "noRecorder" -> NoRecorderView(Icons.Outlined.GridView, guide.noRecorder, search)
-                    "fetching" -> Unavailable(Icons.Outlined.GridView, guide.said.title, guide.said.detail) {
+                    GuideShows.NoRecorder -> NoRecorderView(Icons.Outlined.GridView, guide.noRecorder, search)
+                    GuideShows.Fetching -> Unavailable(Icons.Outlined.GridView, guide.said.title, guide.said.detail) {
                         CircularProgressIndicator()
                     }
-                    "empty" -> Unavailable(if (guide.offers == "arrange") Icons.Outlined.VisibilityOff else Icons.Outlined.GridView,
-                                           guide.said.title, guide.said.detail) {
-                        if (guide.offers == "arrange") Button(onClick = arrange) { Text(RecBridge.guideWords.channelsLabel) }
-                        if (guide.offers == "everyStation") {
-                            TextButton(onClick = { scope.launch { RecBridge.act { it.guide.chooseStation(-1) } } }) {
-                                Text(RecBridge.guideWords.showAllStationsLabel)
+                    GuideShows.Empty -> {
+                        val icon = when (guide.offers) {
+                            GuideOffer.Arrange -> Icons.Outlined.VisibilityOff
+                            GuideOffer.EveryStation, null -> Icons.Outlined.GridView
+                        }
+                        Unavailable(icon, guide.said.title, guide.said.detail) {
+                            when (guide.offers) {
+                                GuideOffer.Arrange -> Button(onClick = arrange) {
+                                    Text(RecBridge.guideWords.channelsLabel)
+                                }
+                                GuideOffer.EveryStation -> TextButton(onClick = {
+                                    scope.launch { RecBridge.act { it.guide.chooseStation(-1) } }
+                                }) {
+                                    Text(RecBridge.guideWords.showAllStationsLabel)
+                                }
+                                null -> {}
                             }
                         }
                     }
-                    else -> {
+                    GuideShows.Programmes -> {
                         val logos = rememberStationLogos(guide.stations)
                         val current = if (wide) opened?.id else null
                         if (guide.grid) GuideGrid(guide, logos, current, open)

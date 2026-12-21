@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.ConditionsListSays
 import kotlinx.coroutines.launch
 
 // The recorder's own keyword conditions (おまかせ・まる録), as the iOS screen and its form have them: what each says,
@@ -104,17 +105,18 @@ fun ConditionsPage(close: () -> Unit) {
                 }, modifier = Modifier.fillMaxSize()) {
                     LazyColumn(Modifier.fillMaxSize()) {
                         when (shown.listSays) {
-                            "failed" -> item(key = "says") {
+                            ConditionsListSays.Failed -> item(key = "says") {
                                 ListItem(headlineContent = { Text(shown.said.title) },
                                          supportingContent = { Text(shown.said.detail) })
                             }
-                            "empty" -> item(key = "says") {
+                            ConditionsListSays.Empty -> item(key = "says") {
                                 ListItem(headlineContent = { Text(shown.said.title, color = colors.onSurfaceVariant) })
                             }
-                            "loading" -> item(key = "says") {
+                            ConditionsListSays.Loading -> item(key = "says") {
                                 ListItem(leadingContent = { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) },
                                          headlineContent = { Text(shown.said.title, color = colors.onSurfaceVariant) })
                             }
+                            null -> {}
                         }
                         items(shown.rows, key = { it.id }) { row ->
                             val delete = SwipeAction(RecBridge.listWords.deleteLabel, colors.errorContainer, colors.onErrorContainer, !shown.deleteHeld) {

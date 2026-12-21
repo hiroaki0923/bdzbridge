@@ -61,7 +61,9 @@ import androidx.compose.ui.unit.dp
 import jp.hiroaki.bdbridge.shown.FoundProgramme
 import jp.hiroaki.bdbridge.shown.RecordingRow
 import jp.hiroaki.bdbridge.shown.ReservationRow
+import jp.hiroaki.bdbridge.shown.SearchScope
 import jp.hiroaki.bdbridge.shown.SearchScreen
+import jp.hiroaki.bdbridge.shown.SearchShows
 
 /**
  * The search, as the iOS app's 検索: one box over the programmes still to come, what is set to record and what is
@@ -108,7 +110,7 @@ fun SearchView() {
     LaunchedEffect(wide) {
         if (wide && (programme != null || reservation != null || recording != null)) focus.clearFocus()
     }
-    val results = shown.shows == "results"
+    val results = shown.shows == SearchShows.Results
     Scaffold(topBar = { Refused {
         Column {
             TopAppBar(title = { SearchBox(shown.prompt) })
@@ -128,9 +130,9 @@ fun SearchView() {
                     // What the screen of the scope says, which is where the same rows are found.
                     if (results) {
                         NothingOpened(Icons.Default.Search, when (shown.scope) {
-                            "guide" -> NothingOpenedSays.programme
-                            "reservations" -> NothingOpenedSays.reservation
-                            else -> NothingOpenedSays.recording
+                            SearchScope.Guide -> NothingOpenedSays.programme
+                            SearchScope.Reservations -> NothingOpenedSays.reservation
+                            SearchScope.Recordings -> NothingOpenedSays.recording
                         })
                     }
                 }, detail = {
@@ -139,28 +141,28 @@ fun SearchView() {
                     programmeOpened?.let { (found, windows) ->
                         key("programme-" + found.row.id) {
                             ProgrammeSheetView(found.row, windows, inPane = true,
-                                               listed = results && shown.scope == "guide" &&
+                                               listed = results && shown.scope == SearchScope.Guide &&
                                                    shown.programmes.any { it.row.id == found.row.id }) { programme = null }
                         }
                     }
                     reservationOpened?.let { (row, window) ->
                         key("reservation-" + row.id) {
                             ReservationSheetView(row.title, window, inPane = true,
-                                                 listed = results && shown.scope == "reservations" &&
+                                                 listed = results && shown.scope == SearchScope.Reservations &&
                                                      shown.reservations.any { it.id == row.id }) { reservation = null }
                         }
                     }
                     recordingOpened?.let { (row, window) ->
                         key("recording-" + row.id) {
                             TitleSheetView(row.title, row.details, window, inPane = true,
-                                           listed = results && shown.scope == "recordings" &&
+                                           listed = results && shown.scope == SearchScope.Recordings &&
                                                shown.recordings.any { it.id == row.id }) { recording = null }
                         }
                     }
                 }) {
                     when (shown.shows) {
-                        "waiting" -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                        "results" -> Column {
+                        SearchShows.Waiting -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        SearchShows.Results -> Column {
                             // How many, which the iOS screen says under its title: over the results here, where it stays
                             // as they scroll.
                             Surface(color = MaterialTheme.colorScheme.surfaceContainer,
@@ -169,21 +171,25 @@ fun SearchView() {
                                      modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                             }
                             // The logos of the rows of the lists, which the programmes found draw for themselves.
-                            val logos = if (shown.scope == "guide") emptyMap() else rememberLogos(shown.logos)
+                            val logos = if (shown.scope == SearchScope.Guide) emptyMap() else rememberLogos(shown.logos)
                             when (shown.scope) {
-                                "guide" -> FoundProgrammes(shown, if (wide) programme?.row?.id else null) {
+                                SearchScope.Guide -> FoundProgrammes(shown, if (wide) programme?.row?.id else null) {
                                     open(it, null, null)
                                 }
-                                "reservations" -> LazyColumn(Modifier.fillMaxSize(), state = listKeptAtItsTop(),
-                                                               contentPadding = PaddingValues(bottom = remoteRoom())) {
+                                SearchScope.Reservations -> LazyColumn(
+                                    Modifier.fillMaxSize(), state = listKeptAtItsTop(),
+                                    contentPadding = PaddingValues(bottom = remoteRoom()),
+                                ) {
                                     items(shown.reservations, key = { it.id }) { row ->
                                         ReservationRowView(row, logos[row.logo], current = wide && row.id == reservation?.id) {
                                             open(null, row, null)
                                         }
                                     }
                                 }
-                                else -> LazyColumn(Modifier.fillMaxSize(), state = listKeptAtItsTop(),
-                                                  contentPadding = PaddingValues(bottom = remoteRoom())) {
+                                SearchScope.Recordings -> LazyColumn(
+                                    Modifier.fillMaxSize(), state = listKeptAtItsTop(),
+                                    contentPadding = PaddingValues(bottom = remoteRoom()),
+                                ) {
                                     items(shown.recordings, key = { it.id }) { row ->
                                         val current = wide && row.id == recording?.id
                                         RecordingRowView(row, logo = logos[row.logo], current = current) {
@@ -193,7 +199,8 @@ fun SearchView() {
                                 }
                             }
                         }
-                        else -> Unavailable(Icons.Default.Search, shown.said.title, shown.said.detail)
+                        SearchShows.Invitation, SearchShows.ScopeExplained, SearchShows.NothingFound ->
+                            Unavailable(Icons.Default.Search, shown.said.title, shown.said.detail)
                     }
                 }
             }
@@ -242,7 +249,7 @@ private fun Scopes(shown: SearchScreen) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         for (scope in shown.scopes) {
-            val chosen = scope.code == shown.scope
+            val chosen = scope.code == shown.scope.raw
             FilterChip(selected = chosen, onClick = { RecBridge.searchScope(scope.code) }, label = { Text(scope.label) },
                        leadingIcon = if (chosen) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null)
         }

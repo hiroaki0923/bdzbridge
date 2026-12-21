@@ -135,14 +135,20 @@ television has been sent; the settings say the time under either.
   its handle to another place), `Night.kt` (the overnight run's worker, and when it is asked for), and `Parts.kt` (the
   empty states, the marks, the strip with its 登録 sheet put up at one place whichever strip it was pressed on, what a
   search found, and a row with what a swipe either way asks for, which never takes the row with it).
-- `scripts/copies.py` — writes the Kotlin of the values a window's read hands over, from the bridge's Swift sources:
-  for each `public struct`, a data class of the same name and fields and the function that copies swift-java's
-  object into one, each field passed by name, in package `jp.hiroaki.bdbridge.shown`. The Gradle task `writeCopies`
-  runs it before the Kotlin is compiled, into `app/build/generated/copies`, so the copies are never committed and a
-  value is declared once, in Swift; a field of a type the script does not know stops the build, naming it (an
-  optional is known for a struct of the bridge alone: `T?`, read as swift-java's `Optional`). A composable that
-  draws such a value is named for it with `View` (`ReservationRowView`). Every value the screens read is such a
-  written copy; `Bridge.kt` holds none by hand. Its own tests are `python3 -m unittest` inside `scripts/`.
+- `scripts/copies.py` — writes the Kotlin of the values a window's read hands over, from the bridge's Swift sources: for
+  each `public struct`, a data class of the same name and fields and the function that copies swift-java's object into
+  one, each field passed by name, in package `jp.hiroaki.bdbridge.shown`. A kind that the screens tell apart -- what a
+  screen shows, the strip's icon, a key's mark -- is a `public enum` of String in the bridge, filled from the model's
+  value by a `switch` that names every case, and is written as a Kotlin enum of the same name, its entries the cases
+  with the first letter capitalised (`GuideShows.Programmes`), each with its raw value as `raw`, which is what a choice
+  handed back to a window is sent as. The screens read one with a `when` that has no `else`, so that a case added to the
+  model does not build until the bridge has it, and one added to the bridge does not build until every screen that tells
+  the kinds apart has it. The Gradle task `writeCopies` runs the script before the Kotlin is compiled, into
+  `app/build/generated/copies`, so the copies are never committed and a value is declared once, in Swift; a field of a
+  type the script does not know, or an enum it cannot copy, stops the build, naming it (an optional is known for a
+  struct or an enum of the bridge alone: `T?`, read as swift-java's `Optional`). A composable that draws such a value is
+  named for it with `View` (`ReservationRowView`). Every value the screens read is such a written copy; `Bridge.kt`
+  holds none by hand. Its own tests are `python3 -m unittest` inside `scripts/`.
 
 The model's settings are kept in `files/settings/recbridge.plist`: Foundation on Android keeps a `UserDefaults` suite
 named by the path of its file, and writes it out only when told to, which `WrittenDefaults` does at each change. One
@@ -286,6 +292,11 @@ on screen (`withTheScreenOnFailure`).
 A file added to `app/RecorderKit` is sometimes not seen by the Android build, which goes on with the build
 description SwiftPM wrote before ("cannot find type" for something the Mac's build finds): deleting
 `core/.build/aarch64-unknown-linux-android28/debug/description.json` has SwiftPM write it again.
+
+An enum case of the bridge's taken out or renamed leaves behind the Java that swift-java compiled for it, on which the
+next build fails with `IncompatibleClassChangeError: ... cannot implement sealed interface`. Deleting
+`plugins/outputs/core/AndroidBridge/destination/JExtractSwiftPlugin/compiled-java-output` under the build's folder --
+`core/.build`, or the scratch path a `swift test` was given -- has it compiled again.
 
 The first build compiles RecorderKit for Android, which takes a minute or two. A debug APK for arm64 alone is about
 160 MB: the Swift runtime and Foundation are in it, with their symbols, and nothing is shrunk.

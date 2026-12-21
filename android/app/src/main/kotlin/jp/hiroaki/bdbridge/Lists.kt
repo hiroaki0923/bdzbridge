@@ -62,6 +62,7 @@ import jp.hiroaki.bdbridge.shown.DuplicatesScreen
 import jp.hiroaki.bdbridge.shown.GroupRow
 import jp.hiroaki.bdbridge.shown.Labelled
 import jp.hiroaki.bdbridge.shown.RecordingRow
+import jp.hiroaki.bdbridge.shown.RecordingsMode
 import jp.hiroaki.bdbridge.shown.RecordingsScreen
 import jp.hiroaki.bdbridge.shown.ReservationRow
 import jp.hiroaki.bdbridge.shown.ReservationsScreen
@@ -342,7 +343,7 @@ fun RecordingsView(search: () -> Unit, openGroup: (GroupRow) -> Unit) {
     // まとめ has no pane, its programmes opening a page over the whole: what was open beside 一覧 or 重複 goes as the
     // view turns to it, which is not while it is held.
     LaunchedEffect(wide, shown.mode) {
-        if (wide && shown.mode == "groups") {
+        if (wide && shown.mode == RecordingsMode.Groups) {
             opened = null
             openedCopy = null
         }
@@ -380,19 +381,20 @@ fun RecordingsView(search: () -> Unit, openGroup: (GroupRow) -> Unit) {
         } }, bottomBar = {
             // Under a list that is drawn, as on iOS: not while it is being read, with no recorder, or over the
             // duplicates.
-            if (shown.tvNote.isNotEmpty() && shown.noRecorder == null && !shown.isLoading && shown.mode != "dups") {
+            if (shown.tvNote.isNotEmpty() && shown.noRecorder == null && !shown.isLoading &&
+                shown.mode != RecordingsMode.Dups) {
                 Line(shown.tvNote, false)
             }
         }) { padding ->
             // まとめ's programmes open a page over the whole, not the pane: the list has the width.
-            val besideAPane = shown.mode != "groups"
+            val besideAPane = shown.mode != RecordingsMode.Groups
             RemoteButtonPlace(Modifier.padding(padding), besideAPane) {
                 // The empty state is the list's one item, so that an empty list can be pulled down as well.
                 val empty = @Composable {
                     Unavailable(Icons.Outlined.VideoLibrary, shown.empty.title, shown.empty.detail)
                 }
                 val anything = shown.noRecorder == null && !shown.isLoading &&
-                    (if (shown.mode == "dups") duplicates?.hasSets == true else shown.rows.isNotEmpty())
+                    (if (shown.mode == RecordingsMode.Dups) duplicates?.hasSets == true else shown.rows.isNotEmpty())
                 ListAndDetail(opened != null || openedCopy != null,
                               close = {
                                   opened = null
@@ -414,7 +416,8 @@ fun RecordingsView(search: () -> Unit, openGroup: (GroupRow) -> Unit) {
                                   copy?.let { (row, window) ->
                                       key("copy-" + row.id) {
                                           TitleSheetView(row.title, "", window, inPane = true,
-                                                         listed = shown.mode == "dups" && duplicates.lists(row.id)) {
+                                                         listed = shown.mode == RecordingsMode.Dups &&
+                                                             duplicates.lists(row.id)) {
                                               openedCopy = null
                                           }
                                       }
@@ -426,23 +429,38 @@ fun RecordingsView(search: () -> Unit, openGroup: (GroupRow) -> Unit) {
                             NoRecorderView(Icons.Outlined.VideoLibrary, shown.noRecorder, search)
                         shown.isLoading ->
                             Unavailable(Icons.Outlined.VideoLibrary, shown.loading.title, shown.loading.detail)
-                        shown.mode == "dups" -> {
-                            DuplicatesView(pulled, current = if (wide) openedCopy?.id else null, open = openCopy)
-                        }
-                        shown.mode == "groups" -> pulled {
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = remoteRoom())) {
-                                if (shown.groups.isEmpty()) item { Box(Modifier.fillParentMaxSize()) { empty() } }
-                                items(shown.groups, key = { it.id }) { programme -> GroupRowView(programme) { openGroup(programme) } }
+                        else -> when (shown.mode) {
+                            RecordingsMode.Dups -> {
+                                DuplicatesView(pulled, current = if (wide) openedCopy?.id else null, open = openCopy)
                             }
-                        }
-                        else -> pulled {
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = remoteRoom())) {
-                                if (shown.rows.isEmpty()) item { Box(Modifier.fillParentMaxSize()) { empty() } }
-                                items(shown.rows, key = { it.id }) { row ->
-                                    RecordingSwipes(row, delete = { scope.launch { RecBridge.act { it.recordings.delete(row.id) } } },
-                                                    unprotect = { scope.launch { RecBridge.act { it.recordings.unprotect(row.id) } } }) {
-                                        val current = wide && row.id == opened?.id
-                                        RecordingRowView(row, logo = logos[row.logo], current = current) { open(row) }
+                            RecordingsMode.Groups -> pulled {
+                                LazyColumn(Modifier.fillMaxSize(),
+                                           contentPadding = PaddingValues(bottom = remoteRoom())) {
+                                    if (shown.groups.isEmpty()) item { Box(Modifier.fillParentMaxSize()) { empty() } }
+                                    items(shown.groups, key = { it.id }) { programme ->
+                                        GroupRowView(programme) { openGroup(programme) }
+                                    }
+                                }
+                            }
+                            RecordingsMode.List -> pulled {
+                                LazyColumn(Modifier.fillMaxSize(),
+                                           contentPadding = PaddingValues(bottom = remoteRoom())) {
+                                    if (shown.rows.isEmpty()) item { Box(Modifier.fillParentMaxSize()) { empty() } }
+                                    items(shown.rows, key = { it.id }) { row ->
+                                        RecordingSwipes(
+                                            row,
+                                            delete = {
+                                                scope.launch { RecBridge.act { it.recordings.delete(row.id) } }
+                                            },
+                                            unprotect = {
+                                                scope.launch { RecBridge.act { it.recordings.unprotect(row.id) } }
+                                            },
+                                        ) {
+                                            val current = wide && row.id == opened?.id
+                                            RecordingRowView(row, logo = logos[row.logo], current = current) {
+                                                open(row)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -456,7 +474,7 @@ fun RecordingsView(search: () -> Unit, openGroup: (GroupRow) -> Unit) {
 
 /** Whether 一覧, as it is narrowed and with a recorder to list, has the recording with `id`. */
 private fun RecordingsScreen.lists(id: String): Boolean =
-    mode == "list" && noRecorder == null && !isLoading && rows.any { it.id == id }
+    mode == RecordingsMode.List && noRecorder == null && !isLoading && rows.any { it.id == id }
 
 /** Whether the duplicates' sets have the copy with `id`. */
 private fun DuplicatesScreen?.lists(id: String): Boolean =
@@ -467,19 +485,26 @@ private fun DuplicatesScreen?.lists(id: String): Boolean =
 private fun Views(shown: RecordingsScreen) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
-    val icon = { mode: String ->
+    val icon = { mode: RecordingsMode? ->
         when (mode) {
-            "groups" -> Icons.Outlined.Layers
-            "dups" -> Icons.Outlined.ContentCopy
-            else -> Icons.AutoMirrored.Filled.List
+            RecordingsMode.Groups -> Icons.Outlined.Layers
+            RecordingsMode.Dups -> Icons.Outlined.ContentCopy
+            RecordingsMode.List, null -> Icons.AutoMirrored.Filled.List
         }
     }
     Box {
         IconButton(onClick = { open = true }) { Icon(icon(shown.mode), contentDescription = RecBridge.listWords.viewMenuLabel) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (mode in shown.modes) {
-                DropdownMenuItem(text = { Text(mode.label) }, leadingIcon = { Icon(icon(mode.code), contentDescription = null) },
-                                 trailingIcon = { if (mode.code == shown.mode) Icon(Icons.Default.Check, contentDescription = null) },
+                // The view a choice is for, by its code, which is the view's raw value.
+                val view = RecordingsMode.entries.firstOrNull { it.raw == mode.code }
+                DropdownMenuItem(text = { Text(mode.label) },
+                                 leadingIcon = { Icon(icon(view), contentDescription = null) },
+                                 trailingIcon = {
+                                     if (mode.code == shown.mode.raw) {
+                                         Icon(Icons.Default.Check, contentDescription = null)
+                                     }
+                                 },
                                  onClick = {
                                      open = false
                                      scope.launch { RecBridge.act { it.recordings.chooseMode(mode.code) } }
