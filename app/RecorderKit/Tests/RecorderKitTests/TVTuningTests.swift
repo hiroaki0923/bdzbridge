@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// A station switched to on the television from a programme of the guide that is on the air (`TVDriver.tune`): the
 /// station found in the television's own list of the programme's kind of broadcast by its service id, and its uri

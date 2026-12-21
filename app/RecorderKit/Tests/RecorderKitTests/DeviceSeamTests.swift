@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The waking loop, the queue and the guide refresh, run against a device that is not a recorder.
 ///

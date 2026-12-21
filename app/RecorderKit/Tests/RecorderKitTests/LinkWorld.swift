@@ -1,5 +1,6 @@
 import Foundation
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Everything beyond a link, for the tests of links: the app it tells (`RecorderLinkHost`) and the network it reaches
 /// (`LinkEnvironment`). What the link did to either is put down in `events`, in the order it did it, and the world

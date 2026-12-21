@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The television's way of sending one waiting reservation, as the queue asks it of a device: the round its
 /// client opens, and each row sent in it. Asked of the invented television (`DemoTV`), which answers as a real

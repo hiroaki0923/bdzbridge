@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// A television of the 2014 sets' kind (`DemoTV(older:)`), which answers error 14 to a method in a version it does
 /// not have, as a 2015 set was seen to, and 12 to a method it has in none: it is connected to all the same, its disk

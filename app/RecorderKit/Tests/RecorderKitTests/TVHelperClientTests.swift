@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The client of the helper on the television, against a stubbed helper.
 final class TVHelperClientTests: XCTestCase {

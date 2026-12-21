@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The six entries of a device's reservations, written once for both hosts (`DeviceHost`), over a stand-in host and
 /// driver: the cache opened first, a list kept where the entry began to keep it, what follows a reservation and a

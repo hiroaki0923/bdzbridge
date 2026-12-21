@@ -1,17 +1,18 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The recordings of a USB disk beside the internal disk's: one list read from both, the free space of both read
 /// after it, and what is not written to a row of that disk -- one whose disk has left the slot, and one whose id
 /// will change as its recording ends. On a recorder of the test's own, which answers the two disks' lists apart.
 @MainActor
 final class RecorderUSBTitlesTests: XCTestCase {
-    private static let disk = RecorderDiskTests.disk()
-    private static let another = RecorderDiskTests.disk(registered: "2026-02-03T04:05:06+0900")
-    private static let slot = Stub.soap("X_GetMediaInfo", result: RecorderDiskTests.slot())
+    private static let disk = USBSlot.disk()
+    private static let another = USBSlot.disk(registered: "2026-02-03T04:05:06+0900")
+    private static let slot = Stub.soap("X_GetMediaInfo", result: USBSlot.answer())
     private static let anotherSlot = Stub.soap("X_GetMediaInfo",
-                                               result: RecorderDiskTests.slot(registered: "2026-02-03T04:05:06+0900"))
+                                               result: USBSlot.answer(registered: "2026-02-03T04:05:06+0900"))
     private nonisolated static let finished = "0x0002010000034f5d"
     private nonisolated static let inProgress = "0x0002010000034f5e"
 
@@ -218,7 +219,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
 
     /// A registered disk that takes no recordings -- not mounted, or of no size -- is not read.
     func testADiskThatTakesNoRecordingsIsNotRead() async throws {
-        let answers = [RecorderDiskTests.slot(mount: "0"), RecorderDiskTests.slot(total: "0")]
+        let answers = [USBSlot.answer(mount: "0"), USBSlot.answer(total: "0")]
         for answer in answers {
             let recorder = try TwoDisks(slot: .answer(Stub.soap("X_GetMediaInfo", result: answer)))
             let (driver, link, _) = try await connected(to: recorder)
@@ -367,7 +368,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
     func testTheFreeSpaceIsReadWithTheSlotAfterADeleteAndARun() async throws {
         let recorder = try TwoDisks(slot: .answer(Self.slot))
         let (driver, link, _, _, usb, _) = try await rows(of: recorder)
-        let fuller = Stub.soap("X_GetMediaInfo", result: RecorderDiskTests.slot(remain: "100000"))
+        let fuller = Stub.soap("X_GetMediaInfo", result: USBSlot.answer(remain: "100000"))
         await recorder.answer(slot: .answer(fuller))
 
         _ = await driver.delete(usb) {}
@@ -377,7 +378,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         XCTAssertEqual(link.session.usbDisk?.freeMB, 100_000)
 
         await recorder.forget()
-        await recorder.answer(slot: .answer(Stub.soap("X_GetMediaInfo", result: RecorderDiskTests.slot(remain: "9"))))
+        await recorder.answer(slot: .answer(Stub.soap("X_GetMediaInfo", result: USBSlot.answer(remain: "9"))))
         let run = try driver.beginRun(.delete).get()
         await driver.end(run, deleted: 1, stopped: nil)
 
@@ -550,7 +551,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
     func testAWriteIsNotSentWhenTheWaitDoesNotFindItsDisk() async throws {
         let answers: [(String, HTTPResponse)] = [
             ("another disk", Stub.soap("X_GetMediaInfo",
-                                       result: RecorderDiskTests.slot(registered: "2026-02-03T04:05:06+0900"))),
+                                       result: USBSlot.answer(registered: "2026-02-03T04:05:06+0900"))),
             ("none", RecorderDiskTests.wakingAnswer),
         ]
         for (what, answer) in answers {

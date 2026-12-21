@@ -3,6 +3,7 @@
 import Network
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The permission itself cannot be tested here: the Mac running the tests answers the question for the
 /// terminal, not for the app, and the simulator does not implement it at all. What can be held still is how
@@ -131,7 +132,7 @@ final class LocalNetworkAccessTests: XCTestCase {
         let played = Played([connection])
         let waiting = Task { await played.wait() }
 
-        try await until("the wait never said the permission was in the way") { played.timesBlocked == 1 }
+        try await until("the wait never said the permission was in the way", within: 3) { played.timesBlocked == 1 }
         // Long enough for a wait that did not stay on its connection to have ended or made another.
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertFalse(played.over, "the wait ended with the permission still in the way")
@@ -157,14 +158,14 @@ final class LocalNetworkAccessTests: XCTestCase {
         let played = Played([connection])
         let waiting = Task { await played.wait() }
 
-        try await until("the connection was never seen on its way") {
+        try await until("the connection was never seen on its way", within: 3) {
             played.lines.count == 1 && played.timesGiven.count == 1
         }
         XCTAssertEqual(played.timesGiven, [.seconds(LocalNetwork.handshakeSeconds + 2)],
                        "the connection was not given its handshake's seconds and two more")
         XCTAssertEqual(played.timesBlocked, 0, "said to be held back before the connection's time was up")
         played.letTheTimeRunOut()
-        try await until("the wait never said the permission may be in the way when the time was up") {
+        try await until("the wait never said the permission may be in the way when the time was up", within: 3) {
             played.timesBlocked == 1
         }
         // Long enough for a wait that said so again, ended, or made another connection to have done it.
@@ -198,7 +199,7 @@ final class LocalNetworkAccessTests: XCTestCase {
             let played = Played([connection])
             let waiting = Task { await played.wait() }
             if cancelled {
-                try await until("\(ending): the connection was never given its time") {
+                try await until("\(ending): the connection was never given its time", within: 3) {
                     played.timesGiven.count == 1
                 }
                 waiting.cancel()
@@ -266,7 +267,7 @@ final class LocalNetworkAccessTests: XCTestCase {
         let played = Played([connection])
         let waiting = Task { await played.wait() }
 
-        try await until("the wait never said the permission was in the way") { played.timesBlocked == 1 }
+        try await until("the wait never said the permission was in the way", within: 3) { played.timesBlocked == 1 }
         waiting.cancel()
 
         expectEqual(await outcome(of: waiting), .unavailable)
@@ -344,7 +345,7 @@ final class LocalNetworkAccessTests: XCTestCase {
         let played = Played([connection])
         let looking = Task { await played.look() }
 
-        try await until("the look was never given its time") { played.timesGiven.count == 1 }
+        try await until("the look was never given its time", within: 3) { played.timesGiven.count == 1 }
         // Long enough for a look that took the path for an answer to have ended.
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertFalse(played.over, "the look took a path for an answer before its connection had come to any")
@@ -379,7 +380,9 @@ final class LocalNetworkAccessTests: XCTestCase {
             let played = Played([connection])
             let looking = Task { await played.look() }
             if !asItAnswers {
-                try await until("\(ending): the look was never given its time") { played.timesGiven.count == 1 }
+                try await until("\(ending): the look was never given its time", within: 3) {
+                    played.timesGiven.count == 1
+                }
                 looking.cancel()
             }
 
@@ -409,7 +412,7 @@ final class LocalNetworkAccessTests: XCTestCase {
 
         let cancelled = Played([PlayedConnection([.onItsWay])])
         let looking = Task { await cancelled.look() }
-        try await until("the cancelled look was never given its time") { cancelled.timesGiven.count == 1 }
+        try await until("the cancelled look was never given its time", within: 3) { cancelled.timesGiven.count == 1 }
         looking.cancel()
         _ = await outcome(of: looking, "the cancelled look")
 
@@ -533,14 +536,6 @@ final class LocalNetworkAccessTests: XCTestCase {
         return value
     }
 
-    /// Waits for `condition`, a few seconds at most: for what a wait in a task of its own gets round to.
-    private func until(_ what: String, within seconds: Double = 3, _ condition: () -> Bool) async throws {
-        let end = Date().addingTimeInterval(seconds)
-        while !condition() {
-            guard Date() < end else { return XCTFail(what) }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-    }
 }
 
 /// What a played connection comes to, in the words of the tests. The number given for the permission is

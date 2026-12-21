@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
@@ -10,26 +11,6 @@ import XCTest
 /// demo's recorder made without one answers the slot with nothing, which is no disk.
 @MainActor
 final class USBDiskTests: XCTestCase {
-    /// A disk in the slot in the recorder's own wrapping and order, its name, time and sizes made up: 123.5 GB free
-    /// of 2000.4.
-    static func slot(mount: String = "1", remain: Int = 123_456,
-                     registered: String? = "2026-01-02T03:04:05+0900") -> String {
-        "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name>録画用ディスク</name>"
-            + "<mount>\(mount)</mount><remain>\(remain)</remain><total>2000398</total>"
-            + (registered.map { "<registeredTime>\($0)</registeredTime>" } ?? "")
-            + "<recordableRemain>654321</recordableRemain></xsrs>"
-    }
-
-    /// The disk `slot()` describes, as the app reads it.
-    static let disk = RecorderDisk(destination: "USBHDD", name: "録画用ディスク", mounted: true, freeMB: 123_456,
-                                   totalMB: 2_000_398, registered: "2026-01-02T03:04:05+0900")
-
-    /// The slot as it answered right after a waking, with a disk registered and connected: no name and no
-    /// registration, not mounted and of no size.
-    static let wakingSlot = "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\">"
-        + "<name></name><mount>0</mount><remain>0</remain><total>0</total><registeredTime></registeredTime>"
-        + "<recordableRemain>0</recordableRemain></xsrs>"
-
     /// A model started and connected to a recorder that answers the slot with `slot`, or as the demo's does when
     /// it is nil.
     private func connected(answering slot: String?) async throws -> (bench: Bench, recorder: NamedRecorder,
@@ -49,7 +30,7 @@ final class USBDiskTests: XCTestCase {
     /// never registered a disk is not seen yet, so neither answer it might give is read as one: nothing at all,
     /// as the demo's recorder answers, and a disk neither mounted nor registered.
     func testAHomeWithNoUSBDiskIsShownNothingAndAskedOnceAnAttach() async throws {
-        for slot in [nil, Self.slot(mount: "0", registered: nil)] {
+        for slot in [nil, USBSlot.answer(mount: "0", registered: nil)] {
             let what = slot ?? "nothing"
             let (_, recorder, model) = try await connected(answering: slot)
             XCTAssertNil(model.usbDisk, what)
@@ -77,7 +58,7 @@ final class USBDiskTests: XCTestCase {
     /// USB disk is described in. A registered disk the recorder says is not mounted -- what an unplugged one
     /// answers has not been seen -- is said to be away.
     func testTheSettingsShowARowPerDisk() async throws {
-        let (_, _, model) = try await connected(answering: Self.slot())
+        let (_, _, model) = try await connected(answering: USBSlot.answer())
         XCTAssertEqual(model.usbDisk, RecorderDisk(destination: "USBHDD", name: "録画用ディスク", mounted: true,
                                                    freeMB: 123_456, totalMB: 2_000_398,
                                                    registered: "2026-01-02T03:04:05+0900"))
@@ -88,7 +69,7 @@ final class USBDiskTests: XCTestCase {
             .init(label: "録画用ディスク", value: "残り 123.5 GB / 2000.4 GB"),
         ])
 
-        let (_, _, away) = try await connected(answering: Self.slot(mount: "0"))
+        let (_, _, away) = try await connected(answering: USBSlot.answer(mount: "0"))
         XCTAssertEqual(AppModel.storageRows(storage: away.storage, usb: away.usbDisk).last,
                        .init(label: "録画用ディスク", value: "つながっていません"))
         XCTAssertEqual(Format.storage(mounted: true, freeBytes: nil, totalBytes: nil, on: .recorder), "つながっています")
@@ -115,10 +96,10 @@ final class USBDiskTests: XCTestCase {
     /// internal disk's is told as it always was, naming none.
     func testTheNightRunTellsTheUSBDisksSpaceOnlyForADiskThatTakesRecordings() async throws {
         let cases: [(String?, [String])] = [
-            (Self.slot(), ["free space of HDD", "USB space of 録画用ディスク"]),
+            (USBSlot.answer(), ["free space of HDD", "USB space of 録画用ディスク"]),
             (nil, ["free space"]),
-            (Self.slot(mount: "0"), ["free space"]),
-            (Self.slot(registered: nil), ["free space"]),
+            (USBSlot.answer(mount: "0"), ["free space"]),
+            (USBSlot.answer(registered: nil), ["free space"]),
         ]
         for (slot, expected) in cases {
             let (bench, recorder, _) = try await connected(answering: slot)
@@ -159,9 +140,9 @@ final class USBDiskTests: XCTestCase {
     /// disk kept with the cache stays for the screens to settle. There are still two disks, so the internal disk's
     /// notice names its disk.
     func testTheNightRunKeepsTheDiskKnown() async throws {
-        let (bench, recorder, _) = try await connected(answering: Self.slot())
-        expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), Self.disk)
-        await recorder.answer("X_GetMediaInfo", with: .result(Self.wakingSlot), times: 1000)
+        let (bench, recorder, _) = try await connected(answering: USBSlot.answer())
+        expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), USBSlot.disk())
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answerAfterAWaking), times: 1000)
         let told = Told()
         let before = await recorder.asked
 
@@ -172,7 +153,7 @@ final class USBDiskTests: XCTestCase {
 
         expectEqual(await told.said, ["free space of HDD"])
         expectEqual(await recorder.asked("X_GetMediaInfo", since: before), 2)
-        expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), Self.disk,
+        expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), USBSlot.disk(),
                     "the night let the disk known go")
     }
 
@@ -180,9 +161,9 @@ final class USBDiskTests: XCTestCase {
     /// guide, by which time the disk has had a while to come up, and tells the USB disk's space if it answers
     /// then. Nothing is kept of that read: the screens' attach says what the slot holds.
     func testANightThatReadsNoneReadsTheSlotAgainAfterTheGuideForTheUSBDisksNotice() async throws {
-        let (bench, recorder, _) = try await connected(answering: Self.slot())
+        let (bench, recorder, _) = try await connected(answering: USBSlot.answer())
         // The night's first read is the demo's answer, which is none, and the read after it the disk, lower.
-        await recorder.answer("X_GetMediaInfo", with: .result(Self.slot(remain: 12_345)), times: 1000, after: 1)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer(remain: "12345")), times: 1000, after: 1)
         let told = Told()
         let before = await recorder.heard.count
 
@@ -195,7 +176,7 @@ final class USBDiskTests: XCTestCase {
         let heard = await recorder.heard(since: before)
         XCTAssertEqual(heard.filter { $0 == "X_GetMediaInfo" }.count, 2)
         XCTAssertEqual(heard.last, "X_GetMediaInfo", "the slot was not read again after the guide")
-        expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), Self.disk,
+        expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), USBSlot.disk(),
                     "the night kept what it read again")
     }
 
@@ -208,19 +189,19 @@ final class USBDiskTests: XCTestCase {
         try await bench.cacheAGuide()
         do {
             let earlier = NamedRecorder(1)
-            await earlier.answer("X_GetMediaInfo", with: .result(Self.slot()), times: 1000)
+            await earlier.answer("X_GetMediaInfo", with: .result(USBSlot.answer()), times: 1000)
             let before = bench.model(recorders: [Bench.host: earlier])
             await before.start()
             try await untilConnected(before)
-            expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), Self.disk)
+            expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), USBSlot.disk())
         }
 
         let recorder = NamedRecorder(1)
-        await recorder.answer("X_GetMediaInfo", with: .result(Self.wakingSlot), times: 1000)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answerAfterAWaking), times: 1000)
         let model = bench.model(recorders: [Bench.host: recorder])
         await model.start()
         try await untilConnected(model)
-        XCTAssertEqual(model.usbDisk, Self.disk, "the disk known at the earlier launch was not taken up")
+        XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the disk known at the earlier launch was not taken up")
         XCTAssertEqual(AppModel.storageRows(storage: model.storage, usb: model.usbDisk).last,
                        .init(label: "録画用ディスク", value: "残り 123.5 GB / 2000.4 GB"))
         let later = try XCTUnwrap(model.recorder.readLeftForLater, "the slot was not left to be read again")
@@ -229,7 +210,7 @@ final class USBDiskTests: XCTestCase {
         XCTAssertTrue(later.isCancelled, "the read again outlived the app's leaving")
         try await within(10, "the read again never ended") { await later.value }
         expectEqual(await recorder.asked("X_GetMediaInfo"), 1)
-        XCTAssertEqual(model.usbDisk, Self.disk)
+        XCTAssertEqual(model.usbDisk, USBSlot.disk())
 
         await recorder.become(2)
         await model.returnedToForeground()
@@ -247,7 +228,7 @@ final class USBDiskTests: XCTestCase {
         // A second after an answer of none: the read again is held below whenever it goes.
         bench.slotReadAgainAfter = .seconds(1)
         let recorder = NamedRecorder(1)
-        await recorder.answer("X_GetMediaInfo", with: .result(Self.slot()), times: 1)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer()), times: 1)
         let model = bench.model(recorders: [Bench.host: recorder])
         await model.start()
         try await untilConnected(model)
@@ -264,7 +245,7 @@ final class USBDiskTests: XCTestCase {
         model.wentToBackground()
         XCTAssertTrue(left.isCancelled, "the read again outlived the app's leaving")
         await model.returnedToForeground()
-        XCTAssertEqual(model.usbDisk, Self.disk)
+        XCTAssertEqual(model.usbDisk, USBSlot.disk())
         let again = try XCTUnwrap(model.recorder.readLeftForLater, "the return left nothing for later")
         XCTAssertFalse(again.isCancelled)
 
@@ -280,11 +261,11 @@ final class USBDiskTests: XCTestCase {
         try await bench.cacheAGuide()
         bench.slotReadAgainAfter = .milliseconds(50)
         let recorder = NamedRecorder(1)
-        await recorder.answer("X_GetMediaInfo", with: .result(Self.slot()), times: 1)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer()), times: 1)
         let model = bench.model(recorders: [Bench.host: recorder])
         await model.start()
         try await untilConnected(model)
-        XCTAssertEqual(model.usbDisk, Self.disk)
+        XCTAssertEqual(model.usbDisk, USBSlot.disk())
 
         // The demo's answer from here on, which is none.
         await reconnect(model)
@@ -310,7 +291,7 @@ final class USBDiskTests: XCTestCase {
     }
 
     /// The slot as another disk than the demo's would answer it.
-    private static let anotherDisk = slot(registered: "2026-02-03T04:05:06+0900")
+    private static let anotherDisk = USBSlot.answer(registered: "2026-02-03T04:05:06+0900")
 
     private func aRow(_ model: AppModel, on destination: String) throws -> RecordedTitle {
         try XCTUnwrap(model.titles.first { $0.destination == destination && !$0.protected && !$0.recording })
@@ -404,7 +385,7 @@ final class USBDiskTests: XCTestCase {
     func testTheFilterLetsGoOfADiskWhoseListWasNeverRead() async throws {
         let (_, _, model) = try await connected(answering: nil)
         await model.loadTitles()
-        model.session.slotAnswered(Self.disk)
+        model.session.slotAnswered(USBSlot.disk())
         model.titleDestination = "USBHDD"
         model.session.slotAnswered(nil)
         XCTAssertFalse(model.usbListOutdated, "this was meant to be a list with nothing of the disk in it")
@@ -421,8 +402,8 @@ final class USBDiskTests: XCTestCase {
         let row = try aRow(model, on: "USBHDD")
         let name = try XCTUnwrap(row.readFrom?.name)
 
-        model.session.slotAnswered(Self.disk)
-        XCTAssertNotEqual(Self.disk.name, name)
+        model.session.slotAnswered(USBSlot.disk())
+        XCTAssertNotEqual(USBSlot.disk().name, name)
         XCTAssertEqual(model.diskShown(row), name, "a row of the last disk took the name of the disk there now")
 
         model.session.slotAnswered(nil)
@@ -471,7 +452,7 @@ final class USBDiskTests: XCTestCase {
         await model.loadTitles()
         XCTAssertEqual(model.titles.count, 22)
 
-        await recorder.answer("X_GetMediaInfo", with: .result(Self.slot()), times: 1000)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer()), times: 1000)
         await reconnect(model)
         XCTAssertTrue(model.usbListOutdated)
 
@@ -552,7 +533,7 @@ final class USBDiskTests: XCTestCase {
 
     /// Nothing is written to a recording of a disk gone from the slot, and the reader is told why.
     func testARecordingOfADiskThatHasGoneIsNotWrittenTo() async throws {
-        for answer: RecorderDisk? in [nil, Self.disk] {
+        for answer: RecorderDisk? in [nil, USBSlot.disk()] {
             let (_, recorder, model) = try await connectedWithRecordings()
             let row = try aRow(model, on: "USBHDD")
             model.session.slotAnswered(answer)
@@ -580,7 +561,7 @@ final class USBDiskTests: XCTestCase {
     /// another disk, or none, where a recording's details would answer as one deleted and the row would leave
     /// the list as 「すでに削除されています」 though it is intact on the disk unplugged.
     func testABulkJobStopsAtARecordingOfADiskThatHasGone() async throws {
-        for answer in [Self.anotherDisk, Self.wakingSlot] {
+        for answer in [Self.anotherDisk, USBSlot.answerAfterAWaking] {
             let (_, recorder, model) = try await connectedWithRecordings()
             let own = try aRow(model, on: "HDD")
             let usb = try aRow(model, on: "USBHDD")

@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// What the app knows of a device and of its link to it, and the handful of things that can happen to that.
 /// The screens read it; nothing sets a field of it. It changes by what happened -- the device described

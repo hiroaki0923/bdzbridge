@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 final class DiscoveryVectorTests: XCTestCase {
     func testDescriptionParsingMatchesTheVector() throws {

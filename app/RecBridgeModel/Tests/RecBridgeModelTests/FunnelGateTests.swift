@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
@@ -877,7 +878,7 @@ final class FunnelGateTests: XCTestCase {
     /// rebuilding passes between their writing and the press.
     func testAGuideAskedForByHandConnectsFirstWhereTheRecorderHasNotSaidWhichItIsAndAsksForEachFileOnce()
         async throws {
-        let guide = try vectorFile("epg-sample.dat")
+        let guide = try Vectors.data("epg-sample.dat")
         /// At home, every type marked as answered for at `marks`, and then a reconnect the recorder answers busy.
         func afterABusyReconnect(marks: Date) async throws -> (bench: Bench, recorder: NamedRecorder, model: AppModel) {
             let (bench, recorder, model) = try await connectedHome(guide: false)
@@ -987,7 +988,7 @@ final class FunnelGateTests: XCTestCase {
     /// it went.
     func testATypeOfTheGuideIsOnScreenAsSoonAsItIsStoredAndOneStoredBeforeSilenceOnceTheRefreshEnds() async throws {
         let (_, recorder, model) = try await connectedHome(guide: false)
-        let guide = try vectorFile("epg-sample.dat")
+        let guide = try Vectors.data("epg-sample.dat")
         XCTAssertEqual(model.counts["td"]?.programs, 0, "the cache was meant to hold no programme")
         XCTAssertTrue(model.channels.isEmpty, "the cache was meant to hold no station")
 
@@ -1094,7 +1095,7 @@ final class FunnelGateTests: XCTestCase {
 
         // The file held comes back with a guide, and the next of its name, the newcomer's own, is held in turn.
         var heard = await recorder.heard.count
-        await recorder.answer(Kind.guide[0], with: .body(try vectorFile("epg-sample.dat")))
+        await recorder.answer(Kind.guide[0], with: .body(try Vectors.data("epg-sample.dat")))
         await recorder.holdTheNext(Kind.guide[0])
         await recorder.letTheFirstGo(of: Kind.guide[0])
         expectFalse(try await within(10, "the refresh let go of never came back") { await asking.value },
@@ -1485,7 +1486,7 @@ final class FunnelGateTests: XCTestCase {
         for row in ["busy", waitedFor, "silent"] {
             let (bench, recorder, model) = try await connectedHome(guide: false)
             let before = await recorder.asked
-            await recorder.answer(Kind.guide[0], with: .body(try vectorFile("epg-sample.dat")))
+            await recorder.answer(Kind.guide[0], with: .body(try Vectors.data("epg-sample.dat")))
             await recorder.holdTheNext(Kind.guide[0])
             addTeardownBlock { await recorder.letGo() }
             let pressing = Task { await refreshTheGuideByHand(model) }

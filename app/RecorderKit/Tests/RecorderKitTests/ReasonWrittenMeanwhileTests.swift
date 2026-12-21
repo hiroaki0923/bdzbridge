@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 
 /// A reason written on a waiting row while its create is out -- another recorder's arrival, holding every row for

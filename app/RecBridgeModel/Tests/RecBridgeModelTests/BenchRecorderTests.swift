@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
@@ -233,13 +234,13 @@ final class BenchRecorderTests: XCTestCase {
         expectEqual(try await client.recordDestinationInfo().totalBytes, DemoRecorder.totalBytes,
                     "told to answer once, it answered so twice")
 
-        let guide = try vectorFile("epg-sample.dat")
+        let guide = try Vectors.data("epg-sample.dat")
         await recorder.answer(Ask.guide[0], with: .body(guide))
         expectEqual(try await client.epgFile("td"), guide)
         expectNil(try await client.epgFile("td"), "the demo's own answer is that it has no such file")
         await recorder.answer(Ask.guide[1], with: .body(guide))
         expectFalse(try await client.guide("bs")?.flatMap(\.programs).isEmpty ?? true, "the file was not read")
-        await recorder.answer(Ask.logos[0], with: .body(try vectorFile("logo-sample.dat")))
+        await recorder.answer(Ask.logos[0], with: .body(try Vectors.data("logo-sample.dat")))
         expectFalse(try await client.logos("td")?.isEmpty ?? true, "the logos were not read")
 
         // And into a cache: one type given the file, the rest answered as the demo answers, with no file.

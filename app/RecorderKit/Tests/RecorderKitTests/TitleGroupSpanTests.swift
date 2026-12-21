@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 import RecorderKit
+import RecorderKitTesting
 
 /// The span a programme's recordings cover, which the recordings screen shows under each group: from the start
 /// of the first to the end of the last. The recordings are read through a client from what a recorder lists.

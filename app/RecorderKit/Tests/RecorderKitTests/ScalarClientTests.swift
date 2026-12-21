@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// A television's control API as the client speaks it: the envelope, the answers in their two depths, the
 /// errors, the registration with its cookie, its reservations read and deleted, its stations, a reservation

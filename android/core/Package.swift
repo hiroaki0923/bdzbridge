@@ -26,6 +26,9 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)],
             plugins: [.plugin(name: "JExtractSwiftPlugin", package: "swift-java")]
         ),
-        .testTarget(name: "AndroidBridgeTests", dependencies: ["AndroidBridge"]),
+        .testTarget(name: "AndroidBridgeTests", dependencies: [
+            "AndroidBridge",
+            .product(name: "RecorderKitTesting", package: "RecorderKit"),
+        ]),
     ]
 )

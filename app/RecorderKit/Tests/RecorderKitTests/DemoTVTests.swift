@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The invented television where it answers as a real one answered the app's own requests, so that a test
 /// that stands on it is told nothing kinder: who loses when a third recording comes at one time, a viewing

@@ -8,6 +8,7 @@ import zlib
 import CZlib
 #endif
 @testable import RecorderKit
+import RecorderKitTesting
 
 final class LogoVectorTests: XCTestCase {
     private func sample() throws -> (data: Data, expected: [String: Any]) {

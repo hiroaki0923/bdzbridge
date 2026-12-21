@@ -1,5 +1,6 @@
 import Foundation
 @testable import RecorderKit
+import RecorderKitTesting
 #if canImport(SQLite3)
 import SQLite3
 #else
@@ -881,40 +882,27 @@ extension NamedRecorder {
         /// recorder answers in another element than `Result`, as it does the free space
         /// (`RecordDestinationInfo`).
         static func text(_ text: String, in element: String) -> Answer {
-            .body(Data(answering("<\(element)>\(Soap.escape(text))</\(element)>").utf8))
+            .body(Stub.soap("", extra: "<\(element)>\(Soap.escape(text))</\(element)>").body)
         }
 
-        /// The fault's body is the one the package's own tests use (`StubTransport.fault`), and the code in it
-        /// has nothing around it: it is compared as text. The `Result` is in the envelope the demo builds.
-        /// Silence is thrown, as a transport throws it.
+        /// The fault's body is the one the package's own tests use (`Stub.fault`), and the code in it has nothing
+        /// around it: it is compared as text. The `Result` is in the envelope the demo builds, with no action
+        /// named (`Stub.soap`). Silence is thrown, as a transport throws it.
         var response: HTTPResponse {
             get throws {
-                let open = "<?xml version=\"1.0\"?>"
-                    + "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body>"
-                let close = "</s:Body></s:Envelope>"
                 switch self {
                 case .status(let status):
                     return HTTPResponse(statusCode: status)
                 case .fault(let code):
-                    let fault = "<s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring>"
-                        + "<detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>\(code)</errorCode>"
-                        + "</UPnPError></detail></s:Fault>"
-                    return HTTPResponse(statusCode: 500, body: Data((open + fault + close).utf8))
+                    return Stub.fault(String(code))
                 case .result(let text):
-                    return HTTPResponse(statusCode: 200,
-                                        body: Data(Self.answering("<Result>\(Soap.escape(text))</Result>").utf8))
+                    return Stub.soap("", result: text)
                 case .body(let body):
                     return HTTPResponse(statusCode: 200, body: body)
                 case .silence:
                     throw RecorderError.transport("The request timed out.")
                 }
             }
-        }
-
-        /// A SOAP answer with `inner` in it, in the envelope the demo builds.
-        private static func answering(_ inner: String) -> String {
-            "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body>"
-                + "<u:Response xmlns:u=\"\(Upnp.xsrsService)\">\(inner)</u:Response></s:Body></s:Envelope>"
         }
     }
 }
@@ -1128,9 +1116,6 @@ final class QueueUnreadable {
     deinit { sqlite3_close(connection) }
 }
 
-/// Thrown to end a test that is waiting for something that is not coming, once the failure is recorded.
-struct StillWaiting: Error {}
-
 extension XCTestCase {
     /// A bench for this test, thrown away when the test is over.
     @MainActor
@@ -1138,43 +1123,6 @@ extension XCTestCase {
         let bench = try Bench()
         addTeardownBlock { await bench.throwAway() }
         return bench
-    }
-
-    /// Runs `work` and hands back what it returns, failing the test if it has not returned within `seconds`.
-    /// What is tested here used to wait for ever, and a test of it has to fail rather than wait with it, so the
-    /// work runs in a task of its own that the test can stop waiting for. The bound tells work that never returns
-    /// from work that does, and is ten seconds or more, which a machine that stands still for seconds does not
-    /// use up.
-    @MainActor
-    func within<T: Sendable>(_ seconds: TimeInterval, _ what: String,
-                             _ work: @escaping @MainActor () async -> T) async throws -> T {
-        let returned = expectation(description: what)
-        let task = Task { @MainActor in
-            let value = await work()
-            returned.fulfill()
-            return value
-        }
-        guard await XCTWaiter().fulfillment(of: [returned], timeout: seconds) == .completed else {
-            XCTFail("\(what): still waiting after \(Int(seconds)) seconds")
-            throw StillWaiting()
-        }
-        return await task.value
-    }
-
-    /// Waits for something the model does in a task of its own -- the first connect, above all -- to come
-    /// about, failing the test if it has not within `seconds`: ten unless a test says otherwise, which a machine
-    /// that stands still for seconds does not use up.
-    @MainActor
-    func until(_ what: String, within seconds: TimeInterval = 10,
-               _ condition: @MainActor () async -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(seconds)
-        while await !condition() {
-            guard Date() < deadline else {
-                XCTFail("\(what): not so after \(Int(seconds)) seconds")
-                throw StillWaiting()
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
     }
 
     /// Waits for what the model has under way to be over, whichever way it went: a connect made in a task of
@@ -1392,23 +1340,6 @@ enum CheckEnd {
 @MainActor
 func aClient(of recorder: any HTTPTransport) -> RecorderClient {
     RecorderClient(host: Bench.host, transport: recorder, busyRetryDelay: 0...0)
-}
-
-/// A file of the conformance vectors (docs/port) as a recorder serves one: `epg-sample.dat` is a guide file that
-/// decodes, its programmes of days long past, and `logo-sample.dat` its stations' logos. Read from the
-/// repository by this file's own path, or, for tests run away from the tree they were built in, from the copy
-/// `RECORDERKIT_VECTORS` names, as RecorderKit's tests find them (`Vectors.directory`).
-func vectorFile(_ name: String) throws -> Data {
-    let directory: URL
-    if let copy = ProcessInfo.processInfo.environment["RECORDERKIT_VECTORS"] {
-        directory = URL(fileURLWithPath: copy)
-    } else {
-        var url = URL(fileURLWithPath: #filePath)
-        // .../app/RecBridgeModel/Tests/RecBridgeModelTests/Bench.swift -> the repository's root
-        for _ in 0..<5 { url.deleteLastPathComponent() }
-        directory = url.appendingPathComponent("docs/port")
-    }
-    return try Data(contentsOf: directory.appendingPathComponent(name))
 }
 
 // MARK: - what a run with no screen tells
@@ -1840,30 +1771,6 @@ private struct Reason {
 @MainActor private func note(_ why: String?, of model: AppModel) {
     reasons.removeAll { $0.model == nil || $0.model === model }
     reasons.append(Reason(model: model, why: why))
-}
-
-/// `XCTAssertEqual` for a value that has to be awaited, and the three beside it for theirs. XCTest's own take
-/// their arguments as autoclosures, which cannot await, so each such check took a line to read the value and
-/// another to compare it. An ordinary argument is read before the call, and a failure is still reported at
-/// the line that asked.
-func expectEqual<T: Equatable>(_ value: T, _ expected: T, _ message: @autoclosure () -> String = "",
-                               file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertEqual(value, expected, message(), file: file, line: line)
-}
-
-func expectTrue(_ value: Bool, _ message: @autoclosure () -> String = "",
-                file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertTrue(value, message(), file: file, line: line)
-}
-
-func expectFalse(_ value: Bool, _ message: @autoclosure () -> String = "",
-                 file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertFalse(value, message(), file: file, line: line)
-}
-
-func expectNil<T>(_ value: T?, _ message: @autoclosure () -> String = "",
-                  file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertNil(value, message(), file: file, line: line)
 }
 
 // MARK: - what is told once, held

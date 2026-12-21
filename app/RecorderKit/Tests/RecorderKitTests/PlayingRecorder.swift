@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 import RecorderKit
+import RecorderKitTesting
 
 /// A recorder that says who it is as the vectors' recorder does, and answers each SOAP action with the answers a
 /// test gives for it, in turn and the last again once they run out; an action the test names as met by silence

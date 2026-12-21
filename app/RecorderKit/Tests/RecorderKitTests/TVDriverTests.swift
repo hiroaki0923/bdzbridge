@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// A television on a link: attached without being woken, told from another by the MAC it wakes on, asked for a
 /// registration when it has none that works, and given a new cookie when the one in hand is past half its life.

@@ -18,6 +18,9 @@ let package = Package(
         .library(name: "RecorderKit", targets: ["RecorderKit"]),
         // The model's tests reach Android's SQLite through it.
         .library(name: "CSQLite", targets: ["CSQLite"]),
+        // What the tests of both packages share: the stubbed transport, the devices' answers written out once,
+        // the vectors and the waits. Only the tests use it; the app never names it.
+        .library(name: "RecorderKitTesting", targets: ["RecorderKitTesting"]),
     ],
     targets: [
         .target(name: "RecorderKit", dependencies: [
@@ -36,6 +39,7 @@ let package = Package(
             // files (/var/tmp, /usr/tmp, /tmp), so they are kept in memory.
             .define("SQLITE_TEMP_STORE", to: "2"),
         ]),
-        .testTarget(name: "RecorderKitTests", dependencies: ["RecorderKit"]),
+        .target(name: "RecorderKitTesting", dependencies: ["RecorderKit"]),
+        .testTarget(name: "RecorderKitTests", dependencies: ["RecorderKit", "RecorderKitTesting"]),
     ]
 )

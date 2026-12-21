@@ -4,6 +4,7 @@ import Android
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// What a link's clients send of what was handed to them, whatever has become of the device meanwhile: each
 /// client sends one request at a time, in the order they were handed over (`SerialQueue`), and a link makes a
@@ -1190,49 +1191,6 @@ final class ClientQueueTests: XCTestCase {
         await until("the connect's ask of who answers never waited for the wire") {
             link.session.clients.waiting(at: Stub.host) == 1
         }
-    }
-
-    /// Runs `work` and hands back what it returns, failing the test if it has not returned within `seconds`:
-    /// what is tested here is a request that waits, and a test of it has to fail rather than wait with it.
-    private func within<T: Sendable>(_ seconds: TimeInterval, _ what: String,
-                                     _ work: @escaping @MainActor () async -> T) async throws -> T {
-        let returned = expectation(description: what)
-        let task = Task { @MainActor in
-            let value = await work()
-            returned.fulfill()
-            return value
-        }
-        guard await XCTWaiter().fulfillment(of: [returned], timeout: seconds) == .completed else {
-            XCTFail("\(what): still waiting after \(Int(seconds)) seconds")
-            throw StillWaiting()
-        }
-        return await task.value
-    }
-}
-
-/// Thrown to end a test whose wait was given up on, once the failure is recorded.
-private struct StillWaiting: Error {}
-
-/// Holds whoever waits on it until it is opened, for a gate to hold a request at (`TVGate.before`).
-private actor Latch {
-    private var opened = false
-    private var waiting: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        guard !opened else { return }
-        await withCheckedContinuation { waiting.append($0) }
-    }
-
-    /// Lets every waiter go, and whoever comes afterwards through at once.
-    func open() {
-        opened = true
-        waiting.forEach { $0.resume() }
-        waiting = []
-    }
-
-    /// Returns once somebody waits on it.
-    func whenWaiting() async {
-        while waiting.isEmpty, !opened { await Task.yield() }
     }
 }
 

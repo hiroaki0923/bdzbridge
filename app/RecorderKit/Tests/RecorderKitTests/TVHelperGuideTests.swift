@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// When the stubbed helper's copies changed, unless a test says otherwise.
 private let copiesChanged = Date(timeIntervalSince1970: 1_800_000_000)

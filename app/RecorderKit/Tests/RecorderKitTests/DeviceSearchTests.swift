@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The one search for both kinds of device: each address asked for a recorder's description and a television's
 /// interface at once, what is taken for either, that the look ends, and what a press came to as it is said.
@@ -82,14 +83,14 @@ final class DeviceSearchTests: XCTestCase {
     /// The two requests of an address go out together: with the recorder's request held, the television's is
     /// out all the same, so that an address takes as long as the slower of the two and not their sum.
     func testAnAddressIsAskedBothThingsAtOnce() async throws {
-        let gate = Gate()
+        let gate = Latch()
         let transport = StubTransport { request, _ in
             if request.url.port == Upnp.port { await gate.wait() }
             throw Self.silence()
         }
 
         let look = Task { await DeviceSearch.scan(hosts: ["192.0.2.10"], transport: transport, timeout: 2) }
-        try await until("the television's request was not out while the recorder's was held") {
+        try await until("the television's request was not out while the recorder's was held", within: 3) {
             await transport.requests.contains { $0.url.port == 80 }
         }
         await gate.open()
@@ -121,7 +122,7 @@ final class DeviceSearchTests: XCTestCase {
     /// address that is held.
     func testProgressCountsAddressesAndEachSightingIsHandedOverAsItAnswers() async throws {
         let description = try Vectors.descriptionXML()
-        let gate = Gate()
+        let gate = Latch()
         let transport = StubTransport { request, _ in
             switch (request.url.host() ?? "", request.url.port) {
             case ("192.0.2.10", Upnp.port): return HTTPResponse(statusCode: 200, body: Data(description.utf8))
@@ -139,13 +140,13 @@ final class DeviceSearchTests: XCTestCase {
                                     progress: { done, total in Task { await seen.progressed(done, of: total) } },
                                     found: { sighting in Task { await seen.handedOver(sighting) } })
         }
-        try await until("what had answered was not handed over while the look went on") {
+        try await until("what had answered was not handed over while the look went on", within: 3) {
             await seen.sightings.count == 2
         }
         expectEqual(Set(await seen.sightings.map(\.host)), ["192.0.2.10", "192.0.2.30"])
         await gate.open()
         let found = await look.value
-        try await until("the last address's progress never came") { await seen.highest == hosts.count }
+        try await until("the last address's progress never came", within: 3) { await seen.highest == hosts.count }
 
         XCTAssertEqual(found.recorders.map(\.host), ["192.0.2.10"])
         XCTAssertEqual(found.televisions.map(\.host), ["192.0.2.30"])
@@ -187,14 +188,6 @@ final class DeviceSearchTests: XCTestCase {
         XCTAssertNil(DeviceSearch.Outcome.noWiFi.noRecorderBeside)
     }
 
-    /// Waits for `condition`, a few seconds at most: for what the search's own tasks get round to.
-    private func until(_ what: String, within seconds: Double = 3, _ condition: () async -> Bool) async throws {
-        let end = Date().addingTimeInterval(seconds)
-        while await !condition() {
-            guard Date() < end else { return XCTFail(what) }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-    }
 }
 
 private extension Sighting {
@@ -203,23 +196,6 @@ private extension Sighting {
         case .recorder(let recorder): recorder.host
         case .television(let television): television.host
         }
-    }
-}
-
-/// Holds whoever waits on it until it is opened, and lets through at once whoever comes after.
-private actor Gate {
-    private var opened = false
-    private var waiting: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        guard !opened else { return }
-        await withCheckedContinuation { waiting.append($0) }
-    }
-
-    func open() {
-        opened = true
-        for one in waiting { one.resume() }
-        waiting = []
     }
 }
 

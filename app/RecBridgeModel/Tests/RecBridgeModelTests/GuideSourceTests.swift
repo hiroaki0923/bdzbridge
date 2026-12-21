@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 @testable import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
@@ -655,7 +656,7 @@ final class GuideSourceTests: XCTestCase {
         let model = try await started(home)
         await model.setGuideSourcePreference(.tv)
         try await expect("td", .televisions, in: home)
-        try await home.cache.replace(try Epg.decode(try vectorFile("epg-sample.dat")), broadcasting: "td")
+        try await home.cache.replace(try Epg.decode(try Vectors.data("epg-sample.dat")), broadcasting: "td")
         try await expect("td", .recorders, in: home, "set up wrong")
 
         let heard = await home.recorder.heard.count
@@ -1119,7 +1120,7 @@ final class GuideSourceTests: XCTestCase {
     private func aHome(registered: Bool = true, recorderGives types: [Int]) async throws -> Home {
         let bench = try aBench()
         let recorder = NamedRecorder(1)
-        let guide = try vectorFile("epg-sample.dat")
+        let guide = try Vectors.data("epg-sample.dat")
         for type in types { await recorder.answer(Ask.guide[type], with: .body(guide), times: 10_000) }
         let television = DemoTV(power: "active")
         let credentials = await self.registered(with: television)

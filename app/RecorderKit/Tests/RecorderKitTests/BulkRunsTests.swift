@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The loop of a bulk delete or protect (`BulkRuns`), over stand-ins for both devices' drivers and lists. What a
 /// driver does with a recording is its own tests'; the scan for duplicates, which asks the recorder's driver for

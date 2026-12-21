@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// How a search's requests came back, counted for its line in the log. The transport is a stub and the
 /// addresses are reserved for documentation: nothing leaves this machine.

@@ -6,6 +6,7 @@ import CSQLite
 #endif
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// What the overnight run and the Shortcuts action do for the television, which have no screen and no link:
 /// one attempt at it (`TVDriver.sendWithNoScreen`), asked of the invented television in standby (`DemoTV`)

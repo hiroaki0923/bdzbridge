@@ -1,11 +1,12 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
 /// Which of the recorder's disks a reservation records to, as the model has it for the screens: what is offered,
 /// what is sent and what is named, in a home with a USB disk and in one without. The disk is the test's own
-/// answer to the slot (`USBDiskTests.slot`), given through the bench's recorder; the demo's recorder answers the
+/// answer to the slot (`USBSlot.answer`), given through the bench's recorder; the demo's recorder answers the
 /// slot with nothing, which is no disk, and keeps what it is sent as sent, so a disk reads back as it went out.
 @MainActor
 final class USBDiskChoiceTests: XCTestCase {
@@ -26,7 +27,7 @@ final class USBDiskChoiceTests: XCTestCase {
     /// unless given, and `every` how often it reads the slot again and looks again for a connect or a check, five
     /// milliseconds unless given; `wakeable` saves the MAC the recorder's UDN carries, which the model sends
     /// nothing to.
-    private func connected(answering slot: String = USBDiskTests.slot(), times: Int = 1000,
+    private func connected(answering slot: String = USBSlot.answer(), times: Int = 1000,
                            readAgainAfter: Duration = RecorderDriver.slotReadAgainAfter,
                            numbering sent: SentByClient? = nil, wakeable: Bool = false,
                            every interval: Duration = .milliseconds(5),
@@ -54,7 +55,7 @@ final class USBDiskChoiceTests: XCTestCase {
     private func connectedWithTheDiskGone() async throws -> (bench: Bench, recorder: NamedRecorder,
                                                               model: AppModel) {
         let (bench, recorder, model) = try await connected(times: 1, readAgainAfter: .milliseconds(50))
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk)
+        XCTAssertEqual(model.usbDisk, USBSlot.disk())
         await reconnect(model)
         try await until("the disk was not let go") { model.usbDisk == nil }
         return (bench, recorder, model)
@@ -103,7 +104,7 @@ final class USBDiskChoiceTests: XCTestCase {
     /// A USB disk the recorder says is not mounted is offered for no new reservation, and a reservation already
     /// on it is still named after it and can be moved to the internal disk, or left where it is.
     func testADiskThatTakesNoRecordingsIsNamedAndNotOffered() async throws {
-        let (_, recorder, model) = try await connected(answering: USBDiskTests.slot(mount: "0"))
+        let (_, recorder, model) = try await connected(answering: USBSlot.answer(mount: "0"))
         let unplugged = try XCTUnwrap(model.usbDisk)
         XCTAssertFalse(unplugged.mounted)
         XCTAssertEqual(model.diskChoices, [], "a disk not mounted was offered")
@@ -145,7 +146,7 @@ final class USBDiskChoiceTests: XCTestCase {
     /// first; a reservation made to the USB disk is made there, and its row is named after the disk.
     func testAReservationToTheUSBDiskIsMadeThere() async throws {
         let (_, recorder, model) = try await connected()
-        XCTAssertEqual(model.diskChoices, [RecorderDisk.internalDisk, USBDiskTests.disk])
+        XCTAssertEqual(model.diskChoices, [RecorderDisk.internalDisk, USBSlot.disk()])
         let program = try await programmesNotReserved(model, 1)[0]
 
         expectTrue(await reserveOnTheRecorder(model, program, quality: "DR", repeating: "none", disk: "USBHDD"),
@@ -166,12 +167,12 @@ final class USBDiskChoiceTests: XCTestCase {
         // The demo's answer from here on, which is none; the read again is half a minute away.
         await reconnect(model)
         XCTAssertNotNil(model.recorder.readLeftForLater, "the slot was not left to be read again")
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk)
-        XCTAssertEqual(model.diskChoices, [RecorderDisk.internalDisk, USBDiskTests.disk],
+        XCTAssertEqual(model.usbDisk, USBSlot.disk())
+        XCTAssertEqual(model.diskChoices, [RecorderDisk.internalDisk, USBSlot.disk()],
                        "a disk kept through an answer of none was not offered")
 
         let program = try await programmesNotReserved(model, 1)[0]
-        await recorder.answer("X_GetMediaInfo", with: .result(USBDiskTests.slot()), times: 1)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer()), times: 1)
         expectTrue(await reserveOnTheRecorder(model, program, quality: "DR", repeating: "none", disk: "USBHDD"),
                    model.problem(for: .recorder) ?? "no reason given")
         XCTAssertEqual(model.reservation(for: program)?.destination, "USBHDD")
@@ -210,7 +211,7 @@ final class USBDiskChoiceTests: XCTestCase {
         XCTAssertEqual(whyNotJustNow(model), Self.diskNotHad)
         expectEqual(await recorder.asked("X_CreateRecordSchedule", since: before), 0)
         expectEqual(await recorder.asked("X_GetMediaInfo", since: before), 6)
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk, "the disk known was let go of")
+        XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the disk known was let go of")
         XCTAssertEqual(model.recorder.readLeftForLater, later, "the read left for later was not left as it was")
         XCTAssertTrue(model.diskCannotBeHad("USBHDD"), "the sheet would not go back to the internal disk")
         XCTAssertTrue(model.pending.isEmpty, "a reservation to a disk not answered was kept to be sent")
@@ -227,7 +228,7 @@ final class USBDiskChoiceTests: XCTestCase {
         await reconnect(model)
         let later = try XCTUnwrap(model.recorder.readLeftForLater, "the slot was not left to be read again")
         let program = try await programmesNotReserved(model, 1)[0]
-        await recorder.answer("X_GetMediaInfo", with: .result(USBDiskTests.slot(remain: 100_000)), times: 1,
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer(remain: "100000")), times: 1,
                               after: 1)
         let before = await recorder.heard.count
 
@@ -272,7 +273,7 @@ final class USBDiskChoiceTests: XCTestCase {
 
         expectEqual(await recorder.asked("X_UpdateRecordSchedule", since: before), 0)
         expectEqual(await recorder.asked("X_GetMediaInfo", since: before), 12)
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk)
+        XCTAssertEqual(model.usbDisk, USBSlot.disk())
         XCTAssertNotNil(model.recorder.readLeftForLater)
         XCTAssertEqual(model.reservation(for: programs[1])?.qualityName, "DR")
     }
@@ -373,7 +374,7 @@ final class USBDiskChoiceTests: XCTestCase {
         let (bench, recorder, model, checking, program, sent) =
             try await aClashCheckWaitingForTheSlotBesideAConnect(finding: false)
         // The held read answers none as it is let go; the next read of the slot answers the disk.
-        await recorder.answer(Ask.slot, with: .result(USBDiskTests.slot()), after: 1)
+        await recorder.answer(Ask.slot, with: .result(USBSlot.answer()), after: 1)
         leaveALine(on: model)
         let afterTheConnect = await recorder.asked
         let sentBefore = await sent.sent.count
@@ -672,7 +673,7 @@ final class USBDiskChoiceTests: XCTestCase {
         addTeardownBlock { await recorder.letGo() }
         // The demo's answer of none from here on: the disk is kept, and waited for before anything names it.
         await reconnect(model)
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk, "the disk was meant to be kept through an answer of none")
+        XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the disk was meant to be kept through an answer of none")
         let program = try await programmesNotReserved(model, 1)[0]
         // A disk put down as not had, which the clash check forgets as it begins: the sign that it has.
         _ = try await within(10, "the first clash check never ended") {
@@ -693,7 +694,7 @@ final class USBDiskChoiceTests: XCTestCase {
         model.forgetTheRecorder()
         try await within(10, "the connect never ended") { await model.connect() }
         XCTAssertTrue(model.connected, model.problem(for: .recorder) ?? "no reason given")
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk, "the connect was meant to keep the disk unanswered")
+        XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the connect was meant to keep the disk unanswered")
         XCTAssertTrue(isMakingSure(model), "the other check was meant to be out still")
         leaveALine(on: model)
         let afterTheConnect = await recorder.asked
@@ -758,20 +759,20 @@ final class USBDiskChoiceTests: XCTestCase {
         addTeardownBlock { await recorder.letGo() }
         // The demo's answer of none from here on: the disk is kept, and waited for before anything names it.
         await reconnect(model)
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk, "the disk was meant to be kept through an answer of none")
+        XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the disk was meant to be kept through an answer of none")
         let found = await model.search("サンプル").hits.first?.program
         let program = try XCTUnwrap(found, "the cached guide had no programme")
         let before = await recorder.asked
         await recorder.holdTheNext(Ask.slot)
         let checking = Task { await model.conflicts(for: program, quality: "DR", repeating: "none", disk: "USBHDD") }
         try await until("the slot was never waited for") { await recorder.asked(Ask.slot, since: before) == 1 }
-        if finding { await recorder.answer(Ask.slot, with: .result(USBDiskTests.slot())) }
+        if finding { await recorder.answer(Ask.slot, with: .result(USBSlot.answer())) }
         if let last { await recorder.become(last) }
         let made = bench.clientsMade
         await reconnect(model)
         XCTAssertEqual(bench.clientsMade, made + 1, "the connect was meant to make a client of its own")
         expectEqual(await recorder.asked(Ask.slot, since: before), 2, "the connect's attach did not read the slot")
-        XCTAssertEqual(model.usbDisk, finding || last == nil ? USBDiskTests.disk : nil,
+        XCTAssertEqual(model.usbDisk, finding || last == nil ? USBSlot.disk() : nil,
                        "the connect's attach was meant to answer the disk, or for a newcomer none")
         return (bench, recorder, model, checking, program, sent)
     }
@@ -803,7 +804,7 @@ final class USBDiskChoiceTests: XCTestCase {
                 XCTAssertFalse(model.gaveUp, "the recorder was given up on while the connect woke it")
             }
             // The slot answers the disk from here on.
-            await recorder.answer(Ask.slot, with: .result(USBDiskTests.slot()), times: 1000)
+            await recorder.answer(Ask.slot, with: .result(USBSlot.answer()), times: 1000)
             await recorder.letGo()
             let clashes = try await within(10, "the clash check never ended, \(how)") { await checking.value }
             try await within(10, "the connect never ended, \(how)") { await connecting.value }
@@ -903,7 +904,7 @@ final class USBDiskChoiceTests: XCTestCase {
                     "the slot was read on the client of a connect still under way")
 
         // The slot answers the disk from here on, and the connect goes through.
-        await recorder.answer(Ask.slot, with: .result(USBDiskTests.slot()), times: 1000)
+        await recorder.answer(Ask.slot, with: .result(USBSlot.answer()), times: 1000)
         await recorder.letGo()
         try await within(10, "the connect never ended") { await connecting.value }
         expectEqual(await recorder.asked(Ask.create, since: scene.before), 1,
@@ -960,7 +961,7 @@ final class USBDiskChoiceTests: XCTestCase {
         addTeardownBlock { await recorder.letGo() }
         // The demo's answer of none from here on: the disk is kept, and waited for before anything names it.
         await reconnect(model)
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk, "the disk was meant to be kept through an answer of none")
+        XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the disk was meant to be kept through an answer of none")
         let program = try await programmesNotReserved(model, 1)[0]
         let before = await recorder.asked
         await recorder.holdTheNext(Ask.slot)
@@ -988,7 +989,7 @@ final class USBDiskChoiceTests: XCTestCase {
         XCTAssertFalse(model.gaveUp, "the recorder was given up on while the other check woke it")
 
         // The slot answers the disk from here on.
-        await recorder.answer(Ask.slot, with: .result(USBDiskTests.slot()), times: 1000)
+        await recorder.answer(Ask.slot, with: .result(USBSlot.answer()), times: 1000)
         await recorder.letGo()
         let sure = try await within(10, "the other check never ended") { await makingSure.value }
         let clashes = try await within(10, "the clash check never ended") { await checking.value }
@@ -1181,7 +1182,7 @@ final class USBDiskChoiceTests: XCTestCase {
         try await within(10, "the connect never ended") { await model.connect() }
         XCTAssertTrue(model.connected, model.problem(for: .recorder) ?? "no reason given")
         XCTAssertEqual(bench.clientsMade, made + 1, "the connect was meant to make a client of its own")
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk, "the connect was meant to keep the disk unanswered")
+        XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the connect was meant to keep the disk unanswered")
         await recorder.letGo()
         let came = try await within(10, "the reservation never came back") { await reserving.value }
 
@@ -1228,7 +1229,7 @@ final class USBDiskChoiceTests: XCTestCase {
         }
         // The demo's answer of none from here on: the disk is kept, and waited for before anything names it.
         await reconnect(model)
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk, "the disk was meant to be kept through an answer of none")
+        XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the disk was meant to be kept through an answer of none")
         let program: GuideProgramRow
         if let reservedFirst { program = reservedFirst } else { program = try await programmesNotReserved(model, 1)[0] }
         let before = await recorder.asked
@@ -1453,10 +1454,10 @@ final class USBDiskChoiceTests: XCTestCase {
 
             await recorder.become(2)
             // The newcomer's attach reads the slot, and then the read held comes back: both answer the disk.
-            await recorder.answer("X_GetMediaInfo", with: .result(USBDiskTests.slot()), times: 2)
+            await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer()), times: 2)
             await model.connect()
             XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
-            XCTAssertEqual(model.usbDisk, USBDiskTests.disk, "the newcomer's disk was meant to be offered")
+            XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the newcomer's disk was meant to be offered")
             await recorder.letGo()
 
             let otherwise = await asking.value
@@ -1625,7 +1626,7 @@ final class USBDiskChoiceTests: XCTestCase {
         }
         // The demo's answer of none from here on: the disk is kept, and waited for before anything names it.
         await reconnect(model)
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk, "the disk was meant to be kept through an answer of none")
+        XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the disk was meant to be kept through an answer of none")
         let row = reserving ? try XCTUnwrap(model.reservation(for: programs[1])) : nil
         leaveALine(on: model)
         let before = await recorder.asked
@@ -1678,7 +1679,7 @@ final class USBDiskChoiceTests: XCTestCase {
         // The demo's answer from here on, which is none; the read again is half a minute away.
         await reconnect(model)
         let program = try await programmesNotReserved(model, 1)[0]
-        await recorder.answer("X_GetMediaInfo", with: .result(USBDiskTests.slot(mount: "0")), times: 1)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer(mount: "0")), times: 1)
         let before = await recorder.asked
 
         let came = await model.reserve(program, on: .recorder, quality: "DR", repeating: "none", disk: "USBHDD")
@@ -1865,9 +1866,9 @@ final class USBDiskChoiceTests: XCTestCase {
     /// as it is known now, and the row stands on the internal disk; with nothing picked, nothing is said.
     func testANewDiskRowNamesTheDiskPickedOnceItIsNoLongerOffered() async throws {
         let (_, _, model) = try await connectedWithTheDiskGone()
-        let picked = model.newDiskRow(chosen: USBDiskTests.disk.destination)
+        let picked = model.newDiskRow(chosen: USBSlot.disk().destination)
         XCTAssertEqual(picked.choices, [], "a disk let go of was still offered")
-        XCTAssertEqual(picked.alone, model.diskLabel(USBDiskTests.disk.destination))
+        XCTAssertEqual(picked.alone, model.diskLabel(USBSlot.disk().destination))
         XCTAssertEqual(picked.alone, "USBHDD", "the disk let go of was not named by the slot's id")
         XCTAssertEqual(picked.picked, RecorderDisk.internalID)
         XCTAssertNil(model.newDiskRow(chosen: nil).alone, "a disk was named with none picked")
@@ -1995,14 +1996,14 @@ final class USBDiskChoiceTests: XCTestCase {
         try await bench.cacheAGuide()
         bench.slotReadAgainAfter = .milliseconds(50)
         let recorder = NamedRecorder(1)
-        await recorder.answer("X_GetMediaInfo", with: .result(USBDiskTests.slot()), times: 1)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer()), times: 1)
         let television = DemoTV()
         let model = bench.model(recorder: recorder, television: television,
                                 credentials: await registered(with: television))
         await model.start()
         try await untilConnected(model)
         try await untilTheTelevisionIsConnected(model)
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk)
+        XCTAssertEqual(model.usbDisk, USBSlot.disk())
         // The demo's answer from here on, which is none, twice.
         await reconnect(model)
         try await until("the disk was not let go") { model.usbDisk == nil }
@@ -2132,7 +2133,7 @@ final class USBDiskChoiceTests: XCTestCase {
         // by then.
         @MainActor func keptThroughNone() async -> Int {
             await reconnect(model)
-            XCTAssertEqual(model.usbDisk, USBDiskTests.disk, "the disk was meant to be kept through an answer of none")
+            XCTAssertEqual(model.usbDisk, USBSlot.disk(), "the disk was meant to be kept through an answer of none")
             return await recorder.heard.count
         }
         // Asks `something` with the slot's read held, and gives it up while the read is out: a line left, the
@@ -2151,7 +2152,7 @@ final class USBDiskChoiceTests: XCTestCase {
 
         // The change, the slot answering on its second read.
         var count = await keptThroughNone()
-        await recorder.answer(slot, with: .result(USBDiskTests.slot()), times: 1, after: 1)
+        await recorder.answer(slot, with: .result(USBSlot.answer()), times: 1, after: 1)
         expectEqual(await change(), .done(saying: nil), model.problem(for: .recorder) ?? "no reason given")
         expectEqual(await recorder.heard(since: count), [list, slot, slot, update, list],
                     "the change was not sent right after the read that answered, or the slot was read before the list")
@@ -2174,7 +2175,7 @@ final class USBDiskChoiceTests: XCTestCase {
 
         // The clash check, the slot answering on its second read.
         count = await keptThroughNone()
-        await recorder.answer(slot, with: .result(USBDiskTests.slot()), times: 1, after: 1)
+        await recorder.answer(slot, with: .result(USBSlot.answer()), times: 1, after: 1)
         expectEqual(await clashCheck(), [], model.problem(for: .recorder) ?? "no reason given")
         expectEqual(await recorder.heard(since: count), [slot, slot, clashes],
                     "the clash check was not asked right after the read that answered")
@@ -2209,7 +2210,7 @@ final class USBDiskChoiceTests: XCTestCase {
 
         // The change, the slot answering the disk as not mounted. Last: the disk is taken as it answered.
         count = await keptThroughNone()
-        await recorder.answer(slot, with: .result(USBDiskTests.slot(mount: "0")), times: 1)
+        await recorder.answer(slot, with: .result(USBSlot.answer(mount: "0")), times: 1)
         expectEqual(await change(), .notDone(Self.diskNotHad))
         expectEqual(await recorder.heard(since: count), [list, slot], "a change to a disk not mounted was sent")
         XCTAssertNil(model.problem(for: .recorder),
