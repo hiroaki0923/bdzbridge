@@ -299,7 +299,7 @@ private fun WaitingRowView(item: WaitingRow) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
+fun RecordingsView(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
     val shown = RecBridge.recordings.collectAsState().value ?: return
     val scope = rememberCoroutineScope()
     LaunchedEffect(shown.loadKey) { RecBridge.act { it.recordings.load() } }
@@ -434,7 +434,7 @@ fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
                                     RecordingSwipes(row, delete = { scope.launch { RecBridge.act { it.recordings.delete(row.id) } } },
                                                     unprotect = { scope.launch { RecBridge.act { it.recordings.unprotect(row.id) } } }) {
                                         val current = wide && row.id == opened?.id
-                                        RecordingRow(row, logo = logos[row.logo], current = current) { open(row) }
+                                        RecordingRowView(row, logo = logos[row.logo], current = current) { open(row) }
                                     }
                                 }
                             }
@@ -517,8 +517,8 @@ private fun Filters(shown: Recordings) {
  * was watched. `current` when it is the one open beside the list.
  */
 @Composable
-internal fun RecordingRow(item: RecordingItem, selected: Boolean? = null, logo: ImageBitmap? = null,
-                          current: Boolean = false, open: () -> Unit) {
+internal fun RecordingRowView(item: RecordingItem, selected: Boolean? = null, logo: ImageBitmap? = null,
+                              current: Boolean = false, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     ListItem(
         headlineContent = {

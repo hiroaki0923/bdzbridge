@@ -205,14 +205,14 @@ fun GroupPage(group: GroupItem, close: () -> Unit) {
                                  contentDescription = null, Modifier.padding(start = 16.dp),
                                  tint = if (member.wouldBeDeleted) colors.primary else colors.onSurfaceVariant)
                             Column(Modifier.weight(1f)) {
-                                RecordingRow(row, selected = member.selected, logo = logos[row.logo]) {
+                                RecordingRowView(row, selected = member.selected, logo = logos[row.logo]) {
                                     act { toggle(row.id) }
                                 }
                             }
                         }
                     } else {
                         RecordingSwipes(row, delete = { act { delete(row.id) } }, unprotect = { act { unprotect(row.id) } }) {
-                            RecordingRow(row, logo = logos[row.logo]) { opened = row }
+                            RecordingRowView(row, logo = logos[row.logo]) { opened = row }
                         }
                     }
                 }

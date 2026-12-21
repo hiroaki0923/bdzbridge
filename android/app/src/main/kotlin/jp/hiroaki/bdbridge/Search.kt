@@ -183,7 +183,7 @@ fun SearchScreen() {
                                                   contentPadding = PaddingValues(bottom = remoteRoom())) {
                                     items(shown.recordings, key = { it.id }) { row ->
                                         val current = wide && row.id == recording?.id
-                                        RecordingRow(row, logo = logos[row.logo], current = current) {
+                                        RecordingRowView(row, logo = logos[row.logo], current = current) {
                                             open(null, null, row)
                                         }
                                     }
