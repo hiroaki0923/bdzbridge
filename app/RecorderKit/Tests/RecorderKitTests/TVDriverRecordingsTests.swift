@@ -550,6 +550,58 @@ final class TVDriverRecordingsTests: XCTestCase {
         expectFalse(await bench.gate.asked.contains("deleteContent"), "sent all the same")
     }
 
+    /// What a single write comes to on the paths left. The read before it refused is said as a read's refusal is, on
+    /// the line and in the result, with nothing sent, the television kept, and the list not to be read again for
+    /// it. The television let go of while that read is out has nothing sent, its client being retired with it: the
+    /// result says that the app is not connected, the read having cleared the line. A check before it that met
+    /// silence gives the television up and says so, nothing else being sent.
+    func testWhatAWriteComesToWithItsReadRefusedItsTelevisionLetGoOfOrItsCheckUnanswered() async throws {
+        let recording = Self.recording(1)
+        let refusing = await attached([recording])
+        let refusedRow = try await row(of: recording, on: refusing)
+        await refusing.gate.answer(Self.read, with: HTTPResponse(statusCode: 200, body: Data(
+            #"{"error":[12,"getContentList"],"id":1}"#.utf8)))
+        let said = ScalarError.rpc(method: Self.read, version: "1.5", code: 12, message: "").explanation
+
+        let refused = await refusing.driver.delete(refusedRow) { XCTFail("kept") }
+
+        XCTAssertEqual(refused.altered, .notDone(said))
+        XCTAssertFalse(refused.readAgain)
+        XCTAssertEqual(refusing.world.problem, said)
+        XCTAssertTrue(refusing.link.session.connected)
+        expectFalse(await refusing.gate.asked.contains("deleteContent"))
+
+        let letGo = await attached([recording])
+        let letGoRow = try await row(of: recording, on: letGo)
+        letGo.world.problem = Self.left
+        let link = letGo.link
+        await letGo.gate.before(Self.read) { await link.forgetTheDevice() }
+
+        let away = await letGo.driver.protect(letGoRow, true) { XCTFail("kept") }
+
+        XCTAssertEqual(away.altered, .notDone(TVDriver.notConnected))
+        XCTAssertFalse(away.readAgain)
+        XCTAssertNil(letGo.world.problem)
+        expectFalse(await letGo.gate.asked.contains("setDeleteProtection"))
+        expectEqual(await letGo.television.recordings.map(\.protected), [false])
+
+        let unchecked = await attached([recording])
+        let uncheckedRow = try await row(of: recording, on: unchecked)
+        await unchecked.gate.answer("getSystemSupportedFunction", with: HTTPResponse(statusCode: 500))
+        _ = await unchecked.link.ensureUp(evenIfRecent: true)
+        await unchecked.gate.stopAnswering("getSystemSupportedFunction")
+        await unchecked.gate.silence("getSystemSupportedFunction")
+        let before = await unchecked.gate.asked.count
+
+        let silent = await unchecked.driver.delete(uncheckedRow) { XCTFail("kept") }
+
+        XCTAssertEqual(silent.altered, .notDone(unchecked.driver.noAnswerLine))
+        XCTAssertFalse(silent.readAgain)
+        XCTAssertEqual(unchecked.world.problem, unchecked.driver.noAnswerLine)
+        XCTAssertFalse(unchecked.link.session.connected)
+        expectEqual(Array(await unchecked.gate.asked.dropFirst(before)), ["getSystemSupportedFunction"])
+    }
+
     /// A delete takes the row out, clears the line and reads the disk again, for the free space.
     func testADeleteTakesTheRowOutAndReadsTheDisk() async throws {
         let rows = [Self.recording(1, sizeMB: 2000), Self.recording(2, sizeMB: 2000)]
@@ -1136,6 +1188,83 @@ final class TVDriverRecordingsTests: XCTestCase {
         XCTAssertEqual(keyed.world.problem, TVDriver.instructionMayHaveArrived)
         expectEqual(await keyed.gate.asked.filter { $0 == "X_SendIRCC" }.count, 1)
         expectFalse(await keyed.gate.asked.contains("setPlayContent"))
+    }
+
+    /// What a play comes to on the paths left, each on a television of its own that is on. Silence on the list read
+    /// before it is a read's: said so, on the line and in the result, the television lost, nothing sent. The play
+    /// refused is said in the television's words, on the line and in the result, and refused for a disk that is
+    /// away, 41020, has the list read again. The television let go of while the list is out has no play sent, its
+    /// client being retired with it: the result says that the app is not connected, the read having cleared the
+    /// line. Let go of while it is switched on, between the power key and the first look at its power, it is sent
+    /// nothing more, and the result says the same. A check before it that met silence gives the television up and
+    /// says so, nothing else being sent.
+    func testWhatAPlayComesToWithSomethingElseInItsWay() async throws {
+        let recording = Self.recording(1)
+        let noAnswer = ScalarError.transport("no answer").explanation
+        func refusal(_ code: Int) -> HTTPResponse {
+            Self.answered(#"{"error":[\#(code),"refused"],"id":1}"#)
+        }
+        func on(_ looksPassAtOnce: Bool = false) async throws -> (Bench, RecordedTitle) {
+            let bench = await attached([recording], looksPassAtOnce: looksPassAtOnce)
+            let title = try await row(of: recording, on: bench)
+            await bench.television.turn("active")
+            bench.world.problem = Self.left
+            return (bench, title)
+        }
+
+        let (unread, unreadRow) = try await on()
+        await unread.gate.silence(Self.read)
+        let silent = await unread.driver.play(unreadRow) { XCTFail("kept") }
+        XCTAssertEqual(silent.pressed, .notDone(noAnswer))
+        XCTAssertFalse(silent.readAgain)
+        XCTAssertEqual(unread.world.problem, noAnswer)
+        XCTAssertTrue(unread.link.session.unreachable)
+        expectFalse(await unread.gate.asked.contains("setPlayContent"))
+
+        for (code, readAgain) in [(3, false), (41020, true)] {
+            let (refusing, refusedRow) = try await on()
+            await refusing.gate.answer("setPlayContent", with: refusal(code))
+            let said = ScalarError.rpc(method: "setPlayContent", version: "1.0", code: code, message: "").explanation
+            let refused = await refusing.driver.play(refusedRow) { XCTFail("kept") }
+            XCTAssertEqual(refused.pressed, .notDone(said), "\(code)")
+            XCTAssertEqual(refused.readAgain, readAgain, "\(code)")
+            XCTAssertEqual(refusing.world.problem, said, "\(code)")
+            XCTAssertTrue(refusing.link.session.connected, "\(code)")
+        }
+
+        let (letGo, letGoRow) = try await on()
+        let link = letGo.link
+        await letGo.gate.before(Self.read) { await link.forgetTheDevice() }
+        let away = await letGo.driver.play(letGoRow) { XCTFail("kept") }
+        XCTAssertEqual(away.pressed, .notDone(TVDriver.notConnected))
+        XCTAssertFalse(away.readAgain)
+        XCTAssertNil(letGo.world.problem)
+        expectFalse(await letGo.gate.asked.contains("setPlayContent"))
+
+        let (switching, switchingRow) = try await on(true)
+        await switching.television.turn("standby")
+        let switchingLink = switching.link
+        await switching.gate.before("X_SendIRCC") { await switchingLink.forgetTheDevice() }
+        let before = await switching.gate.asked.count
+        let dropped = await switching.driver.switchOnAndPlay(switchingRow) { XCTFail("kept") }
+        XCTAssertEqual(dropped.pressed, .notDone(TVDriver.notConnected))
+        XCTAssertFalse(dropped.readAgain)
+        XCTAssertNil(switching.world.problem)
+        expectEqual(await played(on: switching, since: before), ["getPowerStatus", Self.read, "X_SendIRCC"])
+        XCTAssertEqual(switching.world.pausesBetweenLooks, [TVDriver.powerLookEvery])
+
+        let (unchecked, uncheckedRow) = try await on()
+        await unchecked.gate.answer("getSystemSupportedFunction", with: HTTPResponse(statusCode: 500))
+        _ = await unchecked.link.ensureUp(evenIfRecent: true)
+        await unchecked.gate.stopAnswering("getSystemSupportedFunction")
+        await unchecked.gate.silence("getSystemSupportedFunction")
+        let asked = await unchecked.gate.asked.count
+        let notChecked = await unchecked.driver.play(uncheckedRow) { XCTFail("kept") }
+        XCTAssertEqual(notChecked.pressed, .notDone(unchecked.driver.noAnswerLine))
+        XCTAssertFalse(notChecked.readAgain)
+        XCTAssertEqual(unchecked.world.problem, unchecked.driver.noAnswerLine)
+        XCTAssertFalse(unchecked.link.session.connected)
+        expectEqual(Array(await unchecked.gate.asked.dropFirst(asked)), ["getSystemSupportedFunction"])
     }
 
     /// Nothing is read as a run ends that deleted nothing, or that something stopped.

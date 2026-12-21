@@ -1055,6 +1055,34 @@ final class TVDriverTests: XCTestCase {
         }
     }
 
+    /// A delete or a change whose television is let go of while the read before it is out sends nothing: the
+    /// client it would go on is retired with the television (`DeviceLetGo`). The result says that the app is not
+    /// connected, with no list handed back, and the line is as the read that went through left it, cleared.
+    func testADeleteOrAChangeWhoseTelevisionIsLetGoOfOnTheWaySendsNothing() async throws {
+        let row = try XCTUnwrap(Self.film.row.reservation())
+        for what in ["delete", "change"] {
+            let bench = await attached(holding: [Self.film, Self.filmReminder, Self.news])
+            bench.world.problem = Self.left
+            let link = bench.link
+            await bench.gate.before(Self.read) { await link.forgetTheDevice() }
+            let before = await bench.gate.asked.count
+
+            let came: Altered?, list: [Reservation]?
+            if what == "delete" {
+                (came, list) = await bench.driver.cancel(row)
+            } else {
+                (came, list) = await bench.driver.update(row, repeating: "daily")
+            }
+
+            XCTAssertEqual(came, .notDone(TVDriver.notConnected), what)
+            XCTAssertNil(list, what)
+            XCTAssertNil(bench.world.problem, what)
+            XCTAssertNil(bench.world.line, what)
+            expectEqual(Array(await bench.gate.asked.dropFirst(before)), [Self.read], what)
+            expectEqual(await bench.television.schedules, [Self.film, Self.filmReminder, Self.news], what)
+        }
+    }
+
     /// A start as a sentence names a row by it: the month, the day and the time of day in Japan.
     private func said(_ start: Date) -> String {
         var japan = Calendar(identifier: .gregorian)
@@ -3238,6 +3266,43 @@ extension TVDriverTests {
         expectEqual(await forbidden.driver.press(try Self.remoteKey("Home")), .notDone(wanted))
         XCTAssertEqual(forbidden.world.problem, wanted)
         XCTAssertTrue(forbidden.driver.facts.needsPairing, "a key refused for the cookie did not ask for the registration")
+    }
+
+    /// What a key comes to on the paths left. The read of the power refused is said as a read's refusal is, on the
+    /// line and in the result, with no key sent and the television kept. The television let go of while that read
+    /// is out has no key sent, its client being retired with it, and the result says that the app is not
+    /// connected, the read having cleared the line. A check before it that met silence gives the television up
+    /// and says so, nothing else being sent.
+    func testWhatAKeyComesToWithItsReadRefusedItsTelevisionLetGoOfOrItsCheckUnanswered() async throws {
+        let home = try Self.remoteKey("Home")
+        let refusing = await attached()
+        await refusing.gate.answer("getPowerStatus", with: HTTPResponse(statusCode: 500))
+        let fault = ScalarError.http(status: 500, method: "getPowerStatus").explanation
+        expectEqual(await refusing.driver.press(home), .notDone(fault))
+        XCTAssertEqual(refusing.world.problem, fault)
+        XCTAssertTrue(refusing.link.session.connected)
+        expectFalse(await refusing.gate.asked.contains("X_SendIRCC"))
+
+        let letGo = await attached()
+        await letGo.television.turn("active")
+        letGo.world.problem = Self.left
+        let link = letGo.link
+        await letGo.gate.before("getPowerStatus") { await link.forgetTheDevice() }
+        expectEqual(await letGo.driver.press(home), .notDone(TVDriver.notConnected))
+        XCTAssertNil(letGo.world.problem)
+        expectFalse(await letGo.gate.asked.contains("X_SendIRCC"))
+
+        let unchecked = await attached()
+        await unchecked.television.turn("active")
+        await unchecked.gate.answer(Self.asksWhich, with: HTTPResponse(statusCode: 500))
+        _ = await unchecked.link.ensureUp(evenIfRecent: true)
+        await unchecked.gate.stopAnswering(Self.asksWhich)
+        await unchecked.gate.silence(Self.asksWhich)
+        let before = await unchecked.gate.asked.count
+        expectEqual(await unchecked.driver.press(home), .notDone(unchecked.driver.noAnswerLine))
+        XCTAssertEqual(unchecked.world.problem, unchecked.driver.noAnswerLine)
+        XCTAssertFalse(unchecked.link.session.connected)
+        expectEqual(Array(await unchecked.gate.asked.dropFirst(before)), [Self.asksWhich])
     }
 
     /// A television that takes a key at neither place it may (`ScalarClient.keyPaths`) is sent the key at both, and
