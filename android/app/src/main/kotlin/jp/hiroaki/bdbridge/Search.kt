@@ -69,7 +69,7 @@ import jp.hiroaki.bdbridge.shown.ReservationRow
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchScreen() {
+fun SearchView() {
     val shown = RecBridge.search.collectAsState().value ?: return
     // While the screen is on, Swift searches the guide a moment after the words change, and reads the lists.
     DisposableEffect(Unit) {

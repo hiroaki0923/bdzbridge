@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GuideScreen(search: () -> Unit, arrange: () -> Unit) {
+fun GuideView(search: () -> Unit, arrange: () -> Unit) {
     val guide = RecBridge.guide.collectAsState().value ?: return
     val scope = rememberCoroutineScope()
     val wide = twoPanes()
