@@ -368,7 +368,8 @@ enum Asked<T> {
 }
 
 /// Thrown by a step of an operation that turns the rest of it away before a later request, with the sentence
-/// for its result: nothing more is sent, and the link says nothing of it.
+/// for its result: nothing more is sent, and the link says nothing of it. Thrown too by a write the device answered
+/// with what the operation is to say itself (`RecorderDriver.cancel`, of a reservation the recorder does not hold).
 struct TurnedAway: Error {
     let why: String
 }

@@ -1153,15 +1153,14 @@ public final class RecorderDriver: LinkDriver {
         guard link.client is RecorderClient, !link.offline, canBeAsked(on: link) else {
             return (.notDone(whyNotConnected), nil)
         }
-        // What a read that failed left on the line, said again: a check's no for the permission leaves none, and
-        // that the app is not connected stands for it.
-        func whatTheLinkSaid() -> Altered { .notDone(owner?.problem ?? whyNotConnected) }
         let began = link.generation
         let line = named(Self.deletingLine, on: link)
         return await link.underALine(line) { _ -> (deleted: Altered?, list: [Reservation]?) in
             let read = await self.reservations(since: began, underALine: false)
             guard !link.letGo(since: began) else { return (.notDone(self.whyLetGo(on: link)), nil) }
-            guard let read else { return (whatTheLinkSaid(), nil) }
+            // What a read that failed left on the line, said again: a check's no for the permission leaves none,
+            // and that the app is not connected stands for it.
+            guard let read else { return (.notDone(owner?.problem ?? self.whyNotConnected), nil) }
             let target: Reservation
             switch read.target(of: reservation) {
             case .found(let row):
@@ -1171,23 +1170,48 @@ public final class RecorderDriver: LinkDriver {
             case .changed:
                 return (.notDone(Self.renumbered), read)
             }
-            guard let client = link.client as? RecorderClient else { return (.notDone(self.whyNotConnected), read) }
-            guard link.mayBeSent else { return (.notDone(self.whyNotSent(on: link)), read) }
-            do {
+            if let ended = await self.whyNotWritten(from: read, on: link, since: began, { client in
                 try await client.deleteReservation(id: target.id)
-            } catch {
-                // Not sent: the client was retired, the recorder let go of while the delete waited its turn.
-                if error is DeviceLetGo { return (.notDone(self.whyLetGo(on: link)), nil) }
-                if (error as? any DeviceError)?.failure == .unknownItem {
-                    let newer = await self.reservations(since: began, underALine: false)
-                    return (newer == nil ? whatTheLinkSaid() : .notDone(Self.renumbered), newer ?? read)
-                }
-                let said = link.say(OperationFailure(error, sending: Self.mayHaveArrived), since: began)
-                return (said.sentence.map { .notDone($0) } ?? whatTheLinkSaid(), read)
-            }
-            if !link.letGo(since: began) { owner?.problem = nil }
+            }) { return (.notDone(ended.why), ended.list) }
             let after = await self.reservations(since: began, underALine: false)
             return (.done(saying: nil), (after ?? read).filter { $0.id != target.id })
+        }
+    }
+
+    /// Sends a delete or a change of a reservation found in `read`, the list just read, as the step of the operation
+    /// begun at `began` that writes: `write`, through the drivers' skeleton (`asked`), under the operation's line.
+    /// Nil once it went through, and otherwise why it did not and the list to hand back.
+    ///
+    /// The link is asked first whether it may be written to (`DeviceLink.mayBeSent`), before the skeleton's own
+    /// check: after a check by another operation that heard something in place of the recorder, that one would ask
+    /// again who answers and could send.
+    ///
+    /// The list is the one read, but nil where the write was not sent for a let-go, and the one read again after
+    /// 804 or 820 where that read goes through.
+    private func whyNotWritten(from read: [Reservation], on link: DeviceLink, since began: Int,
+                               _ write: @MainActor (RecorderClient) async throws -> Void) async
+        -> (why: String, list: [Reservation]?)? {
+        guard link.mayBeSent else { return (whyNotSent(on: link), read) }
+        let owner = link.owner
+        var notHeld = false
+        let came = await asked(nil, .aWrite(sending: Self.mayHaveArrived), on: link, since: began) { _, client in
+            do {
+                try await write(client)
+            } catch let error as any DeviceError where error.failure == .unknownItem {
+                // Thrown and not returned: going through clears the line, which may hold by now that something
+                // another operation sent may have arrived, and which only the read below is to clear.
+                notHeld = true
+                throw TurnedAway(why: Self.renumbered)
+            }
+        }
+        if notHeld {
+            let newer = await reservations(since: began, underALine: false)
+            return (newer == nil ? owner?.problem ?? whyNotConnected : Self.renumbered, newer ?? read)
+        }
+        switch came {
+        case .went: return nil
+        case .notSent(let why): return (why, link.letGo(since: began) ? nil : read)
+        case .failed(let failure): return (sentence(for: failure, onTheLineOf: owner), read)
         }
     }
 
