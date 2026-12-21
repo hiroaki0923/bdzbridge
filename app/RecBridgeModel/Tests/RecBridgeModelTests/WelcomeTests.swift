@@ -187,10 +187,37 @@ final class WelcomeTests: XCTestCase {
 
     /// The sentences the screens lay out are as the iOS tutorial words them.
     func testTheTutorialsSentences() {
+        XCTAssertEqual(SheetWords.close, "閉じる")
         XCTAssertEqual(Tutorial.heading, "セットアップ")
         XCTAssertEqual(Tutorial.reviewRow, "セットアップ手順を見る")
         XCTAssertEqual(Tutorial.step3Title, "「レコーダーとテレビを探す」をタップする")
         XCTAssertEqual(Tutorial.typeAddressLabel, "IP アドレスを直接入力")
         XCTAssertTrue(Tutorial.demoFooter.hasSuffix("いつでも設定から終了できます。"))
+    }
+
+    /// The introduction and step 2's title, written out for each device the app runs on: a name in Latin letters is
+    /// set off by spaces from the Japanese round it, and has none before it at the start of a sentence.
+    func testTheIntroductionAndStep2NameTheDevice() {
+        XCTAssertEqual(Tutorial.introduction(on: "iPhone"),
+                       "ソニーのブルーレイディスクレコーダー（BDZ シリーズ）用のアプリです。"
+                       + "レコーダーの番組表を iPhone で見て、録画予約や録画した番組の整理ができます。"
+                       + "USB ハードディスクに録画できるソニーのテレビにも、録画予約を送れます。"
+                       + "テレビにアプリ「RecBridge ヘルパー」を入れると、レコーダーがなくても、テレビの番組表から録画予約ができます。"
+                       + "まず、お使いのレコーダーとテレビを追加しましょう。")
+        XCTAssertEqual(Tutorial.step2Title(on: "iPhone"), "iPhone をレコーダーやテレビと同じ Wi-Fi につなぐ")
+        XCTAssertEqual(Tutorial.introduction(on: "iPad"),
+                       "ソニーのブルーレイディスクレコーダー（BDZ シリーズ）用のアプリです。"
+                       + "レコーダーの番組表を iPad で見て、録画予約や録画した番組の整理ができます。"
+                       + "USB ハードディスクに録画できるソニーのテレビにも、録画予約を送れます。"
+                       + "テレビにアプリ「RecBridge ヘルパー」を入れると、レコーダーがなくても、テレビの番組表から録画予約ができます。"
+                       + "まず、お使いのレコーダーとテレビを追加しましょう。")
+        XCTAssertEqual(Tutorial.step2Title(on: "iPad"), "iPad をレコーダーやテレビと同じ Wi-Fi につなぐ")
+        XCTAssertEqual(Tutorial.introduction(on: "この端末"),
+                       "ソニーのブルーレイディスクレコーダー（BDZ シリーズ）用のアプリです。"
+                       + "レコーダーの番組表をこの端末で見て、録画予約や録画した番組の整理ができます。"
+                       + "USB ハードディスクに録画できるソニーのテレビにも、録画予約を送れます。"
+                       + "テレビにアプリ「RecBridge ヘルパー」を入れると、レコーダーがなくても、テレビの番組表から録画予約ができます。"
+                       + "まず、お使いのレコーダーとテレビを追加しましょう。")
+        XCTAssertEqual(Tutorial.step2Title(on: "この端末"), "この端末をレコーダーやテレビと同じ Wi-Fi につなぐ")
     }
 }

@@ -112,7 +112,10 @@ public final class SearchState {
         return count == 0 ? .nothingFound : .results
     }
 
-    public static let invitation = AppModel.ScreenSays("検索", "番組表・予約・録画を検索できます。検索欄をタップすると、どれを検索するか選べます。")
+    /// The screen's title.
+    public static let title = TabWords.search
+
+    public static let invitation = AppModel.ScreenSays(title, "番組表・予約・録画を検索できます。検索欄をタップすると、どれを検索するか選べます。")
 
     public var scopeExplained: AppModel.ScreenSays {
         AppModel.ScreenSays("\(scope.label)を検索", scope.explanation(withTelevision: model.tv != nil)

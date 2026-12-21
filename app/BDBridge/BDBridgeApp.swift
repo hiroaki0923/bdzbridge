@@ -147,7 +147,7 @@ struct SheetCloseButton: View {
                 .background(Color(.tertiarySystemFill), in: Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("閉じる")
+        .accessibilityLabel(SheetWords.close)
         .accessibilityIdentifier("sheet-close")
     }
 }

@@ -45,18 +45,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-// The tutorial's three sentences that are Android's own. The model's `Tutorial` words the rest (the steps, the
-// footers);
-// these name the device or the system's question, which differ here from the iOS app's: this device where iOS says
-// iPhone, and no detail under step 3, which on iOS describes the system's local network question, one this app does not
-// ask at the SDK it targets.
-private const val INTRODUCTION = "ソニーのブルーレイディスクレコーダー（BDZ シリーズ）用のアプリです。" +
-    "レコーダーの番組表をこの端末で見て、録画予約や録画した番組の整理ができます。" +
-    "USB ハードディスクに録画できるソニーのテレビにも、録画予約を送れます。" +
-    "テレビにアプリ「RecBridge ヘルパー」を入れると、レコーダーがなくても、テレビの番組表から録画予約ができます。" +
-    "まず、お使いのレコーダーとテレビを追加しましょう。"
-private const val STEP_2_TITLE = "この端末をレコーダーやテレビと同じ Wi-Fi につなぐ"
-
 /**
  * Where a recorder is chosen, as the iOS app's tutorial chooses one: what the app is and the steps to take, then the
  * search, an address, or the demo; and where a television the search found is registered, the search going on behind
@@ -90,7 +78,7 @@ fun DevicesScreen(shown: Devices, close: () -> Unit) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("RecBridge", style = MaterialTheme.typography.headlineMedium)
-                    Text(INTRODUCTION, style = MaterialTheme.typography.bodyMedium,
+                    Text(tutorial.introduction, style = MaterialTheme.typography.bodyMedium,
                          color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -100,7 +88,9 @@ fun DevicesScreen(shown: Devices, close: () -> Unit) {
                          color = MaterialTheme.colorScheme.primary,
                          modifier = Modifier.padding(start = 16.dp, top = 12.dp))
                     Step(1, tutorial.step1Title, tutorial.step1Detail)
-                    Step(2, STEP_2_TITLE, tutorial.step2Detail)
+                    Step(2, tutorial.step2Title, tutorial.step2Detail)
+                    // No detail under step 3: on iOS it describes the system's local network question, one this
+                    // app does not ask at the SDK it targets.
                     Step(3, tutorial.step3Title, "")
                     Step(4, tutorial.step4Title, tutorial.step4Detail)
                 }

@@ -26,6 +26,7 @@ final class SearchAndChannelsTests: XCTestCase {
     func testBeforeAnythingIsTypedTheScreenSaysWhatCanBeSearched() async throws {
         let (bench, model) = try await offline()
         let search = SearchState(model: model)
+        XCTAssertEqual(SearchState.title, "検索")
         XCTAssertEqual(search.shows, .invitation)
         XCTAssertNil(search.countLine)
         search.searching = true

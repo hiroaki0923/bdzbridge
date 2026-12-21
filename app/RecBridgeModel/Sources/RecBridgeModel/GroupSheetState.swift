@@ -289,7 +289,7 @@ public extension BulkJob {
     /// The bar's button that stops a job under way, and what the one that closes the bar once it is over is called
     /// for a screen reader.
     static let stopLabel = "中止"
-    static let closeLabel = "閉じる"
+    static let closeLabel = SheetWords.close
     /// Under a job under way, since nothing can say it once the reader has gone: the job finishes the recording it
     /// is on and waits there.
     static let pausesAway = "アプリを離れると一時停止し、戻ると再開します"

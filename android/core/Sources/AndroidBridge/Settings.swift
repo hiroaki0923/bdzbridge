@@ -378,7 +378,7 @@ public final class SettingsWindow: Sendable {
             addressNote: note?.text ?? "", addressWarning: note?.warning ?? false,
             offersConnect: recorder.offersConnect, connectHeld: recorder.holdsConnect,
             offersReconnect: recorder.offersReconnect, reconnectHeld: recorder.holdsReconnect,
-            qualities: RecorderDriver.recordsIn.map { Labelled(code: $0, label: SheetWords.qualityLabel($0)) },
+            qualities: RecorderDriver.recordingModes.map { Labelled(code: $0.code, label: $0.label) },
             quality: model.defaultQuality, television: TelevisionPart(model, television),
             searchHeld: model.holdsTheSearchButton,
             searched: Int64(scanning?.done ?? 0), toSearch: Int64(scanning?.total ?? 0),

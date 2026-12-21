@@ -2117,6 +2117,12 @@ public final class RecorderDriver: LinkDriver {
     /// The modes the recorder records in, by their names in `Codes.quality`, in the order a sheet lists them.
     public nonisolated static let recordsIn = ["DR", "XR", "XSR", "SR", "LSR", "LR", "ER", "EER"]
 
+    /// The same modes, each with what a picker calls it (`Codes.qualityLabel`), for the pickers that offer every one
+    /// of them: the settings' and a keyword condition's form's.
+    public nonisolated static let recordingModes = recordsIn.map {
+        RecorderRuleDraft.Choice(code: $0, label: Codes.qualityLabel[$0] ?? $0)
+    }
+
     /// The repeats a reservation starting at `start` can be given on the recorder, by their names in
     /// `Codes.repeatCodes` and in the order a sheet lists them: the six, the weekly one the weekday of `start` in
     /// Japan. A weekly repeat has to fall on the programme's own weekday, so that is the only weekly one offered.
