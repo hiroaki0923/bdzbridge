@@ -59,6 +59,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.CapabilitiesText
+import jp.hiroaki.bdbridge.shown.Fact
+import jp.hiroaki.bdbridge.shown.FoundTelevision
 import kotlinx.coroutines.launch
 
 // The television's sheets, its page in the settings and the televisions a search found, as the iOS app has them
@@ -337,7 +340,7 @@ fun CapabilitiesPage(close: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val words = RecBridge.televisionWords
     var reading by remember { mutableStateOf(false) }
-    var report by remember { mutableStateOf<Capabilities?>(null) }
+    var report by remember { mutableStateOf<CapabilitiesText?>(null) }
     Scaffold(topBar = {
         TopAppBar(title = { Text(words.capabilitiesTitle) },
                   navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") } })

@@ -78,8 +78,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import jp.hiroaki.bdbridge.shown.FoundRecorder
 import jp.hiroaki.bdbridge.shown.NoRecorder
 import jp.hiroaki.bdbridge.shown.StationLogo
+import jp.hiroaki.bdbridge.shown.StripLine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -207,7 +209,7 @@ fun StripBar(inSheet: Boolean = false) {
     val strip = (if (inSheet) RecBridge.sheetStrip else RecBridge.strip).collectAsState().value
     val scope = rememberCoroutineScope()
     // The last line shown, kept while the strip slides away, so that it does not empty itself as it goes.
-    var last by remember { mutableStateOf<Strip?>(null) }
+    var last by remember { mutableStateOf<StripLine?>(null) }
     if (strip != null && strip.kind.isNotEmpty()) last = strip
     AnimatedVisibility(visible = strip != null && strip.kind.isNotEmpty()) {
         val line = last ?: return@AnimatedVisibility

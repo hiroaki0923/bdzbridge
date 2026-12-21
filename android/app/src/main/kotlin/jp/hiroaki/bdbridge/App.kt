@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import jp.hiroaki.bdbridge.shown.GroupRow
+import jp.hiroaki.bdbridge.shown.TabWordsText
 import kotlinx.coroutines.launch
 
 /**
@@ -65,11 +66,13 @@ fun App() {
         scope.launch { RecBridge.act { it.devices.closed() } }
         Unit
     }
-    if (choosing ?: shown.welcomes) DevicesScreen(shown, close) else RecorderScreen { choosing = true }
+    if (choosing ?: shown.welcomes) DevicesView(shown, close) else RecorderScreen { choosing = true }
 }
 
 /** The screens the navigation goes between, as the iOS app's tabs, named as the model names them (`RecBridge.tabWords`). */
-enum class Destination(private val named: (TabWords) -> String, val icon: ImageVector, val selectedIcon: ImageVector) {
+enum class Destination(
+    private val named: (TabWordsText) -> String, val icon: ImageVector, val selectedIcon: ImageVector,
+) {
     Guide({ it.guide }, Icons.Outlined.GridView, Icons.Filled.GridView),
     Search({ it.search }, Icons.Outlined.Search, Icons.Filled.Search),
     Reservations({ it.reservations }, Icons.Outlined.Schedule, Icons.Filled.Schedule),
@@ -153,7 +156,7 @@ private fun Destinations(search: () -> Unit, open: (Page) -> Unit, openGroup: (G
             Destination.Search -> SearchView()
             Destination.Reservations -> ReservationsView(latestSearch) { latestOpen(Page.Conditions) }
             Destination.Recordings -> RecordingsView(latestSearch, latestOpenGroup)
-            Destination.Settings -> SettingsScreen(
+            Destination.Settings -> SettingsView(
                 { latestOpen(Page.Recorder) }, { latestOpen(Page.Television) }, { latestOpen(Page.Channels) },
                 { latestOpen(Page.Disclaimer) }, { latestOpen(Page.Setup) },
             )
@@ -195,7 +198,7 @@ private fun Destinations(search: () -> Unit, open: (Page) -> Unit, openGroup: (G
 private fun SetupPage(back: () -> Unit) {
     val shown = RecBridge.devices.collectAsState().value ?: return
     val scope = rememberCoroutineScope()
-    DevicesScreen(shown) {
+    DevicesView(shown) {
         back()
         scope.launch { RecBridge.act { it.devices.closed() } }
     }

@@ -56,6 +56,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import jp.hiroaki.bdbridge.shown.ArrangedStation
+import jp.hiroaki.bdbridge.shown.ChannelsScreen
 import kotlinx.coroutines.launch
 
 /**
@@ -91,7 +93,8 @@ fun ChannelsPage(close: () -> Unit) {
             // open scrolled past the first station.
             when {
                 !shown.loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                shown.stations.isEmpty() -> Unavailable(Icons.Outlined.SatelliteAlt, shown.emptyTitle, shown.emptyDetail)
+                shown.stations.isEmpty() ->
+                    Unavailable(Icons.Outlined.SatelliteAlt, shown.empty.title, shown.empty.detail)
                 else -> Stations(shown, handle) { resetting = true }
             }
         }
@@ -114,7 +117,7 @@ fun ChannelsPage(close: () -> Unit) {
 
 /** The stations, each with its switch and its handle, then what the screen says and the reset. */
 @Composable
-private fun Stations(shown: Channels, handle: RecBridge.ChannelsHandle, reset: () -> Unit) {
+private fun Stations(shown: ChannelsScreen, handle: RecBridge.ChannelsHandle, reset: () -> Unit) {
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     val edge = with(LocalDensity.current) { 56.dp.toPx() }

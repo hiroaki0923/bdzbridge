@@ -95,6 +95,8 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import jp.hiroaki.bdbridge.shown.RemoteKey
+import jp.hiroaki.bdbridge.shown.RemoteScreen
 
 // The remote's round button on each tab's screen, and the remote it opens, laid out from the model's state of one
 // opening of it (core/.../Remote.swift, `RemoteState`) as the iOS app lays it out (`RemoteView`): what each press comes
@@ -326,7 +328,7 @@ private fun RemoteContent(handle: RecBridge.RemoteHandle?, modifier: Modifier, p
 /** The device the remote is turned to, across the remote, where there are two. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeviceChoice(remote: Remote, handle: RecBridge.RemoteHandle) {
+private fun DeviceChoice(remote: RemoteScreen, handle: RecBridge.RemoteHandle) {
     if (remote.devices.size < 2) return
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)
                                        .testTag("remote-device")) {
@@ -349,7 +351,7 @@ private val PowerSize = 52.dp
  * there, across the remote, and the keys move with it.
  */
 @Composable
-private fun PowerRow(remote: Remote, press: (RemoteKey) -> Unit) {
+private fun PowerRow(remote: RemoteScreen, press: (RemoteKey) -> Unit) {
     val beside = LocalDensity.current.fontScale < 1.5f
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
            verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -378,7 +380,7 @@ private fun lineStyle() = MaterialTheme.typography.bodyMedium
  * buttons. Nothing while there is nothing to say.
  */
 @Composable
-private fun Line(remote: Remote) {
+private fun Line(remote: RemoteScreen) {
     val style = lineStyle()
     val tagged = Modifier.testTag("remote-line")
     when {
@@ -416,7 +418,7 @@ private fun PowerKey(power: RemoteKey, enabled: Boolean, press: () -> Unit) {
  * buttons are where they are on the device's own remote.
  */
 @Composable
-private fun Keys(remote: Remote, press: (RemoteKey) -> Unit) {
+private fun Keys(remote: RemoteScreen, press: (RemoteKey) -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (block in remote.blocks) {
@@ -428,7 +430,7 @@ private fun Keys(remote: Remote, press: (RemoteKey) -> Unit) {
                         KeyRow(listOf(null, down, null), remote, press)
                     }
                     "grid" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val columns = block.columns.coerceAtLeast(1)
+                        val columns = block.columns.toInt().coerceAtLeast(1)
                         for (line in block.keys.chunked(columns)) {
                             KeyRow(line + List(columns - line.size) { null }, remote, press)
                         }
@@ -445,7 +447,7 @@ private fun Keys(remote: Remote, press: (RemoteKey) -> Unit) {
  * button's place empty.
  */
 @Composable
-private fun KeyRow(keys: List<RemoteKey?>, remote: Remote, press: (RemoteKey) -> Unit) {
+private fun KeyRow(keys: List<RemoteKey?>, remote: RemoteScreen, press: (RemoteKey) -> Unit) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (key in keys) {
             if (key == null) {
@@ -525,7 +527,7 @@ private fun glyph(name: String): ImageVector? = when (name) {
 /** The pages, at the foot as a bar the keys scroll under, within the thumb's reach. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PageChoice(remote: Remote, handle: RecBridge.RemoteHandle, padsTheNavigationBar: Boolean) {
+private fun PageChoice(remote: RemoteScreen, handle: RecBridge.RemoteHandle, padsTheNavigationBar: Boolean) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(if (padsTheNavigationBar) Modifier.navigationBarsPadding() else Modifier) {
             HorizontalDivider()

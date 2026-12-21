@@ -37,8 +37,8 @@ public struct TelevisionWordsText: Sendable {
     public var confirmRemovingLabel: String
     public var cancelRemovingLabel: String
     public var addLabel: String
-    /// The sheet that adds a television: the address field's label, what it shows while empty, what is said under it,
-    /// and what the PIN field shows while empty.
+    /// The sheet that adds a television: the address field's label, which labels the address on the television's page
+    /// as well, what the field shows while empty, what is said under it, and what the PIN field shows while empty.
     public var hostLabel: String
     public var hostPlaceholder: String
     public var hostNote: String
