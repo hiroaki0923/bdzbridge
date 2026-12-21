@@ -197,9 +197,9 @@ public extension Reserved {
 /// and what silence leaves behind (`lost`), which are the link's already: the line on the screen while it is
 /// out, and what is said and done about the way it failed. `run` is the four in the order a read of one request
 /// keeps. An operation a driver hands the app goes through the same four in the drivers' one skeleton
-/// (`OperationDriver.asked`), which hands it the driver's own client; one of several requests can be written on
-/// the parts themselves, as the television's change is, and the recorder's delete, change and reservation. The
-/// television's delete is not yet on either, and still puts up its own line and says its own silence.
+/// (`OperationDriver.asked`), which hands it the driver's own client, the television's delete among them; one of
+/// several requests can be written on the parts themselves, as the television's change is, and the recorder's
+/// delete, change and reservation.
 extension DeviceLink {
     /// Runs `body` under a line of its own on the host's screen, taken away when it ends; with no text, under
     /// whatever line is up already. `body` is handed the line's token, to say how far it has got, or nil with
