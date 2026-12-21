@@ -72,9 +72,8 @@ public struct SettingsScreen: Sendable {
     /// is not said until a run has fetched one (`GuideSettingsState.facts`).
     public var guide: [Fact]
     public var refreshHeld: Bool
-    /// The report of a refresh that failed, while it is up (`hasAsked`), in its words and its OK's.
-    public var hasAsked: Bool
-    public var asked: Asked
+    /// The report of a refresh that failed, while it is up (`nil` with none), in its words and its OK's.
+    public var asked: Asked?
     /// Whether the demo is on, and what is said under its button.
     public var demo: Bool
     public var demoFooter: String
@@ -396,7 +395,7 @@ public final class SettingsWindow: Sendable {
             // nothing of it, and a screen open as it ends says it the next time something else moves.
             guide: guide.facts.map { Fact(label: $0.label, value: $0.value) },
             refreshHeld: guide.refresh.held,
-            hasAsked: guide.refresh.asked != nil, asked: Asked(guide.refresh.asked), demo: model.demo,
+            asked: Asked(guide.refresh.asked), demo: model.demo,
             demoFooter: SettingsWords.demoFooter(inDemo: model.demo), version: version,
             tutorialRow: Tutorial.reviewRow,
             busy: model.busy ?? "", problem: recorder.problem ?? "",

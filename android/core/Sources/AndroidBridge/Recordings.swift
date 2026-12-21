@@ -116,8 +116,7 @@ public struct GroupScreen: Sendable {
     public var deleteLabel: String
     public var actionsHeld: Bool
     /// The question of a bulk delete or of one row's, or what a delete or 保護解除 came to: one at a time.
-    public var hasAsked: Bool
-    public var asked: Asked
+    public var asked: Asked?
     public var actionHeld: Bool
     /// A request of the page's own is out: it is not left until that is answered.
     public var requestOut: Bool
@@ -276,7 +275,7 @@ public final class GroupWindow: Sendable {
             rows: rows,
             count: GroupSheetState.countLine(chosen), offersActions: sheet.offersActions(on: chosen),
             deleteLabel: GroupSheetState.deleteLabel(chosen), actionsHeld: sheet.holdsActions(on: chosen),
-            hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
+            asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
             requestOut: sheet.requestOut, done: sheet.done, logos: shelf.logos)
     }
 }
@@ -300,8 +299,7 @@ public struct DuplicatesScreen: Sendable {
     public var deleteLabel: String
     public var deleteHeld: Bool
     /// The delete's question, or the answer that names a set that would lose every copy.
-    public var hasAsked: Bool
-    public var asked: Asked
+    public var asked: Asked?
     public var actionHeld: Bool
 }
 
@@ -419,6 +417,6 @@ public final class DuplicatesWindow: Sendable {
                 })
             },
             deleteLabel: state.deleteLabel ?? "", deleteHeld: state.holdsDeleting,
-            hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false)
+            asked: Asked(asked), actionHeld: asked?.action?.held ?? false)
     }
 }

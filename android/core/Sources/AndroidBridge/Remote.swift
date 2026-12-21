@@ -58,8 +58,7 @@ public struct RemoteScreen: Sendable {
     public var page: String
     public var blocks: [RemoteKeys]
     /// The power's button, apart from the pages, where the device has one.
-    public var hasPower: Bool
-    public var power: RemoteKey
+    public var power: RemoteKey?
     /// What goes in the one line beside the power's button, each empty while there is none, the first that is not
     /// said: the recorder's line while the remote waits on it, what went wrong with the last press, and what is said
     /// of the device -- in standby, or a television with no buttons.
@@ -74,10 +73,9 @@ public struct RemoteScreen: Sendable {
     /// among them, can be pressed, while the recorder is switched on after 電源を入れる and while 録画リスト is out.
     public var subdued: Bool
     public var holdsKeys: Bool
-    /// The question before the recorder is switched on, while it is up (`hasAsked`), in its words and its two
+    /// The question before the recorder is switched on, while it is up (`nil` with none), in its words and its two
     /// buttons': 電源を入れる and キャンセル.
-    public var hasAsked: Bool
-    public var asked: Asked
+    public var asked: Asked?
 }
 
 public final class RemoteWindow: Sendable {
@@ -152,13 +150,12 @@ public final class RemoteWindow: Sendable {
             pages: RemotePage.allCases.map { Labelled(code: $0.rawValue, label: $0.label) },
             page: remote.page.rawValue,
             blocks: remote.blocks(on: remote.page).map(RemoteKeys.init),
-            hasPower: power != nil,
-            power: power.map(RemoteKey.init) ?? RemoteKey(id: "", label: "", glyph: "", tint: "", spoken: ""),
+            power: power.map(RemoteKey.init),
             // As the iOS line says them: the recorder's line as it is, what went wrong and the note as a body.
             progress: remote.progress ?? "", failure: remote.failure?.asABody ?? "", note: remote.note?.asABody ?? "",
             longestStandbyNote: RemoteState.longestStandbyNote.asABody,
             subdued: remote.subdued, holdsKeys: remote.holdsKeys,
-            hasAsked: remote.asked != nil, asked: Asked(remote.asked))
+            asked: Asked(remote.asked))
     }
 }
 
