@@ -1005,18 +1005,23 @@ public final class TVDriver: LinkDriver {
         // After the repeat, which is settled without the clock. A round would drop the row of a programme
         // that is over; with no round it would be kept, and promised to a television that is never sent it.
         if let why = Self.whyNot(program) { return (.notDone(why), nil) }
+        return await keepAndSend(request, .recording, of: program, under: Self.reservingLine, on: link)
+    }
+
+    /// A reservation written to the phone's queue and that one row sent, under `line`, once its own door has let
+    /// it through: the road of a recording and of a viewing reservation alike. Not kept, nothing is sent.
+    private func keepAndSend(_ request: ReservationRequest, _ kind: Reservation.Kind, of program: GuideProgramRow,
+                             under line: String,
+                             on link: DeviceLink) async -> (reserved: Reserved, list: [Reservation]?) {
         guard let store = link.owner?.cache else { return (.notDone(PendingQueue.noCache), nil) }
-        // Queued at a whole second, as the cache keeps the moment: the row handed back is the row that waits.
-        let queuedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
-        let row = PendingReservation(request: request, serviceName: program.serviceName, queuedAt: queuedAt,
-                                     target: ScalarClient.slot)
-        do {
-            try await store.queue(row)
-        } catch {
-            return (.notDone(PendingQueue.couldNotBeKept(error)), nil)
+        switch await PendingQueue.keep(request, serviceName: program.serviceName, for: ScalarClient.slot, kind: kind,
+                                       in: store) {
+        case .not(let why):
+            return (.notDone(why), nil)
+        case .row(let row):
+            let sent = await sendOne(row, under: line, on: link, from: store)
+            return (await came(row, sent, from: store), sent.list)
         }
-        let sent = await sendOne(row, under: Self.reservingLine, on: link, from: store)
-        return (await came(row, sent, from: store), sent.list)
     }
 
     // MARK: - a viewing reservation
@@ -1060,17 +1065,7 @@ public final class TVDriver: LinkDriver {
         guard let request = ReservationRequest(program: program, quality: Self.recordsIn, repeating: "none") else {
             return (.notDone(Self.rowStationNotListed), nil)
         }
-        guard let store = link.owner?.cache else { return (.notDone(PendingQueue.noCache), nil) }
-        let queuedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
-        let row = PendingReservation(request: request, serviceName: program.serviceName, queuedAt: queuedAt,
-                                     target: ScalarClient.slot, kind: .viewing)
-        do {
-            try await store.queue(row)
-        } catch {
-            return (.notDone(PendingQueue.couldNotBeKept(error)), nil)
-        }
-        let sent = await sendOne(row, under: Self.reservingToWatchLine, on: link, from: store)
-        return (await came(row, sent, from: store), sent.list)
+        return await keepAndSend(request, .viewing, of: program, under: Self.reservingToWatchLine, on: link)
     }
 
     /// What a round for one row, and the list read after it, hand back: nil for a round that never ran, and

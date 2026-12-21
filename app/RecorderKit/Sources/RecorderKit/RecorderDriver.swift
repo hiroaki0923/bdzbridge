@@ -1721,31 +1721,24 @@ public final class RecorderDriver: LinkDriver {
     }
 
     /// Keeps a reservation on the phone, to go the next time the recorder answers, and says so in the result
-    /// rather than failing: the row as it waits, with `keptUnsent`. One the recorder never heard, and every one
-    /// before its round sends it (`reserve`). Not done when it could not be
-    /// kept, the result saying why and the line left as it was: one that could not be saved has been made
-    /// nowhere.
+    /// rather than failing: the row as it waits (`PendingQueue.keep`), with `keptUnsent`. One the recorder never
+    /// heard, and every one before its round sends it (`reserve`). Not done when it could not be kept, the result
+    /// saying why and the line left as it was: one that could not be saved has been made nowhere.
     ///
-    /// The row is written at a whole second, as the cache keeps the moment, so that the row handed back is the
-    /// row that waits. The write alone says whether it was kept, as for a television's: the queue is not read
-    /// back, and a row written is one that goes. Kept, the line of what went wrong is left as it was, as a
-    /// television's reservation kept leaves it: nothing was sent, and what the recorder or an earlier operation
-    /// said there still stands. The host is told that the queue has changed (`LinkHost.queueWritten`). The
-    /// system's question about notifications is asked by whoever asked for the reservation, once its line is
-    /// down, and not here, where the line can still be up.
+    /// Kept, the line of what went wrong is left as it was, as a television's reservation kept leaves it: nothing
+    /// was sent, and what the recorder or an earlier operation said there still stands. The host is told that the
+    /// queue has changed (`LinkHost.queueWritten`). The system's question about notifications is asked by whoever
+    /// asked for the reservation, once its line is down, and not here, where the line can still be up.
     private func keep(_ request: ReservationRequest, serviceName: String, on link: DeviceLink) async -> Reserved {
         let owner = link.owner
         guard let store = owner?.cache else { return .notDone(PendingQueue.noCache) }
-        let queuedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
-        let row = PendingReservation(request: request, serviceName: serviceName, queuedAt: queuedAt,
-                                     target: RecorderClient.slot)
-        do {
-            try await store.queue(row)
-        } catch {
-            return .notDone(PendingQueue.couldNotBeKept(error))
+        switch await PendingQueue.keep(request, serviceName: serviceName, for: RecorderClient.slot, in: store) {
+        case .not(let why):
+            return .notDone(why)
+        case .row(let row):
+            await owner?.queueWritten()
+            return .waiting(row, saying: keptUnsentSentence)
         }
-        await owner?.queueWritten()
-        return .waiting(row, saying: keptUnsentSentence)
     }
 
     // MARK: - what the sheets offer and say
