@@ -65,7 +65,7 @@ fun App() {
         scope.launch { RecBridge.act { it.devices.closed() } }
         Unit
     }
-    if (choosing ?: shown.welcomes) DevicesScreen(shown, close) else RecorderScreen { choosing = true }
+    if (choosing ?: shown.welcomes) DevicesView(shown, close) else RecorderScreen { choosing = true }
 }
 
 /** The screens the navigation goes between, as the iOS app's tabs, named as the model names them (`RecBridge.tabWords`). */
@@ -153,7 +153,7 @@ private fun Destinations(search: () -> Unit, open: (Page) -> Unit, openGroup: (G
             Destination.Search -> SearchView()
             Destination.Reservations -> ReservationsView(latestSearch) { latestOpen(Page.Conditions) }
             Destination.Recordings -> RecordingsView(latestSearch, latestOpenGroup)
-            Destination.Settings -> SettingsScreen(
+            Destination.Settings -> SettingsView(
                 { latestOpen(Page.Recorder) }, { latestOpen(Page.Television) }, { latestOpen(Page.Channels) },
                 { latestOpen(Page.Disclaimer) }, { latestOpen(Page.Setup) },
             )
@@ -195,7 +195,7 @@ private fun Destinations(search: () -> Unit, open: (Page) -> Unit, openGroup: (G
 private fun SetupPage(back: () -> Unit) {
     val shown = RecBridge.devices.collectAsState().value ?: return
     val scope = rememberCoroutineScope()
-    DevicesScreen(shown) {
+    DevicesView(shown) {
         back()
         scope.launch { RecBridge.act { it.devices.closed() } }
     }

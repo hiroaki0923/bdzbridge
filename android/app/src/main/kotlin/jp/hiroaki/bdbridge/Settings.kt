@@ -77,8 +77,8 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(openRecorder: () -> Unit, openTelevision: () -> Unit, arrange: () -> Unit,
-                   readDisclaimer: () -> Unit, setUp: () -> Unit) {
+fun SettingsView(openRecorder: () -> Unit, openTelevision: () -> Unit, arrange: () -> Unit,
+                 readDisclaimer: () -> Unit, setUp: () -> Unit) {
     val shown = RecBridge.settings.collectAsState().value
         ?: return Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     val scope = rememberCoroutineScope()

@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DevicesScreen(shown: Devices, close: () -> Unit) {
+fun DevicesView(shown: Devices, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val address by RecBridge.devicesHostField.text.collectAsState()
     var tvSheet by remember { mutableStateOf<TVSheetRequest?>(null) }
