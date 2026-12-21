@@ -69,9 +69,8 @@ public struct GuideScreen: Sendable {
     public var grid: Bool
     public var modeLabel: String
     public var layout: GridDay
-    /// The report of a refresh that failed, while it is up (`hasAsked`), in its words and its OK's.
-    public var hasAsked: Bool
-    public var asked: Asked
+    /// The report of a refresh that failed, while it is up (`nil` with none), in its words and its OK's.
+    public var asked: Asked?
 }
 
 public struct Station: Sendable {
@@ -297,7 +296,7 @@ public final class GuideWindow: Sendable {
             nowRequests: Int64(model.nowRequests), canRefresh: !guide.refresh.held, demo: model.demo,
             grid: grid, modeLabel: guide.switchLabel,
             layout: layout(emptyGrid ? nil : day, model, clock),
-            hasAsked: guide.refresh.asked != nil, asked: Asked(guide.refresh.asked))
+            asked: Asked(guide.refresh.asked))
     }
 
     @MainActor

@@ -822,10 +822,11 @@ data class Programme(
  * (`Duplicates`); the menu's filters; and the one question or answer up at a time, its button held with `actionHeld`.
  */
 data class Recordings(
-    val modes: List<Labelled>, val mode: String, val hasNoRecorder: Boolean, val noRecorder: NoRecorder, val isLoading: Boolean, val loadingTitle: String,
-    val loadingDetail: String, val emptyTitle: String, val emptyDetail: String, val heading: String,
-    val subtitle: String, val destinations: List<Labelled>, val destination: String, val genres: List<Labelled>,
-    val genre: String, val sorts: List<Labelled>, val sort: String, val states: List<Labelled>, val state: String,
+    val modes: List<Labelled>, val mode: String, val noRecorder: NoRecorder?, val isLoading: Boolean,
+    val loadingTitle: String, val loadingDetail: String, val emptyTitle: String, val emptyDetail: String,
+    val heading: String, val subtitle: String, val destinations: List<Labelled>, val destination: String,
+    val genres: List<Labelled>, val genre: String, val sorts: List<Labelled>, val sort: String,
+    val states: List<Labelled>, val state: String,
     val filtering: Boolean, val filterMenuLabel: String, val tvNote: String, val rows: List<RecordingItem>, val groups: List<GroupItem>,
     val asked: Asked?, val actionHeld: Boolean, val loadKey: String, val tvKey: String, val outdatedKey: String,
     val logos: List<StationLogo>,
@@ -872,7 +873,7 @@ data class GroupMember(val row: RecordingItem, val selected: Boolean, val wouldB
 private fun Group(it: jp.hiroaki.bdbridge.bridge.GroupScreen) = Group(
     it.name, it.isSelecting, it.selectLabel, it.isSelectHeld, it.isProtectAllHeld,
     it.getRows(arena).map { member -> GroupMember(RecordingItem(member.getRow(arena)), member.isSelected, member.isWouldBeDeleted) },
-    it.count, it.isOffersActions, it.deleteLabel, it.isActionsHeld, asked(it.isHasAsked, it.getAsked(arena)),
+    it.count, it.isOffersActions, it.deleteLabel, it.isActionsHeld, asked(it.getAsked(arena)),
     it.isActionHeld, it.isRequestOut, it.isDone, it.getLogos(arena).map { logo -> StationLogo(logo, arena) },
 )
 
@@ -889,7 +890,7 @@ private fun Conditions(it: jp.hiroaki.bdbridge.bridge.ConditionsScreen) = it.get
     Conditions(
         it.title, it.listSays, said.title, said.detail,
         it.getRows(arena).map { row -> ConditionItem(row.id, row.name, row.details) }, it.footer, it.isAddHeld,
-        it.isDeleteHeld, asked(it.isHasAsked, it.getAsked(arena)), it.isActionHeld, it.loadKey,
+        it.isDeleteHeld, asked(it.getAsked(arena)), it.isActionHeld, it.loadKey,
     )
 }
 
@@ -914,7 +915,7 @@ private fun ConditionForm(it: jp.hiroaki.bdbridge.bridge.ConditionForm) = Condit
     labelled(it.getGenres(arena)), it.genre, labelled(it.getSubGenres(arena)), it.subGenre,
     labelled(it.getScopes(arena)), it.scope, labelled(it.getTimes(arena)), it.time,
     labelled(it.getQualities(arena)), it.quality, labelled(it.getDisks(arena)), it.disk, it.diskAlone,
-    it.narrowingFooter, it.isRegisterHeld, it.isRequestOut, asked(it.isHasAsked, it.getAsked(arena)), it.isDone,
+    it.narrowingFooter, it.isRegisterHeld, it.isRequestOut, asked(it.getAsked(arena)), it.isDone,
 )
 
 /** The recordings that look like copies of one broadcast (`DuplicatesWindow`). */
@@ -942,7 +943,7 @@ private fun Duplicates(it: jp.hiroaki.bdbridge.bridge.DuplicatesScreen) = it.get
                      copy.isProtected, copy.recorded, copy.details)
             })
         },
-        it.deleteLabel, it.isDeleteHeld, asked(it.isHasAsked, it.getAsked(arena)), it.isActionHeld,
+        it.deleteLabel, it.isDeleteHeld, asked(it.getAsked(arena)), it.isActionHeld,
     )
 }
 
@@ -1007,7 +1008,7 @@ private fun Guide(it: jp.hiroaki.bdbridge.bridge.GuideScreen) = it.getSaid(arena
         it.days.toList(), it.day.toInt(), it.isCanGoBack, it.isCanGoForward,
         it.getProgrammes(arena).map { row -> Programme(row) },
         it.nowRequests, it.isCanRefresh, it.isDemo, it.isGrid, it.modeLabel, GridDay(it.getLayout(arena)),
-        asked(it.isHasAsked, it.getAsked(arena)),
+        asked(it.getAsked(arena)),
     )
 }
 
@@ -1027,7 +1028,8 @@ private fun Recordings(it: jp.hiroaki.bdbridge.bridge.RecordingsScreen): Recordi
     val empty = it.getEmpty(arena)
     return Recordings(
         labelled(it.getModes(arena)), it.mode,
-        it.isHasNoRecorder, NoRecorder(it.getNoRecorder(arena), arena), it.isLoading, loading.title, loading.detail,
+        it.getNoRecorder(arena).map { present -> NoRecorder(present, arena) }.orElse(null),
+        it.isLoading, loading.title, loading.detail,
         empty.title, empty.detail, it.heading, it.subtitle, labelled(it.getDestinations(arena)), it.destination,
         labelled(it.getGenres(arena)), it.genre, labelled(it.getSorts(arena)), it.sort, labelled(it.getStates(arena)),
         it.state, it.isFiltering, it.filterMenuLabel, it.tvNote,
@@ -1035,7 +1037,7 @@ private fun Recordings(it: jp.hiroaki.bdbridge.bridge.RecordingsScreen): Recordi
         it.getGroups(arena).map { group ->
             GroupItem(group.id, group.name, group.count, group.size, group.unwatched, group.locked, group.span)
         },
-        asked(it.isHasAsked, it.getAsked(arena)), it.isActionHeld,
+        asked(it.getAsked(arena)), it.isActionHeld,
         it.loadKey, it.tvKey, it.outdatedKey,
         it.getLogos(arena).map { logo -> StationLogo(logo, arena) },
     )
@@ -1082,10 +1084,10 @@ private fun Remote(it: jp.hiroaki.bdbridge.bridge.RemoteScreen) = Remote(
     it.getBlocks(arena).map { block ->
         RemoteBlock(block.kind, block.columns.toInt(), block.getKeys(arena).map { key -> RemoteKey(key) })
     },
-    if (it.isHasPower) RemoteKey(it.getPower(arena)) else null, it.progress, it.failure, it.note,
+    it.getPower(arena).map { present -> RemoteKey(present) }.orElse(null), it.progress, it.failure, it.note,
     it.longestStandbyNote, it.isSubdued, it.isHoldsKeys,
     // The question before the recorder is switched on, in the model's value, as the sheets' are (`AskDialog`).
-    asked(it.isHasAsked, it.getAsked(arena)),
+    asked(it.getAsked(arena)),
 )
 
 data class HeldReservation(
@@ -1163,16 +1165,20 @@ data class ReservationSheetScreen(
 
 private fun labelled(list: Array<jp.hiroaki.bdbridge.bridge.Labelled>) = list.map { Labelled(it, arena) }
 
-private fun asked(present: Boolean, it: jp.hiroaki.bdbridge.bridge.Asked) =
-    if (present) Asked(it, arena) else null
+private fun asked(it: java.util.Optional<jp.hiroaki.bdbridge.bridge.Asked>) =
+    it.map { present -> Asked(present, arena) }.orElse(null)
 
-private fun held(present: Boolean, it: jp.hiroaki.bdbridge.bridge.HeldReservation) =
-    if (present) HeldReservation(it.heading, it.quality, it.repeating, it.disk, it.isRecording, it.isOffersChanging,
-                                 it.isChangeHeld, it.isDeleteHeld, it.problem) else null
+private fun held(it: java.util.Optional<jp.hiroaki.bdbridge.bridge.HeldReservation>) =
+    it.map { present ->
+        HeldReservation(present.heading, present.quality, present.repeating, present.disk, present.isRecording,
+                        present.isOffersChanging, present.isChangeHeld, present.isDeleteHeld, present.problem)
+    }.orElse(null)
 
-private fun waiting(present: Boolean, it: jp.hiroaki.bdbridge.bridge.WaitingReservation) =
-    if (present) WaitingReservation(it.heading, it.quality, it.repeating, it.disk, it.problem, it.notYet,
-                                    it.isSendAgainHeld, it.isDeleteHeld) else null
+private fun waiting(it: java.util.Optional<jp.hiroaki.bdbridge.bridge.WaitingReservation>) =
+    it.map { present ->
+        WaitingReservation(present.heading, present.quality, present.repeating, present.disk, present.problem,
+                           present.notYet, present.isSendAgainHeld, present.isDeleteHeld)
+    }.orElse(null)
 
 private fun ProgrammeSheetScreen(it: jp.hiroaki.bdbridge.bridge.ProgrammeSheetScreen) = ProgrammeSheetScreen(
     it.watchLabel, it.reserveToWatchLabel, it.viewingReservedLine, it.deleteViewingLabel, it.viewingWaitingLine,
@@ -1180,14 +1186,13 @@ private fun ProgrammeSheetScreen(it: jp.hiroaki.bdbridge.bridge.ProgrammeSheetSc
     it.deleteWaitingLabel,
     it.title, it.station, it.starts, it.length, it.genre, it.summary, it.extended, it.waking, it.isOffersWatching,
     it.isWatchHeld, it.isHasViewing, it.isViewingDeleteHeld,
-    waiting(it.isHasViewingWaiting, it.getViewingWaiting(arena)), it.isOffersAViewingReservation,
-    held(it.isHasRecorders, it.getRecorders(arena)), held(it.isHasTelevisions, it.getTelevisions(arena)),
-    waiting(it.isHasWaitingForTheRecorder, it.getWaitingForTheRecorder(arena)),
-    waiting(it.isHasWaitingForTheTelevision, it.getWaitingForTheTelevision(arena)),
+    waiting(it.getViewingWaiting(arena)), it.isOffersAViewingReservation,
+    held(it.getRecorders(arena)), held(it.getTelevisions(arena)),
+    waiting(it.getWaitingForTheRecorder(arena)), waiting(it.getWaitingForTheTelevision(arena)),
     it.requestLine, it.isHeld, it.offer, labelled(it.getDestinations(arena)), it.destinationAlone, it.device,
     labelled(it.getDisks(arena)), it.disk, it.diskAlone, labelled(it.getQualities(arena)), it.quality, it.qualityAlone,
     labelled(it.getRepeats(arena)), it.repeating, it.isChecking, it.checkingLine, it.conflictsLine, it.isClashes,
-    it.conflicts.toList(), it.isReserveHeld, it.problem, asked(it.isHasAsked, it.getAsked(arena)), it.isDone,
+    it.conflicts.toList(), it.isReserveHeld, it.problem, asked(it.getAsked(arena)), it.isDone,
 )
 
 private fun ReservationSheetScreen(it: jp.hiroaki.bdbridge.bridge.ReservationSheetScreen) = ReservationSheetScreen(
@@ -1197,7 +1202,7 @@ private fun ReservationSheetScreen(it: jp.hiroaki.bdbridge.bridge.ReservationShe
     labelled(it.getDisks(arena)), it.disk, it.diskAlone, it.follows, it.madeBy, it.size, it.isRecording, it.isConflict,
     it.clashLine, it.overlappingHeading, it.overlapping.toList(), it.noneOverlapping, it.madeByItself, it.summary,
     it.extended, it.requestLine, it.isChanged, it.changeLabel, it.changeFooter, it.isButtonsHeld, it.problem,
-    asked(it.isHasAsked, it.getAsked(arena)), it.isDone,
+    asked(it.getAsked(arena)), it.isDone,
 )
 
 /**
@@ -1225,7 +1230,7 @@ private fun TitleSheetScreen(it: jp.hiroaki.bdbridge.bridge.TitleSheetScreen) = 
     it.isOffersPlayback, it.playLabel, it.isPlayHeld, it.isPlaybackHeld, it.isOffersPause, it.isOffersStop,
     it.isPauseAndStopHeld, it.isOffersPower, it.playbackNote,
     it.isProtected, it.protectLabel, it.isProtectHeld, it.isDeleteHeld, it.whyNotDeleted, it.summary,
-    it.details.toList(), it.problem, it.isRequestOut, asked(it.isHasAsked, it.getAsked(arena)), it.isActionHeld,
+    it.details.toList(), it.problem, it.isRequestOut, asked(it.getAsked(arena)), it.isActionHeld,
     it.isDone,
 )
 
@@ -1455,7 +1460,7 @@ private fun Settings(it: jp.hiroaki.bdbridge.bridge.SettingsScreen) = Settings(
     televisions(it.getTelevisions(arena)), it.televisionsFooter, it.isCanChoose, labelled(it.getGuideSources(arena)),
     it.guideSource,
     it.guideSourceAlone, it.helperProblem, it.guideSourceFooter, facts(it.getGuide(arena)), it.isRefreshHeld,
-    asked(it.isHasAsked, it.getAsked(arena)),
+    asked(it.getAsked(arena)),
     it.isDemo, it.demoFooter, it.version, it.tutorialRow, it.busy, it.problem, it.phoneProblem,
 )
 
@@ -1487,6 +1492,6 @@ private fun Channels(it: jp.hiroaki.bdbridge.bridge.ChannelsScreen) = it.getEmpt
         labelled(it.getTypes(arena)), it.broadcasting,
         it.getStations(arena).map { station -> ArrangedStation(station.id, station.name, station.logo, station.isShown) },
         it.isLoaded, empty.title, empty.detail, it.isCustomised, it.footer, it.resetLabel, it.resetQuestion,
-        it.confirmResetLabel, asked(it.isHasAsked, it.getAsked(arena)),
+        it.confirmResetLabel, asked(it.getAsked(arena)),
     )
 }

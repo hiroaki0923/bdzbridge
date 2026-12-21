@@ -5,7 +5,7 @@ For each `public struct` of android/core/Sources/AndroidBridge it writes, in pac
 class of the same name with the same fields, and a function of that name that copies the Java object swift-java makes
 of the struct into one, reading each field once through its getter and passing it by name. The copies of one Swift
 file go into a Kotlin file of the same name. A field of a type it does not know stops it, naming the file, the struct
-and the field.
+and the field. An optional is known for a struct of the bridge alone (`T?`), read as swift-java's `Optional`.
 
     python3 copies.py <the bridge's Swift sources> <the directory to write the Kotlin under>
 """
@@ -78,6 +78,9 @@ def field(file, struct, name, swift, known):
         return "ByteArray", f"{read}()"
     if swift in known:
         return swift, f"{swift}({read}(arena), arena)"
+    if swift.endswith("?") and swift[:-1] in known:
+        kind = swift[:-1]
+        return swift, f"{read}(arena).map {{ present -> {kind}(present, arena) }}.orElse(null)"
     if element and element.group(1) in known:
         kind = element.group(1)
         return f"List<{kind}>", f"{read}(arena).map {{ element -> {kind}(element, arena) }}"

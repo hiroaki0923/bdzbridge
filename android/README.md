@@ -139,7 +139,8 @@ television has been sent; the settings say the time under either.
   for each `public struct`, a data class of the same name and fields and the function that copies swift-java's
   object into one, each field passed by name, in package `jp.hiroaki.bdbridge.shown`. The Gradle task `writeCopies`
   runs it before the Kotlin is compiled, into `app/build/generated/copies`, so the copies are never committed and a
-  value is declared once, in Swift; a field of a type the script does not know stops the build, naming it. A
+  value is declared once, in Swift; a field of a type the script does not know stops the build, naming it (an
+  optional is known for a struct of the bridge alone: `T?`, read as swift-java's `Optional`). A
   composable that draws such a value is named for it with `View` (`ReservationRowView`). So far the reservations'
   list and the small values the screens share (`Asked`, `Labelled`, `Offered`, `NoRecorder`, `StationLogo`) are read
   so, and what the other screens show is still copied by hand in `Bridge.kt`. Its own tests are

@@ -22,9 +22,8 @@ public struct ChannelsScreen: Sendable {
     public var resetLabel: String
     public var resetQuestion: String
     public var confirmResetLabel: String
-    /// The report of a save that did not go through, while it is up (`hasAsked`), in its words and its OK's.
-    public var hasAsked: Bool
-    public var asked: Asked
+    /// The report of a save that did not go through, while it is up (`nil` with none), in its words and its OK's.
+    public var asked: Asked?
 }
 
 public struct ArrangedStation: Sendable {
@@ -117,6 +116,6 @@ public final class ChannelsWindow: Sendable {
             loaded: channels.loaded, empty: Said(channels.empty), customised: channels.customised,
             footer: ChannelsState.footer, resetLabel: channels.resetLabel, resetQuestion: channels.resetQuestion,
             confirmResetLabel: channels.confirmResetLabel,
-            hasAsked: channels.asked != nil, asked: Asked(channels.asked))
+            asked: Asked(channels.asked))
     }
 }

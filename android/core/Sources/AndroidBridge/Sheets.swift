@@ -58,12 +58,13 @@ public struct Asked: Sendable {
 }
 
 extension Asked {
-    /// The model's question or report (`AppModel.Asked`) as Kotlin reads it: the empty value where none is up, and
-    /// `action` empty where there is only the closing button.
-    init<Subject>(_ asked: AppModel.Asked<Subject>?) {
-        self.init(key: asked?.key ?? "", title: asked?.title ?? "", message: asked?.message ?? "",
-                  action: asked?.action?.label ?? "", destructive: asked?.action?.destructive ?? false,
-                  closing: asked?.closing ?? "")
+    /// The model's question or report (`AppModel.Asked`) as Kotlin reads it: `nil` where none is up, and `action`
+    /// empty where there is only the closing button.
+    init?<Subject>(_ asked: AppModel.Asked<Subject>?) {
+        guard let asked else { return nil }
+        self.init(key: asked.key, title: asked.title, message: asked.message,
+                  action: asked.action?.label ?? "", destructive: asked.action?.destructive ?? false,
+                  closing: asked.closing)
     }
 }
 
@@ -134,17 +135,12 @@ public struct ProgrammeSheetScreen: Sendable {
     /// テレビで見る is (`holdsWatching`), whose question is the sheet's one question (`asked`).
     public var hasViewing: Bool
     public var viewingDeleteHeld: Bool
-    public var hasViewingWaiting: Bool
-    public var viewingWaiting: WaitingReservation
+    public var viewingWaiting: WaitingReservation?
     public var offersAViewingReservation: Bool
-    public var hasRecorders: Bool
-    public var recorders: HeldReservation
-    public var hasTelevisions: Bool
-    public var televisions: HeldReservation
-    public var hasWaitingForTheRecorder: Bool
-    public var waitingForTheRecorder: WaitingReservation
-    public var hasWaitingForTheTelevision: Bool
-    public var waitingForTheTelevision: WaitingReservation
+    public var recorders: HeldReservation?
+    public var televisions: HeldReservation?
+    public var waitingForTheRecorder: WaitingReservation?
+    public var waitingForTheTelevision: WaitingReservation?
     /// The line of a request of the sheet's own while it is out: nothing on the sheet can be pressed then, and it
     /// cannot be closed (`holdsTheSheet`).
     public var requestLine: String
@@ -175,8 +171,7 @@ public struct ProgrammeSheetScreen: Sendable {
     public var reserveHeld: Bool
     /// What went wrong with the recorder, at the sheet's foot.
     public var problem: String
-    public var hasAsked: Bool
-    public var asked: Asked
+    public var asked: Asked?
     /// The sheet is to close.
     public var done: Bool
 }
@@ -231,8 +226,7 @@ public struct ReservationSheetScreen: Sendable {
     public var changeFooter: String
     public var buttonsHeld: Bool
     public var problem: String
-    public var hasAsked: Bool
-    public var asked: Asked
+    public var asked: Asked?
     public var done: Bool
 }
 
@@ -513,12 +507,8 @@ public final class ProgrammeSheetWindow: Sendable {
     @MainActor
     private static func screen(_ sheet: ProgramSheetState, _ model: AppModel) -> ProgrammeSheetScreen {
         let program = sheet.program
-        let none = HeldReservation(heading: "", quality: "", repeating: "", disk: "", recording: false,
-                                   offersChanging: false, changeHeld: false, deleteHeld: false, problem: "")
-        let nothingWaits = WaitingReservation(heading: "", quality: "", repeating: "", disk: "", problem: "",
-                                              notYet: "", sendAgainHeld: false, deleteHeld: false)
-        func waiting(_ device: DeviceSlot) -> WaitingReservation {
-            sheet.waiting(on: device).map { said(sheet.waitingRow($0)) } ?? nothingWaits
+        func waiting(_ device: DeviceSlot) -> WaitingReservation? {
+            sheet.waiting(on: device).map { said(sheet.waitingRow($0)) }
         }
         // What stands in テレビで見る's place, one at most. A viewing reservation waiting is said as iOS says it, under
         // its line and with no mode, repeat or disk: it records nothing.
@@ -549,12 +539,10 @@ public final class ProgrammeSheetWindow: Sendable {
             extended: program.extended, waking: waking(model),
             offersWatching: place == .watch, watchHeld: sheet.holdsWatching,
             hasViewing: hasViewing, viewingDeleteHeld: sheet.holdsDeletingTheTelevisions,
-            hasViewingWaiting: viewingWaiting != nil, viewingWaiting: viewingWaiting ?? nothingWaits,
+            viewingWaiting: viewingWaiting,
             offersAViewingReservation: place == .reserveToWatch,
-            hasRecorders: recorders != nil, recorders: recorders ?? none,
-            hasTelevisions: televisions != nil, televisions: televisions ?? none,
-            hasWaitingForTheRecorder: sheet.waiting(on: .recorder) != nil, waitingForTheRecorder: waiting(.recorder),
-            hasWaitingForTheTelevision: sheet.waiting(on: .tv) != nil, waitingForTheTelevision: waiting(.tv),
+            recorders: recorders, televisions: televisions,
+            waitingForTheRecorder: waiting(.recorder), waitingForTheTelevision: waiting(.tv),
             requestLine: sheet.requestLine ?? "", held: sheet.holdsTheSheet,
             offer: offer?.device.rawValue ?? "",
             destinations: (offer?.destinations ?? []).map { Labelled(code: $0.rawValue, label: $0.label) },
@@ -573,7 +561,7 @@ public final class ProgrammeSheetWindow: Sendable {
             conflictsLine: clash?.line ?? "", clashes: clash?.clashes ?? false, conflicts: clash?.others ?? [],
             reserveHeld: offer?.held ?? sheet.holdsReservingOnTheRecorder,
             problem: model.problem(for: .recorder)?.asABody ?? "",
-            hasAsked: asked != nil, asked: Asked(asked),
+            asked: Asked(asked),
             done: sheet.done)
     }
 }
@@ -684,7 +672,7 @@ public final class ReservationSheetWindow: Sendable {
             requestLine: sheet.requestLine ?? "", changed: sheet.changed, changeLabel: sheet.changeLabel,
             changeFooter: sheet.changeFooter, buttonsHeld: sheet.holdsItsButtons,
             problem: model.problem(for: reservation.device)?.asABody ?? "",
-            hasAsked: asked != nil, asked: Asked(asked),
+            asked: Asked(asked),
             done: sheet.done)
     }
 }
@@ -738,8 +726,7 @@ public struct TitleSheetScreen: Sendable {
     public var requestOut: Bool
     /// The one question or report up: the question before a delete, with 削除する and キャンセル; the one before a
     /// television in standby is switched on to play the recording, with 電源を入れる and キャンセル; or a report, with OK.
-    public var hasAsked: Bool
-    public var asked: Asked
+    public var asked: Asked?
     /// 削除する under the question before a delete is held while the device works or a run is under way; 電源を入れる
     /// is never held.
     public var actionHeld: Bool
@@ -862,7 +849,7 @@ public final class TitleSheetWindow: Sendable {
             deleteHeld: sheet.holdsDelete, whyNotDeleted: sheet.whyNotDeleted?.asABody ?? "",
             summary: sheet.detail?.summary ?? "", details: (sheet.detail?.details ?? []).filter { !$0.isEmpty },
             problem: model.problem(for: current.device)?.asABody ?? "",
-            requestOut: sheet.requestOut, hasAsked: asked != nil, asked: Asked(asked),
+            requestOut: sheet.requestOut, asked: Asked(asked),
             actionHeld: asked?.action?.held ?? false, done: sheet.done)
     }
 }

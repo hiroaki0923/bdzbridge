@@ -52,9 +52,8 @@ public struct ConditionsScreen: Sendable {
     /// 条件を追加 is held while the app is not connected or the recorder works, and a row's 削除 while it works.
     public var addHeld: Bool
     public var deleteHeld: Bool
-    /// The question a row's delete asks, or why a delete was not done: one at a time (`hasAsked`).
-    public var hasAsked: Bool
-    public var asked: Asked
+    /// The question a row's delete asks, or why a delete was not done: one at a time (`nil` with none).
+    public var asked: Asked?
     public var actionHeld: Bool
     /// What the list is read again by: each time the app connects, as on iOS.
     public var loadKey: String
@@ -154,7 +153,7 @@ public final class ConditionsWindow: Sendable {
             title: RecorderRulesState.title, listSays: says, said: said,
             rows: model.recorderRules.map { ConditionRow(id: $0.id, name: $0.name, details: state.details(of: $0)) },
             footer: RecorderRulesState.footer, addHeld: state.holdsAdding, deleteHeld: state.holdsDeleting,
-            hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
+            asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
             loadKey: "\(model.recordersListsToRead)")
     }
 }
@@ -196,9 +195,8 @@ public struct ConditionForm: Sendable {
     /// the form is held whole while it is out (`requestOut`).
     public var registerHeld: Bool
     public var requestOut: Bool
-    /// Why a registration was turned down, while its report is up (`hasAsked`), in its words and its OK's.
-    public var hasAsked: Bool
-    public var asked: Asked
+    /// Why a registration was turned down, while its report is up (`nil` with none), in its words and its OK's.
+    public var asked: Asked?
     /// The condition was registered: the form closes.
     public var done: Bool
 }
@@ -312,6 +310,6 @@ public final class ConditionFormWindow: Sendable {
             disks: labelled(disk), disk: disk.picked, diskAlone: disk.alone ?? "",
             narrowingFooter: RecorderRuleSheetState.narrowingFooter,
             registerHeld: sheet.holdsRegistering, requestOut: sheet.requestOut,
-            hasAsked: sheet.asked != nil, asked: Asked(sheet.asked), done: sheet.done)
+            asked: Asked(sheet.asked), done: sheet.done)
     }
 }

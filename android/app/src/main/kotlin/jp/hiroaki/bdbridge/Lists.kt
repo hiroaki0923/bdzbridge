@@ -96,7 +96,7 @@ fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
     if (!wide) reservation?.let { (row, window) -> ReservationSheetView(row.title, window) { opened = null } }
     // Not while the one open beside the list is held: it would take the request's answer with it.
     val open = { row: ReservationRow -> if (!PaneHold.held) opened = row }
-    shown.asked.takeIf { shown.hasAsked }?.let { asked ->
+    shown.asked?.let { asked ->
         AskDialog(asked, act = { scope.launch { RecBridge.act { it.reservations.act(asked.key) } } },
                   closeAsked = { scope.launch { RecBridge.act { it.reservations.closeAsked(asked.key) } } })
     }
@@ -107,7 +107,10 @@ fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
     val logos = rememberLogos(shown.logos)
     Scaffold(topBar = { Refused {
         Column {
-            TopAppBar(title = { TitleWithSubtitle(words.reservationsTitle, if (shown.hasNoRecorder) "" else shown.subtitle) },
+            TopAppBar(title = {
+                          val withoutAList = shown.noRecorder != null
+                          TitleWithSubtitle(words.reservationsTitle, if (withoutAList) "" else shown.subtitle)
+                      },
                       actions = {
                           KindAndSort(shown)
                           // The recorder's own keyword conditions, which only a connected recorder can be asked for.
@@ -121,7 +124,7 @@ fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
         RemoteButtonPlace(Modifier.padding(padding)) {
             ListAndDetail(opened != null, close = { opened = null },
                           nothingOpened = {
-                              if (!shown.hasNoRecorder && !shown.isEmpty) {
+                              if (shown.noRecorder == null && !shown.isEmpty) {
                                   NothingOpened(Icons.Outlined.Schedule, NothingOpenedSays.reservation)
                               }
                           },
@@ -134,8 +137,8 @@ fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
                                   }
                               }
                           }) {
-                if (shown.hasNoRecorder) {
-                    return@ListAndDetail NoRecorderView(Icons.Outlined.Schedule, shown.noRecorder, search)
+                shown.noRecorder?.let { noRecorder ->
+                    return@ListAndDetail NoRecorderView(Icons.Outlined.Schedule, noRecorder, search)
                 }
                 PullToRefreshBox(isRefreshing = pulling, onRefresh = {
                     pulling = true
@@ -193,7 +196,7 @@ fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
 
 /** Whether the list under its headings has the reservation with `id`. */
 private fun ReservationsScreen.lists(id: String): Boolean =
-    !hasNoRecorder && sections.any { section -> section.rows.any { it.id == id } }
+    noRecorder == null && sections.any { section -> section.rows.any { it.id == id } }
 
 /** The menu of which kind of reservation is listed and what the list is sorted by, its icon filled while either is not its default. */
 @Composable
@@ -362,7 +365,10 @@ fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Scaffold(topBar = { Refused {
             Column {
-                TopAppBar(title = { TitleWithSubtitle(shown.heading, if (shown.hasNoRecorder || shown.isLoading) "" else shown.subtitle) },
+                TopAppBar(title = {
+                              val withoutAList = shown.noRecorder != null || shown.isLoading
+                              TitleWithSubtitle(shown.heading, if (withoutAList) "" else shown.subtitle)
+                          },
                           navigationIcon = { Views(shown) }, actions = { Filters(shown) })
                 StripBar()
                 JobBarView()
@@ -370,14 +376,16 @@ fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
         } }, bottomBar = {
             // Under a list that is drawn, as on iOS: not while it is being read, with no recorder, or over the
             // duplicates.
-            if (shown.tvNote.isNotEmpty() && !shown.hasNoRecorder && !shown.isLoading && shown.mode != "dups") Line(shown.tvNote, false)
+            if (shown.tvNote.isNotEmpty() && shown.noRecorder == null && !shown.isLoading && shown.mode != "dups") {
+                Line(shown.tvNote, false)
+            }
         }) { padding ->
             // まとめ's programmes open a page over the whole, not the pane: the list has the width.
             val besideAPane = shown.mode != "groups"
             RemoteButtonPlace(Modifier.padding(padding), besideAPane) {
                 // The empty state is the list's one item, so that an empty list can be pulled down as well.
                 val empty = @Composable { Unavailable(Icons.Outlined.VideoLibrary, shown.emptyTitle, shown.emptyDetail) }
-                val anything = !shown.hasNoRecorder && !shown.isLoading &&
+                val anything = shown.noRecorder == null && !shown.isLoading &&
                     (if (shown.mode == "dups") duplicates?.hasSets == true else shown.rows.isNotEmpty())
                 ListAndDetail(opened != null || openedCopy != null,
                               close = {
@@ -407,7 +415,8 @@ fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
                               },
                               beside = besideAPane) {
                     when {
-                        shown.hasNoRecorder -> NoRecorderView(Icons.Outlined.VideoLibrary, shown.noRecorder, search)
+                        shown.noRecorder != null ->
+                            NoRecorderView(Icons.Outlined.VideoLibrary, shown.noRecorder, search)
                         shown.isLoading -> Unavailable(Icons.Outlined.VideoLibrary, shown.loadingTitle, shown.loadingDetail)
                         shown.mode == "dups" -> {
                             DuplicatesView(pulled, current = if (wide) openedCopy?.id else null, open = openCopy)
@@ -439,7 +448,7 @@ fun RecordingsScreen(search: () -> Unit, openGroup: (GroupItem) -> Unit) {
 
 /** Whether 一覧, as it is narrowed and with a recorder to list, has the recording with `id`. */
 private fun Recordings.lists(id: String): Boolean =
-    mode == "list" && !hasNoRecorder && !isLoading && rows.any { it.id == id }
+    mode == "list" && noRecorder == null && !isLoading && rows.any { it.id == id }
 
 /** Whether the duplicates' sets have the copy with `id`. */
 private fun Duplicates?.lists(id: String): Boolean =

@@ -64,8 +64,7 @@ final class LogoShelf {
 /// The reservations' screen (`ReservationsScreen`).
 public struct ReservationsScreen: Sendable {
     /// With no recorder to talk to and nothing to show, what is said in place of the list.
-    public var hasNoRecorder: Bool
-    public var noRecorder: NoRecorder
+    public var noRecorder: NoRecorder?
     /// Nothing listed and nothing waiting: what is said over the list.
     public var isEmpty: Bool
     public var empty: Said
@@ -88,9 +87,8 @@ public struct ReservationsScreen: Sendable {
     public var waiting: [WaitingRow]
     public var waitingSays: String
     public var sections: [ReservationSection]
-    /// The question a row's delete asks, or what a delete or a sending came to: one at a time (`hasAsked`).
-    public var hasAsked: Bool
-    public var asked: Asked
+    /// The question a row's delete asks, or what a delete or a sending came to: one at a time (`nil` with none).
+    public var asked: Asked?
     /// The recorder's line while it works, or what went wrong, in red.
     public var line: String
     public var lineIsAProblem: Bool
@@ -254,7 +252,7 @@ public final class ReservationsWindow: Sendable {
             })
         }
         return ReservationsScreen(
-            hasNoRecorder: model.reservationsHaveNoRecorder, noRecorder: NoRecorder(model),
+            noRecorder: model.reservationsHaveNoRecorder ? NoRecorder(model) : nil,
             isEmpty: model.reservationsAreEmpty, empty: Said(AppModel.noReservations),
             subtitle: state.subtitle,
             kinds: AppModel.ReservationKind.allCases.map { Labelled(code: $0.rawValue, label: $0.label) },
@@ -272,7 +270,7 @@ public final class ReservationsWindow: Sendable {
             },
             waitingSays: model.whatWaitsSays,
             sections: sections,
-            hasAsked: asked != nil, asked: Asked(asked),
+            asked: Asked(asked),
             line: line?.says ?? "", lineIsAProblem: line?.isAProblem ?? false,
             loadKey: "\(model.recordersListsToRead)", logos: shelf.logos)
     }
@@ -297,8 +295,7 @@ public struct RecordingsScreen: Sendable {
     /// 一覧, まとめ and 重複, and the one on (`RecordingsState.Mode`).
     public var modes: [Labelled]
     public var mode: String
-    public var hasNoRecorder: Bool
-    public var noRecorder: NoRecorder
+    public var noRecorder: NoRecorder?
     /// Being read, with none read yet: what is said in place of the list.
     public var isLoading: Bool
     public var loading: Said
@@ -327,10 +324,9 @@ public struct RecordingsScreen: Sendable {
     public var rows: [RecordingRow]
     /// The programmes, while まとめ is on.
     public var groups: [GroupRow]
-    /// The question a row's delete asks, or what a delete or 保護解除 came to: one at a time (`hasAsked`), its
+    /// The question a row's delete asks, or what a delete or 保護解除 came to: one at a time (`nil` with none), its
     /// button held while the row's device works (`actionHeld`).
-    public var hasAsked: Bool
-    public var asked: Asked
+    public var asked: Asked?
     public var actionHeld: Bool
     /// What each list is read again by, as on the iOS screen: the recorder's (`load`) each time the app connects,
     /// the television's (`loadTV`) each time it is attached, and the recorder's afresh (`loadOutdated`) when the
@@ -512,7 +508,7 @@ public final class RecordingsWindow: Sendable {
         return RecordingsScreen(
             modes: RecordingsState.Mode.allCases.map { Labelled(code: $0.rawValue, label: $0.label) },
             mode: mode.rawValue,
-            hasNoRecorder: model.recordingsHaveNoRecorder, noRecorder: NoRecorder(model),
+            noRecorder: model.recordingsHaveNoRecorder ? NoRecorder(model) : nil,
             isLoading: model.recordingsAreLoading, loading: Said(AppModel.loadingRecordings),
             empty: Said(model.noRecordingsSays),
             heading: state.heading, subtitle: state.subtitle,
@@ -534,7 +530,7 @@ public final class RecordingsWindow: Sendable {
                 GroupRow(id: $0.id, name: $0.name, count: $0.countSaid, size: $0.sizeSaid, unwatched: $0.newSaid ?? "",
                          locked: $0.protectedSaid ?? "", span: $0.span)
             },
-            hasAsked: asked != nil, asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
+            asked: Asked(asked), actionHeld: asked?.action?.held ?? false,
             loadKey: "\(model.recordersListsToRead)", tvKey: model.tvTitlesToRead,
             outdatedKey: "\(model.titlesOutOfStep)", logos: shelf.logos)
     }
