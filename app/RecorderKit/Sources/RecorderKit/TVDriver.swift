@@ -489,20 +489,20 @@ public final class TVDriver: LinkDriver {
         }
     }
 
-    /// What a request sent after the attach failed as, where the screens read it: told apart and said by the
-    /// link (`OperationFailure.init`, `DeviceLink.say`), and noted here. It is said as a read's is, in the
-    /// television's own words: silence met by what changes the television has a sentence of its own, which
-    /// the operation that sent it says itself (`cancel`, `update`).
-    func say(_ error: any Error, on link: DeviceLink) {
-        note(link.say(OperationFailure(error, sending: nil)))
-    }
-
     /// What the driver keeps of a failure the link has said. A refusal for want of a registration is put down
     /// at once: the app was taken off the television's list while the link stood, the next attach may be a
     /// long way off, and the screens are to ask for the registration now; the next attach that goes through
-    /// takes it back.
+    /// takes it back. The link puts it down itself as it says a refusal (`saidRefusal`); this is for a failure it
+    /// did not say -- a read's refusal across a let-go, a run's refusal of one recording -- and is asked after
+    /// it says one as well, which puts down nothing more.
     func note(_ failure: OperationFailure) {
         if case .refused(.needsPairing, _) = failure { facts.needsPairing = true }
+    }
+
+    /// What the link keeps of a refusal it has just said (`DeviceLink.say`): as `note`, a refusal for want of a
+    /// registration is put down at once.
+    public func saidRefusal(_ failure: DeviceFailure?) {
+        if failure == .needsPairing { facts.needsPairing = true }
     }
 
     /// Takes a reservation off the television. What it came to, with its sentence, and the freshest list read on
@@ -529,7 +529,9 @@ public final class TVDriver: LinkDriver {
     /// the row is taken out of whatever comes back: a television a moment behind itself must not bring it
     /// back, and the delete counts though that read fails.
     ///
-    /// The reads on the way go under the delete's line, not one of their own. When making sure of the
+    /// It is one operation through the link's parts (`asked`), the read before it and the delete asked in one turn
+    /// under one check (`Asking.aWriteAfterAsking`). The reads on the way go under the delete's line, not one of
+    /// their own, and each clears the line as it goes through or says why it failed. When making sure of the
     /// television ends at the local network permission, the reason is on the session (`connectBlocked`) and
     /// not on the line, and the result says that the local network is not allowed (`whyNotConnected`), as at
     /// the door while the permission is waited for. Asked for by the reader, a delete
@@ -544,38 +546,44 @@ public final class TVDriver: LinkDriver {
         guard canBeAsked(on: link) else {
             return (.notDone(facts.needsPairing ? ScalarError.notRegistered.explanation : whyNotConnected), nil)
         }
+        // Held to the end: what the result says is read off the line of the host the delete began under.
         let owner = link.owner
-        // What the link said on the line of a read or a check that failed, as for a change.
-        func whatTheLinkSaid() -> Altered { .notDone(owner?.problem ?? whyNotConnected) }
-        let line = owner?.beginActivity(Self.deletingLine)
-        defer { if let line { owner?.endActivity(line) } }
-        guard await link.ensureUp(evenIfRecent: link.checksAgain), mayBeSent(on: link),
-              let client = link.client as? ScalarClient,
-              let list = await read(link, underALine: false) else { return (whatTheLinkSaid(), nil) }
-        let target = list.tvTarget(of: reservation)
-        guard case .found(let listed) = target, let row = listed.tvRow else {
-            return (.notDone(target == .gone ? Self.notInList : Self.listChanged), list)
+        // The list the read before the delete gave, for what the delete's own failure hands back.
+        var list: [Reservation]?
+        let sending = Sending()
+        let came = await asked(Self.deletingLine, .aWriteAfterAsking(sending: Self.mayHaveArrived, from: sending),
+                               on: link, since: nil) { _, client -> (deleted: Altered?, list: [Reservation]?) in
+            // What the link said on the line of a read that failed, as for a change.
+            guard let read = await self.read(link, underALine: false) else {
+                throw TurnedAway(why: owner?.problem ?? self.whyNotConnected)
+            }
+            list = read
+            let target = read.tvTarget(of: reservation)
+            guard case .found(let listed) = target, let row = listed.tvRow else {
+                return (.notDone(target == .gone ? Self.notInList : Self.listChanged), read)
+            }
+            do {
+                sending.begin()
+                try await client.deleteSchedule(row)
+            } catch let error as any DeviceError where error.failure == .unknownItem {
+                // The read comes first: one that goes through clears the line, and one that fails has said why.
+                guard let newer = await self.read(link, underALine: false) else {
+                    return (.notDone(owner?.problem ?? self.whyNotConnected), read)
+                }
+                return (.notDone(newer.contains { $0.id == row.id } ? Self.deleteRefused : Self.notInList), newer)
+            }
+            let after = await self.read(link, underALine: false) ?? read
+            return (.done(saying: nil), after.filter { $0.id != row.id })
         }
-        do {
-            try await client.deleteSchedule(row)
-        } catch let error as any DeviceError where error.failure == .silent {
-            link.lost()
-            owner?.problem = Self.mayHaveArrived
-            return (.notDone(Self.mayHaveArrived), list)
-        } catch let error as any DeviceError where error.failure == .unknownItem {
-            // The read comes first: one that goes through clears the line, and one that fails has said why.
-            guard let newer = await read(link, underALine: false) else { return (whatTheLinkSaid(), list) }
-            return (.notDone(newer.contains { $0.id == row.id } ? Self.deleteRefused : Self.notInList), newer)
-        } catch is DeviceLetGo {
-            // Not sent: the client was retired, its link dropped while the delete waited its turn. The host that
-            // would show the link's line has gone with it.
-            return (.notDone(Self.notConnected), nil)
-        } catch {
-            say(error, on: link)
-            return (.notDone((error as? any DeviceError)?.explanation ?? String(describing: error)), list)
+        switch came {
+        case .went(let deleted):
+            return deleted
+        case .notSent(let why):
+            // Not sent after the check, or by a client retired with its link while the delete waited its turn.
+            return (.notDone(why), nil)
+        case .failed(let failure):
+            return (.notDone(sentence(for: failure, onTheLineOf: owner)), list)
         }
-        let after = await read(link, underALine: false) ?? list
-        return (.done(saying: nil), after.filter { $0.id != row.id })
     }
 
     // MARK: - changing one
@@ -640,8 +648,10 @@ public final class TVDriver: LinkDriver {
     /// connected, is said as the delete says it. The reader pulls the list down to connect again, as for a
     /// delete.
     ///
-    /// Otherwise the list is read first, under the change's line, the television made sure of before it, and
-    /// the reservation found in it (`tvTarget`): one that has gone, or whose id is now another programme's,
+    /// Otherwise it is one operation through the link's parts (`asked`), as a delete is: the list is read first,
+    /// under the change's line, the television made sure of before it, and the change sent in the same turn
+    /// under the same check (`Asking.aWriteAfterAsking`). The reservation is found in that list
+    /// (`tvTarget`): one that has gone, or whose id is now another programme's,
     /// is not written to. The row sent is the one just read -- a title the television has given it since, a
     /// start it has moved a programme to -- and the door's two rules are asked again of it, with the clock
     /// read again: a programme the television moved earlier, or that began during the read, is sent nothing,
@@ -671,51 +681,60 @@ public final class TVDriver: LinkDriver {
         guard canBeAsked(on: link) else {
             return (.notDone(facts.needsPairing ? ScalarError.notRegistered.explanation : whyNotConnected), nil)
         }
+        // Held to the end: what the result says is read off the line of the host the change began under.
         let owner = link.owner
-        // What the link said on the line of a read or a check that failed: the check's no for the permission
-        // clears the line, and why the app is not connected stands for it.
-        func whatTheLinkSaid() -> Altered { .notDone(owner?.problem ?? whyNotConnected) }
-        return await link.underALine(Self.changingLine) { _ -> (altered: Altered?, list: [Reservation]?) in
-            guard await link.ensureUp(evenIfRecent: link.checksAgain), self.mayBeSent(on: link),
-                  let client = link.client as? ScalarClient,
-                  let list = await self.read(link, underALine: false) else { return (whatTheLinkSaid(), nil) }
-            let target = list.tvTarget(of: reservation)
-            guard case .found(let listed) = target, let row = listed.tvRow else {
-                return (.notDone(target == .gone ? Self.notInList : Self.listChanged), list)
+        // The list the read before the change gave, for what the change's own failure hands back.
+        var list: [Reservation]?
+        let sending = Sending()
+        let came = await asked(Self.changingLine, .aWriteAfterAsking(sending: Self.mayHaveArrived, from: sending),
+                               on: link, since: nil) { _, client -> (altered: Altered?, list: [Reservation]?) in
+            // What the link said on the line of a read that failed.
+            guard let read = await self.read(link, underALine: false) else {
+                throw TurnedAway(why: owner?.problem ?? self.whyNotConnected)
             }
-            if let why = Self.whyNot(changing: listed) { return (.notDone(why), list) }
+            list = read
+            let target = read.tvTarget(of: reservation)
+            guard case .found(let listed) = target, let row = listed.tvRow else {
+                return (.notDone(target == .gone ? Self.notInList : Self.listChanged), read)
+            }
+            if let why = Self.whyNot(changing: listed) { return (.notDone(why), read) }
             guard Self.repeats(startingAt: listed.start).contains(repeating),
                   let code = Codes.repeatCodes[repeating],
                   let repeatType = TVReservationBody.repeatType(for: code, start: listed.start) else {
-                return (.notDone(ScalarClient.repeatNotTaken), list)
+                return (.notDone(ScalarClient.repeatNotTaken), read)
             }
             do {
+                sending.begin()
                 try await client.changeSchedule(row, repeatType: repeatType)
-            } catch let error as any DeviceError where error.failure == .silent {
-                _ = link.say(.silentAfterSending(sentence: Self.mayHaveArrived))
-                return (.notDone(Self.mayHaveArrived), list)
             } catch let error as any DeviceError where error.failure == .unknownItem {
-                guard let newer = await self.read(link, underALine: false) else { return (whatTheLinkSaid(), list) }
+                guard let newer = await self.read(link, underALine: false) else {
+                    return (.notDone(owner?.problem ?? self.whyNotConnected), read)
+                }
                 return (.notDone(newer.contains { $0.id == row.id } ? Self.changeRefused : Self.notInList), newer)
-            } catch is DeviceLetGo {
-                // Not sent: the client was retired, as for a delete.
-                return (.notDone(Self.notConnected), nil)
-            } catch {
-                self.say(error, on: link)
-                return (.notDone((error as? any DeviceError)?.explanation ?? String(describing: error)), list)
             }
             var sent = row
             sent.repeatType = repeatType
             guard let after = await self.read(link, underALine: false) else {
-                return (.done(saying: nil), list.map { $0.id == row.id ? sent.reservation() ?? $0 : $0 })
+                return (.done(saying: nil), read.map { $0.id == row.id ? sent.reservation() ?? $0 : $0 })
             }
             guard case .found(let found) = after.tvTarget(of: listed), let changed = found.tvRow else {
                 return (.notDone(Self.goneAfterAChange), after)
             }
             guard found.repeatCode == code else { return (.notDone(Self.changeNotReflected), after) }
             let remark = ScalarClient.remark(changing: changed.title ?? "", row: changed,
-                                             before: list.compactMap(\.tvRow), after: after.compactMap(\.tvRow))
+                                             before: read.compactMap(\.tvRow), after: after.compactMap(\.tvRow))
             return (.done(saying: remark), after)
+        }
+        switch came {
+        case .went(let altered):
+            return altered
+        case .notSent(let why):
+            // Not sent after the check, or by a client retired with its link while the change waited its turn.
+            return (.notDone(why), nil)
+        case .failed(let failure):
+            // What the check left on the line -- its no for the permission clears the line, and why the app is not
+            // connected stands for it -- or what the change met, in its sentence.
+            return (.notDone(sentence(for: failure, onTheLineOf: owner)), list)
         }
     }
 
@@ -1365,6 +1384,36 @@ public final class TVDriver: LinkDriver {
             if heard.failure == .needsPairing { facts.needsPairing = true }
             link.owner?.problem = heard.explanation
             return (heard.failure, false)
+        }
+    }
+}
+
+/// The television's answers for the operations asked through the link's parts (`OperationDriver.asked`), beside
+/// `mayBeSent(on:)` above, which adds the registration to the link's rule.
+extension TVDriver: OperationDriver {
+    /// The link's client as it is once the check has answered, and not the one the check was asked with: its
+    /// operations were sent so before they went through the link's parts, and are still (`readNow` says why).
+    func client(checked: any LinkClient, on link: DeviceLink) -> ScalarClient? {
+        link.client as? ScalarClient
+    }
+
+    /// What the line holds -- what the check before it left there --, or that the app is not connected.
+    func whyNoClient(on link: DeviceLink) -> String { link.owner?.problem ?? whyNotConnected }
+
+    /// The same.
+    func whyNotSent(on link: DeviceLink) -> String { link.owner?.problem ?? whyNotConnected }
+
+    /// That the app is not connected: what was asked was for a television the app has let go of.
+    func whyLetGo(on link: DeviceLink) -> String { Self.notConnected }
+
+    /// A refusal and silence on something sent in their own sentences; anything else as the line holds it, or
+    /// that the app is not connected. A read's silence is on the line where the link said it, and where it did
+    /// not -- the session no longer connected (`takesSilenceOnARead`) -- what is there is what the reader has to go
+    /// by.
+    func sentence(for failure: OperationFailure, onTheLineOf owner: (any LinkHost)?) -> String {
+        switch failure {
+        case .refused(_, let sentence), .silentAfterSending(let sentence): sentence
+        case .notSent, .silentOnARead, .letGoMeanwhile: owner?.problem ?? whyNotConnected
         }
     }
 }

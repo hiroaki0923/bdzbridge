@@ -19,15 +19,16 @@ extension TVDriver {
     /// connected; a television that cannot be asked, for which the registration it wants, or that the app is not
     /// connected, is said as a protect says it (`whyCannotBeAsked`).
     ///
-    /// Then the television is made sure of as before any operation (`DeviceLink.ensureUp`), which asks which
-    /// television answers before anything that carries the cookie goes (`check`); a check that said no, or heard
-    /// something else than the television saying which it is, has nothing sent, and the result says what it left
-    /// on the line. Then the power (`ScalarClient.powerStatus`), unless the television said it was active within
-    /// `powerKnownFor`, so that keys pressed in a row are not each preceded by a read: a television that says it
-    /// is in standby is sent nothing, and the result says so (`Pressed.inStandby`). A key taken is no word of
-    /// the power, since a television in standby takes keys too. The power key with nothing wanted of it (below)
-    /// goes whatever the power; and once the power key has gone, whatever it came to, the power is not known until
-    /// it is read again.
+    /// Then it is one operation through the link's parts (`asked`), with no line of its own, the read of the power
+    /// and the key asked in one turn under one check (`Asking.aWriteAfterAsking`). The television is made sure of
+    /// as before any operation (`DeviceLink.check`), which asks which television answers before anything that
+    /// carries the cookie goes (`check`); a check that said no, or heard something else than the television saying
+    /// which it is, has nothing sent, and the result says what it left on the line. Then the power
+    /// (`ScalarClient.powerStatus`), unless the television said it was active within `powerKnownFor`, so that keys
+    /// pressed in a row are not each preceded by a read: a television that says it is in standby is sent nothing,
+    /// and the result says so (`Pressed.inStandby`). A key taken is no word of the power, since a television in
+    /// standby takes keys too. The power key with nothing wanted of it (below) goes whatever the power; and once
+    /// the power key has gone, whatever it came to, the power is not known until it is read again.
     ///
     /// `wanting` is what the reader wants of the power, pressing the power key: on where the screen showed the
     /// television in standby, standby where it showed it on, nil where it showed neither; for any other key it is
@@ -41,45 +42,39 @@ extension TVDriver {
     /// key that arrived, and is said as an instruction's silence is said (`instructionMayHaveArrived`), where to
     /// look being the television's screen and not a list, and not sent again. Any other answer is said in the
     /// television's words, on the line and in the result, and one for the cookie puts down that the registration
-    /// is wanted (`note`). A read or a key that went through clears the line of what went wrong.
+    /// is wanted (`saidRefusal`). A read or a key that went through clears the line of what went wrong.
     public func press(_ key: TVRemoteKey, wanting: DevicePower? = nil) async -> Pressed {
         guard let link else { return .notDone(Self.notConnected) }
         guard let listed = facts.remoteKeys.first(where: { $0.name == key.name }) else { return .notListed }
         guard canBeAsked(on: link) else { return .notDone(whyCannotBeAsked) }
+        // Held to the end: what the result says is read off the line of the host the key began under.
         let owner = link.owner
-        guard await link.ensureUp(evenIfRecent: link.checksAgain), mayBeSent(on: link),
-              let client = link.client as? ScalarClient else {
-            return .notDone(owner?.problem ?? whyNotConnected)
-        }
         let isPower = listed.name == Self.powerKey
         let wanted = isPower ? wanting : nil
-        var sending = false
-        do {
-            if isPower ? wanted != nil : !isKnownActive(link) {
+        let sending = Sending()
+        let came = await asked(nil, .aWriteAfterAsking(sending: Self.instructionMayHaveArrived, from: sending),
+                               on: link, since: nil) { _, client -> Pressed in
+            if isPower ? wanted != nil : !self.isKnownActive(link) {
                 let power: DevicePower = try await client.powerStatus() == "active" ? .on : .standby
                 owner?.problem = nil
-                activeAt = power == .on ? (Date(), link.generation) : nil
+                self.activeAt = power == .on ? (Date(), link.generation) : nil
                 if wanted == power { return power == .on ? .switchedOn : .inStandby }
                 if !isPower, power == .standby { return .inStandby }
             }
-            if isPower { activeAt = nil }
-            sending = true
+            if isPower { self.activeAt = nil }
+            sending.begin()
             try await client.sendKey(listed.code)
             owner?.problem = nil
             return .pressed
-        } catch let error as any DeviceError where error.failure == .silent {
-            guard sending else {
-                say(error, on: link)
-                return .notDone(owner?.problem ?? whyNotConnected)
-            }
-            _ = link.say(.silentAfterSending(sentence: Self.instructionMayHaveArrived))
-            return .notDone(Self.instructionMayHaveArrived)
-        } catch is DeviceLetGo {
-            // Not sent: the client was retired, as for a delete of a reservation.
-            return .notDone(Self.notConnected)
-        } catch {
-            say(error, on: link)
-            return .notDone((error as? any DeviceError)?.explanation ?? String(describing: error))
+        }
+        switch came {
+        case .went(let pressed):
+            return pressed
+        case .notSent(let why):
+            // Not sent after the check, or by a client retired with its link, as for a delete of a reservation.
+            return .notDone(why)
+        case .failed(let failure):
+            return .notDone(sentence(for: failure, onTheLineOf: owner))
         }
     }
 
