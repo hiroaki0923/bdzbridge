@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 import RecorderKit
+import RecorderKitTesting
 
 /// The device check of the recorder's driver (`DriverCheck`), rehearsed on an invented recorder before it is run
 /// on the real one: the check's own steps, on a link made as the live test makes it, against a recorder of the

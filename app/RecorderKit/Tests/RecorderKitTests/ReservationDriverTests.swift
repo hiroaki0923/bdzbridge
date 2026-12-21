@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 import RecorderKit
+import RecorderKitTesting
 
 /// What the app's hosts ask both drivers through (`ReservationDriver`), the six steps written once over it. Here
 /// the one rule both doors keep, asked through the protocol of each driver alike: a row of another device is

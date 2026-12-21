@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import RecBridgeModel
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import AndroidBridge
 
@@ -2171,8 +2172,6 @@ extension AndroidBridgeTests {
         XCTAssertEqual(app.model.pending(for: program, on: .tv)?.id, recording.id, "the recording's row was sent too")
     }
 }
-
-struct StillWaiting: Error {}
 
 /// A drawer that writes what it was asked for as a PNG's signature and the text, so a test sees what reached it.
 final class Drawing: TileDrawer, @unchecked Sendable {

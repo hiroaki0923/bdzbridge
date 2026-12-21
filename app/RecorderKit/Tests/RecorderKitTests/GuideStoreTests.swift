@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The cache is loaded from the sample guide file, so these also show what the decoder and the store look like
 /// end to end.

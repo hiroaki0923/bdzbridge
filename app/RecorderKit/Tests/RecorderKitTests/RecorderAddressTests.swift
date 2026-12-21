@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// A typed address used to be forced into a URL, and anything that was not quite an address crashed the app
 /// -- at every launch after, because it had already been saved. These are the shapes a hand types.

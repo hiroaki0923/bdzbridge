@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 

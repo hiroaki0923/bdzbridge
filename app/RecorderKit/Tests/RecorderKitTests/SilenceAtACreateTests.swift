@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 
 /// A waiting row whose create met silence, which may have been made all the same. A recorder's round holds it

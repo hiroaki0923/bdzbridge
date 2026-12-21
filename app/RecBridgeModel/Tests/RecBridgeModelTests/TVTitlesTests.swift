@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
@@ -151,7 +152,7 @@ final class TVTitlesTests: XCTestCase {
 
     /// With a USB disk the filter has the three, the television last.
     func testTheFilterHasTheThree() async throws {
-        let home = try await atHome(slot: USBDiskTests.slot())
+        let home = try await atHome(slot: USBSlot.answer())
         XCTAssertEqual(home.model.titleDestinations.map(\.destination), ["HDD", "USBHDD", TVDriver.recordsTo])
     }
 
@@ -1332,7 +1333,7 @@ final class TVTitlesTests: XCTestCase {
         let bench = try aBench()
         try await bench.cacheAGuide()
         let recorder = NamedRecorder(1)
-        await recorder.answer("X_GetMediaInfo", with: .result(USBDiskTests.slot()), times: 1000)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer()), times: 1000)
         let model = bench.model(recorder: recorder)
         await model.start()
         try await untilConnected(model)

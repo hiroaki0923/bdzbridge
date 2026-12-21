@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// A television's recordings as the client reads them and as the invented television gives them, in the shapes
 /// a real one was measured to: version 1.5 of the list by `uri`, fifty to a page, its flags as strings, its

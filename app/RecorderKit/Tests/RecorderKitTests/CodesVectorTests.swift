@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The code tables and constants must match the ones the server uses. `logo_clut` is checked beside the logo
 /// decoder, in LogoVectorTests.

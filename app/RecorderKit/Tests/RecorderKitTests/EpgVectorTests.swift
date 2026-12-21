@@ -3,6 +3,7 @@ import CryptoKit
 #endif
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The guide file is the one part of the recorder that is a binary format of its own, so the sample file and
 /// its decoded form are checked field by field.

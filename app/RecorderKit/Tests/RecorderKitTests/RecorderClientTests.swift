@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 final class RecorderClientTests: XCTestCase {
     private func reservationItem() throws -> String {

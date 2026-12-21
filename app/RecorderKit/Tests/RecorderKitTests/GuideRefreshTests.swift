@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Fetching the guide a broadcasting type at a time, which the screens and the overnight run share.
 final class GuideRefreshTests: XCTestCase {

@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// A link at work on the local network: the packet before the first ask, the wait for the local network
 /// permission instead of a waking, the waking that gets no answer, and the search for a recorder the router has
@@ -54,10 +55,7 @@ final class DeviceLinkTests: XCTestCase {
             if let wireless, request.headers["SOAPACTION"]?.contains("#X_GetPrivateIp") == true {
                 let settings = "<network><macAddress>f8:4e:17:00:00:01</macAddress>"
                     + "<wirelessMacAddress>\(wireless)</wirelessMacAddress></network>"
-                let body = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\">"
-                    + "<s:Body><u:X_GetPrivateIpResponse xmlns:u=\"\(Upnp.pvrService)\"><Result>\(Soap.escape(settings))"
-                    + "</Result></u:X_GetPrivateIpResponse></s:Body></s:Envelope>"
-                return HTTPResponse(statusCode: 200, body: Data(body.utf8))
+                return Stub.soap("X_GetPrivateIp", result: settings, service: Upnp.pvrService)
             }
             guard asked == "description.xml" else { return HTTPResponse(statusCode: 500) }
             return HTTPResponse(statusCode: 200, body: Data(description.utf8))
@@ -88,16 +86,6 @@ final class DeviceLinkTests: XCTestCase {
         RecorderDescription(host: host, port: 64220, friendlyName: "サンプルレコーダー", product: "BDZ",
                             model: "BDZ-SAMPLE", udn: Self.udn, epgCapable: true,
                             location: "http://\(host):64220/description.xml", via: "scan")
-    }
-
-    /// Waits for `condition`, half a minute at most, which a machine that stands still for seconds does not use
-    /// up: for what the link's own tasks get round to.
-    private func until(_ what: String, within seconds: Double = 30, _ condition: () -> Bool) async throws {
-        let end = Date().addingTimeInterval(seconds)
-        while !condition() {
-            guard Date() < end else { return XCTFail(what) }
-            try await Task.sleep(for: .milliseconds(20))
-        }
     }
 
     // MARK: - the packet
@@ -319,7 +307,9 @@ final class DeviceLinkTests: XCTestCase {
         link.lost()
         XCTAssertTrue(link.session.gaveUp)
 
-        try await until("the app stayed given up at home") { link.session.connected && !link.session.gaveUp }
+        try await until("the app stayed given up at home", within: 30) {
+            link.session.connected && !link.session.gaveUp
+        }
     }
 
     // MARK: - waking, and a recorder that has moved

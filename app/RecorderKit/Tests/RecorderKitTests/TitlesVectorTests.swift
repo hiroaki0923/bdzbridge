@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The watch states and the grouping are derived from the recorder's fields, so they are pinned by vectors
 /// generated from the server's own code.

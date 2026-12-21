@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Looking through the subnet for a television that has moved, by the MAC it wakes on: what each address is
 /// asked, which answer is taken, and that the look ends -- at the television, or at a deadline of its own where

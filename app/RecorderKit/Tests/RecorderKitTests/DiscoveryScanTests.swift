@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 final class DiscoveryScanTests: XCTestCase {
     func testTheSubnetIsWorkedOutFromTheInterface() {

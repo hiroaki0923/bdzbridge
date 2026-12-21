@@ -1,5 +1,6 @@
 import XCTest
 import RecorderKit
+import RecorderKitTesting
 
 /// Read-only checks against a real recorder, skipped unless `RECORDER_HOST` names one on the LAN:
 ///

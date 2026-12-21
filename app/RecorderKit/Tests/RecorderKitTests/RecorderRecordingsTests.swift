@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 import RecorderKit
+import RecorderKitTesting
 
 /// What the recorder's driver turns away at the doors of a recording's and a keyword condition's writes, on a
 /// link of its own in a world that puts down what it was asked (`LinkWorld`). The steps past the doors are held

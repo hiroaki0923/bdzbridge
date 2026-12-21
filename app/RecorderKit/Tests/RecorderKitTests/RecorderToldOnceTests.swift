@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 #if canImport(SQLite3)
 import SQLite3
 #else
@@ -566,28 +567,7 @@ final class RecorderToldOnceTests: XCTestCase {
                 if let kept = news.kept { told.value = kept }
             })
     }
-
-    /// Runs `work` and hands back what it returns, failing the test if it has not returned within `seconds`:
-    /// what is tested here is a run that waits for another's turn, and a test of it has to fail rather than
-    /// wait with it.
-    private func within<T: Sendable>(_ seconds: TimeInterval, _ what: String,
-                                     _ work: @escaping @MainActor () async -> T) async throws -> T {
-        let returned = expectation(description: what)
-        let task = Task { @MainActor in
-            let value = await work()
-            returned.fulfill()
-            return value
-        }
-        guard await XCTWaiter().fulfillment(of: [returned], timeout: seconds) == .completed else {
-            XCTFail("\(what): still waiting after \(Int(seconds)) seconds")
-            throw StillWaiting()
-        }
-        return await task.value
-    }
 }
-
-/// Thrown to end a test whose wait was given up on, once the failure is recorded.
-private struct StillWaiting: Error {}
 
 /// One kept value between two runs, as the app keeps it between the night and the action, and the notices
 /// they handed over, in order, with a wait for so many to have been.
@@ -643,21 +623,4 @@ private final class MetaAway {
     }
 
     deinit { sqlite3_close(connection) }
-}
-
-/// Holds whoever waits on it until it is opened.
-private actor Latch {
-    private var opened = false
-    private var waiting: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        guard !opened else { return }
-        await withCheckedContinuation { waiting.append($0) }
-    }
-
-    func open() {
-        opened = true
-        waiting.forEach { $0.resume() }
-        waiting = []
-    }
 }

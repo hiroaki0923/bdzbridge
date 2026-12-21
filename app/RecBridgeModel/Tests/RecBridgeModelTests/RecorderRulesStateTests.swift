@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
@@ -228,7 +229,7 @@ final class RecorderRulesStateTests: XCTestCase {
     func testARefusedDiskSendsTheFormBackToTheInternalDisk() async throws {
         let bench = try aBench()
         let recorder = NamedRecorder(1)
-        await recorder.answer("X_GetMediaInfo", with: .result(USBDiskTests.slot()), times: 1000)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer()), times: 1000)
         let model = bench.model(recorders: [Bench.host: recorder])
         await model.start()
         try await untilConnected(model)

@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The recorder answers UPnP error 402 to any deviation in a request, so these compare whole payload strings
 /// rather than parsed shapes.

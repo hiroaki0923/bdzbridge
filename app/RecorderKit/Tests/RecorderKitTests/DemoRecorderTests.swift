@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 
 /// The demo's recorder by itself, through the client the app reads a real one with: what it says it is, the

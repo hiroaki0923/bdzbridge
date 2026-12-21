@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Every case the server's heuristic was tuned on, taken from real recordings.
 final class SeriesVectorTests: XCTestCase {

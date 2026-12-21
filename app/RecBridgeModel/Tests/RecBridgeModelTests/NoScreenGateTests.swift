@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
@@ -107,7 +108,7 @@ final class NoScreenGateTests: XCTestCase {
                        "a guide was said to be fetched, no type of it having answered")
         XCTAssertFalse(ran.stored)
 
-        await recorder.answer(Ask.guide[0], with: .body(try vectorFile("epg-sample.dat")))
+        await recorder.answer(Ask.guide[0], with: .body(try Vectors.data("epg-sample.dat")))
         ran = await night(of: recorder, store)
         XCTAssertEqual(ran.heard, Self.beforeTheGuide + [Ask.guide[0], Ask.logos[0]] + Ask.guide.dropFirst())
         XCTAssertEqual(ran.told.names, ["flushed", "freeSpace", "fetched"])
@@ -167,7 +168,7 @@ final class NoScreenGateTests: XCTestCase {
 
         // A disk known that takes recordings, which the slot does not answer: the slot is read again after the
         // guide on such a night.
-        try await store.keep(knownUSBDisk: USBDiskTests.disk)
+        try await store.keep(knownUSBDisk: USBSlot.disk())
         ran = try await nightCancelled(of: recorder, store, at: Ask.guide[0])
         XCTAssertEqual(ran.heard, Self.beforeTheGuide + [Ask.guide[0]],
                        "a further file was asked for, or the slot read again, once the night's time was up")
@@ -307,7 +308,7 @@ final class NoScreenGateTests: XCTestCase {
         XCTAssertEqual(ran.heard, [Ask.description, Ask.slot, Ask.freeSpace])
         XCTAssertFalse(ran.stored)
 
-        await recorder.answer(Ask.slot, with: .result(USBDiskTests.slot()))
+        await recorder.answer(Ask.slot, with: .result(USBSlot.answer()))
         await recorder.answer(Ask.freeSpace, with: .fault(402))
         ran = try await nightCancelled(of: recorder, store, at: Ask.freeSpace)
         XCTAssertEqual(ran.told.names, ["flushed"], "the USB disk's space was told, the night's time being up")
@@ -315,12 +316,12 @@ final class NoScreenGateTests: XCTestCase {
 
         // A disk known that takes recordings, which the slot does not answer at first: read again after the
         // guide, and held then. It answers the disk once the night's time is up.
-        try await store.keep(knownUSBDisk: USBDiskTests.disk)
-        await recorder.answer(Ask.guide[0], with: .body(try vectorFile("epg-sample.dat")))
+        try await store.keep(knownUSBDisk: USBSlot.disk())
+        await recorder.answer(Ask.guide[0], with: .body(try Vectors.data("epg-sample.dat")))
         ran = try await nightHeld(of: recorder, store, at: Ask.freeSpace) { run in
             let read = await recorder.asked(Ask.slot)
             await recorder.holdTheNext(Ask.slot)
-            await recorder.answer(Ask.slot, with: .result(USBDiskTests.slot()))
+            await recorder.answer(Ask.slot, with: .result(USBSlot.answer()))
             await recorder.letGo(only: Ask.freeSpace)
             try await until("the slot was never read again") { await recorder.asked(Ask.slot) == read + 1 }
             run.cancel()
@@ -358,7 +359,7 @@ final class NoScreenGateTests: XCTestCase {
         XCTAssertFalse(ran.stored)
 
         // A disk known that takes recordings, which the slot does not answer: read again after a guide.
-        try await store.keep(knownUSBDisk: USBDiskTests.disk)
+        try await store.keep(knownUSBDisk: USBSlot.disk())
         await recorder.answer(Ask.guide[0], with: .status(500))
         ran = try await nightCancelled(of: recorder, store, at: Ask.guide[0])
         XCTAssertEqual(ran.heard, Self.beforeTheGuide + [Ask.guide[0]],
@@ -367,7 +368,7 @@ final class NoScreenGateTests: XCTestCase {
                        "something was told of a guide of which no type answered")
         XCTAssertFalse(ran.stored)
 
-        await recorder.answer(Ask.guide[0], with: .body(try vectorFile("epg-sample.dat")))
+        await recorder.answer(Ask.guide[0], with: .body(try Vectors.data("epg-sample.dat")))
         ran = try await nightCancelled(of: recorder, store, at: Ask.guide[0])
         XCTAssertEqual(ran.heard, Self.beforeTheGuide + [Ask.guide[0]],
                        "the logos of the type that came were asked for once the night's time was up")
@@ -436,7 +437,7 @@ final class NoScreenGateTests: XCTestCase {
         XCTAssertFalse(ran.stored)
         try await makeOver(to: 1)
 
-        await recorder.answer(Ask.slot, with: .result(USBDiskTests.slot()))
+        await recorder.answer(Ask.slot, with: .result(USBSlot.answer()))
         await recorder.answer(Ask.freeSpace, with: .fault(402))
         ran = try await nightHeld(of: recorder, store, at: Ask.freeSpace) { _ in try await makeOver(to: 2) }
         XCTAssertEqual(ran.told.names, ["flushed"], "the USB disk's space was told over a cache made over meanwhile")
@@ -452,7 +453,7 @@ final class NoScreenGateTests: XCTestCase {
         XCTAssertFalse(ran.stored)
         try await makeOver(to: 1)
 
-        await recorder.answer(Ask.guide[0], with: .body(try vectorFile("epg-sample.dat")))
+        await recorder.answer(Ask.guide[0], with: .body(try Vectors.data("epg-sample.dat")))
         ran = try await nightHeld(of: recorder, store, at: Ask.guide[1]) { _ in try await makeOver(to: 2) }
         XCTAssertEqual(ran.told.names, ["flushed", "freeSpace"],
                        "a guide was said to be fetched that the cache, made over, had ended")
@@ -681,14 +682,14 @@ final class NoScreenGateTests: XCTestCase {
         XCTAssertFalse(ran.stored)
 
         // With a disk known that the slot does not answer, the slot is read again after a guide that ends.
-        try await store.keep(knownUSBDisk: USBDiskTests.disk)
+        try await store.keep(knownUSBDisk: USBSlot.disk())
         await recorder.goQuiet(on: Ask.guide[1])
         ran = await night(of: recorder, store)
         XCTAssertEqual(ran.heard, Self.beforeTheGuide + [Ask.guide[0], Ask.guide[1]], "silence in the guide")
         XCTAssertEqual(ran.told.names, ["flushed", "freeSpace", "fetched"], "silence in the guide")
         XCTAssertFalse(ran.stored)
 
-        await recorder.answer(Ask.guide[0], with: .body(try vectorFile("epg-sample.dat")))
+        await recorder.answer(Ask.guide[0], with: .body(try Vectors.data("epg-sample.dat")))
         await recorder.goQuiet(on: Ask.guide[1])
         ran = await night(of: recorder, store)
         XCTAssertEqual(ran.heard, Self.beforeTheGuide + [Ask.guide[0], Ask.logos[0], Ask.guide[1]],
@@ -721,7 +722,7 @@ final class NoScreenGateTests: XCTestCase {
         let another = try await aClient(of: NamedRecorder(2)).describe()
         let screens = try GuideStore(path: path)
         expectEqual(try await screens.claim(for: another), .another, "the cache was meant to be made over")
-        await recorder.answer(Ask.guide[0], with: .body(try vectorFile("epg-sample.dat")))
+        await recorder.answer(Ask.guide[0], with: .body(try Vectors.data("epg-sample.dat")))
         await recorder.letGo()
         let stored = await run.value
 
@@ -777,11 +778,11 @@ final class NoScreenGateTests: XCTestCase {
     /// asks nothing -- and the night ends there, with nothing told of the internal disk and no guide asked for.
     func testANightSilentOnTheFreeSpaceTellsTheUSBDisksSpaceItHadHeardAndEnds() async throws {
         let (recorder, store, _) = try await home()
-        await recorder.answer(Ask.slot, with: .result(USBDiskTests.slot()))
+        await recorder.answer(Ask.slot, with: .result(USBSlot.answer()))
         await recorder.goQuiet(on: Ask.freeSpace)
         let ran = await night(of: recorder, store)
         XCTAssertEqual(ran.told.names, ["flushed", "usbSpace"])
-        XCTAssertEqual(ran.told.said.last, .usbSpace(USBDiskTests.disk),
+        XCTAssertEqual(ran.told.said.last, .usbSpace(USBSlot.disk()),
                        "the USB disk's space, heard before the silence, was not told")
         XCTAssertEqual(ran.heard, [Ask.description, Ask.slot, Ask.freeSpace],
                        "the night went on after silence on the free space")
@@ -795,8 +796,8 @@ final class NoScreenGateTests: XCTestCase {
     /// slot is read three times here: the night's first read, and two of the wait's.
     func testANightThatFetchesNoGuideWaitsForTheSlotOfADiskKnown() async throws {
         let (recorder, store, _) = try await home()
-        try await store.keep(knownUSBDisk: USBDiskTests.disk)
-        await recorder.answer(Ask.slot, with: .result(USBDiskTests.slot()), times: 1000, after: 2)
+        try await store.keep(knownUSBDisk: USBSlot.disk())
+        await recorder.answer(Ask.slot, with: .result(USBSlot.answer()), times: 1000, after: 2)
         let told = Tellings()
         let count = await recorder.heard.count
         let client = RecorderClient(host: Bench.host, transport: recorder, busyRetryDelay: 0...0,
@@ -808,7 +809,7 @@ final class NoScreenGateTests: XCTestCase {
         XCTAssertFalse(stored)
         XCTAssertEqual(told.names, ["flushed", "freeSpace", "usbSpace"],
                        "the USB disk's space was not told by a night that fetched no guide")
-        XCTAssertEqual(told.said.last, .usbSpace(USBDiskTests.disk))
+        XCTAssertEqual(told.said.last, .usbSpace(USBSlot.disk()))
         expectEqual(await recorder.heard(since: count),
                     [Ask.description, Ask.slot, Ask.freeSpace, Ask.slot, Ask.slot])
     }

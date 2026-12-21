@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// What a television's driver does with its recordings: whether a list adds up beside what the disk says it
 /// holds, the read of the list as one operation, one at a time for everyone asking, the wait for a list that may

@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The queue of reservations made while the recorder could not be reached.
 final class PendingReservationTests: XCTestCase {
@@ -161,27 +162,14 @@ final class PendingQueueTests: XCTestCase {
 
     // MARK: - a row to the USB slot, and the slot right after a waking
 
-    /// The disk kept with the cache in these tests, and the slot answering it.
-    private static let usbDisk = RecorderDisk(destination: "USBHDD", name: "録画用ディスク", mounted: true,
-                                              freeMB: 123_456, totalMB: 2_000_398,
-                                              registered: "2026-01-02T03:04:05+0900")
-    private static let diskAnswered = Stub.soap("X_GetMediaInfo", result:
-        "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name>録画用ディスク</name>"
-        + "<mount>1</mount><remain>123456</remain><total>2000398</total>"
-        + "<registeredTime>2026-01-02T03:04:05+0900</registeredTime><recordableRemain>654321</recordableRemain></xsrs>")
-    /// The slot as it answered right after a waking with a disk connected: no name and no registration, not
-    /// mounted and of no size, which is no disk.
-    private static let noneAnswered = Stub.soap("X_GetMediaInfo", result:
-        "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name></name><mount>0</mount>"
-        + "<remain>0</remain><total>0</total><registeredTime></registeredTime><recordableRemain>0</recordableRemain>"
-        + "</xsrs>")
+    /// The slot answering the disk kept with the cache in these tests (`USBSlot.disk()`).
+    private static let diskAnswered = Stub.soap("X_GetMediaInfo", result: USBSlot.answer())
+    /// The slot as it answered right after a waking with a disk connected, which is no disk.
+    private static let noneAnswered = Stub.soap("X_GetMediaInfo", result: USBSlot.answerAfterAWaking)
     private static let created = Stub.soap("X_CreateRecordSchedule", extra: "<RecordScheduleID>0x1</RecordScheduleID>")
 
     /// The slot answering a disk it has registered that is not mounted, which takes no recordings.
-    private static let unmountedAnswered = Stub.soap("X_GetMediaInfo", result:
-        "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name>録画用ディスク</name>"
-        + "<mount>0</mount><remain>123456</remain><total>2000398</total>"
-        + "<registeredTime>2026-01-02T03:04:05+0900</registeredTime><recordableRemain>654321</recordableRemain></xsrs>")
+    private static let unmountedAnswered = Stub.soap("X_GetMediaInfo", result: USBSlot.answer(mount: "0"))
     /// The reason a row to the slot is given when the slot answers no disk that takes recordings while it is waited
     /// for, as the reader reads it under the row's line that names the disk.
     private static let notAnswered = "録画先のディスクが応答しませんでした。"
@@ -213,7 +201,7 @@ final class PendingQueueTests: XCTestCase {
     /// もう一度送る sends it, its reason cleared, it waits for the slot afresh and goes there once the slot answers.
     func testARowToTheSlotIsToldWhenTheSlotDoesNotAnswerAndSentOnceItDoes() async throws {
         let store = try temporaryStore()
-        try await store.keep(knownUSBDisk: Self.usbDisk)
+        try await store.keep(knownUSBDisk: USBSlot.disk())
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         var usb = pending("USBに録る番組", eventID: 1, start: now.addingTimeInterval(3600))
         usb.request.destination = "USBHDD"
@@ -255,7 +243,7 @@ final class PendingQueueTests: XCTestCase {
     /// read it: as no disk to send to. The row is given the same reason at once, nothing sent for it.
     func testARowToTheSlotIsToldWhenTheSlotAnswersADiskThatTakesNoRecordings() async throws {
         let store = try temporaryStore()
-        try await store.keep(knownUSBDisk: Self.usbDisk)
+        try await store.keep(knownUSBDisk: USBSlot.disk())
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         var usb = pending("USBに録る番組", eventID: 1, start: now.addingTimeInterval(3600))
         usb.request.destination = "USBHDD"
@@ -275,7 +263,7 @@ final class PendingQueueTests: XCTestCase {
     /// on them, and the round is told as cut short.
     func testSilenceWhileTheSlotIsWaitedForEndsTheRound() async throws {
         let store = try temporaryStore()
-        try await store.keep(knownUSBDisk: Self.usbDisk)
+        try await store.keep(knownUSBDisk: USBSlot.disk())
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         var usb = pending("USBに録る番組", eventID: 1, start: now.addingTimeInterval(3600))
         usb.request.destination = "USBHDD"
@@ -318,7 +306,7 @@ final class PendingQueueTests: XCTestCase {
     /// waited for once in the round, before the first row that names it.
     func testARowOnTheInternalDiskIsNotHeldBackByTheSlot() async throws {
         let store = try temporaryStore()
-        try await store.keep(knownUSBDisk: Self.usbDisk)
+        try await store.keep(knownUSBDisk: USBSlot.disk())
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         var first = pending("先にUSBに録る番組", eventID: 1, start: now.addingTimeInterval(3600))
         first.request.destination = "USBHDD"

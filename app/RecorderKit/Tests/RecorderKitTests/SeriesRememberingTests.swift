@@ -3,6 +3,7 @@ import XCTest
 import os
 #endif
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// A title's programme name and key are kept once worked out, since the recordings screen asks for them each
 /// time it is drawn. What is kept has to be what working it out would have given, whichever is asked first and

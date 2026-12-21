@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// A recorder that has not let this device in as one of its clients answers it a plain HTTP 403 to everything but
 /// its description (docs/xsrs-api.md, クライアント機器の登録). The client throws that as the recorder not having let

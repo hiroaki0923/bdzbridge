@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The sitting's checks rehearsed on the invented television: every one of them, in the order they are run on
 /// a real one and by the same code (`TVSitting`), with what each leaves behind looked at from outside it --

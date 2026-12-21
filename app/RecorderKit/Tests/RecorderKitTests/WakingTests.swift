@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Waiting for a recorder to come back from a magic packet, which the screens, the overnight run and the
 /// Shortcuts action all do through `Waking`. Nothing here waits in real time: the pauses are milliseconds, a

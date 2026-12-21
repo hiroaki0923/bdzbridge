@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
@@ -693,7 +694,7 @@ final class ProgramSheetTests: XCTestCase {
         bench.slotSettling = SlotSettling(every: .milliseconds(5), for: .milliseconds(25),
                                           connectFor: SlotSettling.aConnect)
         let recorder = NamedRecorder(1)
-        await recorder.answer("X_GetMediaInfo", with: .result(USBDiskTests.slot()), times: 1)
+        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer()), times: 1)
         let television = DemoLineUp.television()
         let credentials = await registered(with: television)
         let model = bench.model(recorder: recorder, television: HeldTelevision(television, holding: false),
@@ -701,7 +702,7 @@ final class ProgramSheetTests: XCTestCase {
         await model.start()
         try await untilConnected(model)
         try await untilTheTelevisionIsConnected(model)
-        XCTAssertEqual(model.usbDisk, USBDiskTests.disk)
+        XCTAssertEqual(model.usbDisk, USBSlot.disk())
         let programs = try await programmesNotReserved(model, 1)
         let program = try XCTUnwrap(programs.first)
         let sheet = ProgramSheetState(program: program, model: model)

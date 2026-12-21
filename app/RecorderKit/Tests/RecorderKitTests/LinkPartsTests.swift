@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The parts an operation asked of a device is made of, on its link. The check before it says why the device
 /// is not to be asked, and not only that it is not: held here for each way a check can end, with what the

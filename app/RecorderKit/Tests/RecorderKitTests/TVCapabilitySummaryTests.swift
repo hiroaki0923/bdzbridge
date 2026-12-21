@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The summary of what a television can do (`TVCapabilities.summary`), decided from what was read alone: each line by
 /// the rule the app sends by, from values built by hand, and from the demo's television, newer and older, registered

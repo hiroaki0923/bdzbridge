@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// What a television says it speaks (`TVCapabilities`, `ScalarClient.capabilities`), as the settings report it.
 final class TVCapabilitiesTests: XCTestCase {

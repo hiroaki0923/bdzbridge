@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Which copies of a broadcast to keep, and why. The ranking is easy to get subtly wrong, so it is pinned by
 /// vectors generated from the server's own code.

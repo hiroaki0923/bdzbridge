@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 import RecorderKit
+import RecorderKitTesting
 
 /// What the recorder's driver sends after a wait inside one of its operations -- the queue read before what waits
 /// is sent, the USB slot waited for before a change or a reservation that names it -- when something has been
@@ -111,7 +112,7 @@ final class RecorderDriverAcrossAConnectTests: XCTestCase {
         for write in ["the change", "the reservation"] {
             let world = LinkWorld()
             let store = try temporaryStore()
-            try await store.keep(knownUSBDisk: Self.usbDisk)
+            try await store.keep(knownUSBDisk: USBSlot.disk())
             world.cache = store
             // The slot is not read again by itself while the test runs: it is the write that waits for it.
             world.slotReadAgainAfter = .seconds(600)
@@ -173,10 +174,6 @@ final class RecorderDriverAcrossAConnectTests: XCTestCase {
             XCTAssertFalse(link.session.gaveUp, write)
         }
     }
-
-    /// The disk kept with the cache, and the slot answering it.
-    static let usbDisk = RecorderDisk(destination: RecorderDisk.usbID, name: "録画用ディスク", mounted: true,
-                                      freeMB: 123_456, totalMB: 2_000_398, registered: "2026-01-02T03:04:05+0900")
 
     /// A programme of the vectors' guide, read as the cache gives one.
     private func aProgramme() async throws -> GuideProgramRow {
@@ -246,16 +243,9 @@ actor SlotRecorder: HTTPTransport {
         return answersTheDisk ? Self.diskAnswered : Self.noneAnswered
     }
 
-    private static let diskAnswered = Stub.soap("X_GetMediaInfo", result:
-        "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name>録画用ディスク</name>"
-        + "<mount>1</mount><remain>123456</remain><total>2000398</total>"
-        + "<registeredTime>2026-01-02T03:04:05+0900</registeredTime><recordableRemain>654321</recordableRemain></xsrs>")
-    /// As the slot answered right after a waking with a disk connected: no name and no registration, not mounted
-    /// and of no size, which is no disk.
-    private static let noneAnswered = Stub.soap("X_GetMediaInfo", result:
-        "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name></name><mount>0</mount>"
-        + "<remain>0</remain><total>0</total><registeredTime></registeredTime><recordableRemain>0</recordableRemain>"
-        + "</xsrs>")
+    private static let diskAnswered = Stub.soap("X_GetMediaInfo", result: USBSlot.answer())
+    /// As the slot answered right after a waking with a disk connected, which is no disk.
+    private static let noneAnswered = Stub.soap("X_GetMediaInfo", result: USBSlot.answerAfterAWaking)
 }
 
 /// A recorder whose next read of its list is held until the test lets it go, and which answers everything else,
