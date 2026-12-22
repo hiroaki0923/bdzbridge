@@ -300,7 +300,7 @@ final class RecorderClientTests: XCTestCase {
     /// can refuse -- and silence must not.
     func testTheLastAnswerIsKeptAndSilenceLeavesItAlone() async throws {
         let silent = RecorderClient(host: Stub.host, transport: StubTransport { _, _ in
-            throw RecorderError.transport("timed out")
+            throw TransportError.transport("timed out")
         })
         _ = try? await silent.reservations()
         expectNil(await silent.lastAnswer, "nothing answered, so nothing was heard")
@@ -370,7 +370,7 @@ final class RecorderClientTests: XCTestCase {
         XCTAssertNil(capacity, "an answer in another shape")
 
         let silent = RecorderClient(host: Stub.host, transport: StubTransport { _, _ in
-            throw RecorderError.transport("timed out")
+            throw TransportError.transport("timed out")
         })
         do {
             _ = try await RecorderError.silenceOnly { try await silent.recordDestinationInfo() }
@@ -434,7 +434,7 @@ extension RecorderClientTests {
                 XCTAssertTrue(expected != nil || error.failure.turnsTheRequestDown, "\(code): \(error.failure)")
             }
         }
-        let silent = StubTransport { _, _ in throw RecorderError.transport("timed out") }
+        let silent = StubTransport { _, _ in throw TransportError.transport("timed out") }
         do {
             try await RecorderClient(host: Stub.host, transport: silent).sendKey(.home)
             XCTFail("silence was taken for a key pressed")

@@ -51,7 +51,7 @@ public extension TVDriver {
         }
         let answering: Answering
         do {
-            answering = try await whoAnswers(client, knownAs: mac, timeout: 5)
+            answering = try await whoAnswers(client, knownAs: mac, timeout: ScalarClient.probeTimeout)
         } catch {
             return await alone(.unreachable)
         }

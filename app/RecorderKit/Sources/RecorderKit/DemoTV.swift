@@ -479,7 +479,7 @@ public actor DemoTV: HTTPTransport {
             // A key at a place it does not take keys at presses nothing, and a GET asks no method: neither is put
             // down. A GET where it takes keys is answered 405, as a 2014 set was reported to answer one.
             guard request.url.path == keyPath, request.method != "GET" else {
-                if silent { throw RecorderError.transport("The request timed out.") }
+                if silent { throw TransportError.transport("The request timed out.") }
                 return HTTPResponse(statusCode: request.url.path == keyPath ? 405 : 404)
             }
             return try ircc(request)
@@ -491,7 +491,7 @@ public actor DemoTV: HTTPTransport {
         let cookie = request.headers["Cookie"].map { String($0.dropFirst("auth=".count)) }
         calls.append("\(method) cookie=\(cookie == nil ? "no" : "yes") pin=\(request.headers["Authorization"] == nil ? "no" : "yes")")
         bodies.append(String(decoding: request.body ?? Data(), as: UTF8.self))
-        if silent { throw RecorderError.transport("The request timed out.") }
+        if silent { throw TransportError.transport("The request timed out.") }
         let service = String(request.url.path.dropFirst("/sony/".count))
         if older, !["getVersions", "getMethodTypes"].contains(method),
            !(Self.olderSpeaks[service] ?? []).contains(where: { $0 == (method, object["version"] as? String ?? "") }) {
@@ -851,7 +851,7 @@ public actor DemoTV: HTTPTransport {
             return ok(#"[{"annotation":0}]"#, id)
         case .carriedOutAndNotAnswered?:
             _ = make(asked, eventId: eventId, id, type: type)
-            throw RecorderError.transport("The request timed out.")
+            throw TransportError.transport("The request timed out.")
         case nil:
             return make(asked, eventId: eventId, id, type: type)
         }
@@ -1101,7 +1101,7 @@ public actor DemoTV: HTTPTransport {
         calls.append("X_SendIRCC \(name ?? "?") cookie=\(cookie == nil ? "no" : "yes")"
                      + " pin=\(request.headers["Authorization"] == nil ? "no" : "yes")")
         bodies.append(String(decoding: request.body ?? Data(), as: UTF8.self))
-        if silent { throw RecorderError.transport("The request timed out.") }
+        if silent { throw TransportError.transport("The request timed out.") }
         guard let cookie, cookies.contains(cookie) else { return HTTPResponse(statusCode: 403) }
         guard request.method == "POST", request.headers["SOAPACTION"] == "\"\(ScalarClient.irccService)#X_SendIRCC\"",
               sent?.firstDescendant("X_SendIRCC") != nil, let name else {
@@ -1123,7 +1123,7 @@ public actor DemoTV: HTTPTransport {
     /// zeroed as its MAC is, and its IRCC service at the place it takes keys, none where it takes none. Put down
     /// nowhere, as it asks no method.
     private func described() throws -> HTTPResponse {
-        if silent { throw RecorderError.transport("The request timed out.") }
+        if silent { throw TransportError.transport("The request timed out.") }
         let ircc = keyPath.map { path in
             "<service><serviceType>\(ScalarClient.irccService)</serviceType>"
                 + "<serviceId>urn:schemas-sony-com:serviceId:IRCC</serviceId>"

@@ -349,7 +349,7 @@ final class RecorderRecordingsTests: XCTestCase {
         XCTAssertNil(refused, "a refusal was read as a size")
 
         let silent = RecorderClient(host: Stub.host, transport: StubTransport(handler: { _, _ in
-            throw RecorderError.transport("The request timed out.")
+            throw TransportError.transport("The request timed out.")
         }))
         do {
             let space = try await RecorderDriver.storage(of: silent)
@@ -2229,7 +2229,7 @@ final class RecorderRecordingsTests: XCTestCase {
         // file that was out a guide and a line left since; with it not built and nothing on the line; with the
         // recorder heard busy by a check since, where it is now; and with the file that was out meeting silence
         // where the recorder was.
-        let cameAs: [Came: Result<HTTPResponse, RecorderError>] = [
+        let cameAs: [Came: Result<HTTPResponse, TransportError>] = [
             .guide: .success(guide), .notBuilt: .success(HTTPResponse(statusCode: 500)),
             .nothing: .failure(.transport("timed out")),
         ]
@@ -2391,7 +2391,7 @@ final class RecorderRecordingsTests: XCTestCase {
                 return HTTPResponse(statusCode: 500)
             }
             if let asEachIsAsked { await asEachIsAsked(type, link) }
-            guard gives else { throw RecorderError.transport("timed out") }
+            guard gives else { throw TransportError.transport("timed out") }
             return HTTPResponse(statusCode: 200, body: guide)
         }
         world.devices[Stub.host] = recorder
@@ -3218,7 +3218,7 @@ private struct TurnHeld {
 private actor HoldingAFile: HTTPTransport {
     private let description: String
     private var holds = true
-    private var held: CheckedContinuation<Result<HTTPResponse, RecorderError>, Never>?
+    private var held: CheckedContinuation<Result<HTTPResponse, TransportError>, Never>?
     private(set) var files: [String] = []
     private(set) var asksOfWhoItIs = 0
     private var busyFor = 0
@@ -3234,7 +3234,7 @@ private actor HoldingAFile: HTTPTransport {
     var isHolding: Bool { held != nil }
 
     /// The file held gets `answer` now.
-    func letGo(with answer: Result<HTTPResponse, RecorderError>) {
+    func letGo(with answer: Result<HTTPResponse, TransportError>) {
         held?.resume(returning: answer)
         held = nil
     }
@@ -3272,7 +3272,7 @@ private actor HoldingAFile: HTTPTransport {
                 holdsTheNextAsk = false
                 await withCheckedContinuation { heldAsk = $0 }
             }
-            guard saysWhoItIs else { throw RecorderError.transport("timed out") }
+            guard saysWhoItIs else { throw TransportError.transport("timed out") }
             guard busyFor == 0 else {
                 busyFor -= 1
                 return HTTPResponse(statusCode: 503)

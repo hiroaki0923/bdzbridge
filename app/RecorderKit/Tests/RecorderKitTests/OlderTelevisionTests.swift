@@ -90,8 +90,10 @@ final class OlderTelevisionTests: XCTestCase {
     }
 
     /// The version each `getContentList` was sent in, in order.
-    private func listVersions(_ television: DemoTV) async -> [String] {
-        await television.bodies.compactMap { body in
+    private func listVersions(_ television: DemoTV) async -> [String] { listVersions(in: await television.bodies) }
+
+    private func listVersions(in bodies: [String]) -> [String] {
+        bodies.compactMap { body in
             guard let object = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
                   object["method"] as? String == "getContentList" else { return nil }
             return object["version"] as? String
@@ -118,6 +120,73 @@ final class OlderTelevisionTests: XCTestCase {
         _ = try await client.recordings()
         versions = await listVersions(television)
         XCTAssertEqual(versions, ["1.5", "1.2", "1.2"], "the next read goes straight to the version that answered")
+    }
+
+    /// A version turned down is remembered at once, and not only once an older one has answered: with the read in
+    /// 1.2 met with silence, the next read asks in 1.2 and not in 1.5 again.
+    func testAVersionOfTheRecordingsTurnedDownIsNotAskedForAgainAfterSilenceInTheNext() async throws {
+        let television = DemoTV(recordings: [DemoTV.Recording(contentID: 1, start: Self.start)], older: true)
+        await television.knows("BDBridge:test", cookie: "kept")
+        let line = StubTransport { request, before in
+            if before == 1 { throw TransportError.transport("The request timed out.") }
+            return try await television.send(request)
+        }
+        let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept"))
+        let client = ScalarClient(host: Stub.host, transport: line, credentials: credentials)
+        do {
+            _ = try await client.recordings()
+            XCTFail("a read met with silence was answered")
+        } catch let error as ScalarError {
+            XCTAssertEqual(error.failure, .silent)
+        }
+        let titles = try await client.recordings()
+        XCTAssertEqual(titles.count, 1)
+        let versions = listVersions(in: await line.bodies)
+        XCTAssertEqual(versions, ["1.5", "1.2", "1.2"])
+    }
+
+    /// The recordings are asked for in each version down to the oldest, and a television that has none of them is
+    /// said to have none: the error it gave the oldest is thrown.
+    func testTheRecordingsAreAskedForDownToTheOldestVersionAndThenTheErrorIsThrown() async throws {
+        let answer = HTTPResponse(statusCode: 200, body: Data(#"{"error":[14,"Unsupported Version"],"id":1}"#.utf8))
+        let line = StubTransport(always: answer)
+        let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept"))
+        let client = ScalarClient(host: Stub.host, transport: line, credentials: credentials)
+        do {
+            _ = try await client.recordings()
+            XCTFail("a television with no version of the list was read")
+        } catch let error as ScalarError {
+            XCTAssertEqual(error, .rpc(method: "getContentList", version: "1.0", code: 14, message: "Unsupported Version"))
+        }
+        let versions = listVersions(in: await line.bodies)
+        XCTAssertEqual(versions, ["1.5", "1.2", "1.0"])
+    }
+
+    /// A version that has answered is kept to: an error 12 or 14 to it later is thrown, and nothing is asked in an
+    /// older one, in which a television that follows programmes would be taken for one that reserves by times alone.
+    func testAVersionThatHasAnsweredIsNotLeftForAnOlderOne() async throws {
+        let television = DemoTV()
+        await television.knows("BDBridge:test", cookie: "kept")
+        let line = StubTransport { request, before in
+            if before == 1 {
+                return HTTPResponse(statusCode: 200, body: Data(#"{"error":[14,"Unsupported Version"],"id":1}"#.utf8))
+            }
+            return try await television.send(request)
+        }
+        let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept"))
+        let client = ScalarClient(host: Stub.host, transport: line, credentials: credentials)
+        let first = try await client.schedulesAndHow()
+        XCTAssertFalse(first.byTimes)
+        do {
+            _ = try await client.schedules()
+            XCTFail("an error to a version that had answered was not thrown")
+        } catch let error as ScalarError {
+            XCTAssertEqual(error, .rpc(method: "getScheduleList", version: "1.1", code: 14, message: "Unsupported Version"))
+        }
+        let last = try await client.schedulesAndHow()
+        XCTAssertFalse(last.byTimes, "a television that lists in 1.1 was asked in 1.0")
+        let asked = await line.bodies.count
+        XCTAssertEqual(asked, 3)
     }
 
     func testANewerTelevisionsRecordingsAreStillReadIn1Point5() async throws {

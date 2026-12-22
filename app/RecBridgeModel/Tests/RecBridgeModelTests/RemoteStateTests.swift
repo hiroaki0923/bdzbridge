@@ -1505,7 +1505,7 @@ actor KeyedTelevision: HTTPTransport {
         if holds == method { await withCheckedContinuation { held.append($0) } }
         if silentTo == method {
             silentTo = nil
-            throw RecorderError.transport("The request timed out.")
+            throw TransportError.transport("The request timed out.")
         }
         if method == "getRemoteControllerInfo" {
             let rows = listed.map { ["name": $0.name, "value": $0.code] }

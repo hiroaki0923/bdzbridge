@@ -15,7 +15,7 @@ final class DeviceSearchTests: XCTestCase {
         return HTTPResponse(statusCode: 200, body: Data(#"{"result":[\#(fields)],"id":1}"#.utf8))
     }
 
-    private static func silence() -> RecorderError { RecorderError.transport("The request timed out.") }
+    private static func silence() -> TransportError { TransportError.transport("The request timed out.") }
 
     /// A recorder answers its description, a television says it is one with its model, and nothing else is
     /// taken: not a device of another category at port 80, not a page that is not there, not silence.

@@ -97,7 +97,7 @@ actor PlayingRecorder: HTTPTransport {
         guard request.url.lastPathComponent != "description.xml" else {
             actions.append("description.xml")
             bodies.append("")
-            guard saysWhoItIs else { throw RecorderError.transport("timed out") }
+            guard saysWhoItIs else { throw TransportError.transport("timed out") }
             guard !busyWhenAsked else { return HTTPResponse(statusCode: 503) }
             return HTTPResponse(statusCode: 200, body: Data(description.utf8))
         }
@@ -111,7 +111,7 @@ actor PlayingRecorder: HTTPTransport {
             await withCheckedContinuation { held = $0 }
         }
         guard !silent.contains(action), silentAfter[action].map({ answered.count(action) < $0 }) ?? true else {
-            throw RecorderError.transport("timed out")
+            throw TransportError.transport("timed out")
         }
         guard var given = answers[action], let answer = given.first else { return HTTPResponse(statusCode: 500) }
         if given.count > 1 { given.removeFirst() }

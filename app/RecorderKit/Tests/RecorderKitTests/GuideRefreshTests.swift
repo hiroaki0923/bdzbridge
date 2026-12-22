@@ -288,7 +288,7 @@ final class GuideRefreshTests: XCTestCase {
     func testSilenceStopsTheRefreshThere() async throws {
         let (client, transport) = try recorder(serving: ["td"]) { url in
             if url.hasSuffix(Codes.epgFiles["bs"]!) { return HTTPResponse(statusCode: 500) }
-            throw RecorderError.transport("timed out")
+            throw TransportError.transport("timed out")
         }
         let store = try GuideStore(path: ":memory:")
         let stored = Stored()
@@ -313,7 +313,7 @@ final class GuideRefreshTests: XCTestCase {
         let guide = try file("epg-sample.json")
         let transport = StubTransport { request, _ in
             guard request.url.absoluteString.hasSuffix(Codes.epgFiles["td"]!) else {
-                throw RecorderError.transport("timed out")
+                throw TransportError.transport("timed out")
             }
             return HTTPResponse(statusCode: 200, body: guide)
         }

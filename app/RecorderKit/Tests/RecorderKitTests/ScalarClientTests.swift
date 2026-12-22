@@ -133,7 +133,7 @@ final class ScalarClientTests: XCTestCase {
 
     /// Nothing answering is silence; an address that is not one sends nothing.
     func testSilenceAndABadAddress() async throws {
-        let silent = StubTransport { _, _ in throw RecorderError.transport("The request timed out.") }
+        let silent = StubTransport { _, _ in throw TransportError.transport("The request timed out.") }
         let (tv, _) = client(silent)
         do {
             _ = try await tv.powerStatus()
@@ -805,7 +805,7 @@ final class ScalarClientTests: XCTestCase {
             for before in [0, 1] {
                 let transport = StubTransport { _, index in
                     if index < before { return HTTPResponse(statusCode: 200, body: full) }
-                    guard let answer else { throw RecorderError.transport("The request timed out.") }
+                    guard let answer else { throw TransportError.transport("The request timed out.") }
                     return answer
                 }
                 let (tv, _) = client(transport, Self.kept)
@@ -918,7 +918,7 @@ final class ScalarClientTests: XCTestCase {
         XCTAssertEqual(try json(sent[1])["params"] as? NSArray, [expected] as NSArray)
 
         let again = StubTransport(always: failed(41222, "Overlapped with Other Schedules"))
-        let silent = StubTransport { _, _ in throw RecorderError.transport("The request timed out.") }
+        let silent = StubTransport { _, _ in throw TransportError.transport("The request timed out.") }
         let refusing = StubTransport(always: HTTPResponse(statusCode: 403))
         let cases: [(StubTransport, DeviceFailure)] = [
             (again, .alreadyThere), (silent, .silent), (refusing, .needsPairing),
@@ -1041,7 +1041,7 @@ final class ScalarClientTests: XCTestCase {
 
         let gone = StubTransport(always: failed(41200, "Unmatched Request"))
         let illegal = StubTransport(always: failed(7, "Illegal State"))
-        let silent = StubTransport { _, _ in throw RecorderError.transport("The request timed out.") }
+        let silent = StubTransport { _, _ in throw TransportError.transport("The request timed out.") }
         let refusing = StubTransport(always: HTTPResponse(statusCode: 403))
         let cases: [(String, StubTransport, DeviceFailure)] = [
             ("41200", gone, .unknownItem),
@@ -1467,7 +1467,7 @@ final class ScalarClientTests: XCTestCase {
             XCTAssertTrue(error.failure.turnsTheRequestDown, "a key turned down was not read as a refusal")
         }
 
-        let silent = StubTransport { _, _ in throw RecorderError.transport("The request timed out.") }
+        let silent = StubTransport { _, _ in throw TransportError.transport("The request timed out.") }
         let (unanswered, _) = client(silent, Self.kept)
         expectEqual(await failure { try await unanswered.sendKey(Self.volumeUp) }, .silent)
         expectEqual(await silent.requests.count, 1, "a key met by silence was sent again")
@@ -1603,13 +1603,13 @@ final class ScalarClientTests: XCTestCase {
     /// Silence at the first place sends nothing to the second; a 404 there and then silence at the second is silence
     /// after the key was sent, and nothing is sent a third time.
     func testSilenceAtEitherPlaceSendsNothingMore() async throws {
-        let silent = StubTransport { _, _ in throw RecorderError.transport("The request timed out.") }
+        let silent = StubTransport { _, _ in throw TransportError.transport("The request timed out.") }
         let (unanswered, _) = client(silent, Self.kept)
         expectEqual(await failure { try await unanswered.sendKey(Self.volumeUp) }, .silent)
         expectEqual(await silent.requests.map(\.url.path), ["/sony/ircc"], "silence was followed by another send")
 
         let silentAfter = StubTransport { _, index in
-            guard index == 0 else { throw RecorderError.transport("The request timed out.") }
+            guard index == 0 else { throw TransportError.transport("The request timed out.") }
             return HTTPResponse(statusCode: 404)
         }
         let (second, _) = client(silentAfter, Self.kept)

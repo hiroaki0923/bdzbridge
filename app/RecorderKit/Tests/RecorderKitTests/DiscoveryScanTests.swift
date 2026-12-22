@@ -85,7 +85,7 @@ final class DiscoveryScanTests: XCTestCase {
             case "192.0.2.10": HTTPResponse(statusCode: 200, body: Data(description.utf8))
             case "192.0.2.20": HTTPResponse(statusCode: 200, body: Data(television.utf8))
             case "192.0.2.30": HTTPResponse(statusCode: 404)
-            default: throw RecorderError.transport("no route")
+            default: throw TransportError.transport("no route")
             }
         }
         let hosts = (1...40).map { "192.0.2.\($0)" }
@@ -139,7 +139,7 @@ final class DiscoveryScanTests: XCTestCase {
             case "192.0.2.70": return ours
             default:
                 try await Task.sleep(for: .milliseconds(50))
-                throw RecorderError.transport("no route")
+                throw TransportError.transport("no route")
             }
         }
         let hosts = (1...200).map { "192.0.2.\($0)" }

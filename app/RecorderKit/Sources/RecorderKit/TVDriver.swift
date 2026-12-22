@@ -74,7 +74,7 @@ public final class TVDriver: LinkDriver {
         self.powerKnownFor = powerKnownFor
     }
 
-    public var probeTimeout: TimeInterval { 5 }
+    public var probeTimeout: TimeInterval { ScalarClient.probeTimeout }
 
     public var noAnswerLine: String { ScalarError.transport("no answer").explanation }
 

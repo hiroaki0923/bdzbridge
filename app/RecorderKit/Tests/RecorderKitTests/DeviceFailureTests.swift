@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// `DeviceFailure` is what everything that does not care which device it talks to reads from an error: the
 /// queue, the waking loop, the guide refresh, the screens. For the recorder, each kind of error its client
@@ -49,5 +50,52 @@ final class DeviceFailureTests: XCTestCase {
         // 831 is the recorder refusing a channel it cannot receive -- a pay channel not subscribed to -- and reads
         // as a broken app unless the sentence says so.
         XCTAssertTrue(fault("831").explanation.contains("受信"), fault("831").explanation)
+    }
+
+    /// What a transport throws names no device (`TransportError`): each device's client makes its own error of it,
+    /// which reads as that device's silence, and nothing of it counts as an answer. The recorder's keeps the
+    /// system's text and tells an answer that was not HTTP apart.
+    func testWhatATransportThrowsIsTheSilenceOfTheDeviceItsClientAsked() async {
+        let ways: [(thrown: TransportError, recorders: RecorderError)] = [
+            (.transport("The request timed out."), .transport("The request timed out.")), (.notHTTP, .notHTTP),
+        ]
+        for (thrown, recorders) in ways {
+            XCTAssertNil(thrown as any Error as? any DeviceError, "\(thrown) says which device it is of")
+            let line = StubTransport { _, _ in throw thrown }
+
+            let recorder = RecorderClient(host: Stub.host, transport: line)
+            expectEqual(await error { _ = try await recorder.reservations() } as? RecorderError, recorders, "\(thrown)")
+            expectNil(await recorder.lastAnswer, "\(thrown)")
+
+            let television = ScalarClient(host: Stub.host, transport: line, credentials: MemoryTVCredentials())
+            let televisions = await error { _ = try await television.powerStatus() } as? ScalarError
+            guard case .transport? = televisions else { return XCTFail("\(thrown): \(String(describing: televisions))") }
+            expectNil(await television.lastAnswer, "\(thrown)")
+
+            let helper = TVHelperClient(host: Stub.host, transport: line, tokens: MemoryTVHelperToken())
+            let helpers = await error { _ = try await helper.ping() } as? TVHelperError
+            guard case .transport? = helpers else { return XCTFail("\(thrown): \(String(describing: helpers))") }
+            expectNil(await helper.lastAnswer, "\(thrown)")
+
+            expectEqual(await line.requests.count, 3, "\(thrown): not once by each")
+        }
+    }
+
+    /// Anything else thrown under the recorder's client goes on as it is.
+    func testWhatIsNotATransportsIsNotMadeTheRecorders() async {
+        let line = StubTransport { _, _ in throw CancellationError() }
+        let recorder = RecorderClient(host: Stub.host, transport: line)
+        let thrown = await error { _ = try await recorder.reservations() }
+        XCTAssertTrue(thrown is CancellationError, "\(String(describing: thrown))")
+    }
+
+    /// What `ask` threw, nil for nothing.
+    private func error(_ ask: () async throws -> Void) async -> (any Error)? {
+        do {
+            try await ask()
+            return nil
+        } catch {
+            return error
+        }
     }
 }

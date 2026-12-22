@@ -42,6 +42,19 @@ public struct HTTPResponse: Sendable {
     }
 }
 
+/// What sending a request came to that was no answer over HTTP, whichever device it was for. Not a device's error
+/// (`DeviceError`): a transport does not know whose request it carries, and which device was silent is for that
+/// device's client to say, in the error of its own it makes of this.
+public enum TransportError: Error, Equatable, Sendable {
+    /// The request was lost in transit -- no route, a refused connection, a timeout -- with the text the system
+    /// describes the failure with.
+    case transport(String)
+    /// Something came back that is not an HTTP response.
+    case notHTTP
+}
+
+/// Carries one request to a device and hands its answer back, whatever its status. What it throws where there is
+/// none is a `TransportError`.
 public protocol HTTPTransport: Sendable {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse
 }
@@ -106,9 +119,9 @@ public struct URLSessionTransport: HTTPTransport {
         let challenge = ChallengeRefused(followsRedirects: followsRedirects)
         do {
             let (data, response) = try await session.data(for: urlRequest, delegate: challenge)
-            guard let http = response as? HTTPURLResponse else { throw RecorderError.notHTTP }
+            guard let http = response as? HTTPURLResponse else { throw TransportError.notHTTP }
             return HTTPResponse(statusCode: http.statusCode, body: data, headers: Self.headers(of: http))
-        } catch let error as RecorderError {
+        } catch let error as TransportError {
             throw error
         } catch {
             // Ended at the challenge, the task has no response of its own: the one that asked is the answer.
@@ -117,7 +130,7 @@ public struct URLSessionTransport: HTTPTransport {
             if code == .cancelled || code == .userCancelledAuthentication, let asked = challenge.answer {
                 return HTTPResponse(statusCode: asked.statusCode, headers: Self.headers(of: asked))
             }
-            throw RecorderError.transport(String(describing: error))
+            throw TransportError.transport(String(describing: error))
         }
     }
 

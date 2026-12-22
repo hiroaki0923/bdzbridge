@@ -15,7 +15,7 @@ final class WakingTests: XCTestCase {
     private func recorder(silentFor asks: Int) throws -> StubTransport {
         let xml = try Vectors.descriptionXML()
         return StubTransport { _, index in
-            guard index >= asks else { throw RecorderError.transport("silence") }
+            guard index >= asks else { throw TransportError.transport("silence") }
             return HTTPResponse(statusCode: 200, body: Data(xml.utf8))
         }
     }
@@ -36,7 +36,7 @@ final class WakingTests: XCTestCase {
     }
 
     func testARecorderThatNeverAnswersIsSilentOnceTheLimitHasPassed() async throws {
-        let transport = StubTransport { _, _ in throw RecorderError.transport("silence") }
+        let transport = StubTransport { _, _ in throw TransportError.transport("silence") }
         let client = RecorderClient(host: Stub.host, transport: transport)
         let started = Date()
 
@@ -95,7 +95,7 @@ final class WakingTests: XCTestCase {
 
     /// The overnight run is stopped when its time is up, and must not go on asking with the task completed.
     func testACancelledWaitEndsAtOnce() async throws {
-        let transport = StubTransport { _, _ in throw RecorderError.transport("silence") }
+        let transport = StubTransport { _, _ in throw TransportError.transport("silence") }
         let client = RecorderClient(host: Stub.host, transport: transport)
         let waiting = Task {
             await Waking.waitForAnswer(from: client, limit: 60, interval: .milliseconds(10), resend: {})

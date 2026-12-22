@@ -98,7 +98,7 @@ final class URLSessionTransportTests: XCTestCase {
             let refused = try XCTUnwrap(URL(string: "http://127.0.0.1:9/description.xml"))
             _ = try await tally.send(HTTPRequest(url: refused, timeout: 5))
             XCTFail("something on this machine answers on port 9")
-        } catch let error as RecorderError {
+        } catch let error as TransportError {
             guard case .transport = error else { return XCTFail("not a failure in transit: \(error)") }
         }
 

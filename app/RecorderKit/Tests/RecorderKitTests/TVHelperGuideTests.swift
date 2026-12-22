@@ -45,7 +45,7 @@ final class TVHelperGuideTests: XCTestCase {
         func respond(to request: HTTPRequest) async throws -> HTTPResponse {
             let path = request.url.path
             if let instead = lock.withLock({ _instead[path] }) {
-                guard let instead else { throw TVHelperError.transport("no answer") }
+                guard let instead else { throw TransportError.transport("no answer") }
                 return instead
             }
             let hold = lock.withLock { () -> Bool in

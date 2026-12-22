@@ -290,7 +290,7 @@ actor RecorderReservations {
         if request.url.lastPathComponent == "EPG_TRDEPG_FILE.dat" { return HTTPResponse(statusCode: 200, body: guide) }
         guard let action = request.headers["SOAPACTION"]?.split(separator: "#").last.map({ String($0.dropLast()) })
         else { return HTTPResponse(statusCode: 500) }
-        if silentOn.contains(action) { throw RecorderError.transport("The request timed out.") }
+        if silentOn.contains(action) { throw TransportError.transport("The request timed out.") }
         let call = try XmlNode.parse(request.body ?? Data())
         switch action {
         case "X_GetRecordScheduleList":
@@ -306,7 +306,7 @@ actor RecorderReservations {
             made.append(row)
             if listsACreateAfter > 0 { unlisted[row.id] = listsACreateAfter }
             if let requests = itsOwnAfterTheCreate { makeItsOwnAgain(requests) }
-            if silentAfterTheCreate { throw RecorderError.transport("The request timed out.") }
+            if silentAfterTheCreate { throw TransportError.transport("The request timed out.") }
             return Stub.soap(action)
         case "X_UpdateRecordSchedule":
             guard let asked = Self.asked(in: call), let index = rows.firstIndex(where: { $0.id == asked.id }) else {

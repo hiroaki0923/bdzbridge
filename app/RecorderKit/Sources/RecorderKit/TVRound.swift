@@ -6,6 +6,9 @@ import Foundation
 public struct TVRound: Sendable {
     /// The television's list as last read: before anything was sent, and again after each create it answered.
     var listed: [TVScheduleRow]
+    /// Whether the television is sent a reservation by its times alone, as an older one is: by the version that list
+    /// was read in, and so set wherever the list is (`ScalarClient.schedulesAndHow`).
+    var byTimes: Bool
     /// The stations read in this round, by broadcasting type: a kind of broadcast is read the first time a
     /// reservation on it is to be sent, and not again. A kind the television lists nothing of is here with
     /// no stations.
@@ -61,12 +64,13 @@ extension ScalarClient: QueueTarget {
             guard !diskAway || waiting.contains(where: { $0.kind == .viewing }) else {
                 return .stopped(.cannotRecord(reason: TVDriver.diskNotFound))
             }
-            let listed = try await schedules()
+            let (listed, byTimes) = try await schedulesAndHow()
             let there = waiting.filter { row in
                 guard !diskAway || row.kind == .viewing else { return false }
                 return listed.holding(row).map { !$0.fallsShort(of: row.request) } == true
             }
-            return .open(TVRound(listed: listed, diskAway: diskAway), alreadyThere: Set(there.map(\.id)))
+            return .open(TVRound(listed: listed, byTimes: byTimes, diskAway: diskAway),
+                         alreadyThere: Set(there.map(\.id)))
         } catch {
             return .stopped(Self.stop(for: error, afterSending: false) ?? .saysNothing)
         }
@@ -135,7 +139,7 @@ extension ScalarClient: QueueTarget {
               !viewing || repeatType == "1" else {
             return (.refused(reason: TVDriver.repeatNotTaken), round)
         }
-        if viewing, speaks["getScheduleList"] == "1.0" { return (.refused(reason: TVDriver.viewingNotYet), round) }
+        if viewing, round.byTimes { return (.refused(reason: TVDriver.viewingNotYet), round) }
         // Found by the round's list as it stands now, which a create earlier in the round may have read
         // again: the opening left such a row in the queue, and so does this.
         if let reason = round.listed.holding(waiting).flatMap({ TVDriver.shortfall(of: $0, for: request) }) {
@@ -175,7 +179,7 @@ extension ScalarClient: QueueTarget {
         var saidThere = false
         do {
             // An older television, which lists its reservations in 1.0, is sent one by its times, in 1.0.
-            if speaks["getScheduleList"] == "1.0" {
+            if round.byTimes {
                 try await addSchedule(byTime: body)
             } else {
                 try await addSchedule(body)
@@ -191,7 +195,7 @@ extension ScalarClient: QueueTarget {
 
         let before = round.listed
         do {
-            round.listed = try await schedules()
+            (round.listed, round.byTimes) = try await schedulesAndHow()
         } catch {
             // The create was taken and the list cannot be read: the round has no list to stand on any
             // more. What the next reservation did beyond its own row would be worked out from a list from

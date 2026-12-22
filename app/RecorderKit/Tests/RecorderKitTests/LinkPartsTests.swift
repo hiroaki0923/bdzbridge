@@ -787,7 +787,7 @@ actor ScriptedRecorder: HTTPTransport {
         }
         switch next.isEmpty ? always : next.removeFirst() {
         case .itself: return HTTPResponse(statusCode: 200, body: Data(description.utf8))
-        case .silence: throw RecorderError.transport("The request timed out.")
+        case .silence: throw TransportError.transport("The request timed out.")
         case .busy: return HTTPResponse(statusCode: 503)
         }
     }

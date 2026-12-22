@@ -1104,6 +1104,6 @@ private actor FailsInTransit: HTTPTransport {
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         asked += 1
-        throw RecorderError.transport("Error Domain=NSURLErrorDomain Code=\(code) \"(null)\"")
+        throw TransportError.transport("Error Domain=NSURLErrorDomain Code=\(code) \"(null)\"")
     }
 }

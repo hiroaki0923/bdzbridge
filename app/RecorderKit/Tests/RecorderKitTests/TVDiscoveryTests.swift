@@ -25,7 +25,7 @@ final class TVDiscoveryTests: XCTestCase {
             case "192.0.2.71": return Self.wakesOn("f8:4e:17:00:00:0a")
             default:
                 try await Task.sleep(for: .milliseconds(50))
-                throw RecorderError.transport("no route")
+                throw TransportError.transport("no route")
             }
         }
         // The other spelling's address is left to the second look.
@@ -80,7 +80,7 @@ final class TVDiscoveryTests: XCTestCase {
             if request.url.host() == "192.0.2.9" {
                 try await Task.sleep(for: .seconds(60))   // cancelled by the deadline, never by itself
             }
-            throw RecorderError.transport("no route")
+            throw TransportError.transport("no route")
         }
         let started = Date()
 

@@ -127,7 +127,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         private static func answered(_ reply: Reply) throws -> HTTPResponse {
             switch reply {
             case .answer(let response): return response
-            case .silence: throw RecorderError.transport("The request timed out.")
+            case .silence: throw TransportError.transport("The request timed out.")
             }
         }
     }

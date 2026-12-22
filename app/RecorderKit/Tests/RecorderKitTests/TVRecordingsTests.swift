@@ -180,7 +180,7 @@ final class TVRecordingsTests: XCTestCase {
         let page = ok("[[" + Array(repeating: #"{"uri":"x"}"#, count: 50).joined(separator: ",") + "]]")
         let cut = StubTransport { _, index in
             if index == 0 { return page }
-            throw RecorderError.transport("The request timed out.")
+            throw TransportError.transport("The request timed out.")
         }
         expectEqual(await failure { _ = try await client(cut).recordings() }, .silent)
 

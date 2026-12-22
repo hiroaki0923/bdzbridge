@@ -34,7 +34,7 @@ implementations. See [`docs/porting.md`](../../docs/porting.md) for the plan and
 | `RecorderAddress.swift` | The recorder's address as somebody types it, tidied, and the URLs the client builds on it |
 | `WakeOnLan.swift` | The magic packet, and where to aim it for a recorder that has left the network |
 | `Models.swift` | `Reservation`, `RecordedTitle`, `RecorderDescription`, `Recognition`, `RecorderRule`, `NetworkSettings` |
-| `Http.swift` | Request and response types and the transport protocol, so the tests can stub the network |
+| `Http.swift` | Request and response types, the transport protocol (so the tests can stub the network), and what a transport throws (`TransportError`), of which each device's client makes its own error |
 | `SerialQueue.swift` | One request at a time, in the order the calls arrive; a turn that is waited for and given back, for work that has to stay in the task that asked for it; and the clients a link has made (`LinkClients`): which are retired, sending nothing once the device they were made for has been let go of, and which has a request on the wire at an address, for the link's other clients to wait for |
 | `RecorderError.swift` | Faults, transport failures, and what the UPnP error codes mean |
 | `DeviceFailure.swift` | What a failure means whichever device it came from: silent, busy, refused and the rest |
@@ -62,6 +62,7 @@ implementations. See [`docs/porting.md`](../../docs/porting.md) for the plan and
 | `RecorderGuide.swift` | The guide fetched by hand and after a connect, by the same rules: the step, the press that connects first where the recorder cannot be asked, the asking that makes sure of the recorder once a refresh has its turn and before each later file, and what a refresh came to, for its screen to say |
 | `RecorderNoScreen.swift` | The recorder's runs with no screen, which have no link: the one attempt at the recorder, whether the one that answered is the one the cache is of, the order of the overnight run and of the Shortcuts action's sending, what each tells and what it tells once, and the sentences |
 | `ScalarClient.swift` | A Sony BRAVIA's own control API: the JSON-RPC envelope, its errors, the registration by PIN and the cookie it hands out |
+| `TVCall.swift` | What the app asks of a television's JSON API, a case for each use: its service, its method and the versions it is sent in, newest first |
 | `TVDriver.swift` | What is particular to a television in a link: asked whether it is on and never woken, told apart by the MAC it wakes on, renewed while registered; and its reservations -- read, made, changed and deleted, what waits for it sent, sent again and deleted |
 | `TVRegistration.swift` | What became of a registration with a television, and what the form that adds one does after each press |
 | `TVCapabilities.swift` | What a television says it speaks, for the services the app sends to, changing nothing, and what that comes to for each thing the app does with it (`summary`) |

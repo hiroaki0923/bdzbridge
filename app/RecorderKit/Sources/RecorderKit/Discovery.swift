@@ -82,7 +82,7 @@ public enum Discovery {
 
     /// One address: a recorder, or nothing. Raced against a deadline of its own (`raced`).
     public static func probe(_ host: String, transport: any HTTPTransport = URLSessionTransport(),
-                             port: Int = Upnp.port, timeout: TimeInterval = 1.5) async -> RecorderDescription? {
+                             port: Int = Upnp.port, timeout: TimeInterval) async -> RecorderDescription? {
         let location = "http://\(host):\(port)/description.xml"
         guard let url = URL(string: location) else { return nil }
         return await raced(timeout) {

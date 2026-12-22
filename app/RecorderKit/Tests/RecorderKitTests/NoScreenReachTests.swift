@@ -23,7 +23,7 @@ final class NoScreenReachTests: XCTestCase {
         return StubTransport { _, index in
             events.put("ask")
             guard let status = answers[min(index, answers.count - 1)] else {
-                throw RecorderError.transport("The request timed out.")
+                throw TransportError.transport("The request timed out.")
             }
             return HTTPResponse(statusCode: status, body: status == 200 ? Data(description.utf8) : Data())
         }

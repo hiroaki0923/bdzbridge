@@ -616,7 +616,7 @@ xcodebuild test -project BDBridge.xcodeproj -scheme BDBridge \
 
 The test bundle does not link RecorderKit or the model itself. It uses the copy linked into the app it is loaded into
 (`TEST_HOST` and `BUNDLE_LOADER`, which XcodeGen sets from the dependency). A second copy in the bundle would
-put two of every RecorderKit type in the process, and the model would not take a `RecorderError` thrown by a
+put two of every RecorderKit type in the process, and the model would not take a `TransportError` thrown by a
 test's recorder for its own.
 
 ## Checks against a real television

@@ -44,7 +44,7 @@ final class LinkWorld: RecorderLinkHost {
     var macReadAt: String?
     private(set) var waitingAt: String?
     private var lines = Activities()
-    private let nobody = StubTransport { _, _ in throw RecorderError.transport("Nothing is here.") }
+    private let nobody = StubTransport { _, _ in throw TransportError.transport("Nothing is here.") }
 
     var environment: LinkEnvironment {
         LinkEnvironment(

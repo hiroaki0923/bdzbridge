@@ -182,6 +182,26 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertEqual(sent.count, 0)
     }
 
+    /// An address no URL can be built on is asked nothing, and reads as nobody there; an IPv6 address goes in
+    /// brackets.
+    func testTheAddressIsMadeAURLOfOrNothingIsSent() async throws {
+        let helper = StubTransport(always: json(200, ["app": "recbridge-helper", "api": [1], "version": "0.1.0"]))
+        for host in ["", "192.0.2 10", "fe80::1%en0", "192.0.2.10/x", "テレビ"] {
+            do {
+                _ = try await TVHelperClient(host: host, transport: helper, tokens: MemoryTVHelperToken()).ping()
+                XCTFail("\(host) was asked")
+            } catch let error as TVHelperError {
+                XCTAssertEqual(error, .transport("bad address"), host)
+            }
+        }
+        var sent = await helper.requests.map(\.url.absoluteString)
+        XCTAssertEqual(sent, [])
+
+        _ = try await TVHelperClient(host: "2001:db8::10", transport: helper, tokens: MemoryTVHelperToken()).ping()
+        sent = await helper.requests.map(\.url.absoluteString)
+        XCTAssertEqual(sent, ["http://[2001:db8::10]:8780/ping"])
+    }
+
     func testSilenceIsSilenceAndTheFailuresReadAsTheRulesDo() async {
         struct Down: Error {}
         let helper = StubTransport { _, _ in throw Down() }

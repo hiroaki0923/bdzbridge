@@ -180,7 +180,7 @@ final class PendingQueueTests: XCTestCase {
     private func recorder(answeringTheSlotWith slot: HTTPResponse?) -> (RecorderClient, StubTransport) {
         let transport = StubTransport { request, _ in
             guard request.headers["SOAPACTION"]?.contains("#X_GetMediaInfo") == true else { return Self.created }
-            guard let slot else { throw RecorderError.transport("The request timed out.") }
+            guard let slot else { throw TransportError.transport("The request timed out.") }
             return slot
         }
         return (RecorderClient(host: "192.0.2.1", transport: transport,
@@ -492,7 +492,7 @@ final class PendingQueueTests: XCTestCase {
             if index <= 1 {
                 return Stub.soap("X_CreateRecordSchedule", extra: "<RecordScheduleID>0x1</RecordScheduleID>")
             }
-            throw RecorderError.transport("the recorder went away")
+            throw TransportError.transport("the recorder went away")
         }
         let client = RecorderClient(host: "192.0.2.1", transport: transport)
         let outcome = await PendingQueue.flush(client: client, store: store, now: now)
