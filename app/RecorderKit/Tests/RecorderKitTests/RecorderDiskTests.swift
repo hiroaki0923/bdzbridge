@@ -786,6 +786,23 @@ final class RecorderDiskTests: XCTestCase {
         expectEqual(await lostRecorder.slotReads, 2, "a recorder given up on was asked")
     }
 
+    /// While the read left for later waits, neither the link nor its driver is kept alive for it: a link let go of
+    /// goes, its driver with it.
+    func testTheReadLeftForLaterKeepsNeitherTheLinkNorItsDriver() async throws {
+        var waiting: (link: DeviceLink, recorder: SlotRecorder, world: LinkWorld)?
+            = await waitingToReadAgain(after: .seconds(60))
+        weak let link = waiting?.link
+        weak let driver = waiting?.link.driver as? RecorderDriver
+        let later = try XCTUnwrap(link?.readLeftForLater)
+        XCTAssertNotNil(driver)
+
+        waiting = nil
+
+        expectTrue(await eventually { link == nil && driver == nil }, "the read left for later keeps the link")
+        later.cancel()
+        await untilOver(later)
+    }
+
     /// With no disk known, an answer of none is all there is: nothing is left for later, and the slot is asked
     /// once an attach and no more.
     func testNothingIsLeftForLaterWithNoDiskKnown() async throws {

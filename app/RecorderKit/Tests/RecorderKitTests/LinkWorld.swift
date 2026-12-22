@@ -154,7 +154,13 @@ final class LinkWorld: RecorderLinkHost {
     /// What the last attach that took a recorder up said it is; nil before any. Beside `events`, as above.
     private(set) var product: String?
     func keepWhatItIs(_ product: String) { self.product = product }
-    func anotherDeviceDescribedItself(wasConnected: Bool) { events.append("another device") }
+    /// What the host does when it is told that another device has described itself, after putting it down, in that
+    /// turn: for a test of what is known by then.
+    var onAnotherDevice: (@MainActor () -> Void)?
+    func anotherDeviceDescribedItself(wasConnected: Bool) {
+        events.append("another device")
+        onAnotherDevice?()
+    }
     func cacheMadeOver() async {}
     func cacheCouldNotBeMadeOver() {}
     func sendWhatWaits() async {
