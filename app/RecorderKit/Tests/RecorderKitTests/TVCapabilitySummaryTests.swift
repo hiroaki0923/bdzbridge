@@ -329,7 +329,7 @@ final class TVCapabilitySummaryTests: XCTestCase {
             ? MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept", cookieReceived: Date(),
                                                 cookieMaxAge: 1_209_600))
             : MemoryTVCredentials()
-        return await ScalarClient(host: Stub.host, transport: television, credentials: credentials).capabilities()
+        return await ScalarClient(host: Stub.host, transport: television, credentials: credentials).capabilities(knownAs: nil)
     }
 
     func testTheDemosNewerTelevisionCanDoAllOfIt() async {

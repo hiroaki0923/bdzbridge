@@ -291,6 +291,29 @@ final class TVLinkTests: XCTestCase {
         XCTAssertFalse(calls.contains { $0.hasPrefix("getStorageList") }, "the cookie went to another television")
     }
 
+    /// 対応状況を調べる at the saved address sends the registration to the television saved alone. Another answering
+    /// there says what it speaks, which needs no registration, and none of the app's reads is tried on it, the
+    /// cookie being the other's; the report says why. The television saved, at the same address, is tried.
+    func testTheReportOnAnotherTelevisionAtTheSavedAddressSendsItNoCookie() async throws {
+        for another in [true, false] {
+            let bench = try aBench()
+            try await bench.cacheAGuide()
+            bench.defaults.set(another ? "f8:4e:17:00:00:0b" : DemoTV.mac, forKey: DefaultsKey.tvMac)
+            let television = DemoTV()
+            let model = bench.model(recorder: DemoRecorder(), television: television,
+                                    credentials: await registered(with: television))
+
+            let report = await model.tvCapabilities(at: Bench.tvHost)
+
+            let calls = await television.calls
+            XCTAssertEqual(calls.contains { $0.contains("cookie=yes") }, !another, "\(another): \(calls)")
+            XCTAssertEqual(report.about.first?.value, "\(DemoTV.model)（5.7.0）")
+            XCTAssertEqual(report.summary.first,
+                           TVCapabilities.Line(label: "予約の一覧", value: another ? "調べていません" : "読めます",
+                                               note: another ? "別の機器が応答したため" : "getScheduleList 1.1"))
+        }
+    }
+
     /// Another television where the one connected to was, heard by the check before an operation -- the address
     /// handed to it while the app stayed open -- is said on the television's line, in the words for another
     /// device, and nothing that needs the registration is asked of it from then on: the list is not read, and
