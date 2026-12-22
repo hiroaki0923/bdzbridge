@@ -165,3 +165,13 @@ schemes:
       config: Debug
     archive:
       config: Release
+  # BDBridgeTests alone, for Xcode Cloud's workflow for pull requests, whose Test action takes a scheme whole: the
+  # one above would run the UI tests with them, which take minutes each. Nothing is archived through this one.
+  BDBridgeUnitTests:
+    build:
+      targets:
+        BDBridge: all
+    test:
+      config: Debug
+      targets:
+        - BDBridgeTests
