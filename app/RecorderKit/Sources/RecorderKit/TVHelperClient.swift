@@ -130,6 +130,17 @@ public actor TVHelperClient: GuideSource {
     /// What the helper gives is the television's guide (`GuideSource.slot`).
     public static let slot = DeviceSlot.tv
 
+    /// For the short ask of whether the helper is there and is the helper (`ping`).
+    public static let probeTimeout: TimeInterval = 5
+    /// For a registration, and for the helper's state (`pair`, `info`).
+    public static let timeout: TimeInterval = 10
+    /// For the channels of every type, in one answer.
+    public static let channelsTimeout: TimeInterval = 30
+    /// For one type's guide, in one answer.
+    static let guideTimeout: TimeInterval = 120
+    /// For the logos of one type's stations, in one answer.
+    static let logosTimeout: TimeInterval = 60
+
     public nonisolated let host: String
     private let port: Int
     private let transport: any HTTPTransport
@@ -160,7 +171,7 @@ public actor TVHelperClient: GuideSource {
         guard try await ping(timeout: timeout).isHelper else { throw TVHelperError.notAHelper }
     }
 
-    public func ping(timeout: TimeInterval = 5) async throws -> TVHelperIdentity {
+    public func ping(timeout: TimeInterval = probeTimeout) async throws -> TVHelperIdentity {
         let answer = try await send(path: "/ping", timeout: timeout, withToken: false)
         guard answer.statusCode == 200, let top = json(answer), let app = top["app"] as? String,
               let api = top["api"] as? [Int], let version = top["version"] as? String else {
@@ -175,7 +186,7 @@ public actor TVHelperClient: GuideSource {
     /// this carries it. `label` is what the helper lists this phone as. The token is read back once it is saved,
     /// and a store that does not hold it then throws `NotKept`. Reading it back is enough: the helper gives a
     /// new token at each registration, so a store that holds this one holds what the helper will take.
-    public func pair(code: String, label: String, timeout: TimeInterval = 10) async throws {
+    public func pair(code: String, label: String, timeout: TimeInterval = timeout) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["code": code, "label": label])
         let answer = try await send(path: "/v1/pair", method: "POST", body: body, timeout: timeout, withToken: false)
         switch answer.statusCode {
@@ -200,7 +211,7 @@ public actor TVHelperClient: GuideSource {
 
     // MARK: - reads
 
-    public func info(timeout: TimeInterval = 10) async throws -> TVHelperInfo {
+    public func info(timeout: TimeInterval = timeout) async throws -> TVHelperInfo {
         let answer = try await send(path: "/v1/info", timeout: timeout)
         guard let top = json(answer) else { throw TVHelperError.unexpected("info") }
         var types: [String: TVHelperTypeState] = [:]
@@ -218,7 +229,7 @@ public actor TVHelperClient: GuideSource {
     }
 
     /// The television's channels of every type, read once and kept for the guide and the logos.
-    public func channels(timeout: TimeInterval = 30) async throws -> [TVGuideDecoder.Channel] {
+    public func channels(timeout: TimeInterval = channelsTimeout) async throws -> [TVGuideDecoder.Channel] {
         if let channels { return channels }
         let answer = try await send(path: "/v1/channels", timeout: timeout)
         let decoded = try TVGuideDecoder.decodeChannels(answer.body)
@@ -239,14 +250,16 @@ public actor TVHelperClient: GuideSource {
     /// type is tried again at the next refresh.
     public func guide(_ broadcasting: String) async throws -> [GuideService]? {
         let channels = try await channels()
-        let answer = try await send(path: "/v1/guide/\(broadcasting)", timeout: 120, acceptingAbsence: true)
+        let answer = try await send(path: "/v1/guide/\(broadcasting)", timeout: Self.guideTimeout,
+                                    acceptingAbsence: true)
         guard answer.statusCode != 404 else { return nil }
         return try TVGuideDecoder.decodeGuide(answer.body, channels: channels)
     }
 
     public func logos(_ broadcasting: String) async throws -> [StationLogo]? {
         let channels = try await channels()
-        let answer = try await send(path: "/v1/logos/\(broadcasting)", timeout: 60, acceptingAbsence: true)
+        let answer = try await send(path: "/v1/logos/\(broadcasting)", timeout: Self.logosTimeout,
+                                    acceptingAbsence: true)
         guard answer.statusCode != 404 else { return nil }
         return try TVGuideDecoder.decodeLogos(answer.body, channels: channels)
     }
@@ -258,7 +271,7 @@ public actor TVHelperClient: GuideSource {
     /// anything else unexpected. The token is sent unless told not to.
     private func send(path: String, method: String = "GET", body: Data? = nil, timeout: TimeInterval,
                       withToken: Bool = true, acceptingAbsence: Bool = false) async throws -> HTTPResponse {
-        guard let url = URL(string: "http://\(host):\(port)\(path)") else {
+        guard let url = RecorderAddress.url(host: host, port: port, path: path) else {
             throw TVHelperError.transport("bad address")
         }
         var headers = ["Accept": "application/json"]
@@ -274,6 +287,7 @@ public actor TVHelperClient: GuideSource {
         } catch let error as TVHelperError {
             throw error
         } catch {
+            // What the transport throws (`TransportError`): the helper's silence.
             throw TVHelperError.transport(String(describing: error))
         }
         lastAnswer = Date()

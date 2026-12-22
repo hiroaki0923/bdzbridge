@@ -31,6 +31,11 @@ public actor ScalarClient {
     /// For a request with no timeout of its own. The television answers in a fraction of a second, in standby
     /// as well, so this is generous.
     static let timeout: TimeInterval = 10
+    /// For the short ask of whether a television is there, and which: at a connect and at the check before an
+    /// operation, before a registration, before the queue is sent or the guide fetched with no link, and of an
+    /// address typed by hand. A television that is off the network says nothing at all, so this is the whole wait
+    /// before that is concluded.
+    public static let probeTimeout: TimeInterval = 5
 
     /// Its place among the clients of the link that made it, nil for a client made outside any link
     /// (`LinkClients`).
@@ -84,7 +89,7 @@ public actor ScalarClient {
     /// registration or changes anything on the television. Silence is nothing there, and so is an address
     /// nothing can be sent to. Whatever else goes wrong came from something that answered, and that is no
     /// television; nor is one that names another category than `tv`.
-    public func presence(timeout: TimeInterval = 5) async -> TVPresence {
+    public func presence(timeout: TimeInterval = probeTimeout) async -> TVPresence {
         do {
             let power = try await powerStatus(timeout: timeout)
             let television = try await interface(timeout: timeout)
@@ -143,7 +148,7 @@ public actor ScalarClient {
     /// panel for a registration the app then refuses. A television that gives no MAC is taken for the one
     /// expected, as an attach takes it.
     public func enrol(clientID: String, nickname: String, pin: String?, expecting: String? = nil,
-                      timeout: TimeInterval = 5) async -> TVEnrolment {
+                      timeout: TimeInterval = probeTimeout) async -> TVEnrolment {
         do {
             let mac = try await wakeOnLANAddress(timeout: timeout).flatMap(WakeOnLan.normalise)
             let expected = expecting.map { WakeOnLan.normalise($0) ?? $0 }

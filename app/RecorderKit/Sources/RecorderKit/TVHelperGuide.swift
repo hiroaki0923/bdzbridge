@@ -69,7 +69,7 @@ public final class TVHelperGuide {
     /// registration whose token the device could not keep is not held, and is said as `registrationNotKept`.
     public func register(code: String, label: String) async -> String? {
         do {
-            try await client.probe(timeout: 5)
+            try await client.probe(timeout: TVHelperClient.probeTimeout)
             try await client.pair(code: code, label: label)
         } catch is TVHelperClient.NotKept {
             return Self.registrationNotKept
@@ -243,8 +243,8 @@ public final class TVHelperGuide {
         guard !Task.isCancelled else { return cancelled }
         let answering: TVDriver.Answering
         do {
-            // Five seconds, as the link's first ask and a run with no screen wait for it.
-            answering = try await TVDriver.whoAnswers(television, knownAs: mac, timeout: 5)
+            // For as long as the link's first ask and a run with no screen wait for it.
+            answering = try await TVDriver.whoAnswers(television, knownAs: mac, timeout: ScalarClient.probeTimeout)
         } catch {
             throw NotAsked.unheard
         }
