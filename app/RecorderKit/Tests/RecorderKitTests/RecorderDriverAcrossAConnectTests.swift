@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 
 /// What the recorder's driver sends after a wait inside one of its operations -- the queue read before what waits

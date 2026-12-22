@@ -8,7 +8,9 @@ import Observation
 /// event leaves it, so that no event is half put down. The order of the calls is still the caller's, and some
 /// pairs of fields disagree for a while by design: a device that has described itself is connected at once and
 /// stays marked unreachable from before until `answered()`, once the rest has been read, and having given up
-/// stands through the next connect until `finishedTrying`.
+/// stands through the next connect until `finishedTrying`. What happens is the package's to say, the link's and
+/// its driver's, and so the calls are its own; the app's are only the MACs' (`remember(mac:)` and those beside it),
+/// which it saves.
 ///
 /// It holds what every device has. What one kind alone says of itself is its driver's to keep: a recorder's in
 /// `RecorderFacts`, a television's in `TVFacts`. The MACs are here though only a recorder is woken at them: they
@@ -107,19 +109,19 @@ public final class SessionState {
     // MARK: - an attempt
 
     /// A connect begins. The link tells its driver in the same turn (`LinkDriver.connectBegan`).
-    public func beginConnecting() { connecting = true }
-    public func endConnecting() { connecting = false }
+    func beginConnecting() { connecting = true }
+    func endConnecting() { connecting = false }
 
     /// A try is being made, on this network.
-    public func tried(on network: String) { link.tried(on: network) }
+    func tried(on network: String) { link.tried(on: network) }
 
     /// A look at the network, which remembers it when it is not the one last tried on.
-    public func noted(network: String) { link.noted(network: network) }
+    func noted(network: String) { link.noted(network: network) }
 
     /// A connect has made its attempts. Only silence is given up on (`LinkRules.givesUp`), and one that
     /// reached the device, or was refused by it, is no longer given up. An attempt that ended waiting for the
     /// permission does not come here: the caller returns first, and stays given up.
-    public func finishedTrying(reached: Bool) {
+    func finishedTrying(reached: Bool) {
         gaveUp = LinkRules.givesUp(reached: reached, silent: unreachable)
     }
 
@@ -140,7 +142,7 @@ public final class SessionState {
     /// `client` is the one that heard it, the attach's: another device retires every client the link made before
     /// that one (`clients`), and with none handed in, every client.
     @discardableResult
-    public func described(_ description: RecorderDescription, heardBy client: (any LinkClient)? = nil)
+    func described(_ description: RecorderDescription, heardBy client: (any LinkClient)? = nil)
         -> Recognition {
         let who = recognises(description)
         if who == .another { letGo(keeping: client) }
@@ -167,7 +169,7 @@ public final class SessionState {
     /// `described`, for such a device: it said who it is, and the app is connected. Another one retires the clients
     /// as `described` does.
     @discardableResult
-    public func identified(as identity: String, heardBy client: (any LinkClient)? = nil) -> Recognition {
+    func identified(as identity: String, heardBy client: (any LinkClient)? = nil) -> Recognition {
         let who = recognises(identity: identity)
         if who == .another { letGo(keeping: client) }
         named = true
@@ -177,22 +179,22 @@ public final class SessionState {
 
     /// Something answered at the address that is not the device the app knows, and nothing of it is taken up:
     /// not connected, and not unreachable either, since something answered.
-    public func strangerAnswered() {
+    func strangerAnswered() {
         info = nil
         named = false
     }
 
     /// It answered everything asked of it so far.
-    public func answered() { unreachable = false }
+    func answered() { unreachable = false }
     /// The attach is through.
-    public func attached() { timesAttached += 1 }
+    func attached() { timesAttached += 1 }
 
     /// An attach failed, with `failure` when a device's error says which kind and nil when it does not. Silence
     /// leaves the device unreachable and no longer described. An address that is not one leaves it undescribed
     /// too, or the app would look connected to a device it is no longer set to. Anything else answered, so the
     /// device is there and what is known of it stands -- which is nothing when another has just been chosen:
     /// the caller forgets the last one at the choice (`forgotTheDevice`).
-    public func attachFailed(_ failure: DeviceFailure?) {
+    func attachFailed(_ failure: DeviceFailure?) {
         unreachable = failure == .silent
         if failure == .silent || failure == .badAddress {
             info = nil
@@ -204,7 +206,7 @@ public final class SessionState {
 
     /// The check before an operation met silence, on the network it was asked on. Where a connect's first
     /// probe leaves things too, and what waking starts from: not given up yet.
-    public func wentSilent(on network: String) {
+    func wentSilent(on network: String) {
         unreachable = true
         info = nil
         named = false
@@ -214,7 +216,7 @@ public final class SessionState {
     /// A request met silence and nothing brought the device back: not connected, and given up until the network
     /// changes or the reader asks. Where it was tried is left as it was, where the attempt began: a Wi-Fi that
     /// went and came back while the request was out must not be put down as tried.
-    public func lost() {
+    func lost() {
         unreachable = true
         info = nil
         named = false
@@ -225,18 +227,18 @@ public final class SessionState {
 
     /// Silence because the system stopped the app asking. The app waits for the permission instead, and is
     /// given up until it comes.
-    public func waitingForPermission() {
+    func waitingForPermission() {
         connectBlocked = true
         gaveUp = true
     }
 
     /// The permission is not what is in the way: allowed, or not asked about.
-    public func permissionCleared() { connectBlocked = false }
+    func permissionCleared() { connectBlocked = false }
 
     // MARK: - the rest
 
-    public func beginWaking() { waking = true }
-    public func endWaking() { waking = false }
+    func beginWaking() { waking = true }
+    func endWaking() { waking = false }
 
     /// Keeps a MAC for waking the device. Anything that is not one is ignored rather than kept, so a
     /// half-typed address never replaces a good one. Returns whether it was kept. Kept here only: writing it
@@ -308,7 +310,7 @@ public final class SessionState {
     /// device it was: the next to describe itself is the first. What else it said of itself goes in the same turn,
     /// from its driver, which the link tells (`LinkDriver.forgotTheDevice`). The MAC and where the app last tried
     /// are the caller's to change. The device has been let go of (`timesLetGo`).
-    public func forgotTheDevice() {
+    func forgotTheDevice() {
         letGo(keeping: nil)
         device = nil
         info = nil
