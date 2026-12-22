@@ -7,8 +7,9 @@ import Foundation
 /// that one answered, or the round ran. What is said of each is the device's own: the recorder's is
 /// `RecorderDriver.says`, the television's `TVDriver.says` and `TVDriver.inTheWay(after:)`. `stop` and
 /// `learntNothing` are read by the rule of what is told once (`ToldOnce.after`) for either device: a recorder
-/// has the one stop, another recorder answering, and its run has learnt nothing where nobody was reached or
-/// its round met silence before any reservation was sent, found there, turned down or passed over.
+/// has two stops, another recorder answering and a registration wanted, and its run has learnt nothing where
+/// nobody was reached or its round met silence before any reservation was sent, found there, turned down or
+/// passed over.
 public enum NoScreenSending: Sendable, Equatable {
     /// Nothing waits that the television could be sent: no row of its, or only rows with a reason on them, or
     /// only rows whose programme is over. It was not asked, and nothing was dropped.

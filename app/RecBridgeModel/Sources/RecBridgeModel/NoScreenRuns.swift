@@ -126,20 +126,15 @@ public enum BackgroundWork {
     /// The television's sending in a run with no screen -- the overnight run's, before its guide, and the
     /// Shortcuts action's -- from what the screens saved: its address and MAC in the defaults, its registration
     /// where the platform keeps it, the cache opened directly, a transport that keeps no cookies. The helper is
-    /// asked nothing here. What it found is posted (`Notifications.television`), what was told is written back
-    /// (`KeptOnce`), as the run hands them over, and what it came to is handed back for the Shortcuts action to
-    /// say. Nil, with nothing opened, asked, posted or written, in the demo, with no television saved, and with
+    /// asked nothing here. What it found is posted (`Notifications.television`) and then what was told is written
+    /// back (`KeptOnce`), as the run hands them over, and what it came to is handed back for the Shortcuts action
+    /// to say. Nil, with nothing opened, asked, posted or written, in the demo, with no television saved, and with
     /// no cache.
     ///
-    /// Nothing is posted or written when the television was taken away while the run was out. Once the task's
-    /// time is up, only what the queue says of its rows is posted, without its sentence for a round cut short
-    /// by silence, and nothing is written. That is inferred, not seen: a request the suspension cut would come
-    /// back, once the process resumes, as a failure of the transport, which the client reads as silence.
-    /// Apple's page on `BGProcessingTask` says that "the system can interrupt the process". Its archived
-    /// TN2277, "Networking and Multitasking", is about BSD sockets and what was built on them before
-    /// `URLSession`: once an app is suspended, "the socket's resources might get reclaimed by the kernel, after
-    /// which all networking operations on the socket will fail". What becomes of a `URLSession` request then
-    /// is in no page read. Silence so read is not the television's doing.
+    /// Whether anything is told, and whether anything is kept, is the driver's
+    /// (`TVDriver.sendWithNoScreen(_:store:knownAs:told:nextRun:now:stillSaved:tell:)`): nothing is posted or
+    /// written when the television was taken away while the run was out, which it asks here by what is saved, and
+    /// nothing is written once the task's time is up.
     ///
     /// What was told is written whether or not a notification could be heard: one posted with the quiet
     /// permission the app takes at its first connect still reaches Notification Centre, and a reader who
@@ -153,25 +148,14 @@ public enum BackgroundWork {
         }
         let kept = KeptOnce.television(in: defaults)
         let now = Date()
-        let run = await sendToTheTelevision(client: surroundings.television(at: saved.host), store: store,
-                                            mac: saved.mac, told: kept.reading,
-                                            nextRun: nextNightlyRun(after: now), now: now) { sending, notices, told in
-            // Taken away while the run was out: what it found is no longer anybody's to be told.
-            guard televisionSaved(in: surroundings.defaults) else { return }
-            // The task's time ran out while the run was out.
-            if Task.isCancelled {
-                if case .sent(var outcome) = sending, !outcome.isEmpty {
-                    // The suspension may be what cut the round short, and the television is not to be said to.
-                    if outcome.interrupted { outcome.stopped = nil }
-                    await surroundings.notifications.television(
-                        NoScreenNotices(queue: outcome.says(naming: DeviceSlot.tv.label)))
-                }
-                return
-            }
+        let (sending, _) = await TVDriver.sendWithNoScreen(
+            surroundings.television(at: saved.host), store: store, knownAs: saved.mac, told: kept.reading,
+            nextRun: nextNightlyRun(after: now), now: now,
+            stillSaved: { televisionSaved(in: surroundings.defaults) }) { notices, told in
             await surroundings.notifications.television(notices)
-            kept.keep(told)
+            if let told { kept.keep(told) }
         }
-        return run.sending
+        return sending
     }
 
     /// Sends what is waiting in the queue, for the Shortcuts action (`SendWaitingIntent` in the app), which an
@@ -207,34 +191,6 @@ public enum BackgroundWork {
     }
 
     // MARK: - with the client and the cache handed in
-
-    /// The television's part with its client and cache handed in, which is what most of the tests give it: the
-    /// run, the queue read after it, and what that tells against what was told before (`ToldOnce.after`), which
-    /// `told` reads, with
-    /// the television named as the screens name it. What it tells and what is told from then on are handed to
-    /// `tell`, which is where the entry posts and keeps them, and handed back. All of that is done inside the
-    /// queue's turn, the round's or one of its own (`TVDriver.sendWithNoScreen(_:store:knownAs:now:then:)`):
-    /// what the screens send or forget in the turn comes wholly before it or wholly after it; a registration
-    /// also forgets at once, outside the turn, which can fall inside a telling, and once more in the turn,
-    /// which then comes after that telling and takes away only what is kept under a registration before it:
-    /// what is kept carries the registration it was learnt under (`ToldOnce.registration`).
-    public static func sendToTheTelevision(client: ScalarClient, store: GuideStore, mac: String?,
-                                           told reading: @escaping @Sendable () -> ToldOnce, nextRun: Date,
-                                           now: Date = Date(),
-                                           tell: @escaping @Sendable (NoScreenSending, NoScreenNotices, ToldOnce) async
-                                               -> Void)
-        async -> (sending: NoScreenSending, notices: NoScreenNotices, told: ToldOnce) {
-        let (sending, told) = await TVDriver.sendWithNoScreen(client, store: store, knownAs: mac,
-                                                              now: now) { sending, registration, refusedBefore in
-            let waiting = try? await store.pendingReservations()
-            let (notices, after) = reading().after(sending, waiting: waiting, before: nextRun, now: now,
-                                                   naming: DeviceSlot.tv.label, registration: registration,
-                                                   refusedForTheCookieBefore: refusedBefore)
-            await tell(sending, notices, after)
-            return (notices: notices, after: after)
-        }
-        return (sending, told.notices, told.after)
-    }
 
     /// How a run with no screen tells the reader what it did, and what it keeps for the screens to show.
     /// Handed in, so that the run can be tried without the notifications and the settings of whatever it is
@@ -382,7 +338,7 @@ public enum BackgroundWork {
     /// What the action says with the television's sending beside the recorder's. With none -- no television
     /// saved, or the demo -- it is `saying(_:televisionSaved:)`, as it has always been. With one: the
     /// recorder's sentence as that gives it with a television saved, then the television's
-    /// (`TVDriver.says`); a device with nothing to say is left out, and with neither, 「送信待ちの予約はありません。」
+    /// (`TVDriver.says`); a device with nothing to say is left out, and with neither, `ActionWords.nothingWaiting`
     /// once. The television has nothing to say only when nothing waited for it, or another sending took what
     /// did. The recorder has nothing to say in a home with no recorder, with nothing waiting for it, and after a
     /// sending with nothing in it that was neither cut short nor stopped by a recorder that has not let this
@@ -402,7 +358,7 @@ public enum BackgroundWork {
             recorders = saying(sending, televisionSaved: true)
         }
         let halves = [recorders, TVDriver.says(television, naming: DeviceSlot.tv.label)].compactMap { $0 }
-        guard halves.count > 1 else { return halves.first?.asABody ?? "送信待ちの予約はありません。" }
+        guard halves.count > 1 else { return halves.first?.asABody ?? ActionWords.nothingWaiting }
         return halves.map { $0.hasSuffix("。") ? String($0.dropLast()) : $0 }.joined(separator: "。").asABody
     }
 
@@ -415,21 +371,21 @@ public enum BackgroundWork {
     /// to ask; left out, it is a home with a recorder alone, whose sentences are as they have always been.
     ///
     /// What the recorder's sending came to is said in the driver's sentences (`RecorderDriver.says`), ended with
-    /// 。 as a body is (`String.asABody`), and 「送信待ちの予約はありません。」 where those have nothing to say;
-    /// the demo and a home with no recorder are the app's to say. Of a round the driver says what the
-    /// notification says of it (`RecorderDriver.tells`), a reservation held after silence at its create among
-    /// it, and beyond that what a round with no news still has for whoever ran the action. `.unreachable` is also a recorder that
-    /// answered and could not be told from the one the queue was made for, said as one not reached. Nothing
-    /// is read, kept or written here: what is told once is the entry's (`BackgroundWork.sendWaiting(in:)`), and
-    /// is a notification, not part of the answer.
+    /// 。 as a body is (`String.asABody`), and `ActionWords.nothingWaiting` where those have nothing to say;
+    /// the demo and a home with no recorder are the app's to say (`ActionWords`). Of a round the driver says what
+    /// the notification says of it (`RecorderDriver.tells`), a reservation held after silence at its create among
+    /// it, and beyond that what a round with no news still has for whoever ran the action. `.unreachable` is also
+    /// a recorder that answered and could not be told from the one the queue was made for, said as one not
+    /// reached. Nothing is read, kept or written here: what is told once is the entry's
+    /// (`BackgroundWork.sendWaiting(in:)`), and is a notification, not part of the answer.
     static func saying(_ sending: BackgroundWork.Sending, televisionSaved: Bool = false) -> String {
         let recorders: NoScreenSending
         var device: String?
         switch sending {
         case .demo:
-            return "サンプルデータの表示中は送りません。"
+            return ActionWords.inTheDemo
         case .noRecorder:
-            return "レコーダーが設定されていません。"
+            return ActionWords.noRecorder
         case .nothingWaiting:
             recorders = .nothingWaiting
         case .unreachable:
@@ -440,7 +396,7 @@ public enum BackgroundWork {
             recorders = .sent(outcome)
             if televisionSaved { device = outcome.slot.label }
         }
-        return RecorderDriver.says(recorders, naming: device)?.asABody ?? "送信待ちの予約はありません。"
+        return RecorderDriver.says(recorders, naming: device)?.asABody ?? ActionWords.nothingWaiting
     }
 }
 
