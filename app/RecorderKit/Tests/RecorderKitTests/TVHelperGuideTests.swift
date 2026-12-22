@@ -332,6 +332,36 @@ final class TVHelperGuideTests: XCTestCase {
         XCTAssertEqual(titles, ["番組"])
     }
 
+    /// A type whose rows went with a schema change, or with another recorder taking the cache over, is behind
+    /// though the helper's copy is the one it was last filled from, and is fetched. The type the television gave,
+    /// which stays as another recorder takes the cache over, is not.
+    func testATypeWhoseRowsWentIsFetchedThoughTheHelpersCopyIsUnchanged() async throws {
+        let path = temporaryPath()
+        let recorders = [GuideService(serviceID: 1024, name: "レコーダーの局", programs: [])]
+        func recorder(_ last: Int) -> RecorderDescription {
+            RecorderDescription(host: "192.0.2.10", port: 64220, friendlyName: "レコーダー", product: "BDZ",
+                                model: "BDZ-SAMPLE", udn: "uuid:00000000-0000-0000-0000-f84e1700000\(last)",
+                                epgCapable: true, location: "http://192.0.2.10:64220/description.xml", via: "test")
+        }
+
+        store = try GuideStore(path: path, schemaVersion: "1")
+        try await store.claim(for: recorder(1))
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        try await store.replace(recorders, broadcasting: "td")
+        let who = try await store.claim(for: recorder(2))
+        XCTAssertEqual(who, .another, "set up wrong: the cache was not made over")
+        var asked = await guideRequests().count
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        var since = await guideRequests().dropFirst(asked)
+        XCTAssertEqual(Array(since), ["/v1/guide/td"], "another recorder")
+
+        store = try GuideStore(path: path, schemaVersion: "2")
+        asked += since.count
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        since = await guideRequests().dropFirst(asked)
+        XCTAssertEqual(Array(since), ["/v1/guide/td", "/v1/guide/bs"], "a schema change")
+    }
+
     func testATypeTheCacheHoldsNoProgrammesOfIsFetchedThoughItsMarkIsFresh() async throws {
         try await store.noteHelperChanged(broadcasting: "td", at: copiesChanged)
         try await store.noteHelperChanged(broadcasting: "bs", at: copiesChanged)

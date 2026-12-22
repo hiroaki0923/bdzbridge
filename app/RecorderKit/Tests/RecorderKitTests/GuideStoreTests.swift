@@ -440,21 +440,60 @@ final class GuideStoreTests: XCTestCase {
             XCTAssertEqual(counts[type], GuideCounts(channels: 0, programs: 0, refreshed: nil, checked: nil),
                            "\(type): what the recorder gave stayed for another recorder")
             expectEqual(try await store.channels(broadcasting: type, includeHidden: true), [], type)
+            expectNil(try await store.helperChanged(broadcasting: type), type)
         }
     }
 
-    /// The device goes with the rows: a cache whose guide a schema change threw away holds no rows, and says of
-    /// no type that the television gave it.
-    func testTheDeviceGoesWithTheRows() async throws {
+    /// Every mark goes with the rows, the device among them: a cache whose guide a schema change threw away holds
+    /// no rows, says of no type that the television gave it, and has every type as one never fetched.
+    func testEveryMarkGoesWithTheRowsASchemaChangeThrowsAway() async throws {
         let path = temporaryPath()
         do {
             let store = try GuideStore(path: path, schemaVersion: "1")
-            try await store.replace(try sampleServices(), broadcasting: "td", givenBy: .tv)
+            for (type, device) in [("td", DeviceSlot.tv), ("bs", .recorder)] {
+                try await store.replace(try sampleServices(), broadcasting: type, givenBy: device)
+                try await store.noteHelperChanged(broadcasting: type, at: jst("2026-09-14T02:00:00+09:00"))
+            }
         }
         let rebuilt = try GuideStore(path: path, schemaVersion: "2")
         let counts = try await rebuilt.counts()
-        XCTAssertEqual(counts["td"]?.programs, 0, "set up wrong: the guide was not thrown away")
-        XCTAssertEqual(counts["td"]?.givenBy, .recorder, "a guide thrown away")
+        for type in ["td", "bs"] {
+            XCTAssertEqual(counts[type], GuideCounts(channels: 0, programs: 0, refreshed: nil, checked: nil), type)
+            expectNil(try await rebuilt.helperChanged(broadcasting: type), type)
+        }
+    }
+
+    /// Forgetting when a type was fetched leaves its rows, and so which device gave them; its other marks go, and
+    /// no other type's.
+    func testForgettingATypesMarksLeavesItsRowsAndTheDeviceThatGaveThem() async throws {
+        let store = try GuideStore(path: ":memory:")
+        let fetched = jst("2026-09-14T03:00:00+09:00"), copied = jst("2026-09-14T02:00:00+09:00")
+        for type in ["td", "bs"] {
+            try await store.replace(try sampleServices(), broadcasting: type, givenBy: .tv, at: fetched)
+            try await store.noteHelperChanged(broadcasting: type, at: copied)
+        }
+
+        try await store.forgetGuideMarks(broadcasting: "td")
+
+        let counts = try await store.counts()
+        XCTAssertEqual(counts["td"], GuideCounts(channels: 2, programs: 4, refreshed: nil, checked: nil, givenBy: .tv))
+        expectNil(try await store.helperChanged(broadcasting: "td"))
+        XCTAssertEqual(counts["bs"], GuideCounts(channels: 2, programs: 4, refreshed: RecorderTime.format(fetched),
+                                                 checked: RecorderTime.format(fetched), givenBy: .tv))
+        expectEqual(try await store.helperChanged(broadcasting: "bs"), copied)
+    }
+
+    /// The keys a type's marks are kept under are in every cache there is: under another, a cache would read as
+    /// one never fetched, and the television's rows as the recorder's.
+    func testTheMarksAreKeptUnderTheKeysEveryCacheHasThemUnder() async throws {
+        let path = temporaryPath()
+        let store = try GuideStore(path: path)
+        try await store.replace(try sampleServices(), broadcasting: "td", givenBy: .tv)
+        try await store.noteHelperChanged(broadcasting: "td", at: jst("2026-09-14T02:00:00+09:00"))
+        let keys = try Sqlite(path: path).query("SELECT key FROM meta WHERE key LIKE '%:td' ORDER BY key") {
+            $0.string("key")
+        }
+        XCTAssertEqual(keys, ["epg_checked:td", "epg_refreshed:td", "guide_from:td", "helper_changed:td"])
     }
 
     // MARK: - a type the device that gives the guide does not have
@@ -534,6 +573,7 @@ final class GuideStoreTests: XCTestCase {
     /// the device's own is left as it is, by either.
     func testATypeIsEmptiedOnlyOfWhatTheOtherDeviceGave() async throws {
         let store = try await loadedStore()
+        try await store.noteHelperChanged(broadcasting: "td", at: jst("2026-09-14T02:00:00+09:00"))
         try await store.replaceLogos([(serviceID: 1024, channelNo: 1, png: Data([1, 2, 3]))], broadcasting: "td")
 
         try await store.empty(broadcasting: "td", notHadBy: .recorder)
@@ -547,6 +587,7 @@ final class GuideStoreTests: XCTestCase {
         XCTAssertEqual(counts["td"]?.programs, 0)
         XCTAssertNil(counts["td"]?.refreshed)
         XCTAssertNil(counts["td"]?.lastAnswered, "a type the television does not have has no mark")
+        expectNil(try await store.helperChanged(broadcasting: "td"))
 
         try await store.replace(try sampleServices(), broadcasting: "td", givenBy: .tv)
         expectEqual(try await store.channels(broadcasting: "td", includeHidden: true).map(\.logo), [nil, nil])
