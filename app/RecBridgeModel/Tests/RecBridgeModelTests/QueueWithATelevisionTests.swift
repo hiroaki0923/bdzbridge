@@ -2535,6 +2535,46 @@ final class QueueWithATelevisionTests: XCTestCase {
         XCTAssertNil(instead, "a reservation gone with the television was said to be made")
     }
 
+    /// A delete that waited its turn while the television was registered again goes by the television in play as the
+    /// turn comes, and not by the link it was asked under, which is gone by then: the row the action's sending made
+    /// meanwhile is said to be made. Asked of the link let go of, it would be said to be deleted, with the
+    /// reservation on the television.
+    func testADeleteThatWaitedAcrossARegistrationGoesByTheTelevisionInPlay() async throws {
+        let home = try await launch(with: NamedRecorder(1))
+        let (model, television, door, store) = (home.model, home.television, home.door, home.store)
+        try await untilConnected(model)
+        try await untilTheTelevisionIsConnected(model)
+        try await afterTheQueuesTurn()
+        let row = forTheTelevision(waiting("サンプル劇場", startingIn: 120, programme: 4401))
+        try await store.queue(row)
+        let client = ScalarClient(host: Bench.tvHost, transport: door, credentials: model.surroundings.tvCredentials)
+        let theirs = try GuideStore(path: try model.guidePath())
+        await door.hold(only: Self.tvCreate)
+        let action = Task {
+            await televisionsRun(client: client, store: theirs)
+        }
+        try await until("the action never reached the create") { await door.isHolding }
+        try await untilInLineForTheTurn(1, "set up wrong: another than the action's sending was in line")
+        let before = try XCTUnwrap(model.tvHost)
+        let deleting = Task { await model.deleteWaiting(row) }
+        try await untilInLineForTheTurn(2, "the delete never waited for the queue's turn")
+
+        // Not waited for yet: a registration connects, and its connect sends what waits, in a turn after the delete's.
+        let registering = Task { await model.registerTV(at: Bench.tvHost, pin: nil) }
+        try await until("the television was never registered again") {
+            model.tvHost != nil && model.tvHost !== before
+        }
+        await door.letGo()
+        _ = await action.value
+
+        let instead = await deleting.value
+        expectEqual(await registering.value, .registered)
+        XCTAssertEqual(instead, Said.madeBeforeItsDelete("サンプル劇場", on: "テレビ"),
+                       "a reservation made was said to be deleted")
+        expectEqual(await television.schedules.map(\.eventId), [4401])
+        expectEqual(try await store.pendingReservations(), [])
+    }
+
     /// A sending of the app's own that leaves none of the reservations a run with no screen warned of
     /// waiting takes that warning away and tells of them no more, the stop told kept; one that leaves one of
     /// them waiting -- here stopped for the television's disk -- changes nothing.

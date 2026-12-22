@@ -829,6 +829,27 @@ final class HostGateTests: XCTestCase {
                        "the permission coming after the television was taken away set a connect going")
     }
 
+    /// A connect still out as the television is taken away, which meets the silence of a phone kept off the local
+    /// network only after that: no wait for the permission is begun. The app ends a host's wait once, as it lets go
+    /// of the host, so one begun later would have nothing left to end it.
+    func testATelevisionTakenAwayDuringItsConnectIsNotWaitedForAtThePermission() async throws {
+        let home = try await atHomeWithATelevision()
+        let (bench, television, door, model, link) = (home.bench, home.television, home.door, home.model, home.link)
+        bench.linksAreKeptOff = true
+        await television.goSilent()
+        await door.hold()
+        let connecting = Task { await link.connect() }
+        try await until("the connect never reached the television") { await door.isHolding }
+
+        model.removeTV()
+        await door.letGo()
+        await connecting.value
+
+        XCTAssertTrue(link.session.connectBlocked, "set up wrong: the connect did not run into the permission")
+        await letTheEndOfAWaitRun()
+        XCTAssertEqual(bench.linksPermissionWaits, [], "the permission was waited for at a television taken away")
+    }
+
     /// A television kept off the local network, its connect waiting for the permission, says so where a
     /// recorder's would: a delete of one of its reservations pressed meanwhile is not sent, and says that the
     /// local network is not allowed, and the strip says the permission with the way to the switch, not that
