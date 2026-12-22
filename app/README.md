@@ -119,7 +119,9 @@
   (`AppModel.strip`, `Strip.says`, `Strip.offer`, `AppModel.Offer`, in `AppModelStrip.swift`; the view that draws
   it, with its icons, is in `ActivityStrip.swift`). What
   the app knows of the recorder and of the link to it -- described, unreachable, given up on, being woken -- is
-  `SessionState`, which changes only by what happened to it; the screens read it through `AppModel`.
+  `SessionState`, which changes only by what happened to it, and what the recorder said of itself beside that --
+  its firmware, its free space, the disk in its USB slot, that it wants powering on -- is its driver's
+  `RecorderFacts`, which changes the same way; the screens read both through `AppModel`.
 - `BDBridgeTests/` — the few tests that need the app itself: the Keychain's, the guide grid's and the app's
   own (`TheAppsOwnTests`). The model's unit tests are the model package's (`RecBridgeModel/Tests/RecBridgeModelTests`,
   below).
@@ -1667,11 +1669,11 @@ A disk kept through an answer of none right after a wake is offered as one answe
 the recorder answered the disk seconds after the wake when that was timed, and a picker that waited for the read
 again would turn up under the reader half a minute later. But nothing that names the slot is sent on the strength
 of a disk the slot has not answered since the recorder last answered. That holds from the start of a connect with
-a disk known in the session, whose recorder may be waking while it is asked, and from the moment an attach finds
-the recorder answering with a disk known -- in the session or kept with the cache -- before it sends what waits,
+a disk known in memory, whose recorder may be waking while it is asked, and from the moment an attach finds
+the recorder answering with a disk known -- in memory or kept with the cache -- before it sends what waits,
 through the attach's own read of the slot and the half minute before the read again, and after a read again that
 met silence or a busy recorder and so left the disk kept with nothing more to read; it ends when the slot answers,
-a disk or none (`SessionState.usbDiskUnanswered`). Meanwhile a reservation to the disk, a change that goes to it
+a disk or none (`RecorderFacts.usbDiskUnanswered`). Meanwhile a reservation to the disk, a change that goes to it
 (moved there, or of a reservation on it), a condition to it and a clash check asked for it each wait for the slot
 first, once the recorder has been made sure of: it is read, and while it answers none, read again every two
 seconds for at most ten, twice the five seconds timed (`RecorderDriver.settleTheSlot`). Meanwhile the strip says
