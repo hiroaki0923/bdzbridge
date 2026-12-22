@@ -55,6 +55,66 @@ final class OneReadTests: XCTestCase {
         XCTAssertEqual(scene.second.heard.count(List.reservations.rawValue), 2, "a read that had ended was joined")
     }
 
+    /// A recorder that has gone to sleep while the app has it connected, with a reservation waiting for it, met by a
+    /// read of its reservations, a delete and a change: the check before the read wakes it, and the waking's attach
+    /// sends what waits and reads the list after it. That read goes beside the one out, which waits for the check:
+    /// handed what the one out comes to, neither would ever come back. Each asker goes on to its end once the
+    /// recorder is awake, with the reservation that waited sent, once.
+    func testTheListReadInsideAWakingDoesNotWaitForTheReadWhoseCheckBeganIt() async throws {
+        let held = try ReservationRequest(title: "サンプル紀行", start: Date().addingTimeInterval(48 * 3600),
+                                          durationSec: 1800, repeatCode: XCTUnwrap(Codes.repeatCodes["none"]),
+                                          broadcastingType: 2, serviceID: 0x400,
+                                          qualityCode: XCTUnwrap(Codes.quality["DR"]), eventID: 0x2e01)
+        for asker in ["a read", "a delete", "a change"] {
+            let world = LinkWorld()
+            let store = try temporaryStore()
+            world.cache = store
+            let recorder = try ScriptedRecorder(at: Stub.host, udn: DeviceLinkTests.udn, world: world)
+            let reservations = RecorderReservations([("2200", held)], guide: Data())
+            await recorder.keep(reservations)
+            world.devices[Stub.host] = recorder
+            let driver = RecorderDriver(wakingLimit: 10, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0)
+            let link = DeviceLink(host: Stub.host, session: SessionState(mac: DeviceLinkTests.mac), driver: driver,
+                                  environment: world.environment)
+            link.owner = world
+            kept.append((world, link))
+            await link.connect()
+            XCTAssertTrue(driver.canBeAsked, world.problem ?? "no reason given")
+            let listed = await driver.reservations()
+            let row = try XCTUnwrap(listed?.first, asker)
+            try await store.queue(pending("サンプル劇場", start: Date().addingTimeInterval(24 * 3600)))
+            var sent: (round: PendingQueue.Outcome?, list: [Reservation]?)?
+            world.onSendWhatWaits = {
+                XCTAssertTrue(link.session.waking, "what waits was sent outside a waking: \(asker)")
+                sent = await driver.sendWhatWaits()
+            }
+            // The recorder answered a moment ago, so a check is made only because the last heard it busy.
+            link.heardInstead = RecorderError.busy(action: "X_GetRecordScheduleList")
+            await recorder.answerNext(.silence)
+
+            let list = try await within(10, "\(asker) never came back") { () -> [Reservation]? in
+                switch asker {
+                case "a read": return await driver.reservations()
+                case "a delete":
+                    let cancelled = await driver.cancel(row)
+                    XCTAssertEqual(cancelled.deleted, .done(saying: nil))
+                    return cancelled.list
+                default:
+                    let changed = await driver.update(row, quality: "SR", repeating: "none", disk: nil)
+                    XCTAssertEqual(changed.altered, .done(saying: nil))
+                    return changed.list
+                }
+            }
+
+            XCTAssertFalse(link.session.waking, asker)
+            XCTAssertEqual(sent?.round?.sent.count, 1, asker)
+            XCTAssertEqual(sent?.list?.count, 2, "the list was not read after what was sent: \(asker)")
+            XCTAssertEqual(list?.count, asker == "a delete" ? 1 : 2, asker)
+            expectEqual(await reservations.made.count, 1, asker)
+            expectEqual(try await store.pendingReservations(), [], asker)
+        }
+    }
+
     /// The same for the recordings and for the keyword conditions, but that a read asked on the new client waits
     /// for the one out on the last, whatever that comes to, and then reads: two clients do not ask the recorder for
     /// them at once. Of two who wait so, one reads and the other is handed what that came to.
