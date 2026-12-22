@@ -361,6 +361,31 @@ final class TVHelperGuideTests: XCTestCase {
         XCTAssertNil(marks.1, "a type that failed is fetched again next time")
     }
 
+    /// A guide that is not of the shape the helper's API promises is said in the helper's words, with the part it
+    /// was in brackets, and passed over like any other failure: the other type is stored, and the type is left
+    /// unmarked, so that it is fetched again.
+    func testAGuideOfAnotherShapeIsSaidInTheHelpersWordsAndPassedOver() async throws {
+        helper.answer("/v1/guide/td", with: Helper.json(200, ["bt": "td", "rows": []]))
+        let said = await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertEqual(said, "地上デジタルの番組表：テレビのヘルパーの応答を読み取れませんでした (guide)")
+        let asked = await guideRequests()
+        XCTAssertEqual(asked, ["/v1/guide/td", "/v1/guide/bs"], "the next type was not tried")
+        let held = (try await programmes("td"), try await programmes("bs"))
+        XCTAssertEqual(held.0, 0)
+        XCTAssertEqual(held.1, 1)
+        let mark = try await store.helperChanged(broadcasting: "td")
+        XCTAssertNil(mark, "a type that failed is fetched again next time")
+    }
+
+    /// So are channels of another shape, which every type wants: one line names the types.
+    func testChannelsOfAnotherShapeAreSaidInTheHelpersWordsForEveryType() async throws {
+        helper.answer("/v1/channels", with: Helper.json(200, ["stations": []]))
+        let said = await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertEqual(said, "地上デジタル、BS の番組表：テレビのヘルパーの応答を読み取れませんでした (channels)")
+        let asked = await transport.requests.map(\.url.path)
+        XCTAssertEqual(asked, ["/v1/info", "/v1/channels", "/v1/channels"], "the next type was not tried")
+    }
+
     /// The helper's silence over a type's file ends the fetch, and is said as the helper not running: the
     /// television beside it answered the fetch's ask a moment before.
     func testSilenceEndsTheFetchAndIsSaid() async throws {

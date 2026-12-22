@@ -67,7 +67,8 @@ extension RecorderError: DeviceError {
         case .soap(_, 503, _, _): .busy
         case .soap(_, _, "804", _), .soap(_, _, "820", _): .unknownItem
         case .soap(_, _, .some, _): .refused(reason: explanation)
-        case .soap, .badResponse, .unexpectedAnswer, .guideFileMissing, .notARecorder: .unexpected(explanation)
+        case .soap, .badResponse, .unexpectedAnswer, .guideFileMissing, .guideFileUnreadable, .notARecorder:
+            .unexpected(explanation)
         }
     }
 }

@@ -39,6 +39,7 @@ final class DeviceFailureTests: XCTestCase {
              false),
             (.guideFileMissing(name: "EPG_TRDEPG_FILE.dat", status: 500),
              unexpected(.guideFileMissing(name: "EPG_TRDEPG_FILE.dat", status: 500)), false),
+            (.guideFileUnreadable(.notAServiceRecord), unexpected(.guideFileUnreadable(.notAServiceRecord)), false),
             (.notARecorder(host: "192.0.2.10"), unexpected(.notARecorder(host: "192.0.2.10")), false),
             // nothing was sent, and waking would not make the address any better
             (.badAddress(host: "nonsense"), .badAddress, false),

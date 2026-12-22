@@ -330,7 +330,6 @@ public enum GuideRefresh {
         switch error {
         case let error as any DeviceError: error.explanation
         case let error as SqliteError: error.explanation
-        case is GuideError: "レコーダーから受け取った番組表ファイルを読み取れませんでした"
         default: String(describing: error)
         }
     }

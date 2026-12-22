@@ -182,6 +182,42 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertEqual(sent.count, 0)
     }
 
+    /// An answer that does not decode is the helper's error, with the part that was not of the shape: the
+    /// channels, a type's guide, its logos, or what is no JSON at all. Channels that did not decode are not kept:
+    /// they are asked for again.
+    func testAnAnswerThatDoesNotDecodeIsTheHelpersErrorWithThePart() async throws {
+        let channels = json(200, ["channels": [["bt": "td", "sid": 1024, "name": "一", "hasPrograms": true]]])
+        let other = json(200, ["something": "else"])
+        let page = HTTPResponse(statusCode: 200, body: Data("<html>".utf8))
+
+        /// What a client throws whose helper answers `path` with `answer`, and how often `path` was asked for.
+        func thrown(_ path: String, _ answer: HTTPResponse,
+                    _ ask: (TVHelperClient) async throws -> Void) async -> (error: TVHelperError?, asked: Int) {
+            let helper = StubTransport { request, _ in request.url.path == path ? answer : channels }
+            let client = client(helper)
+            var error: TVHelperError?
+            for _ in 0..<2 {
+                do {
+                    try await ask(client)
+                    XCTFail("\(path) was read")
+                } catch let thrown {
+                    error = thrown as? TVHelperError
+                }
+            }
+            return (error, await helper.requests.filter { $0.url.path == path }.count)
+        }
+
+        let ofChannels = await thrown("/v1/channels", other) { _ = try await $0.channels() }
+        XCTAssertEqual(ofChannels.error, .unexpected("channels"))
+        XCTAssertEqual(ofChannels.asked, 2, "channels that did not decode were kept")
+        let ofGuide = await thrown("/v1/guide/td", other) { _ = try await $0.guide("td") }
+        XCTAssertEqual(ofGuide.error, .unexpected("guide"))
+        let ofLogos = await thrown("/v1/logos/td", other) { _ = try await $0.logos("td") }
+        XCTAssertEqual(ofLogos.error, .unexpected("logos"))
+        let ofAPage = await thrown("/v1/guide/td", page) { _ = try await $0.guide("td") }
+        XCTAssertEqual(ofAPage.error, .unexpected("json"))
+    }
+
     /// An address no URL can be built on is asked nothing, and reads as nobody there; an IPv6 address goes in
     /// brackets.
     func testTheAddressIsMadeAURLOfOrNothingIsSent() async throws {
