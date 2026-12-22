@@ -9,12 +9,11 @@
 # Every job runs for every pull request and goes no further, passing, when nothing it is built or checked from has
 # changed, as android.yml does, so that any of them can become a check a merge waits for.
 #
-# On a push to main, the server's and the web app's jobs run in full. Of the three on a Mac, the packages' and the
-# iOS app's do not run: a pull request is checked as its merge, so that they would test the same again, and Macs
-# are at times not to be had, which leaves main failed with nothing run. What they would add is main having moved
-# between a pull request's checks and its merge; for a change to app/, Xcode Cloud's build of main runs the two
-# packages' tests again. The bridge's job goes on where the merge changed what it is built from, since what it
-# keeps of Gradle's downloads on main is what a later pull request starts from. On a manual run, everything runs.
+# On a push to main, the server's and the web app's jobs run in full, and the three on a Mac do not run: a pull
+# request is checked as its merge, so that they would test the same again, and Macs are at times not to be had,
+# which leaves main failed with nothing run. What they would add is main having moved between a pull request's
+# checks and its merge; for a change to app/, Xcode Cloud's build of main runs the two packages' tests again. On a
+# manual run, everything runs.
 name: Checks
 
 on:
@@ -190,6 +189,7 @@ jobs:
 
   bridge:
     name: Android bridge on a Mac
+    if: github.event_name != 'push'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -198,11 +198,10 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      # On a push to main as well, whose first parent is main as it was before the merge.
       - name: See whether the bridge changed
         id: changed
         run: |
-          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] &&
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
               git diff --quiet HEAD^1 HEAD -- android/core app/RecorderKit app/RecBridgeModel docs/port \
                   .github/workflows/checks.yml; then
             echo "bridge=false" >> "$GITHUB_OUTPUT"
@@ -220,6 +219,8 @@ jobs:
       # What that Gradle downloads is kept between runs: Gradle itself and the plugins of swift-java's build, from
       # Maven Central, which answers a runner with 429 now and then. Its home is one of its own inside the
       # package's build folder, not ~/.gradle. A change of swift-java's version starts from the last ones kept.
+      # A pull request starts from what it kept itself or what was kept on main, and only a manual run on main
+      # keeps any there.
       - name: Keep what Gradle downloads
         if: steps.changed.outputs.bridge == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
