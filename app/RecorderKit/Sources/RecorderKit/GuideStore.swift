@@ -5,7 +5,7 @@ public struct Channel: Sendable, Equatable, Identifiable {
     public var broadcasting: String
     public var serviceID: Int
     public var name: String
-    /// The recorder's own order.
+    /// The order of the device that gave the guide.
     public var sort: Int
     public var hidden: Bool
     /// Where the user moved it, if they did.
@@ -80,7 +80,7 @@ public struct GuideCounts: Sendable, Equatable {
     public var programs: Int
     /// When this broadcasting type was last refreshed, as the recorder's local time.
     public var refreshed: String?
-    /// When the recorder last answered for this broadcasting type, with its guide or with none to give: the
+    /// When the device last answered for this broadcasting type, with its guide or with none to give: the
     /// same as `refreshed` for a type it has, and the only mark on one it does not. What decides whether a
     /// type is fetched again. Nil in a cache written before this was kept, where `refreshed` stands in.
     public var checked: String?
@@ -162,10 +162,8 @@ public actor GuideStore {
             DROP TABLE IF EXISTS programs;
             DROP TABLE IF EXISTS channels;
             DROP TABLE IF EXISTS logos;
-            DELETE FROM meta WHERE key LIKE 'epg_refreshed:%';
-            DELETE FROM meta WHERE key LIKE 'epg_checked:%';
-            DELETE FROM meta WHERE key LIKE 'guide_from:%';
             """)
+            try Self.takeOffTheMarks(of: .allBut([]), rowsToo: true, in: db)
             try db.execute(Self.schema)
             try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)",
                        [.text(schemaVersion)])
@@ -217,14 +215,63 @@ public actor GuideStore {
         }
     }
 
+    // MARK: - a type's marks
+
+    /// What is kept of one broadcasting type beside its rows, each under a key of its own for the type. The names
+    /// are the keys' in every cache there is, and do not change.
+    private enum TypeMark: String, CaseIterable {
+        /// When its guide was last stored (`GuideCounts.refreshed`).
+        case refreshed = "epg_refreshed"
+        /// When the device last answered for it (`GuideCounts.checked`).
+        case checked = "epg_checked"
+        /// When the helper last saw it change, as of the copy the rows came from (`helperChanged`).
+        case helperChanged = "helper_changed"
+        /// Which device its rows came from (`GuideCounts.givenBy`).
+        case givenBy = "guide_from"
+
+        func key(for broadcasting: String) -> String { "\(rawValue):\(broadcasting)" }
+    }
+
+    /// Whose marks are taken off (`takeOffTheMarks`): one type's, or every type's but some.
+    private enum MarkedTypes {
+        case only(String)
+        case allBut([String])
+    }
+
+    /// Takes off the marks of `types`, for every way a type comes to be one to fetch again. Which device gave a
+    /// type goes only with the type's rows (`rowsToo`), being said of them; every other mark goes in each case.
+    /// Inside the caller's transaction, where the rows go in one. On `db` rather than the cache's own, for the
+    /// opening of a cache, which has none yet.
+    private static func takeOffTheMarks(of types: MarkedTypes, rowsToo: Bool, in db: Sqlite) throws {
+        for mark in TypeMark.allCases where rowsToo || mark != .givenBy {
+            switch types {
+            case .only(let broadcasting):
+                try db.run("DELETE FROM meta WHERE key=?", [.text(mark.key(for: broadcasting))])
+            case .allBut(let kept):
+                let holes = kept.map { _ in "?" }.joined(separator: ",")
+                try db.run("DELETE FROM meta WHERE key LIKE ? AND key NOT IN (\(holes))",
+                           [.text(mark.key(for: "%"))] + kept.map { .text(mark.key(for: $0)) })
+            }
+        }
+    }
+
+    private func mark(_ mark: TypeMark, of broadcasting: String) throws -> String? {
+        try meta(mark.key(for: broadcasting))
+    }
+
+    private func write(_ mark: TypeMark, of broadcasting: String, _ value: String) throws {
+        try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                   [.text(mark.key(for: broadcasting)), .text(value)])
+    }
+
     // MARK: - refresh
 
     /// Replaces everything held for one broadcasting type. Returns how many programmes were stored.
     ///
     /// `recorder` is the recorder the guide was fetched from, for a caller that fetched it: a cache that is
     /// another recorder's by the time of the write takes nothing of it (`refuseAGuide`), and nothing is
-    /// changed. Nil asks nothing, for a caller whose guide is no recorder's, or its own cache's by the way it
-    /// was made: the demo's invented guide, a test's.
+    /// changed. Nil asks nothing, for a caller whose guide is no recorder's, the television's, or its own cache's
+    /// by the way it was made: the demo's invented guide, a test's.
     ///
     /// `device` is which of the household's devices the rows came from, the recorder unless told otherwise. It
     /// is written down with them, in the same transaction, and is what the cache then says of the type
@@ -261,24 +308,23 @@ public actor GuideStore {
             try db.run("DELETE FROM channels WHERE bt=?", [.text(broadcasting)])
             try db.insertMany("INSERT INTO channels (bt, service_id, name, sort) VALUES (?,?,?,?)", channels)
             try db.insertMany("INSERT OR REPLACE INTO programs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", programs)
-            try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-                       [.text("epg_refreshed:\(broadcasting)"), .text(RecorderTime.format(now))])
-            try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-                       [.text("guide_from:\(broadcasting)"), .text(device.rawValue)])
-            try noteAnswered(broadcasting: broadcasting, at: now)
+            try write(.refreshed, of: broadcasting, RecorderTime.format(now))
+            try write(.givenBy, of: broadcasting, device.rawValue)
+            try write(.checked, of: broadcasting, RecorderTime.format(now))
             return programs.count
         }
     }
 
-    /// Notes that the recorder was asked for one broadcasting type's guide and had none to give -- a model
-    /// without that kind of tuner, or one not built yet -- so that the type is not asked for again on every
-    /// connect until the recorder next rebuilds its files. What is cached for it is left as it is, where it is
-    /// what that device gave; what the other device gave goes (`empty`), in the same transaction, once this
-    /// device has given a type of its own (`GuideCounts.given`). A device that has given none -- a recorder
-    /// with no guide to give at all, each type answered so -- empties nothing: it has shown no guide to put in
-    /// the other's place, and the other's rows stay under the note. Not in a cache that is another recorder's
-    /// than the one asked (`recorder`, as for `replace`): it is not the one that had none to give. `device` is
-    /// the device that had none, the recorder unless told otherwise.
+    /// Notes that `device` was asked for one broadcasting type's guide and had none to give -- a model without
+    /// that kind of tuner, a recorder's file not built yet -- so that the type counts as answered for: a
+    /// recorder is then not asked for it again on every connect until it next rebuilds its files
+    /// (`GuideRefresh.staleTypes`). What is cached for it is left as it is, where it is what that device gave;
+    /// what the other device gave goes (`empty`), in the same transaction, once this device has given a type of
+    /// its own (`GuideCounts.given`). A device that has given none -- a recorder with no guide to give at all,
+    /// each type answered so -- empties nothing: it has shown no guide to put in the other's place, and the
+    /// other's rows stay under the note. Not in a cache that is another recorder's than the one asked
+    /// (`recorder`, as for `replace`): it is not the one that had none to give. `device` is the device that had
+    /// none, the recorder unless told otherwise.
     public func noteNoGuide(broadcasting: String, from recorder: RecorderDescription? = nil,
                             notHadBy device: DeviceSlot = .recorder, at now: Date = Date()) throws {
         try db.transaction {
@@ -286,7 +332,7 @@ public actor GuideStore {
             if try counts().values.contains(where: { $0.given(by: device) }) {
                 try emptyOfTheOthers(broadcasting: broadcasting, notHadBy: device)
             }
-            try noteAnswered(broadcasting: broadcasting, at: now)
+            try write(.checked, of: broadcasting, RecorderTime.format(now))
         }
     }
 
@@ -312,9 +358,7 @@ public actor GuideStore {
         for table in ["programs", "channels", "logos"] {
             try db.run("DELETE FROM \(table) WHERE bt=?", [.text(broadcasting)])
         }
-        for key in ["epg_refreshed", "epg_checked", "helper_changed", "guide_from"] {
-            try db.run("DELETE FROM meta WHERE key=?", [.text("\(key):\(broadcasting)")])
-        }
+        try Self.takeOffTheMarks(of: .only(broadcasting), rowsToo: true, in: db)
     }
 
     /// Refuses what was fetched from `recorder` in a cache that is another recorder's (`recognises`): a guide
@@ -327,11 +371,6 @@ public actor GuideStore {
     private func refuseAGuide(from recorder: RecorderDescription?) throws {
         guard let recorder, try recognises(recorder) == .another else { return }
         throw CacheIsAnothers()
-    }
-
-    private func noteAnswered(broadcasting: String, at now: Date) throws {
-        try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-                   [.text("epg_checked:\(broadcasting)"), .text(RecorderTime.format(now))])
     }
 
     /// Rewrites the search text of a cache written by an older build, once, from the text the cache already
@@ -389,7 +428,7 @@ public actor GuideStore {
 
     // MARK: - channels
 
-    /// Channels in the user's order when they set one, otherwise the recorder's.
+    /// Channels in the user's order when they set one, otherwise in that of the device that gave the guide.
     public func channels(broadcasting: String? = nil, includeHidden: Bool = false) throws -> [Channel] {
         var sql = """
         SELECT c.bt, c.service_id, c.name, c.sort, l.png AS logo, COALESCE(cp.hidden, 0) AS hidden, cp.position
@@ -414,7 +453,7 @@ public actor GuideStore {
         }
     }
 
-    /// `order` is the service ids in the order wanted, an empty array puts them back in the recorder's order.
+    /// `order` is the service ids in the order wanted, an empty array puts them back in the device's own.
     /// `hidden` is the service ids to hide, an empty array shows everything. Passing nil leaves that alone.
     public func setChannelPreferences(broadcasting: String, order: [Int]? = nil, hidden: [Int]? = nil) throws {
         try db.transaction {
@@ -581,8 +620,8 @@ public actor GuideStore {
             let programs = try db.count("SELECT COUNT(*) FROM programs WHERE bt=? AND ref_event_id IS NULL",
                                         [.text(broadcasting)])
             let channels = try db.count("SELECT COUNT(*) FROM channels WHERE bt=?", [.text(broadcasting)])
-            let refreshed = try meta("epg_refreshed:\(broadcasting)")
-            let checked = try meta("epg_checked:\(broadcasting)")
+            let refreshed = try mark(.refreshed, of: broadcasting)
+            let checked = try mark(.checked, of: broadcasting)
             let givenBy = try self.givenBy(broadcasting)
             out[broadcasting] = GuideCounts(channels: channels, programs: programs, refreshed: refreshed,
                                             checked: checked, givenBy: givenBy)
@@ -596,7 +635,7 @@ public actor GuideStore {
 
     /// Which device one type's rows came from (`GuideCounts.givenBy`): the recorder where nothing is written.
     private func givenBy(_ broadcasting: String) throws -> DeviceSlot {
-        try meta("guide_from:\(broadcasting)").map(DeviceSlot.init(rawValue:)) ?? .recorder
+        try mark(.givenBy, of: broadcasting).map(DeviceSlot.init(rawValue:)) ?? .recorder
     }
 
     // MARK: - the television's guide
@@ -605,21 +644,18 @@ public actor GuideStore {
     /// was last filled from (`noteHelperChanged`); nil where the type has not been fetched from it. What says
     /// whether the helper has anything newer than the cache.
     public func helperChanged(broadcasting: String) throws -> Date? {
-        try meta("helper_changed:\(broadcasting)").flatMap(RecorderTime.parse)
+        try mark(.helperChanged, of: broadcasting).flatMap(RecorderTime.parse)
     }
 
     public func noteHelperChanged(broadcasting: String, at moment: Date) throws {
-        try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-                   [.text("helper_changed:\(broadcasting)"), .text(RecorderTime.format(moment))])
+        try write(.helperChanged, of: broadcasting, RecorderTime.format(moment))
     }
 
     /// Forgets when one type was fetched and answered for, and what the helper had of it, so that whichever
     /// device the guide is fetched from next fetches the type again. The programmes, channels and logos stay:
     /// away from home the guide is what the cache holds.
     public func forgetGuideMarks(broadcasting: String) throws {
-        for key in ["epg_refreshed", "epg_checked", "helper_changed"] {
-            try db.run("DELETE FROM meta WHERE key=?", [.text("\(key):\(broadcasting)")])
-        }
+        try Self.takeOffTheMarks(of: .only(broadcasting), rowsToo: false, in: db)
     }
 
     // MARK: - whose cache this is
@@ -644,14 +680,14 @@ public actor GuideStore {
     /// nothing is written, so a connect never waits behind another writer for this. Another recorder takes
     /// the cache over, and in one transaction what the last one left goes -- the programme texts of its
     /// recordings (kept by the recording's number, which each recorder gives out for itself), the guide it
-    /// gave with its logos, the marks of when each type of that was fetched and of which device gave it, and
-    /// the USB disk it was last known to have registered (`knownUSBDisk`) -- and every reservation waiting for
-    /// a recorder is held with `reason`, as one a recorder refused is, until the reader sends it again. What
-    /// the reader set stays: which channels are hidden, and their order. So does what waits for another device,
-    /// which one recorder taking another's place says nothing about, and so does every type of the guide that
-    /// the television gave (`GuideCounts.givenBy`), rows and marks: it is not what the last recorder left, and
-    /// where the television gives the home's guide no recorder would put it back. A cache written before the
-    /// device was kept is the recorder's in every type, and all of its guide goes.
+    /// gave with its logos and every mark of each of its types (`takeOffTheMarks`), and the USB disk it was last
+    /// known to have registered (`knownUSBDisk`) -- and every reservation waiting for a recorder is held with
+    /// `reason`, as one a recorder refused is, until the reader sends it again. What the reader set stays:
+    /// which channels are hidden, and their order. So does what waits for another device, which one recorder
+    /// taking another's place says nothing about, and so does every type of the guide that the television gave
+    /// (`GuideCounts.givenBy`), rows and marks: it is not what the last recorder left, and where the television
+    /// gives the home's guide no recorder would put it back. A cache written before the device was kept is the
+    /// recorder's in every type, and all of its guide goes.
     ///
     /// A cache from before its owner was written down does not say whose it is, and nothing is guessed: the
     /// first to answer is put down as its owner and finds it as it is. (The MAC kept for waking would tell
@@ -680,10 +716,7 @@ public actor GuideStore {
                 for table in ["programs", "channels", "logos"] {
                     try db.run("DELETE FROM \(table) WHERE bt NOT IN (\(holes))", kept.map { .text($0) })
                 }
-                for mark in ["epg_refreshed", "epg_checked", "guide_from"] {
-                    try db.run("DELETE FROM meta WHERE key LIKE ? AND key NOT IN (\(holes))",
-                               [.text("\(mark):%")] + kept.map { .text("\(mark):\($0)") })
-                }
+                try Self.takeOffTheMarks(of: .allBut(kept), rowsToo: true, in: db)
                 try db.run("DELETE FROM meta WHERE key=?", [.text(Self.knownUSBDiskKey)])
                 if let reason {
                     try db.run("UPDATE pending_reservations SET problem = ? WHERE target = ?",

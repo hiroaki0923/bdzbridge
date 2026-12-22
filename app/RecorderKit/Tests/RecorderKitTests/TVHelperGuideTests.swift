@@ -332,6 +332,36 @@ final class TVHelperGuideTests: XCTestCase {
         XCTAssertEqual(titles, ["番組"])
     }
 
+    /// A type whose rows went with a schema change, or with another recorder taking the cache over, is behind
+    /// though the helper's copy is the one it was last filled from, and is fetched. The type the television gave,
+    /// which stays as another recorder takes the cache over, is not.
+    func testATypeWhoseRowsWentIsFetchedThoughTheHelpersCopyIsUnchanged() async throws {
+        let path = temporaryPath()
+        let recorders = [GuideService(serviceID: 1024, name: "レコーダーの局", programs: [])]
+        func recorder(_ last: Int) -> RecorderDescription {
+            RecorderDescription(host: "192.0.2.10", port: 64220, friendlyName: "レコーダー", product: "BDZ",
+                                model: "BDZ-SAMPLE", udn: "uuid:00000000-0000-0000-0000-f84e1700000\(last)",
+                                epgCapable: true, location: "http://192.0.2.10:64220/description.xml", via: "test")
+        }
+
+        store = try GuideStore(path: path, schemaVersion: "1")
+        try await store.claim(for: recorder(1))
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        try await store.replace(recorders, broadcasting: "td")
+        let who = try await store.claim(for: recorder(2))
+        XCTAssertEqual(who, .another, "set up wrong: the cache was not made over")
+        var asked = await guideRequests().count
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        var since = await guideRequests().dropFirst(asked)
+        XCTAssertEqual(Array(since), ["/v1/guide/td"], "another recorder")
+
+        store = try GuideStore(path: path, schemaVersion: "2")
+        asked += since.count
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        since = await guideRequests().dropFirst(asked)
+        XCTAssertEqual(Array(since), ["/v1/guide/td", "/v1/guide/bs"], "a schema change")
+    }
+
     func testATypeTheCacheHoldsNoProgrammesOfIsFetchedThoughItsMarkIsFresh() async throws {
         try await store.noteHelperChanged(broadcasting: "td", at: copiesChanged)
         try await store.noteHelperChanged(broadcasting: "bs", at: copiesChanged)
@@ -359,6 +389,31 @@ final class TVHelperGuideTests: XCTestCase {
         let marks = (try await store.helperChanged(broadcasting: "td"), try await store.helperChanged(broadcasting: "bs"))
         XCTAssertEqual(marks.0, copiesChanged)
         XCTAssertNil(marks.1, "a type that failed is fetched again next time")
+    }
+
+    /// A guide that is not of the shape the helper's API promises is said in the helper's words, with the part it
+    /// was in brackets, and passed over like any other failure: the other type is stored, and the type is left
+    /// unmarked, so that it is fetched again.
+    func testAGuideOfAnotherShapeIsSaidInTheHelpersWordsAndPassedOver() async throws {
+        helper.answer("/v1/guide/td", with: Helper.json(200, ["bt": "td", "rows": []]))
+        let said = await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertEqual(said, "地上デジタルの番組表：テレビのヘルパーの応答を読み取れませんでした (guide)")
+        let asked = await guideRequests()
+        XCTAssertEqual(asked, ["/v1/guide/td", "/v1/guide/bs"], "the next type was not tried")
+        let held = (try await programmes("td"), try await programmes("bs"))
+        XCTAssertEqual(held.0, 0)
+        XCTAssertEqual(held.1, 1)
+        let mark = try await store.helperChanged(broadcasting: "td")
+        XCTAssertNil(mark, "a type that failed is fetched again next time")
+    }
+
+    /// So are channels of another shape, which every type wants: one line names the types.
+    func testChannelsOfAnotherShapeAreSaidInTheHelpersWordsForEveryType() async throws {
+        helper.answer("/v1/channels", with: Helper.json(200, ["stations": []]))
+        let said = await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertEqual(said, "地上デジタル、BS の番組表：テレビのヘルパーの応答を読み取れませんでした (channels)")
+        let asked = await transport.requests.map(\.url.path)
+        XCTAssertEqual(asked, ["/v1/info", "/v1/channels", "/v1/channels"], "the next type was not tried")
     }
 
     /// The helper's silence over a type's file ends the fetch, and is said as the helper not running: the

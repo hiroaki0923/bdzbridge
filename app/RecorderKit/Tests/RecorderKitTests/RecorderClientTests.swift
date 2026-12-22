@@ -211,6 +211,26 @@ final class RecorderClientTests: XCTestCase {
         XCTAssertEqual(urls.last, "http://192.0.2.10:60151//EPG_ADVBSDEPG_FILE.dat")
     }
 
+    /// A file that does not decode is the recorder's error, the guide's and the logos' alike, whichever of the
+    /// decoder's it was.
+    func testAGuideFileThatDoesNotDecodeIsTheRecordersError() async throws {
+        let transport = StubTransport(always: HTTPResponse(statusCode: 200, body: Data([1, 2, 3])))
+        let client = RecorderClient(host: Stub.host, transport: transport, streamPort: 60151)
+        let asks: [(String, () async throws -> Void)] = [("the guide", { _ = try await client.guide("td") }),
+                                                         ("the logos", { _ = try await client.logos("td") })]
+        for (what, ask) in asks {
+            do {
+                try await ask()
+                XCTFail("\(what): read")
+            } catch RecorderError.guideFileUnreadable {
+            } catch {
+                XCTFail("\(what): \(error)")
+            }
+        }
+        XCTAssertEqual(RecorderError.guideFileUnreadable(.notAServiceRecord).explanation,
+                       "レコーダーから受け取った番組表ファイルを読み取れませんでした")
+    }
+
     /// The port the guide files are served on is looked for when a guide file is wanted, not on the way in:
     /// `describe` is what the app probes with while waking a recorder, and a walk of the DLNA tree behind it
     /// made a two-second probe take minutes. Asked once, whatever the tree says.

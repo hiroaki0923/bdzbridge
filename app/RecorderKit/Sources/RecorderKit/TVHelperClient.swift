@@ -232,9 +232,9 @@ public actor TVHelperClient: GuideSource {
     public func channels(timeout: TimeInterval = channelsTimeout) async throws -> [TVGuideDecoder.Channel] {
         if let channels { return channels }
         let answer = try await send(path: "/v1/channels", timeout: timeout)
-        let decoded = try TVGuideDecoder.decodeChannels(answer.body)
-        channels = decoded
-        return decoded
+        let read = try decoded { try TVGuideDecoder.decodeChannels(answer.body) }
+        channels = read
+        return read
     }
 
     /// The broadcasting types the television has a channel of.
@@ -253,7 +253,7 @@ public actor TVHelperClient: GuideSource {
         let answer = try await send(path: "/v1/guide/\(broadcasting)", timeout: Self.guideTimeout,
                                     acceptingAbsence: true)
         guard answer.statusCode != 404 else { return nil }
-        return try TVGuideDecoder.decodeGuide(answer.body, channels: channels)
+        return try decoded { try TVGuideDecoder.decodeGuide(answer.body, channels: channels) }
     }
 
     public func logos(_ broadcasting: String) async throws -> [StationLogo]? {
@@ -261,7 +261,7 @@ public actor TVHelperClient: GuideSource {
         let answer = try await send(path: "/v1/logos/\(broadcasting)", timeout: Self.logosTimeout,
                                     acceptingAbsence: true)
         guard answer.statusCode != 404 else { return nil }
-        return try TVGuideDecoder.decodeLogos(answer.body, channels: channels)
+        return try decoded { try TVGuideDecoder.decodeLogos(answer.body, channels: channels) }
     }
 
     // MARK: - the wire
@@ -298,6 +298,16 @@ public actor TVHelperClient: GuideSource {
         case 503: throw TVHelperError.notReady(errorCode(answer) ?? "building")
         case 403, 429: return answer
         default: throw TVHelperError.unexpected("HTTP \(answer.statusCode)")
+        }
+    }
+
+    /// What `decode` reads out of an answer. The decoder names no device, and what it cannot read is the helper's
+    /// answer all the same: thrown as the helper's error, with the part that was not of the shape.
+    private func decoded<T>(_ decode: () throws -> T) throws -> T {
+        do {
+            return try decode()
+        } catch TVGuideError.badShape(let part) {
+            throw TVHelperError.unexpected(part)
         }
     }
 

@@ -610,8 +610,7 @@ extension TVCapabilities {
         case ScalarError.http(let status, _): "HTTP \(status)"
         case ScalarError.unreadable: "応答を読み取れませんでした"
         case ScalarError.notRegistered: "登録がありません"
-        case let error as any DeviceError: error.explanation
-        default: String(describing: error)
+        default: DeviceFailure.explanation(of: error)
         }
     }
 
@@ -830,8 +829,7 @@ extension ScalarClient {
         switch error {
         case ScalarError.http(let status, _): "読めませんでした（HTTP \(status)）"
         case ScalarError.rpc(_, _, let code, _): "読めませんでした（エラー \(code)）"
-        case let error as any DeviceError: error.explanation
-        default: String(describing: error)
+        default: DeviceFailure.explanation(of: error)
         }
     }
 }

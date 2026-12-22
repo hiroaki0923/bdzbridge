@@ -47,6 +47,15 @@ public protocol DeviceError: Error, Sendable {
     var explanation: String { get }
 }
 
+extension DeviceFailure {
+    /// What to put in front of the reader of any error: a device's own sentence (`DeviceError.explanation`), and any
+    /// other error as Swift describes it. The cache's needs no case of its own: `SqliteError` describes itself by
+    /// its explanation.
+    static func explanation(of error: any Error) -> String {
+        (error as? any DeviceError)?.explanation ?? String(describing: error)
+    }
+}
+
 extension RecorderError: DeviceError {
     /// Nothing answered when the request could not reach the recorder or the answer was not HTTP. A fault
     /// with a UPnP code is the recorder turning the request down -- 402 for a request it will not take, 831 for
@@ -67,7 +76,8 @@ extension RecorderError: DeviceError {
         case .soap(_, 503, _, _): .busy
         case .soap(_, _, "804", _), .soap(_, _, "820", _): .unknownItem
         case .soap(_, _, .some, _): .refused(reason: explanation)
-        case .soap, .badResponse, .unexpectedAnswer, .guideFileMissing, .notARecorder: .unexpected(explanation)
+        case .soap, .badResponse, .unexpectedAnswer, .guideFileMissing, .guideFileUnreadable, .notARecorder:
+            .unexpected(explanation)
         }
     }
 }

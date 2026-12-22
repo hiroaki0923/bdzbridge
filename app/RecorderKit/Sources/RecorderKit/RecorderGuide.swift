@@ -1,6 +1,8 @@
 import Foundation
 
-/// Which of the guide's broadcasting types a refresh is asked for (`RecorderDriver.refreshGuide`).
+/// Which of the guide's broadcasting types a refresh is asked for (`RecorderDriver.refreshGuide`). The two judged
+/// by the cache's marks, `notAnsweredSince` and `whatIsBehind`, go by the recorder's rule: the television's fetch
+/// judges its types by its own (`TVHelperGuide.behind`), and asks for them by name.
 public enum GuideAsked: Sendable {
     /// Every type the app keeps (`GuideRefresh.broadcastingTypes`).
     case all
@@ -34,12 +36,12 @@ public struct GuideRefreshed: Sendable, Equatable {
     public var answered: [String] = []
     public var failed: [GuideRefresh.Failure] = []
     /// What there is to say of it, nil for nothing. Of a refresh that went through: the types that failed
-    /// (`RecorderDriver.guideFailed`), as the step wrote them on the host's line of what went wrong. Turned away at the door: that the
-    /// app is not connected. A press whose own connect let go of the recorder: what a write says then; and one
-    /// whose own connect came to no recorder that can be asked: what that connect left on the host's line, or
-    /// that the app is not connected where it left nothing (`refreshGuideByHand`). Stopped by silence: the
-    /// types that failed before it, which are not on the host's line, and then that the recorder did
-    /// not answer, as a read says it. Otherwise -- the check before it said no, or its door was found shut
+    /// (`GuideRefresh.failureLines`), as the step wrote them on the host's line of what went wrong. Turned away
+    /// at the door: that the app is not connected. A press whose own connect let go of the recorder: what a
+    /// write says then; and one whose own connect came to no recorder that can be asked: what that connect left
+    /// on the host's line, or that the app is not connected where it left nothing (`refreshGuideByHand`).
+    /// Stopped by silence: the types that failed before it, which are not on the host's line, and then that the
+    /// recorder did not answer, as a read says it. Otherwise -- the check before it said no, or its door was found shut
     /// once it had waited its turn -- whatever stands on the host's line of what went wrong, or that the app
     /// is not connected where the line is empty: what the check wrote there if it wrote, and if it did not,
     /// what an earlier operation left. That is the reservations' rule (`Reserved`), and no more is promised of
@@ -74,24 +76,11 @@ extension RecorderDriver {
         "\(guideLine) (\(Codes.broadcastingLabel[broadcasting] ?? broadcasting))"
     }
 
-    /// Said of the types that could not be fetched or stored: a line to a reason, in the order the reasons were
-    /// met, naming the types it was, and with no names where it was every type. A recorder with no files to give
-    /// says one thing, and not the same thing four times.
-    public nonisolated static func guideFailed(_ failures: [GuideRefresh.Failure]) -> [String] {
-        var reasons: [String] = []
-        for failure in failures where !reasons.contains(failure.reason) { reasons.append(failure.reason) }
-        return reasons.map { reason in
-            let types = failures.filter { $0.reason == reason }.map(\.broadcasting)
-            guard types.count < GuideRefresh.broadcastingTypes.count else { return reason }
-            return "\(Codes.broadcastingsInSentence(types))の番組表：\(reason)"
-        }
-    }
-
     /// Downloads the broadcasting types asked for and replaces what the cache holds for each. One operation, as
     /// `DeviceLink.run` makes one, written on its parts: under a line of its own, which says the type being
     /// fetched, the recorder made sure of first, and going through clears the line of what went wrong. A type
     /// that fails is passed over (`GuideRefresh.run`) and the recorder kept; the types that failed are then
-    /// written on that line (`guideFailed`), and are fetched again at the next connect.
+    /// written on that line (`GuideRefresh.failureLines`), and are fetched again at the next connect.
     ///
     /// The line of what went wrong is cleared only by a refresh that asked the recorder for a type. One that
     /// came to fetch and found nothing to -- every type answered for since the moment it was asked with
@@ -262,7 +251,7 @@ extension RecorderDriver {
             refreshed.said = whyLetGo(on: link)
             return refreshed
         }
-        var lines = Self.guideFailed(outcome.failed)
+        var lines = GuideRefresh.failureLines(outcome.failed)
         switch outcome.stopped {
         case nil: if !lines.isEmpty { link.owner?.problem = lines.joined(separator: "\n") }
         case .turnedAway(let why?): lines.append(why)

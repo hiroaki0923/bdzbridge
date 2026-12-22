@@ -404,17 +404,28 @@ public actor RecorderClient {
         return try await guideFile(named: name)
     }
 
-    /// The guide for one broadcasting type, decoded. Nil when the recorder has no such channels.
+    /// The guide for one broadcasting type, decoded. Nil when the recorder has no such channels. A file that does
+    /// not decode is thrown as the recorder's error (`RecorderError.guideFileUnreadable`), and so is one of logos.
     public func guide(_ broadcasting: String) async throws -> [GuideService]? {
         guard let file = try await epgFile(broadcasting) else { return nil }
-        return try Epg.decode(file)
+        return try decoded { try Epg.decode(file) }
     }
 
     /// The station logos for one broadcasting type, decoded. The recorder rebuilds this file overnight, so a
     /// station whose logo has not been received yet is simply missing from the result.
     public func logos(_ broadcasting: String) async throws -> [StationLogo]? {
         guard let file = try await logoFile(broadcasting) else { return nil }
-        return try LogoFile.decode(file)
+        return try decoded { try LogoFile.decode(file) }
+    }
+
+    /// What `decode` reads out of a file. The decoders name no device, and what they cannot read is the recorder's
+    /// file all the same.
+    private func decoded<T>(_ decode: () throws -> T) throws -> T {
+        do {
+            return try decode()
+        } catch let error as GuideError {
+            throw RecorderError.guideFileUnreadable(error)
+        }
     }
 
     public func logoFile(_ broadcasting: String) async throws -> Data? {

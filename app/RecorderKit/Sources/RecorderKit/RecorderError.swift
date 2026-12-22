@@ -15,6 +15,8 @@ public enum RecorderError: Error, Equatable, Sendable {
     /// gone until it builds them again, which it does in the small hours. A BDZ-ZW1500, which has no 4K tuners,
     /// answers the same for the 4K files for good (`GuideRefresh`).
     case guideFileMissing(name: String, status: Int)
+    /// The recorder gave the guide file asked for, or the logos', and it does not decode: what the decoder met.
+    case guideFileUnreadable(GuideError)
     case notHTTP
     /// The recorder was reached but is not the one we expect.
     case notARecorder(host: String)
@@ -56,9 +58,10 @@ public enum RecorderError: Error, Equatable, Sendable {
         case .badResponse(let status): "レコーダーから正しい応答がありませんでした (HTTP \(status))"
         case .unexpectedAnswer(let action): "レコーダーの応答を読み取れませんでした (\(action))"
         // Not a fault, and the reader has nothing to do: the same for every type, so said once for all of them
-        // (`RecorderDriver.guideFailed`), with no file or status in it (`docs/epg-format.md`).
+        // (`GuideRefresh.failureLines`), with no file or status in it (`docs/epg-format.md`).
         case .guideFileMissing:
             "レコーダーの番組表ファイルがまだできていません。ふつうは数時間から一晩で作り直され、取得できるようになります。"
+        case .guideFileUnreadable: "レコーダーから受け取った番組表ファイルを読み取れませんでした"
         case .notHTTP: "レコーダーの応答を解釈できませんでした"
         case .notARecorder(let host): "\(host) はソニー製レコーダーとして応答しませんでした"
         case .busy(let action):

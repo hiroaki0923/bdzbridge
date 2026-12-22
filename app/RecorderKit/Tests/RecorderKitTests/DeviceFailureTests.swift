@@ -39,6 +39,7 @@ final class DeviceFailureTests: XCTestCase {
              false),
             (.guideFileMissing(name: "EPG_TRDEPG_FILE.dat", status: 500),
              unexpected(.guideFileMissing(name: "EPG_TRDEPG_FILE.dat", status: 500)), false),
+            (.guideFileUnreadable(.notAServiceRecord), unexpected(.guideFileUnreadable(.notAServiceRecord)), false),
             (.notARecorder(host: "192.0.2.10"), unexpected(.notARecorder(host: "192.0.2.10")), false),
             // nothing was sent, and waking would not make the address any better
             (.badAddress(host: "nonsense"), .badAddress, false),
@@ -87,6 +88,18 @@ final class DeviceFailureTests: XCTestCase {
         let recorder = RecorderClient(host: Stub.host, transport: line)
         let thrown = await error { _ = try await recorder.reservations() }
         XCTAssertTrue(thrown is CancellationError, "\(String(describing: thrown))")
+    }
+
+    /// What any error is put in front of the reader as: a device's by its own sentence, whichever device's; the
+    /// cache's by its explanation, which is how it describes itself; and any other as Swift describes it.
+    func testAnyErrorIsSaidByItsOwnSentenceWhereItHasOne() {
+        struct Other: Error {}
+        XCTAssertEqual(DeviceFailure.explanation(of: fault("402")), fault("402").explanation)
+        XCTAssertEqual(DeviceFailure.explanation(of: ScalarError.notRegistered), ScalarError.notRegistered.explanation)
+        XCTAssertEqual(DeviceFailure.explanation(of: TVHelperError.notAHelper), TVHelperError.notAHelper.explanation)
+        let cache = SqliteError.statement(sql: "INSERT INTO programs", code: 13, message: "full")
+        XCTAssertEqual(DeviceFailure.explanation(of: cache), cache.explanation)
+        XCTAssertEqual(DeviceFailure.explanation(of: Other()), "Other()")
     }
 
     /// What `ask` threw, nil for nothing.

@@ -74,7 +74,7 @@ public final class TVHelperGuide {
         } catch is TVHelperClient.NotKept {
             return Self.registrationNotKept
         } catch {
-            return Self.said(error)
+            return DeviceFailure.explanation(of: error)
         }
         isRegistered = true
         return nil
@@ -113,7 +113,7 @@ public final class TVHelperGuide {
     ///
     /// Under a line on the host of `link`, the television's, which says each type as it is fetched. The check
     /// is noted once the helper has said what it has (`lastCheck`), and not when it could not be asked. A type
-    /// that fails is passed over and said, as the recorder's are (`RecorderDriver.guideFailed`), and its mark is
+    /// that fails is passed over and said, as the recorder's are (`GuideRefresh.failureLines`), and its mark is
     /// left, so that it is fetched again; silence ends the fetch and is said after them, as the helper not running
     /// (`notRunning`), the television having just answered. `stored` is called with each type once it is in the
     /// cache.
@@ -184,9 +184,9 @@ public final class TVHelperGuide {
             // Past the gate: the television has just answered, and the helper beside it did not.
             return Self.notRunning
         } catch {
-            return Self.said(error)
+            return DeviceFailure.explanation(of: error)
         }
-        var lines = RecorderDriver.guideFailed(outcome.failed)
+        var lines = GuideRefresh.failureLines(outcome.failed)
         if outcome.stopped == .silent { lines.append(Self.notRunning) }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
@@ -343,9 +343,5 @@ public final class TVHelperGuide {
             guard (info.types[broadcasting]?.programs ?? 0) == 0, let cached = held[broadcasting] else { return false }
             return cached.givenBy != TVHelperClient.slot && (cached.channels > 0 || cached.programs > 0)
         }
-    }
-
-    private static func said(_ error: any Error) -> String {
-        (error as? any DeviceError)?.explanation ?? String(describing: error)
     }
 }

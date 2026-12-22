@@ -14,15 +14,15 @@ final class GuideRefreshTests: XCTestCase {
         let notBuilt = RecorderError.guideFileMissing(name: "EPG_TRDEPG_FILE.dat", status: 500).explanation
         XCTAssertEqual(notBuilt, "レコーダーの番組表ファイルがまだできていません。"
                                  + "ふつうは数時間から一晩で作り直され、取得できるようになります。")
-        XCTAssertEqual(RecorderDriver.guideFailed(failed(GuideRefresh.broadcastingTypes, notBuilt)), [notBuilt])
-        XCTAssertEqual(RecorderDriver.guideFailed(failed(["td"], notBuilt)), ["地上デジタルの番組表：\(notBuilt)"])
-        XCTAssertEqual(RecorderDriver.guideFailed(failed(["bs4k"], notBuilt)), ["BS4K の番組表：\(notBuilt)"])
-        XCTAssertEqual(RecorderDriver.guideFailed(failed(["td", "bs", "cs"], notBuilt)),
+        XCTAssertEqual(GuideRefresh.failureLines(failed(GuideRefresh.broadcastingTypes, notBuilt)), [notBuilt])
+        XCTAssertEqual(GuideRefresh.failureLines(failed(["td"], notBuilt)), ["地上デジタルの番組表：\(notBuilt)"])
+        XCTAssertEqual(GuideRefresh.failureLines(failed(["bs4k"], notBuilt)), ["BS4K の番組表：\(notBuilt)"])
+        XCTAssertEqual(GuideRefresh.failureLines(failed(["td", "bs", "cs"], notBuilt)),
                        ["地上デジタル、BS、CS の番組表：\(notBuilt)"])
-        XCTAssertEqual(RecorderDriver.guideFailed(failed(["bs"], "読めない") + failed(["cs", "td"], notBuilt)
+        XCTAssertEqual(GuideRefresh.failureLines(failed(["bs"], "読めない") + failed(["cs", "td"], notBuilt)
                                                   + failed(["bs4k"], "読めない")),
                        ["BS、BS4K の番組表：読めない", "CS、地上デジタルの番組表：\(notBuilt)"])
-        XCTAssertEqual(RecorderDriver.guideFailed([]), [])
+        XCTAssertEqual(GuideRefresh.failureLines([]), [])
     }
 
     private func file(_ vector: String) throws -> Data {
