@@ -72,7 +72,7 @@ public enum Format {
 extension String {
     /// The sentence as a body says it -- a red line, an alert's text, a footer, a notification, the Shortcuts
     /// action's answer, a waiting row's reason -- each of its lines ended with 。 where it has none. The
-    /// sentences the strip says as well, or that are joined to others with 。 (`ScalarClient.diskNotFound`, the
+    /// sentences the strip says as well, or that are joined to others with 。 (`TVDriver.diskNotFound`, the
     /// queue's reports, the devices' error descriptions), are written without one, so that a join does not make
     /// 。。: the full stop is put on here, where one is shown on its own.
     public var asABody: String {

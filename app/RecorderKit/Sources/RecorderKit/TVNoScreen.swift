@@ -111,7 +111,7 @@ public extension TVDriver {
         switch stop {
         case .another: anotherAnswered
         case .registration: ScalarError.notRegistered.explanation
-        case .disk: ScalarClient.diskNotFound
+        case .disk: TVDriver.diskNotFound
         }
     }
 }

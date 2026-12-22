@@ -16,7 +16,7 @@ extension TVDriver {
 
     /// Said where the television's list of the programme's kind of broadcast has no station with its service id,
     /// or the kind is none the tables know. Not that the television cannot receive it: all that is known is that
-    /// its list has no such station, as a reservation's round says of one (`ScalarClient.stationNotListed`).
+    /// its list has no such station, as a reservation's round says of one (`TVDriver.rowStationNotListed`).
     public nonisolated static let stationNotListed = "テレビのチャンネル一覧にこの局が見つからないため、切り替えていません。"
     /// Said of a programme that is not on the air, not begun or over: switched to, the station would show another.
     public nonisolated static let notOnAir = "この番組は放送中ではないため、切り替えていません。"

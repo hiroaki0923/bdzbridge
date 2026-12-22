@@ -27,7 +27,7 @@ public enum ScalarError: Error, Equatable, Sendable {
     /// 40005 (the television is off where the method needs it on), 41222 (the same programme reserved a second
     /// time), 41200 (a reservation id the television no longer has) and 41001 (a recording's uri it does not
     /// list). Any other code is not taken for a refusal of the request: an unknown answer holds nothing back for
-    /// good. What a create's own codes say of a reservation is read where one is sent (`ScalarClient.refusals`): a
+    /// good. What a create's own codes say of a reservation is read where one is sent (`TVDriver.refusals`): a
     /// code means that in that method alone.
     ///
     /// A UPnP fault is the other way round: whatever its code, the television turned the request down, as a

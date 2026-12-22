@@ -360,6 +360,33 @@ public extension PendingQueue {
     }
 }
 
+extension PendingQueue {
+    /// What writing a reservation to the queue came to (`keep`).
+    enum Kept {
+        /// Written: the row as it waits.
+        case row(PendingReservation)
+        /// Not written, and why, for a result to say.
+        case not(String)
+    }
+
+    /// Writes a reservation to the phone's queue, to wait for `device`. The write alone says whether it was kept:
+    /// the queue is not read back, and a row written is one that goes. It replaces one already waiting for the
+    /// same programme on the device, its reason with it (`PendingReservation.id`). Queued at a whole second, as the
+    /// cache keeps the moment, so that the row handed back is the row that waits.
+    static func keep(_ request: ReservationRequest, serviceName: String, for device: DeviceSlot,
+                     kind: Reservation.Kind = .recording, in store: GuideStore) async -> Kept {
+        let queuedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        let row = PendingReservation(request: request, serviceName: serviceName, queuedAt: queuedAt,
+                                     target: device, kind: kind)
+        do {
+            try await store.queue(row)
+        } catch {
+            return .not(couldNotBeKept(error))
+        }
+        return .row(row)
+    }
+}
+
 public extension PendingQueue {
     /// What a screen says under what waits: by the devices its rows wait for (`targets`) and not by the devices
     /// saved, so that the recorder's rows alone are said as they always have been, a television saved or not.
@@ -370,7 +397,7 @@ public extension PendingQueue {
         let waits = targets == [.tv] ? notYetAtTheTelevision
             : targets.contains(.tv) ? notYetAtEither : notYetAtTheRecorder
         return waits + (anyHeld ? reasonsWaitForTheReader : "")
-            + (diskAway ? ScalarClient.diskNotFound + "。" : "")
+            + (diskAway ? TVDriver.diskNotFound + "。" : "")
     }
 
     /// What a screen says of one row that waits for `device`, with no reason held on it.
