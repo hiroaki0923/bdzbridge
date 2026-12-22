@@ -67,7 +67,7 @@ extension AppModel {
     /// A device's power, read quietly (`RecorderDriver.power`, `TVDriver.power`): nil where there was no clear
     /// answer, and for a device that is not there.
     public func power(of device: DeviceSlot) async -> DevicePower? {
-        device == .tv ? await tvHost?.power() : await recorderHost.power()
+        await deviceHost(for: device)?.power()
     }
 
     /// The device the reader last turned the remote to, which a remote opens on while it is still among

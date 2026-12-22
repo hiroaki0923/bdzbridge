@@ -153,7 +153,7 @@ final class RecorderHost: RecorderLinkHost {
     @ObservationIgnored private var timesReached = 0
     /// Waits for the local network permission after the link ran into it, and tells the link when it comes
     /// (`DeviceLink.permissionArrived`).
-    private var accessWatch: Task<Void, Never>?
+    @ObservationIgnored private let permissionWait = PermissionWait()
     /// The bulk delete, protect and scan, the job under way or last run with them (`RecorderHostRuns`). Made with
     /// this host, for its life.
     @ObservationIgnored private(set) var runs: BulkRuns!
@@ -475,13 +475,13 @@ final class RecorderHost: RecorderLinkHost {
     /// waking's attach that no connect reads after, is kept on what was said as this began, and what the round
     /// came to goes on the strip (`tellTheStrip`). A warning the runs with no screen left of
     /// reservations not yet at the recorder goes once none of them waits to go
-    /// (`AppModel.forgetTheRecordersWarningOnceSent`). Nothing here may await `start()`.
+    /// (`AppModel.forgetTheWarningOnceSent(of:)`). Nothing here may await `start()`.
     func sendWhatWaits() async {
         let said = self.said
         guard let sent = await recorderDriver?.sendWhatWaits() else { return }
         said.keep(reservations: sent.list)
         tellTheStrip(sent.round)
-        model?.forgetTheRecordersWarningOnceSent()
+        model?.forgetTheWarningOnceSent(of: .recorder)
     }
 
     func queueWritten() async {
@@ -577,25 +577,13 @@ final class RecorderHost: RecorderLinkHost {
     }
 
     /// Waits for the reader to allow the local network, then tells the link. The screens say so from
-    /// `AppModel.connectBlocked`. A wait that has given up with the permission still in the way ends for the link
-    /// as one that found no path: it is told the permission did not come, and connecting again is the reader's.
+    /// `AppModel.connectBlocked`.
     func waitForPermission(at host: String) {
-        guard let wait = model?.surroundings.waitForTheLinksPermission else { return }
-        accessWatch?.cancel()
-        accessWatch = Task { [weak self] in
-            let access = await wait(host)
-            guard let self, !Task.isCancelled else { return }
-            // cleared before the link connects, since connecting stops whatever wait is still set
-            self.accessWatch = nil
-            await self.link.permissionArrived(access == .allowed, at: host)
-        }
+        guard let model else { return }
+        permissionWait.begin(at: host, telling: link, by: model.surroundings.waitForTheLinksPermission)
     }
 
-    func stopWaitingForPermission() {
-        accessWatch?.cancel()
-        accessWatch = nil
-    }
-
+    func stopWaitingForPermission() { permissionWait.end() }
 
     // MARK: - the queue and the strip
 
@@ -606,14 +594,14 @@ final class RecorderHost: RecorderLinkHost {
     /// that the reservation was made before the delete, and that it is deleted on the recorder
     /// (`RecorderDriver.madeBeforeItsDelete`, which names the recorder with or without a television saved). The warning
     /// of reservations not yet at the recorder is taken away once none of its rows waits
-    /// (`AppModel.forgetTheRecordersWarningOnceSent`). Nil when the row was deleted, and when the row has gone and
+    /// (`AppModel.forgetTheWarningOnceSent(of:)`). Nil when the row was deleted, and when the row has gone and
     /// nothing says it was made.
     func deleteWaiting(_ waiting: PendingReservation) async -> String? {
         let said = self.said
         let deleted = await recorderDriver?.deleteWaiting(waiting)
         said.keep(reservations: deleted?.list)
         await model?.loadPending()
-        model?.forgetTheRecordersWarningOnceSent()
+        model?.forgetTheWarningOnceSent(of: .recorder)
         return deleted?.made == true
             ? RecorderDriver.madeBeforeItsDelete(waiting, naming: model?.deviceSaid(for: waiting)) : nil
     }
@@ -734,14 +722,17 @@ final class RecorderHost: RecorderLinkHost {
         return came.altered
     }
 
-    /// Playback happens on the television the recorder is attached to, not here (`RecorderDriver.play`). A
-    /// recorder in standby is what `needsPower` reports, and the sheet offers to turn it on for. What it came to,
-    /// for the sheet to say.
-    @discardableResult
-    func play(_ title: RecordedTitle, _ operation: String) async -> Altered {
+    /// Playback happens on the television the recorder is attached to, not here (`RecorderDriver.play`). The
+    /// recorder's pause is one toggle, so `resume` is sent as a `pause`. A recorder in standby is what `needsPower`
+    /// reports, and the sheet offers to turn it on for. What it came to, for the sheet to say: `Pressed.pressed` once
+    /// done.
+    func play(_ title: RecordedTitle, _ operation: String) async -> Pressed {
         await model?.start()
         guard let recorderDriver else { return .notDone(RecorderDriver.notConnected) }
-        return await recorderDriver.play(title, operation)
+        switch await recorderDriver.play(title, operation == "resume" ? "pause" : operation) {
+        case .done: return .pressed
+        case .notDone(let why): return .notDone(why)
+        }
     }
 
     /// Turns the recorder on, which also turns on the television attached to it (`RecorderDriver.powerOn`). What
@@ -866,7 +857,7 @@ final class RecorderHost: RecorderLinkHost {
 /// one asks (`AppModel.start`); a list is kept on what the recorder said as the entry began, which a let-go
 /// replaces (`RecorderSaid.keep`), so that a list read for a recorder let go of meanwhile is kept where no screen
 /// reads it; and what follows a reservation and a sending again is this host's own.
-extension RecorderHost: DeviceHost {
+extension RecorderHost: ModelHost {
     static var slot: DeviceSlot { .recorder }
     func openCache() async { await model?.start() }
     var reservations: [Reservation] { said.reservations }
@@ -885,7 +876,7 @@ extension RecorderHost: DeviceHost {
 
     /// A reservation takes the place of a row that waited for the same programme, so a warning the runs with no
     /// screen left of reservations not yet at the recorder goes here too, once none of them waits to go
-    /// (`AppModel.forgetTheRecordersWarningOnceSent`).
+    /// (`AppModel.forgetTheWarningOnceSent(of:)`).
     ///
     /// A reservation kept for the recorder is heard of again in a notification once it is sent, so the system's
     /// dialog comes here, as it comes in the television's host: after the row is kept, before the result is
@@ -893,7 +884,7 @@ extension RecorderHost: DeviceHost {
     /// instead of answering, and neither the reservation nor the app's work waits with it. As there, not for one
     /// held with a reason, which waits for the reader, nor in the demo, whose recorder is nobody's to be told of.
     func afterAReservation(_ reserved: Reserved) async {
-        model?.forgetTheRecordersWarningOnceSent()
+        model?.forgetTheWarningOnceSent(of: .recorder)
         if case .waiting(let row, _) = reserved, row.problem == nil, !demo { await model?.askForNotifications() }
     }
 
@@ -901,6 +892,6 @@ extension RecorderHost: DeviceHost {
     /// left of reservations not yet at the recorder goes once none of them waits to go.
     func tell(_ round: PendingQueue.Outcome?) async {
         tellTheStrip(round)
-        model?.forgetTheRecordersWarningOnceSent()
+        model?.forgetTheWarningOnceSent(of: .recorder)
     }
 }

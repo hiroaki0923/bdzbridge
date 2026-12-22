@@ -20,7 +20,7 @@ import XCTest
 /// screen reads, with the bench's own words for the rest (`Said`, `Ask`, `makeSure`).
 ///
 /// The last section is not about a run but about what the screens go by for their buttons while one is under
-/// way or the recorder works (`AppModel.canStartARun`, `canAlterARecording`, `scannedForDuplicates`): the
+/// way or the recorder works (`AppModel.canStartARun`, `RecorderHost.canAlterARecording`, `scannedForDuplicates`): the
 /// views that read those are reached by no test.
 ///
 /// The recorder is the bench's (`NamedRecorder`), told what to answer a request at a time.
@@ -2164,7 +2164,7 @@ final class RunGateTests: XCTestCase {
         func atRest(_ what: String) {
             XCTAssertNil(model.busy, "\(what): something is still under way")
             XCTAssertTrue(model.canStartARun, "\(what): no run can be started, with nothing under way")
-            XCTAssertTrue(model.canAlterARecording, "\(what): no recording can be altered, with nothing under way")
+            XCTAssertTrue(model.recorderHost.canAlterARecording, "\(what): no recording can be altered, with nothing under way")
         }
         atRest("at the start")
 
@@ -2178,7 +2178,7 @@ final class RunGateTests: XCTestCase {
         XCTAssertTrue(model.isBusy(for: .recorder), "the read was meant to have its line up")
         XCTAssertFalse(isConnecting(model), "the pull-down was meant to read, not to connect")
         XCTAssertFalse(model.canStartARun, "a run could be started while the recorder works")
-        XCTAssertFalse(model.canAlterARecording, "a recording could be altered while the recorder works")
+        XCTAssertFalse(model.recorderHost.canAlterARecording, "a recording could be altered while the recorder works")
         await recorder.letGo()
         await pulling.value
         atRest("after the read")
@@ -2206,7 +2206,7 @@ final class RunGateTests: XCTestCase {
         }
         XCTAssertFalse(model.isBusy(for: .recorder), "a run was meant to put no line on the strip")
         XCTAssertFalse(model.canStartARun, "a second run could be started beside a bulk delete")
-        XCTAssertFalse(model.canAlterARecording, "a recording could be altered beside a bulk delete")
+        XCTAssertFalse(model.recorderHost.canAlterARecording, "a recording could be altered beside a bulk delete")
         await recorder.letGo()
         try await untilTheRunEnds(model)
         atRest("after the bulk delete")
@@ -2220,7 +2220,7 @@ final class RunGateTests: XCTestCase {
         }
         XCTAssertFalse(model.isBusy(for: .recorder), "a scan was meant to put no line on the strip")
         XCTAssertFalse(model.canStartARun, "a second run could be started beside a scan")
-        XCTAssertFalse(model.canAlterARecording, "a recording could be altered beside a scan")
+        XCTAssertFalse(model.recorderHost.canAlterARecording, "a recording could be altered beside a scan")
         await recorder.letGo()
         try await untilTheRunEnds(model, "the scan never ended")
         atRest("after the scan")
@@ -2245,12 +2245,12 @@ final class RunGateTests: XCTestCase {
         XCTAssertEqual(model.busy, TVDriver.connectingLine, "the television's line was meant to be on the strip")
         XCTAssertFalse(model.isBusy(for: .recorder), "the television's attach made the recorder busy")
         XCTAssertTrue(model.canStartARun, "the television's attach kept a run from being started")
-        XCTAssertTrue(model.canAlterARecording, "the television's attach kept a recording from being altered")
+        XCTAssertTrue(model.recorderHost.canAlterARecording, "the television's attach kept a recording from being altered")
 
         await television.letGo()
         try await until("the television's attach never ended") { model.tvHost?.isBusy == false }
         XCTAssertTrue(model.canStartARun)
-        XCTAssertTrue(model.canAlterARecording)
+        XCTAssertTrue(model.recorderHost.canAlterARecording)
     }
 
     /// The duplicates count as looked for, for their screen to say that none were found, only once a scan has

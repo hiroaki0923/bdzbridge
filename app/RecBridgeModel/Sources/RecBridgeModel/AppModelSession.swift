@@ -179,7 +179,6 @@ extension AppModel {
     var jobIsOnTheTelevision: Bool { recorderHost.jobIsOnTheTelevision }
     public var canStartARun: Bool { recorderHost.canStartARun }
     public func canStartARun(over titles: [RecordedTitle]) -> Bool { recorderHost.canStartARun(over: titles.map(\.id)) }
-    var canAlterARecording: Bool { recorderHost.canAlterARecording }
     public var scannedForDuplicates: Bool { recorderHost.scannedForDuplicates }
     @discardableResult
     public func startBulk(_ kind: BulkJob.Kind, ids: [String]) -> Bool { recorderHost.startBulk(kind, ids: ids) }
@@ -187,13 +186,14 @@ extension AppModel {
     public func clearJob() { recorderHost.clearJob() }
     public func startDuplicateScan() { recorderHost.startDuplicateScan() }
 
-    /// The warning the runs with no screen left of reservations not yet at the recorder is taken away once a
-    /// sending of the app's own, or a delete, leaves none of them waiting to go, and they are told of no more:
-    /// the television's rule in the recorder's words (`forgetTheWarningOnceSent`,
-    /// `ToldOnce.afterTheScreensSent`). Asked after each of them: what waits sent (`sendWhatWaits`), a row sent
-    /// again (`resend`), a reservation made by hand, which takes the place of a row that waited for its
-    /// programme (`reserve`), and a waiting row deleted (`deleteWaiting`). Not in the demo, whose queue is not
-    /// the one the warning was about.
+    /// The warning the runs with no screen left of reservations not yet at a device is taken away once a sending of
+    /// the app's own, or a delete, leaves none of them waiting to go, and they are told of no more
+    /// (`ToldOnce.afterTheScreensSent`, in the device's words): the next run with no screen, which would take it away
+    /// otherwise, may come after their programmes have begun. Asked after each of them: what waits sent, a row sent
+    /// again, a reservation made by hand, which takes the place of a row that waited for its programme, and a waiting
+    /// row deleted. Read from the phone's queue and not from the one on screen, which is empty when the queue cannot be
+    /// read; a queue that cannot be read changes nothing. Not in the demo, whose queue is not the one the warning was
+    /// about.
     ///
     /// Read, written and taken away in the queue's turn (`PendingQueue.betweenFlushes`), as the runs with no
     /// screen tell and keep it: a run telling meanwhile is over first, and what it kept is what is read here.
@@ -202,16 +202,21 @@ extension AppModel {
     /// Whether it is the demo, and the queue read, are as when it is asked, not as when the turn comes: one
     /// asked for real that waits for the turn while the demo begins is made all the same, of the real queue, and
     /// one asked in the demo is not made, though the demo has ended by the turn.
-    func forgetTheRecordersWarningOnceSent() {
+    func forgetTheWarningOnceSent(of device: DeviceSlot) {
         guard !demo, let store else { return }
         Task { [weak self] in
             _ = await PendingQueue.betweenFlushes { @MainActor in
                 guard let self else { return }
-                let kept = KeptOnce.recorder(in: self.defaults)
+                let television = device == .tv
+                let kept = television ? KeptOnce.television(in: self.defaults) : KeptOnce.recorder(in: self.defaults)
                 guard let told = kept.read(), let waiting = try? await store.pendingReservations(),
-                      let after = told.afterTheScreensSent(waiting: waiting, words: .recorder) else { return }
+                      let after = told.afterTheScreensSent(waiting: waiting, words: television ? .television : .recorder)
+                else { return }
                 kept.keep(after)
-                if self.surroundings.asksAboutNotifications {
+                guard self.surroundings.asksAboutNotifications else { return }
+                if television {
+                    self.surroundings.notifications.withdrawTelevisionNotYet()
+                } else {
                     await self.surroundings.notifications.recorder(nil, true)
                 }
             }

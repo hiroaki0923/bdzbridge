@@ -7,7 +7,7 @@ import RecorderKit
 /// Each device's are read and kept by its host, and here the two lists are only put together for the screens, as
 /// the reservations are, a write being handed to the host of the device that holds the row
 /// (`RecordedTitle.device`). A television's are read beside the recorder's, neither waiting on the other, and go
-/// with its host. What a television's rows do not have -- playing, the duplicate scan -- is not offered of them.
+/// with its host. What a television's rows do not have, the duplicate scan, is not offered of them.
 extension AppModel {
     // MARK: - recordings
 
@@ -232,11 +232,10 @@ extension AppModel {
         title.device == .tv ? TVDriver.whyNot(deleting: title) : RecorderDriver.whyNot(deleting: title, usb: usbDisk)
     }
 
-    /// Whether one recording may be deleted or protected now, for the buttons that do it: a recorder's by the
-    /// recorder's work (`RecorderHost.canAlterARecording`), a television's by its own, and neither beside a run over
-    /// that device's rows, which walks the list those would write to.
+    /// Whether one recording may be deleted or protected now, for the buttons that do it: by the work of the device
+    /// that holds it (`ModelHost.canAlterARecording`), and not for a row of a television let go of.
     public func canAlter(_ title: RecordedTitle) -> Bool {
-        title.device == .tv ? !isBusy(for: .tv) && !jobIsOnTheTelevision : canAlterARecording
+        deviceHost(for: title.device)?.canAlterARecording ?? false
     }
 
     /// Why a recording cannot be played now, by the rule the play's own door asks, of the device that holds it
@@ -249,40 +248,22 @@ extension AppModel {
     /// the host of the device that holds it, before anything else is done.
     @discardableResult
     public func setProtected(_ title: RecordedTitle, _ on: Bool) async -> Altered {
-        guard title.device == .tv else { return await recorderHost.setProtected(title, on) }
-        return await tvHost?.setProtected(title, on) ?? .notDone(DeviceSlot.tv.notConnected)
+        await deviceHost(for: title.device)?.setProtected(title, on) ?? .notDone(title.device.notConnected)
     }
 
     /// A write, and not one that can be undone (`RecorderHost.delete`, `TVHost.delete`), handed over the same way.
     @discardableResult
     public func delete(_ title: RecordedTitle) async -> Altered {
-        guard title.device == .tv else { return await recorderHost.delete(title) }
-        return await tvHost?.delete(title) ?? .notDone(DeviceSlot.tv.notConnected)
+        await deviceHost(for: title.device)?.delete(title) ?? .notDone(title.device.notConnected)
     }
 
     /// Playback, handed to the device that holds the recording, for the screen to say what it came to. `operation`
-    /// is `play`, `pause`, `resume` or `stop`.
-    ///
-    /// A recorder's recording plays on the television the recorder is wired to (`RecorderHost.play`), where the
-    /// recorder's pause is one toggle, so `resume` is sent as a `pause`; what it came to is `Pressed.pressed` once
-    /// done. A television's plays on the television (`TVHost.play`), which may come to the television being in
-    /// standby, for the screen to ask (`switchOnAndPlay`); and is paused, played on and stopped by the keys of its
-    /// remote (`TVDriver.pauseKey`, `playOnKey`, `stopKey`), a key the television does not list being sent nothing
-    /// (`Pressed.notListed`).
+    /// is `play`, `pause`, `resume` or `stop`, which each host turns into its device's own (`RecorderHost.play`,
+    /// `TVHost.play`): a recorder's recording plays on the television the recorder is wired to, a television's on the
+    /// television, which may come to its being in standby, for the screen to ask (`switchOnAndPlay`).
     @discardableResult
     public func play(_ title: RecordedTitle, _ operation: String) async -> Pressed {
-        guard title.device == .tv else {
-            switch await recorderHost.play(title, operation == "resume" ? "pause" : operation) {
-            case .done: return .pressed
-            case .notDone(let why): return .notDone(why)
-            }
-        }
-        guard let tvHost else { return .notDone(DeviceSlot.tv.notConnected) }
-        guard operation != "play" else { return await tvHost.play(title, switchingOn: false) }
-        let name = [("pause", TVDriver.pauseKey), ("resume", TVDriver.playOnKey), ("stop", TVDriver.stopKey)]
-            .first { $0.0 == operation }?.1
-        guard let key = tvRemoteKeys.first(where: { $0.name == name }) else { return .notListed }
-        return await tvHost.press(key, wanting: nil)
+        await deviceHost(for: title.device)?.play(title, operation) ?? .notDone(title.device.notConnected)
     }
 
     /// The television switched on and the recording played on it, once the reader has said yes to switching it on
@@ -290,8 +271,7 @@ extension AppModel {
     @discardableResult
     public func switchOnAndPlay(_ title: RecordedTitle) async -> Pressed {
         guard title.device == .tv else { return await play(title, "play") }
-        guard let tvHost else { return .notDone(DeviceSlot.tv.notConnected) }
-        return await tvHost.play(title, switchingOn: true)
+        return await tvHost?.play(title, switchingOn: true) ?? .notDone(DeviceSlot.tv.notConnected)
     }
 
     /// Turns the recorder on (`RecorderHost.powerOn`).
