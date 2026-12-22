@@ -61,16 +61,11 @@ public final class RecorderDriver: LinkDriver {
     /// (`DeviceLink.generation`): nil while it is not known to be on (`RecorderRemote.swift`).
     let powerKnownFor: TimeInterval
     var heardOnAt: (at: Date, generation: Int)?
-    /// The read of the reservations that is out, with the count of recorders let go of it was asked under
-    /// (`DeviceLink.generation`) and the client the link held then, which whoever asks under the same count, the
-    /// link holding the same client, meanwhile waits for; and how many reads have been begun, which tells the
-    /// one out from one begun after it.
-    private var reading: (generation: Int, client: ObjectIdentifier, number: Int, list: Task<[Reservation]?, Never>)?
-    private var readsBegun = 0
-    /// The reads of the recordings and of the keyword conditions that are out, in the same way (`ReadOut`).
-    var titlesReading: ReadOut<Bool>?
-    var conditionsReading: ReadOut<ConditionsRead>?
-    var listReadsBegun = 0
+    /// The one read at a time of each of the recorder's lists: the reservations, the recordings and the keyword
+    /// conditions.
+    private let readingReservations = OneRead<[Reservation]?>()
+    let readingTitles = OneRead<Bool>()
+    let readingConditions = OneRead<ConditionsRead>()
     /// What the screens are shown of the recorder beyond the session: whether it has let this device in.
     public let facts = RecorderFacts()
 
@@ -452,8 +447,8 @@ public final class RecorderDriver: LinkDriver {
     /// taken for the recorder in play (`DeviceLink.run`). A read that is a step of something else goes by the
     /// count that operation noted as it began.
     ///
-    /// One read at a time, as a television's: the list is asked for when a screen appears, when it is pulled
-    /// down, when the recorder has just been connected to and by the steps of an operation, and these come
+    /// One read at a time (`OneRead`), as a television's: the list is asked for when a screen appears, when it is
+    /// pulled down, when the recorder has just been connected to and by the steps of an operation, and these come
     /// together. Whoever asks while a read is out, under the same count of recorders let go of and with the
     /// link holding the client it went out on, gets its answer, and no second request is sent. A read begun
     /// before a let-go is never joined by one asked after it, which reads for the recorder in play; nor is one
@@ -467,18 +462,10 @@ public final class RecorderDriver: LinkDriver {
 
     private func reservations(since began: Int?, underALine: Bool = true) async -> [Reservation]? {
         guard let link, let client = link.client as? RecorderClient, !link.session.unreachable else { return nil }
-        let generation = began ?? link.generation, asking = ObjectIdentifier(client)
-        if let reading, reading.generation == generation, reading.client == asking {
-            return await reading.list.value
+        let generation = began ?? link.generation
+        return await readingReservations.read(joining: .theSameOrBeside(AskedOf(under: generation, on: client))) {
+            await self.readNow(link, since: generation, underALine: underALine)
         }
-        readsBegun += 1
-        let number = readsBegun
-        let read = Task { () -> [Reservation]? in
-            defer { if self.reading?.number == number { self.reading = nil } }
-            return await self.readNow(link, since: generation, underALine: underALine)
-        }
-        reading = (generation, asking, number, read)
-        return await read.value
     }
 
     /// The read itself, as one operation through the link.

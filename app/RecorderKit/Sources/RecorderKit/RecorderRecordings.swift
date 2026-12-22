@@ -36,7 +36,7 @@ extension RecorderDriver {
     /// as it is: it is about the recorder let go of. Its silence is neither said nor taken for the recorder in
     /// play (`asked`).
     ///
-    /// One read at a time, as for the reservations (`folded`): the tab, a pull-down, the search and a connect ask
+    /// One read at a time (`OneRead`), as for the reservations: the tab, a pull-down, the search and a connect ask
     /// for the list, and these come together. Whoever asks while a read is out for the same recorder, on the same
     /// client, gets whether it was read, and the list the first handed to its `keep` is the one kept; no second
     /// request is sent. One out for a recorder let go of, or on a client a connect has since put another in
@@ -44,12 +44,13 @@ extension RecorderDriver {
     /// once: the newcomer's list, which its connect reads (`LinkHost.reached`), is read once that one is back.
     ///
     /// `afresh` is for whoever has seen what a read handed over and wants it put right: the list is handed over
-    /// with the read still out for the free space, so that is folded into nothing. The read out is waited for
+    /// with the read still out for the free space, and its answer is no use to them. The read out is waited for
     /// and the list read, one request at a time as ever.
     public func titles(afresh: Bool = false, keep: @escaping @MainActor ([RecordedTitle], RecorderDisk?) -> Void)
         async -> Bool {
         guard let link, let client = link.client as? RecorderClient else { return false }
-        return await folded(\.titlesReading, on: link, client, afresh: afresh) {
+        return await readingTitles.read(joining: .theSameOrAfter({ AskedOf(under: link.generation, on: client) },
+                                                                 afresh: afresh)) {
             await self.readTitles(on: link, keep: keep)
         }
     }
@@ -561,45 +562,7 @@ extension RecorderDriver {
         return altered(came, on: link)
     }
 
-    // MARK: - one list read at a time
-
-    /// A read of a list that is out, for whoever asks for the same list meanwhile (`folded`): under which count of
-    /// recorders let go of (`DeviceLink.generation`) and on which client it went out, and which read it is, by the
-    /// count of those begun, which tells the one out from one begun after it.
-    struct ReadOut<T: Sendable> {
-        let generation: Int
-        let client: ObjectIdentifier
-        let number: Int
-        let value: Task<T, Never>
-    }
-
-    /// One read of a list at a time, kept at `out`, as the reservations' read is kept (`reading`): whoever asks
-    /// while one is out under the same count and on the same client is handed what it came to, and nothing is
-    /// sent again. One that is out otherwise -- for a recorder let go of, or on a client a
-    /// connect has since put another in place of -- is waited for first, whatever it comes to, its answer being
-    /// another's: two clients do not ask the recorder at once, and the read asked now goes once the last is
-    /// back. So is one out for whoever asks `afresh`, to whom its answer is no use. A read begun is let go of as it
-    /// ends.
-    func folded<T: Sendable>(_ out: ReferenceWritableKeyPath<RecorderDriver, ReadOut<T>?>, on link: DeviceLink,
-                   _ client: RecorderClient, afresh: Bool = false,
-                   _ read: @escaping @MainActor () async -> T) async -> T {
-        while let reading = self[keyPath: out] {
-            if !afresh, reading.generation == link.generation, reading.client == ObjectIdentifier(client) {
-                return await reading.value.value
-            }
-            _ = await reading.value.value
-            if self[keyPath: out]?.number == reading.number { self[keyPath: out] = nil }
-        }
-        listReadsBegun += 1
-        let number = listReadsBegun
-        let value = Task { () -> T in
-            defer { if self[keyPath: out]?.number == number { self[keyPath: out] = nil } }
-            return await read()
-        }
-        self[keyPath: out] = ReadOut(generation: link.generation, client: ObjectIdentifier(client), number: number,
-                                     value: value)
-        return await value.value
-    }
+    // MARK: - behind a read of the list
 
     /// Returns once the read of the list that is out, if one is, has handed its list over and ended. A write to a
     /// recording waits for it before it is sent, and a run before it looks a recording up (`BulkRuns`): that list
@@ -609,6 +572,6 @@ extension RecorderDriver {
     /// always the one the recorder gave first (seen on Android). Only the read out as this is asked is waited
     /// for: one begun after it reads what the write has done.
     public func afterTheListRead() async {
-        if let reading = titlesReading { _ = await reading.value.value }
+        await readingTitles.afterTheOneOut()
     }
 }

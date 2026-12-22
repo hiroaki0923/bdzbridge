@@ -166,6 +166,41 @@ final class OneReadTests: XCTestCase {
         try await within(10, "what waited for the read never went on", line: line) { await waiting.value }
     }
 
+    // MARK: - one read, by itself
+
+    /// Whom a read that waited is asked of is asked once the wait is over, and not as it began to wait: the recorder
+    /// let go of meanwhile, the read is the newcomer's, and whoever asks for the newcomer then joins it.
+    func testAReadThatWaitedIsOfWhomItIsAskedByThen() async {
+        let reads = OneRead<String>()
+        let client = RecorderClient(host: Stub.host, transport: StubTransport(always: Stub.fault("402")))
+        let first = Latch(), second = Latch()
+        var generation = 1
+        let out = await asked {
+            await reads.read(joining: .theSameOrAfter({ AskedOf(under: 0, on: client) })) {
+                await first.wait()
+                return "the last recorder's"
+            }
+        }
+        let waited = await asked {
+            await reads.read(joining: .theSameOrAfter({ AskedOf(under: generation, on: client) })) {
+                await second.wait()
+                return "the newcomer's"
+            }
+        }
+        await first.whenWaiting()
+        generation = 2
+        await first.open()
+        await second.whenWaiting()
+        let joined = await asked {
+            await reads.read(joining: .theSameOrAfter({ AskedOf(under: 2, on: client) })) { "a read of its own" }
+        }
+        await second.open()
+
+        expectEqual(await out.value, "the last recorder's")
+        expectEqual(await waited.value, "the newcomer's")
+        expectEqual(await joined.value, "the newcomer's")
+    }
+
     // MARK: - the scene
 
     private typealias Scene = (link: DeviceLink, driver: RecorderDriver, first: PlayingRecorder,
