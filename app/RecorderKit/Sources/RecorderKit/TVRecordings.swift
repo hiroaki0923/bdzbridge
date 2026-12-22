@@ -572,7 +572,7 @@ extension TVDriver {
             return .passedOver(error.explanation)
         } catch {
             note(OperationFailure(error, sending: nil))
-            return .passedOver((error as? any DeviceError)?.explanation ?? String(describing: error))
+            return .passedOver(DeviceFailure.explanation(of: error))
         }
     }
 

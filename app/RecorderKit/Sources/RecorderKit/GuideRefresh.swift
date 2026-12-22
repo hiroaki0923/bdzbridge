@@ -242,7 +242,7 @@ public enum GuideRefresh {
                 outcome.stopped = .letGo
                 break
             } catch {
-                outcome.failed.append(Failure(broadcasting: broadcasting, reason: reason(for: error)))
+                outcome.failed.append(Failure(broadcasting: broadcasting, reason: DeviceFailure.explanation(of: error)))
             }
         }
         return outcome
@@ -324,13 +324,5 @@ public enum GuideRefresh {
     /// `moment` as a mark of the cache would hold it (`GuideStore.noteNoGuide`): to the whole second.
     static func toTheSecond(_ moment: Date) -> Date {
         RecorderTime.parse(RecorderTime.format(moment)) ?? moment
-    }
-
-    static func reason(for error: any Error) -> String {
-        switch error {
-        case let error as any DeviceError: error.explanation
-        case let error as SqliteError: error.explanation
-        default: String(describing: error)
-        }
     }
 }

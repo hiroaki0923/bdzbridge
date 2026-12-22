@@ -90,6 +90,18 @@ final class DeviceFailureTests: XCTestCase {
         XCTAssertTrue(thrown is CancellationError, "\(String(describing: thrown))")
     }
 
+    /// What any error is put in front of the reader as: a device's by its own sentence, whichever device's; the
+    /// cache's by its explanation, which is how it describes itself; and any other as Swift describes it.
+    func testAnyErrorIsSaidByItsOwnSentenceWhereItHasOne() {
+        struct Other: Error {}
+        XCTAssertEqual(DeviceFailure.explanation(of: fault("402")), fault("402").explanation)
+        XCTAssertEqual(DeviceFailure.explanation(of: ScalarError.notRegistered), ScalarError.notRegistered.explanation)
+        XCTAssertEqual(DeviceFailure.explanation(of: TVHelperError.notAHelper), TVHelperError.notAHelper.explanation)
+        let cache = SqliteError.statement(sql: "INSERT INTO programs", code: 13, message: "full")
+        XCTAssertEqual(DeviceFailure.explanation(of: cache), cache.explanation)
+        XCTAssertEqual(DeviceFailure.explanation(of: Other()), "Other()")
+    }
+
     /// What `ask` threw, nil for nothing.
     private func error(_ ask: () async throws -> Void) async -> (any Error)? {
         do {

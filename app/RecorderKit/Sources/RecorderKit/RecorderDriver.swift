@@ -251,7 +251,7 @@ public final class RecorderDriver: LinkDriver {
             // Quiet keeps only silence off the screen, since only silence is answered with a magic packet.
             let saidAlready = deviceError?.failure == .silent && Self.saysItMayHaveArrived(owner?.problem)
             if !saidAlready, !quiet || !link.session.unreachable {
-                owner?.problem = deviceError?.explanation ?? String(describing: error)
+                owner?.problem = DeviceFailure.explanation(of: error)
             }
             return false
         }
@@ -1388,7 +1388,7 @@ public final class RecorderDriver: LinkDriver {
             guard client === link.client else { return nil }
             let deviceError = error as? any DeviceError
             if deviceError?.failure == .silent { link.lost() }
-            owner?.problem = deviceError?.explanation ?? String(describing: error)
+            owner?.problem = DeviceFailure.explanation(of: error)
             return nil
         }
     }

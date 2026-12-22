@@ -161,11 +161,11 @@ public actor ScalarClient {
             }
         } catch is NotKept {
             return .failed(Self.registrationNotKept)
-        } catch let error as any DeviceError {
+        } catch let error as any DeviceError where error.failure == .needsPower {
             // Its display went off after it was found on: it shows no PIN then, and turns the request down.
-            return .failed(error.failure == .needsPower ? Self.screenIsOff : error.explanation)
+            return .failed(Self.screenIsOff)
         } catch {
-            return .failed(String(describing: error))
+            return .failed(DeviceFailure.explanation(of: error))
         }
     }
 

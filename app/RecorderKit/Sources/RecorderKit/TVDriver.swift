@@ -190,7 +190,7 @@ public final class TVDriver: LinkDriver {
             let saidAlready = deviceError?.failure == .silent
                 && [Self.createMetSilence, Self.mayHaveArrived, Self.instructionMayHaveArrived].contains(owner?.problem)
             if !saidAlready, !quiet || !link.session.unreachable {
-                owner?.problem = deviceError?.explanation ?? String(describing: error)
+                owner?.problem = DeviceFailure.explanation(of: error)
             }
             return false
         }

@@ -74,7 +74,7 @@ public final class TVHelperGuide {
         } catch is TVHelperClient.NotKept {
             return Self.registrationNotKept
         } catch {
-            return Self.said(error)
+            return DeviceFailure.explanation(of: error)
         }
         isRegistered = true
         return nil
@@ -184,7 +184,7 @@ public final class TVHelperGuide {
             // Past the gate: the television has just answered, and the helper beside it did not.
             return Self.notRunning
         } catch {
-            return Self.said(error)
+            return DeviceFailure.explanation(of: error)
         }
         var lines = RecorderDriver.guideFailed(outcome.failed)
         if outcome.stopped == .silent { lines.append(Self.notRunning) }
@@ -343,9 +343,5 @@ public final class TVHelperGuide {
             guard (info.types[broadcasting]?.programs ?? 0) == 0, let cached = held[broadcasting] else { return false }
             return cached.givenBy != TVHelperClient.slot && (cached.channels > 0 || cached.programs > 0)
         }
-    }
-
-    private static func said(_ error: any Error) -> String {
-        (error as? any DeviceError)?.explanation ?? String(describing: error)
     }
 }

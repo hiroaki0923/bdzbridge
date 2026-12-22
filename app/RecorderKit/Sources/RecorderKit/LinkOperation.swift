@@ -33,7 +33,7 @@ public enum OperationFailure: Error, Sendable, Equatable {
             return
         }
         guard let error = error as? any DeviceError else {
-            self = .refused(nil, sentence: String(describing: error))
+            self = .refused(nil, sentence: DeviceFailure.explanation(of: error))
             return
         }
         guard error.failure == .silent else {
