@@ -5,7 +5,7 @@ public struct Channel: Sendable, Equatable, Identifiable {
     public var broadcasting: String
     public var serviceID: Int
     public var name: String
-    /// The recorder's own order.
+    /// The order of the device that gave the guide.
     public var sort: Int
     public var hidden: Bool
     /// Where the user moved it, if they did.
@@ -80,7 +80,7 @@ public struct GuideCounts: Sendable, Equatable {
     public var programs: Int
     /// When this broadcasting type was last refreshed, as the recorder's local time.
     public var refreshed: String?
-    /// When the recorder last answered for this broadcasting type, with its guide or with none to give: the
+    /// When the device last answered for this broadcasting type, with its guide or with none to give: the
     /// same as `refreshed` for a type it has, and the only mark on one it does not. What decides whether a
     /// type is fetched again. Nil in a cache written before this was kept, where `refreshed` stands in.
     public var checked: String?
@@ -270,8 +270,8 @@ public actor GuideStore {
     ///
     /// `recorder` is the recorder the guide was fetched from, for a caller that fetched it: a cache that is
     /// another recorder's by the time of the write takes nothing of it (`refuseAGuide`), and nothing is
-    /// changed. Nil asks nothing, for a caller whose guide is no recorder's, or its own cache's by the way it
-    /// was made: the demo's invented guide, a test's.
+    /// changed. Nil asks nothing, for a caller whose guide is no recorder's, the television's, or its own cache's
+    /// by the way it was made: the demo's invented guide, a test's.
     ///
     /// `device` is which of the household's devices the rows came from, the recorder unless told otherwise. It
     /// is written down with them, in the same transaction, and is what the cache then says of the type
@@ -315,15 +315,16 @@ public actor GuideStore {
         }
     }
 
-    /// Notes that the recorder was asked for one broadcasting type's guide and had none to give -- a model
-    /// without that kind of tuner, or one not built yet -- so that the type is not asked for again on every
-    /// connect until the recorder next rebuilds its files. What is cached for it is left as it is, where it is
-    /// what that device gave; what the other device gave goes (`empty`), in the same transaction, once this
-    /// device has given a type of its own (`GuideCounts.given`). A device that has given none -- a recorder
-    /// with no guide to give at all, each type answered so -- empties nothing: it has shown no guide to put in
-    /// the other's place, and the other's rows stay under the note. Not in a cache that is another recorder's
-    /// than the one asked (`recorder`, as for `replace`): it is not the one that had none to give. `device` is
-    /// the device that had none, the recorder unless told otherwise.
+    /// Notes that `device` was asked for one broadcasting type's guide and had none to give -- a model without
+    /// that kind of tuner, a recorder's file not built yet -- so that the type counts as answered for: a
+    /// recorder is then not asked for it again on every connect until it next rebuilds its files
+    /// (`GuideRefresh.staleTypes`). What is cached for it is left as it is, where it is what that device gave;
+    /// what the other device gave goes (`empty`), in the same transaction, once this device has given a type of
+    /// its own (`GuideCounts.given`). A device that has given none -- a recorder with no guide to give at all,
+    /// each type answered so -- empties nothing: it has shown no guide to put in the other's place, and the
+    /// other's rows stay under the note. Not in a cache that is another recorder's than the one asked
+    /// (`recorder`, as for `replace`): it is not the one that had none to give. `device` is the device that had
+    /// none, the recorder unless told otherwise.
     public func noteNoGuide(broadcasting: String, from recorder: RecorderDescription? = nil,
                             notHadBy device: DeviceSlot = .recorder, at now: Date = Date()) throws {
         try db.transaction {
@@ -427,7 +428,7 @@ public actor GuideStore {
 
     // MARK: - channels
 
-    /// Channels in the user's order when they set one, otherwise the recorder's.
+    /// Channels in the user's order when they set one, otherwise in that of the device that gave the guide.
     public func channels(broadcasting: String? = nil, includeHidden: Bool = false) throws -> [Channel] {
         var sql = """
         SELECT c.bt, c.service_id, c.name, c.sort, l.png AS logo, COALESCE(cp.hidden, 0) AS hidden, cp.position
@@ -452,7 +453,7 @@ public actor GuideStore {
         }
     }
 
-    /// `order` is the service ids in the order wanted, an empty array puts them back in the recorder's order.
+    /// `order` is the service ids in the order wanted, an empty array puts them back in the device's own.
     /// `hidden` is the service ids to hide, an empty array shows everything. Passing nil leaves that alone.
     public func setChannelPreferences(broadcasting: String, order: [Int]? = nil, hidden: [Int]? = nil) throws {
         try db.transaction {

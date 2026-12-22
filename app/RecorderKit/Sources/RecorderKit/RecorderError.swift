@@ -58,7 +58,7 @@ public enum RecorderError: Error, Equatable, Sendable {
         case .badResponse(let status): "レコーダーから正しい応答がありませんでした (HTTP \(status))"
         case .unexpectedAnswer(let action): "レコーダーの応答を読み取れませんでした (\(action))"
         // Not a fault, and the reader has nothing to do: the same for every type, so said once for all of them
-        // (`RecorderDriver.guideFailed`), with no file or status in it (`docs/epg-format.md`).
+        // (`GuideRefresh.failureLines`), with no file or status in it (`docs/epg-format.md`).
         case .guideFileMissing:
             "レコーダーの番組表ファイルがまだできていません。ふつうは数時間から一晩で作り直され、取得できるようになります。"
         case .guideFileUnreadable: "レコーダーから受け取った番組表ファイルを読み取れませんでした"

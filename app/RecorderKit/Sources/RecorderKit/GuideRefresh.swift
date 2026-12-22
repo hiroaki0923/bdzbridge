@@ -1,12 +1,11 @@
 import Foundation
 
-/// Fetching the broadcasting types' guides and logos into the cache. One implementation for the screens and
-/// the overnight run, which is why it lives here rather than in the app -- the same reason `PendingQueue` does.
+/// Fetching the broadcasting types' guides and logos into the cache, from whichever device gives the home's guide
+/// (`GuideSource`). One implementation for the screens and the overnight run, which is why it lives here rather
+/// than in the app -- the same reason `PendingQueue` does. What is the recorder's alone stands at the foot.
 public enum GuideRefresh {
     /// The types the app keeps. `Codes` knows CS4K as well, which the app does not fetch.
     public static let broadcastingTypes = ["td", "bs", "cs", "bs4k"]
-    /// The types a recorder without 4K tuners has no guide for.
-    static let fourKTypes: Set<String> = ["bs4k", "cs4k"]
 
     /// The types to offer the reader: a 4K type once a channel of it is in the cache, and the rest always, as
     /// every recorder has them.
@@ -17,7 +16,7 @@ public enum GuideRefresh {
     public struct Outcome: Sendable, Equatable {
         /// How many programmes were stored, over every type.
         public var stored = 0
-        /// The types the recorder answered for: with a guide, which is now in the cache, or with none to give,
+        /// The types the device answered for: with a guide, which is now in the cache, or with none to give,
         /// which is noted, what the cache held of the type as the other device's going with the note once
         /// this device has given a type itself (`GuideStore.noteNoGuide`).
         public var answered: [String] = []
@@ -36,17 +35,17 @@ public enum GuideRefresh {
 
     /// Why a refresh ended before its types did.
     public enum Stop: Sendable, Equatable {
-        /// The recorder stopped answering, over a type's guide or over its logos.
+        /// The device stopped answering, over a type's guide or over its logos.
         case silent
-        /// The guide is no longer for the recorder it was being fetched from: the cache has been made over to
+        /// The guide is no longer for the device it was being fetched from: the cache has been made over to
         /// another recorder and took nothing of what came for the last one (`GuideStore.replace`), whoever
-        /// asked said before a type not to go on (`onType`), or the client was retired, the recorder let go of,
+        /// asked said before a type not to go on (`onType`), or the client was retired, the device let go of,
         /// and sent nothing for the type (`DeviceLetGo`). The write that was refused changed nothing.
         case letGo
         /// Whoever asked for the refresh would not have it made once its turn had come (`OnTurn.turnedAway`),
         /// nothing having been asked for, or would not have it go on to its next file (`beforeAFile`): why, in
         /// the asker's own words, for the asker to say, or nil where the asker has nothing to say of it. Not
-        /// that the recorder was let go of, which is `letGo`.
+        /// that the device was let go of, which is `letGo`.
         case turnedAway(String?)
     }
 
@@ -54,12 +53,12 @@ public enum GuideRefresh {
     /// (`run(asked:onTurn:beforeAFile:onType:onStored:)`).
     enum OnTurn: Sendable {
         /// Fetch: the files are asked of `client`, what comes goes into `store`, and `from` is the recorder
-        /// `client` asks, as it described itself -- the three `run(client:store:from:types:onType:onStored:)`
-        /// is handed.
+        /// `client` asks, as it described itself, nil for the television's -- the three
+        /// `run(client:store:from:types:onType:onStored:)` is handed.
         case fetch(client: any GuideSource, store: GuideStore, from: RecorderDescription?)
         /// The refresh is not to be made after all, and why (`Stop.turnedAway`). Nil where whoever asked has
         /// nothing to say of it: the overnight run, which tells nobody of a guide it did not ask for. The
-        /// screens' step has a sentence whenever it turns a refresh away once the turn has come, and says nil
+        /// recorder's step has a sentence whenever it turns a refresh away once the turn has come, and says nil
         /// only of a refresh that is out and not to go on (`beforeAFile`), with this same value.
         case turnedAway(String?)
     }
@@ -78,7 +77,7 @@ public enum GuideRefresh {
     /// One refresh at a time, whoever asks and of whichever client: the screens and the overnight run each
     /// have a client and a connection to the cache of their own, in one process when the system wakes the app
     /// for the night while the reader has it open, and a client's own queue keeps apart only what is asked of
-    /// that client. Two refreshes asked together would ask the recorder for the same files at once. So a
+    /// that client. Two refreshes asked together would ask the device for the same files at once. So a
     /// refresh waits its turn behind one that is out (`Turn`), and is run in the task that asked for it, as
     /// before: it is a wait, and not a queue's task, since cancellation is looked at here (below). Which types
     /// to fetch can be left to be judged once the turn has come
@@ -86,29 +85,30 @@ public enum GuideRefresh {
     /// and whoever asks can be asked there first whether the refresh is still to be made, and through which
     /// client, and before each file after the first whether it is to go on.
     ///
-    /// A type that fails is passed over and the next one is tried. The recorder answers 500 for a file it
-    /// has not built yet -- after a restart or a channel scan, until the small hours. Silence is the exception
-    /// and ends the refresh at once (`Outcome.stopped`), with what came before it handed back: a recorder that
-    /// has stopped answering will not answer for the next type, and each file asked of it costs a two-minute
-    /// timeout.
+    /// A type that fails is passed over and the next one is tried. A recorder answers 500 for a file it has not
+    /// built yet -- after a restart or a channel scan, until the small hours. Silence is the exception and ends
+    /// the refresh at once (`Outcome.stopped`), with what came before it handed back: a device that has stopped
+    /// answering will not answer for the next type, and each file asked of it costs a two-minute timeout.
     ///
     /// Cancellation is looked at before each file: before each type, and before each type's logos, which
     /// follow its guide. The request under way is finished rather than abandoned (see `SerialQueue`), and each
     /// type is stored in one transaction, so stopping there leaves nothing half written: a type whose guide
     /// was the file under way is in the cache with the logos it had, and is reported as stored (`onStored`).
-    /// Only the overnight run is meant to be stopped this way; the screens' step fetches in a task of its own
-    /// that nothing cancels (`RecorderDriver.refreshGuide`). The wait for the turn is not cut short by it, and
-    /// the first look comes after that wait: a refresh cancelled while it waited asks for no file.
+    /// Only the overnight run is meant to be stopped this way; the screens' fetch is in a task of its own that
+    /// nothing cancels (`RecorderDriver.refreshGuide`, `TVHelperGuide.fetch`). The wait for the turn is not cut
+    /// short by it, and the first look comes after that wait: a refresh cancelled while it waited asks for no
+    /// file.
     ///
-    /// A guide goes only into the cache of the recorder it was fetched from. `recorder` is the one `client`
-    /// asks, as it described itself to whoever asks for the refresh, and is handed on with everything written
-    /// (`GuideStore.replace`, `noteNoGuide`, `replaceLogos`): once the cache is another recorder's -- made
-    /// over while a file was out -- it takes nothing, and the refresh ends there (`Stop.letGo`), the files'
-    /// server naming no recorder and the rest being no more this cache's than that one. The screens and the
-    /// overnight run always hand one; nil asks nothing, for a test's cache.
+    /// The cache has an owner, which only a recorder is, and a recorder's guide goes only into the cache of the
+    /// recorder it was fetched from. `recorder` is the one `client` asks, as it described itself to whoever asks
+    /// for the refresh, and is handed on with everything written (`GuideStore.replace`, `noteNoGuide`,
+    /// `replaceLogos`): once the cache is another recorder's -- made over while a file was out -- it takes
+    /// nothing, and the refresh ends there (`Stop.letGo`), the files' server naming no recorder and the rest
+    /// being no more this cache's than that one. The recorder's fetches, the screens' and the overnight run's,
+    /// always hand one; nil asks nothing, for the television's guide, which is no recorder's, and a test's cache.
     ///
     /// `onType` is called on the main actor as each type starts, and says whether to go on: a caller that
-    /// knows the recorder to have been let go of since ends the refresh before another file is asked for
+    /// knows the device to have been let go of since ends the refresh before another file is asked for
     /// (`Stop.letGo`). `onStored` is called once a type's programmes and logos are in the cache, for the
     /// screen to show them without waiting for the rest.
     public static func run(client: some GuideSource, store: GuideStore, from recorder: RecorderDescription? = nil,
@@ -125,22 +125,24 @@ public enum GuideRefresh {
     /// `onTurn` is asked once the turn has come and before the types are judged, and says what the refresh is
     /// fetched through and into, or why it is not to be made after all (`OnTurn`). The wait for the turn can
     /// be as long as the refresh in front: what its asker made sure of before it is worth nothing by then, and
-    /// the client it had in hand then may be in hand no longer. So the screens' step makes sure of its
+    /// the client it had in hand then may be in hand no longer. So the recorder's step makes sure of its
     /// recorder here and not before the wait, and fetches through the client it finds in hand here, into the
     /// cache and of the recorder it finds with it (`RecorderDriver.refreshGuide`). A refresh ended there has
-    /// asked for nothing and gives its turn back (`Stop.turnedAway`). The overnight run has no link to make
-    /// sure of, and fetches with what it came with; what it looks at here is what it looked at before the
-    /// wait, its own task and whose cache it is by now (`RecorderDriver.refreshWithNoScreen`).
+    /// asked for nothing and gives its turn back (`Stop.turnedAway`). The recorder's overnight run has no link to
+    /// make sure of, and fetches with what it came with; what it looks at here is what it looked at before the
+    /// wait, its own task and whose cache it is by now (`RecorderDriver.refreshWithNoScreen`). The television's
+    /// fetch empties here what the television has no guide of (`TVHelperGuide.fetchTypes`).
     ///
     /// `beforeAFile` is called on the main actor before each file after the first that is asked for -- before
     /// each type after the first, ahead of `onType`, and before each type's logos, once its programmes are in
     /// the cache -- with the client the files are asked of, and says what the refresh ends there with, why
     /// included where there is something to say (`Stop.turnedAway`), or nil for it to go on: a refresh is as
     /// many requests as it has files, a file of the guide takes its time, and what was made sure of before
-    /// the first is not what stands before the last. The screens' step makes sure of its recorder there as a
+    /// the first is not what stands before the last. The recorder's step makes sure of its recorder there as a
     /// run does before each of its requests (`RecorderDriver.mayGoOn`). A refresh ended there hands back what
     /// came before. Ended before a type's logos, that type is among what was answered for and stored, and is
-    /// reported as stored (`onStored`), with the logos it had. The overnight run passes none.
+    /// reported as stored (`onStored`), with the logos it had. The overnight run passes none, and neither does the
+    /// television's fetch.
     static func run(asked which: GuideAsked, onTurn: @Sendable () async -> OnTurn,
                     beforeAFile: (@MainActor @Sendable (any GuideSource) async -> Stop?)? = nil,
                     onType: (@MainActor @Sendable (String) -> Bool)? = nil,
@@ -238,7 +240,7 @@ public enum GuideRefresh {
                 outcome.stopped = .letGo
                 break
             } catch is DeviceLetGo {
-                // The client was retired, the recorder let go of: nothing was asked for this type.
+                // The client was retired, the device let go of: nothing was asked for this type.
                 outcome.stopped = .letGo
                 break
             } catch {
@@ -248,6 +250,28 @@ public enum GuideRefresh {
         return outcome
     }
 
+    /// Said of the types that could not be fetched or stored, whichever device they were asked of: a line to a
+    /// reason, in the order the reasons were met, naming the types it was, and with no names where it was every
+    /// type. A device with no files to give says one thing, and not the same thing four times.
+    public static func failureLines(_ failures: [Failure]) -> [String] {
+        var reasons: [String] = []
+        for failure in failures where !reasons.contains(failure.reason) { reasons.append(failure.reason) }
+        return reasons.map { reason in
+            let types = failures.filter { $0.reason == reason }.map(\.broadcasting)
+            guard types.count < broadcastingTypes.count else { return reason }
+            return "\(Codes.broadcastingsInSentence(types))の番組表：\(reason)"
+        }
+    }
+
+    // MARK: - the recorder's alone
+
+    // What only a recorder's guide has: the 4K files some recorders answer for as for one not built yet, the
+    // files built again in the small hours, and the rule of what is behind that goes by it. The television's rule
+    // is `TVHelperGuide.behind`.
+
+    /// The types a recorder without 4K tuners has no guide for.
+    static let fourKTypes: Set<String> = ["bs4k", "cs4k"]
+
     /// A 4K type taken to be one the recorder does not have (`guide(_:of:knownTo:)`).
     private struct TypeNotOnThisRecorder: Error {}
 
@@ -256,7 +280,8 @@ public enum GuideRefresh {
     /// tells the two apart. What does is what it has given: a 4K type it has never given a channel of, while it
     /// has given others, is taken to be one it does not have, and is read at a later refresh if it does. The
     /// channels the cache holds as the other device's are none it gave (`GuideCounts.givenBy`): over the
-    /// television's BS4K, a recorder without 4K is still one without.
+    /// television's BS4K, a recorder without 4K is still one without. Either device's guide is asked for through
+    /// here, and only a recorder's client says that a file is missing.
     private static func guide(_ broadcasting: String, of client: some GuideSource,
                               knownTo store: GuideStore) async throws -> [GuideService]? {
         do {
