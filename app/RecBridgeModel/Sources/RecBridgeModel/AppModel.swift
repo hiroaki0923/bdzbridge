@@ -332,12 +332,14 @@ public final class AppModel {
         // The address as saved, or the demo's, and nothing written while the model is made: the unit-test host
         // and a launch in the background make one too. The demo's is set here rather than in `start()`: the first
         // screen decides whether to show the tutorial by looking at whether a recorder is set, before `start()`.
-        let saved = defaults.string(forKey: DefaultsKey.recorderHost) ?? ""
+        // The demo's recorder has the one MAC, and none of the real one's. The real one's are taken as saved even
+        // where no address is.
+        let known = demo ? SavedRecorder(host: DemoRecorder.host, macs: RecorderMacs(wired: DemoRecorder.mac))
+            : SavedRecorder(in: defaults)
         recorder = DeviceLink(
-            host: demo ? DemoRecorder.host : saved,
-            session: SessionState(mac: demo ? DemoRecorder.mac : defaults.string(forKey: DefaultsKey.recorderMac),
-                                  wirelessMac: demo ? nil : defaults.string(forKey: DefaultsKey.recorderWirelessMac),
-                                  typedMac: demo ? nil : defaults.string(forKey: DefaultsKey.recorderTypedMac)),
+            host: known.host ?? "",
+            session: SessionState(mac: known.macs.wired, wirelessMac: known.macs.wireless,
+                                  typedMac: known.macs.typed),
             driver: RecorderDriver(busyRetryDelay: surroundings.busyRetryDelay,
                                    powerOnLimit: surroundings.recorderPowerOnLimit),
             environment: Self.nowhere)

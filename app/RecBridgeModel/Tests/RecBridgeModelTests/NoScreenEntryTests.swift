@@ -337,6 +337,29 @@ final class NoScreenEntryTests: XCTestCase {
         XCTAssertNil(KeptOnce.television(in: bench.defaults).read(), "kept once the run's time was up")
     }
 
+    /// The same with nothing else having happened: the television falls silent at the only create, once the task has
+    /// been cancelled. Nothing is posted and nothing is kept, and the reservation still waits. The recorder's run
+    /// tells of a reservation held after silence at its create even then (`RecorderDriver.tells`): a television's
+    /// goes again by itself, so silence alone, which the suspension may be what caused, is no news of it.
+    func testATelevisionRunWhoseTimeRanOutAtASilentCreateAlonePostsAndKeepsNothing() async throws {
+        let (bench, television, door, surroundings, posted) = try await aTelevisionHeldAtItsCreate(
+            waiting: [waiting("サンプル劇場", startingIn: 120, programme: 4401)])
+        let run = Task { await BackgroundWork.sendToTheTelevisionNow(in: surroundings) }
+        try await until("the run never reached the create") { await door.isHolding }
+        run.cancel()
+        await television.goSilent()
+        await door.letGo()
+        let sending = await run.value
+
+        guard case .sent(let round)? = sending else { return XCTFail("no round: \(String(describing: sending))") }
+        XCTAssertEqual(round.stopped, .silent(afterSending: true), "not cut short by silence at the create: \(round)")
+        XCTAssertTrue(round.isEmpty, "something else happened: \(round)")
+        expectEqual(try await GuideStore(path: bench.guidePath).pendingReservations().map(\.request.title),
+                    ["サンプル劇場"])
+        XCTAssertEqual(posted.all, [], "silence alone was told once the run's time was up")
+        XCTAssertNil(KeptOnce.television(in: bench.defaults).read(), "kept once the run's time was up")
+    }
+
     // MARK: - what the settings say
 
     /// What the settings say of the last overnight refresh (最終自動更新): nothing until a run has written its

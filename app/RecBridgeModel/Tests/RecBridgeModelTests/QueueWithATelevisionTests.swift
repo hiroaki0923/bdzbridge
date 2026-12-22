@@ -78,7 +78,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         // neither sent again nor said again.
         try await store.queue(waiting("夜の番組", startingIn: 122, programme: 4323))
         await recorder.beBusy(with: Self.create)
-        let sending = await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, mac: nil)
+        let sending = await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, macs: .none)
         XCTAssertEqual(BackgroundWork.saying(sending, televisionSaved: true),
                        Said.deferred("夜の番組", naming: named) + "。")
     }
@@ -1231,7 +1231,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         func sendToTheTelevision(with credentials: any TVCredentialStore) async -> NoScreenSending {
             await TVDriver.sendWithNoScreen(client(with: credentials), store: store, knownAs: nil)
         }
-        let recorders = await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, mac: nil)
+        let recorders = await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, macs: .none)
         func recordersRound() async -> BackgroundWork.Sending {
             .sent(await PendingQueue.flush(client: aClient(of: recorder), store: store))
         }
@@ -1309,8 +1309,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         try await until("the screens' sending never reached the create") { await door.isHolding }
         let macReads = await television.calls.filter { $0 == readsTheMAC }.count
         let action = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil, told: { ToldOnce() },
-                                                     nextRun: Date().addingTimeInterval(6 * 3600), tell: { _, _, _ in })
+            await televisionsRun(client: client, store: theirs)
         }
         try await until("the action never read the MAC") {
             await television.calls.filter { $0 == readsTheMAC }.count > macReads
@@ -1345,8 +1344,7 @@ final class QueueWithATelevisionTests: XCTestCase {
                                   credentials: await registered(with: television))
         let nextRun = Date().addingTimeInterval(6 * 3600)
         func run(from told: ToldOnce) async -> (sending: NoScreenSending, notices: NoScreenNotices, told: ToldOnce) {
-            await BackgroundWork.sendToTheTelevision(client: client, store: store, mac: nil, told: { told },
-                                                     nextRun: nextRun, tell: { _, _, _ in })
+            await televisionsRun(client: client, store: store, told: { told }, nextRun: nextRun)
         }
         try await store.queue(forTheTelevision(waiting("サンプル劇場", startingIn: 120, programme: 4401)))
         try await store.queue(notListed("サンプル特番", programme: 4405))
@@ -1439,9 +1437,8 @@ final class QueueWithATelevisionTests: XCTestCase {
         let client = ScalarClient(host: Bench.tvHost, transport: away, credentials: model.surroundings.tvCredentials)
         let theirs = try GuideStore(path: try model.guidePath())
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil,
-                                                     told: { kept.value ?? ToldOnce() }, nextRun: Self.nextRun,
-                                                     tell: { _, _, told in kept.value = told })
+            await televisionsRun(client: client, store: theirs, told: { kept.value ?? ToldOnce() },
+                                 nextRun: Self.nextRun, tell: { _, told in kept.value = told })
         }
         try await until("the run never asked the television") { await away.asked == 1 }
 
@@ -1478,9 +1475,8 @@ final class QueueWithATelevisionTests: XCTestCase {
         let client = ScalarClient(host: Bench.tvHost, transport: home.television, credentials: MemoryTVCredentials())
         let theirs = try GuideStore(path: try model.guidePath())
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil,
-                                                     told: { kept.value ?? ToldOnce() }, nextRun: Self.nextRun,
-                                                     tell: { _, _, told in
+            await televisionsRun(client: client, store: theirs, told: { kept.value ?? ToldOnce() },
+                                 nextRun: Self.nextRun, tell: { _, told in
                 await held.wait()
                 kept.value = told
             })
@@ -1523,9 +1519,8 @@ final class QueueWithATelevisionTests: XCTestCase {
         let client = ScalarClient(host: Bench.tvHost, transport: SilentRecorder(), credentials: MemoryTVCredentials())
         let theirs = try GuideStore(path: try model.guidePath())
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil,
-                                                     told: { kept.value ?? ToldOnce() }, nextRun: Self.nextRun,
-                                                     tell: { _, _, told in
+            await televisionsRun(client: client, store: theirs, told: { kept.value ?? ToldOnce() },
+                                 nextRun: Self.nextRun, tell: { _, told in
                 await held.wait()
                 kept.value = told
             })
@@ -1595,12 +1590,11 @@ final class QueueWithATelevisionTests: XCTestCase {
         let macReads = await television.calls.filter { $0 == readsTheMAC }.count
         let read = Read()
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil,
-                                                     told: {
+            await televisionsRun(client: client, store: theirs, told: {
                 let told = kept.value
                 read.note(told)
                 return told ?? ToldOnce()
-            }, nextRun: Self.nextRun, tell: { _, _, told in kept.value = told })
+            }, nextRun: Self.nextRun, tell: { _, told in kept.value = told })
         }
         try await until("the run never read the MAC") {
             await television.calls.filter { $0 == readsTheMAC }.count > macReads
@@ -1677,12 +1671,11 @@ final class QueueWithATelevisionTests: XCTestCase {
         let macReads = await television.calls.filter { $0 == readsTheMAC }.count
         let read = Read()
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil,
-                                                     told: {
+            await televisionsRun(client: client, store: theirs, told: {
                 let told = kept.value
                 read.note(told)
                 return told ?? ToldOnce()
-            }, nextRun: Self.nextRun, tell: { _, _, told in kept.value = told })
+            }, nextRun: Self.nextRun, tell: { _, told in kept.value = told })
         }
         try await until("the run never read the MAC") {
             await television.calls.filter { $0 == readsTheMAC }.count > macReads
@@ -1754,12 +1747,11 @@ final class QueueWithATelevisionTests: XCTestCase {
         try await untilInLineForTheTurn(1, "set up wrong: another than the screens' sending was in line")
         let read = Read()
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil,
-                                                     told: {
+            await televisionsRun(client: client, store: theirs, told: {
                 let told = kept.value
                 read.note(told)
                 return told ?? ToldOnce()
-            }, nextRun: Self.nextRun, tell: { _, _, told in kept.value = told })
+            }, nextRun: Self.nextRun, tell: { _, told in kept.value = told })
         }
         try await until("the run never asked the television") { await silent.asked == 1 }
         try await untilInLineForTheTurn(2, "the run never asked for the queue's turn behind the screens' sending")
@@ -1819,12 +1811,11 @@ final class QueueWithATelevisionTests: XCTestCase {
         try await untilInLineForTheTurn(1, "set up wrong: another than the screens' sending was in line")
         let read = Read()
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil,
-                                                     told: {
+            await televisionsRun(client: client, store: theirs, told: {
                 let told = kept.value
                 read.note(told)
                 return told ?? ToldOnce()
-            }, nextRun: Self.nextRun, tell: { _, _, told in kept.value = told })
+            }, nextRun: Self.nextRun, tell: { _, told in kept.value = told })
         }
         try await until("the run never read the MAC") { await own.calls.contains(readsTheMAC) }
         await own.goSilent()
@@ -1892,12 +1883,11 @@ final class QueueWithATelevisionTests: XCTestCase {
         try await untilInLineForTheTurn(1, "set up wrong: another than the screens' sending was in line")
         let read = Read()
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: DemoTV.mac,
-                                                     told: {
+            await televisionsRun(client: client, store: theirs, mac: DemoTV.mac, told: {
                 let told = kept.value
                 read.note(told)
                 return told ?? ToldOnce()
-            }, nextRun: Self.nextRun, tell: { _, _, told in kept.value = told })
+            }, nextRun: Self.nextRun, tell: { _, told in kept.value = told })
         }
         try await until("the run never read the MAC") { await another.calls.contains(readsTheMAC) }
         try await untilInLineForTheTurn(2, "the run never asked for the queue's turn behind the screens' sending")
@@ -1954,9 +1944,8 @@ final class QueueWithATelevisionTests: XCTestCase {
         let theirs = try GuideStore(path: try model.guidePath())
         let handed = Notices()
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil,
-                                                     told: { kept.value ?? ToldOnce() }, nextRun: Self.nextRun,
-                                                     tell: { _, notices, told in
+            await televisionsRun(client: client, store: theirs, told: { kept.value ?? ToldOnce() },
+                                 nextRun: Self.nextRun, tell: { notices, told in
                 handed.note(notices.queue)
                 handed.note(notices.notYet)
                 kept.value = told
@@ -2020,9 +2009,8 @@ final class QueueWithATelevisionTests: XCTestCase {
         let theirs = try GuideStore(path: try model.guidePath())
         let handed = Notices()
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil,
-                                                     told: { kept.value ?? ToldOnce() }, nextRun: Self.nextRun,
-                                                     tell: { _, notices, told in
+            await televisionsRun(client: client, store: theirs, told: { kept.value ?? ToldOnce() },
+                                 nextRun: Self.nextRun, tell: { notices, told in
                 handed.note(notices.queue)
                 handed.note(notices.notYet)
                 kept.value = told
@@ -2113,12 +2101,11 @@ final class QueueWithATelevisionTests: XCTestCase {
         let macReads = await television.calls.filter { $0 == readsTheMAC }.count
         let read = Read()
         let run = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil,
-                                                     told: {
+            await televisionsRun(client: client, store: theirs, told: {
                 let told = kept.value
                 read.note(told)
                 return told ?? ToldOnce()
-            }, nextRun: Self.nextRun, tell: { _, _, told in
+            }, nextRun: Self.nextRun, tell: { _, told in
                 await held.wait()
                 kept.value = told
             })
@@ -2172,9 +2159,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         func heldAction() async throws -> Task<NoScreenSending, Never> {
             await door.hold(only: Self.tvCreate)
             let action = Task {
-                await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil, told: { ToldOnce() },
-                                                         nextRun: Date().addingTimeInterval(6 * 3600),
-                                                         tell: { _, _, _ in }).sending
+                await televisionsRun(client: client, store: theirs).sending
             }
             try await until("the action never reached the create") { await door.isHolding }
             return action
@@ -2241,8 +2226,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         let client = ScalarClient(host: Bench.tvHost, transport: door, credentials: model.surroundings.tvCredentials)
         await door.hold(only: Self.tvCreate)
         let action = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil, told: { ToldOnce() },
-                                                     nextRun: Date().addingTimeInterval(6 * 3600), tell: { _, _, _ in })
+            await televisionsRun(client: client, store: theirs)
         }
         try await until("the action never reached the create") { await door.isHolding }
 
@@ -2280,8 +2264,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         let client = ScalarClient(host: Bench.tvHost, transport: door, credentials: model.surroundings.tvCredentials)
         await door.hold(only: Self.tvCreate)
         let action = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil, told: { ToldOnce() },
-                                                     nextRun: Date().addingTimeInterval(6 * 3600), tell: { _, _, _ in })
+            await televisionsRun(client: client, store: theirs)
         }
         try await until("the action never reached the create") { await door.isHolding }
         let asked = await recorder.asked
@@ -2350,15 +2333,13 @@ final class QueueWithATelevisionTests: XCTestCase {
             await door.hold(only: Self.tvCreate)
             addTeardownBlock { await door.letGo() }
             let action = Task {
-                await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil, told: { ToldOnce() },
-                                                         nextRun: Date().addingTimeInterval(6 * 3600),
-                                                         tell: { _, _, _ in })
+                await televisionsRun(client: client, store: theirs)
             }
             try await until("\(name): the action never reached the create") { await door.isHolding }
             try await untilInLineForTheTurn(1, "\(name): set up wrong: another than the action's sending was in line")
             let asked = await recorder.asked
             let sending = Task {
-                await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: theirs, mac: nil)
+                await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: theirs, macs: .none)
             }
             try await untilInLineForTheTurn(2, "\(name): the recorder's sending never waited for the queue's turn")
 
@@ -2412,7 +2393,9 @@ final class QueueWithATelevisionTests: XCTestCase {
         let theirs = try GuideStore(path: try model.guidePath())
         let asked = await recorder.asked
         await recorder.hold(only: Self.create)
-        let action = Task { await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: theirs, mac: nil) }
+        let action = Task {
+            await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: theirs, macs: .none)
+        }
         try await until("the action never reached the create") { await recorder.asked(Self.create, since: asked) == 1 }
 
         let returned = Returned()
@@ -2454,9 +2437,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         for row in [made, over] { try await store.queue(row) }
         let client = ScalarClient(host: Bench.tvHost, transport: television,
                                   credentials: model.surroundings.tvCredentials)
-        _ = await BackgroundWork.sendToTheTelevision(client: client, store: try GuideStore(path: try model.guidePath()),
-                                                     mac: nil, told: { ToldOnce() },
-                                                     nextRun: Date().addingTimeInterval(6 * 3600), tell: { _, _, _ in })
+        _ = await televisionsRun(client: client, store: try GuideStore(path: try model.guidePath()))
         expectEqual(await television.schedules.map(\.eventId), [4401])
         expectEqual(try await store.pendingReservations(), [])
 
@@ -2481,11 +2462,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         await television.atTheNextCreate(.carriedOutAndNotAnswered)
         let client = ScalarClient(host: Bench.tvHost, transport: television,
                                   credentials: model.surroundings.tvCredentials)
-        let run = await BackgroundWork.sendToTheTelevision(client: client,
-                                                           store: try GuideStore(path: try model.guidePath()),
-                                                           mac: nil, told: { ToldOnce() },
-                                                           nextRun: Date().addingTimeInterval(6 * 3600),
-                                                           tell: { _, _, _ in })
+        let run = await televisionsRun(client: client, store: try GuideStore(path: try model.guidePath()))
         guard case .sent(let round) = run.sending, round.stopped == .silent(afterSending: true) else {
             return XCTFail("the create's answer was not lost: \(run.sending)")
         }
@@ -2542,8 +2519,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         let theirs = try GuideStore(path: try model.guidePath())
         await door.hold(only: Self.tvCreate)
         let action = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil, told: { ToldOnce() },
-                                                     nextRun: Date().addingTimeInterval(6 * 3600), tell: { _, _, _ in })
+            await televisionsRun(client: client, store: theirs)
         }
         try await until("the action never reached the create") { await door.isHolding }
         try await untilInLineForTheTurn(1, "set up wrong: another than the action's sending was in line")
@@ -2605,8 +2581,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         let theirs = try GuideStore(path: try model.guidePath())
         await door.hold(only: Self.tvCreate)
         let action = Task {
-            await BackgroundWork.sendToTheTelevision(client: client, store: theirs, mac: nil, told: { ToldOnce() },
-                                                     nextRun: Date().addingTimeInterval(6 * 3600), tell: { _, _, _ in })
+            await televisionsRun(client: client, store: theirs)
         }
         try await until("the action never reached the create") { await door.isHolding }
         let first = Task { await model.deleteWaiting(held) }
@@ -2974,4 +2949,27 @@ final class QueueWithATelevisionTests: XCTestCase {
                 + (row.problem ?? "no reason")
         }
     }
+}
+
+/// A run with no screen for the television, as the driver makes it with its client and cache handed in
+/// (`TVDriver.sendWithNoScreen`), against what `told` reads and with the next run six hours on, unless a test says
+/// otherwise. The television is saved throughout, and the run's task is never cancelled, so that it always hands
+/// over what it tells and what to keep: those are what comes back, and a run that kept either back fails the test.
+private func televisionsRun(
+    client: ScalarClient, store: GuideStore, mac: String? = nil,
+    told reading: @escaping @Sendable () -> ToldOnce = { ToldOnce() },
+    nextRun: Date = Date().addingTimeInterval(6 * 3600),
+    tell: @escaping @Sendable (NoScreenNotices, ToldOnce) async -> Void = { _, _ in }
+) async -> (sending: NoScreenSending, notices: NoScreenNotices, told: ToldOnce) {
+    let (sending, handed) = await TVDriver.sendWithNoScreen(
+        client, store: store, knownAs: mac, told: reading, nextRun: nextRun,
+        stillSaved: { true }) { notices, told in
+        guard let told else { return XCTFail("a run that still had its time had nothing to keep") }
+        await tell(notices, told)
+    }
+    guard let handed, let told = handed.kept else {
+        XCTFail("the run handed nothing over: \(sending)")
+        return (sending, NoScreenNotices(), ToldOnce())
+    }
+    return (sending, handed.notices, told)
 }

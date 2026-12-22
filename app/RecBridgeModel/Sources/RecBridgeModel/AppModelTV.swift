@@ -84,18 +84,18 @@ extension AppModel {
     /// once it is added: known by the MAC saved with it from the first answer, and renewing its registration
     /// only with the app in front. Connects nothing.
     func makeTVLink() {
-        guard tv == nil, let host = savedTVHost else { return }
+        guard tv == nil, let saved = savedTelevision else { return }
         let owner = TVHost(model: self)
         let driver = TVDriver(credentials: televisionCredentials(), nickname: Self.tvNickname,
                               inFront: { [weak self] in self.map { !$0.inBackground } ?? false },
                               titlesWait: surroundings.tvTitlesWait)
-        let link = DeviceLink(host: host, session: SessionState(device: savedTVMac),
+        let link = DeviceLink(host: saved.host, session: SessionState(device: saved.mac),
                               driver: driver, environment: tvLinkEnvironment())
         link.owner = owner
         owner.link = link
         tvHost = owner
         tv = link
-        makeTVHelper(for: host)
+        makeTVHelper(for: saved.host)
     }
 
     /// Lets go of the television's link, and of a wait for the permission it had set going. The link lets go of
@@ -175,19 +175,12 @@ extension AppModel {
         return television
     }
 
-    /// The address of the television in play: the one saved, or in the demo the demo's once it is added. Nil
-    /// for none.
-    private var savedTVHost: String? {
-        guard !demo else { return demoTVHost }
-        guard let host = defaults.string(forKey: DefaultsKey.tvHost), !host.isEmpty else { return nil }
-        return host
-    }
-
-    /// The MAC saved with the television in play, or nil when none is in play or it gave none. The demo's is
-    /// the invented one, which its television gives.
-    private var savedTVMac: String? {
-        guard savedTVHost != nil else { return nil }
-        return demo ? DemoTV.mac : defaults.string(forKey: DefaultsKey.tvMac)
+    /// The television in play, its address and the MAC saved with it: the one saved, or in the demo the demo's once
+    /// it is added, with the invented MAC its television gives. Nil for none. What is saved of the real one is not
+    /// read in the demo.
+    private var savedTelevision: SavedTelevision? {
+        guard demo else { return SavedTelevision(in: defaults) }
+        return demoTVHost.map { SavedTelevision(host: $0, mac: DemoTV.mac) }
     }
 
     // MARK: - adding one
@@ -245,7 +238,7 @@ extension AppModel {
     /// `TVCapabilitiesWords`.
     public func tvCapabilities(at host: String) async -> TVCapabilitiesReport {
         let client = ScalarClient(host: host, transport: televisionTransport(host), credentials: televisionCredentials())
-        let capabilities = await client.capabilities(knownAs: savedTVMac)
+        let capabilities = await client.capabilities(knownAs: savedTelevision?.mac)
         return TVCapabilitiesReport(about: capabilities.about, summary: capabilities.summary,
                                     text: capabilities.report(app: surroundings.appVersion()))
     }
@@ -277,7 +270,8 @@ extension AppModel {
         let clientID = TVDriver.clientID(saved: credentials.load(), pending: tvClientID)
         tvClientID = clientID
         let client = ScalarClient(host: host, transport: televisionTransport(host), credentials: credentials)
-        switch await client.enrol(clientID: clientID, nickname: Self.tvNickname, pin: pin, expecting: savedTVMac) {
+        switch await client.enrol(clientID: clientID, nickname: Self.tvNickname, pin: pin,
+                                  expecting: savedTelevision?.mac) {
         case .pinNeeded:
             return .pinNeeded
         case .failed(let why):

@@ -426,6 +426,85 @@ final class TVNoScreenTests: XCTestCase {
                        "a run with no round was handed a cookie read after the queue, not the one as it began")
     }
 
+    /// What a run tells once is decided by the rule after its round, then whether the television is still saved is
+    /// asked, and only then is it handed over, with what to keep, and handed back the same. A television taken away
+    /// while the run was out is told nothing and nothing is to be kept of it, though what was found is news; what
+    /// the run came to is handed back.
+    func testWhetherTheTelevisionIsStillSavedIsAskedOnceWhatToTellIsDecided() async throws {
+        for saved in [true, false] {
+            let home = try await home([waiting("サンプル劇場", 50101)])
+            let steps = Steps()
+            await home.gate.before(Self.create) { steps.note("create") }
+
+            let ran = await TVDriver.sendWithNoScreen(
+                home.client, store: home.store, knownAs: DemoTV.mac,
+                told: { steps.note("told"); return ToldOnce() }, nextRun: Date().addingTimeInterval(6 * 3600),
+                stillSaved: { steps.note("saved"); return saved }) { notices, kept in
+                steps.note("tell \(notices.queue ?? "nothing"), \(kept == nil ? "nothing to keep" : "to keep")")
+            }
+
+            let said = "送信待ちだった「サンプル劇場」をテレビに予約しました"
+            XCTAssertEqual(steps.all, ["create", "told", "saved"] + (saved ? ["tell \(said), to keep"] : []))
+            guard case .sent(let round) = ran.sending else { return XCTFail("no round ran: \(ran.sending)") }
+            XCTAssertEqual(round.sent.map(\.request.title), ["サンプル劇場"])
+            XCTAssertEqual(ran.told?.notices, saved ? NoScreenNotices(queue: said) : nil)
+            XCTAssertEqual(ran.told?.kept, saved ? ToldOnce() : nil)
+        }
+    }
+
+    /// Once its time is up a run hands over only what the queue says of a round with news, without its sentence for
+    /// being cut short by silence, and nothing to keep. Silence alone, at a read or at the create, another
+    /// television, and a registration wanted hand over nothing, each of which a run with its time left tells of here:
+    /// the reservation starts before the next run.
+    func testOnceItsTimeIsUpARunTellsOnlyWhatTheQueueSaysAndKeepsNothing() async throws {
+        let theatre = waiting("サンプル劇場", 50101), travels = waiting("サンプル紀行", 50102, in: 3)
+        let silentAtTheSecond: @Sendable (TVGate) async -> Void = { gate in
+            await gate.before(Self.create) { [weak gate] in
+                guard let gate, await gate.asked.filter({ $0 == Self.create }).count == 2 else { return }
+                await gate.silence(Self.create)
+            }
+        }
+        let cases: [(name: String, rows: [PendingReservation], mac: String, credentials: TVCredentials?,
+                     bend: @Sendable (TVGate) async -> Void, says: String?)] = [
+            ("one made and silence at the next create", [theatre, travels], DemoTV.mac, Self.kept, silentAtTheSecond,
+             "送信待ちだった「サンプル劇場」をテレビに予約しました"),
+            ("silence at the only create", [theatre], DemoTV.mac, Self.kept, { await $0.silence(Self.create) }, nil),
+            ("silence at a read", [theatre], DemoTV.mac, Self.kept, { await $0.silence(Self.list) }, nil),
+            ("nobody reached", [theatre], DemoTV.mac, Self.kept, { await $0.silence(Self.mac) }, nil),
+            ("another television", [theatre], "f8:4e:17:00:00:0b", Self.kept, { _ in }, nil),
+            ("a registration wanted", [theatre], DemoTV.mac, nil, { _ in }, nil),
+        ]
+        for (name, rows, mac, credentials, bend, says) in cases {
+            for timeIsUp in [false, true] {
+                let home = try await home(rows, mac: mac, credentials: credentials)
+                await bend(home.gate)
+                let handed = Steps()
+                // The task is cancelled in the turn, after the round: a rule that looked earlier would not see it.
+                let ran = await Task {
+                    await TVDriver.sendWithNoScreen(
+                        home.client, store: home.store, knownAs: DemoTV.mac,
+                        told: {
+                            if timeIsUp { withUnsafeCurrentTask { $0?.cancel() } }
+                            return ToldOnce()
+                        }, nextRun: Date().addingTimeInterval(6 * 3600), stillSaved: { true },
+                        tell: { _, _ in handed.note("handed") })
+                }.value
+
+                if timeIsUp {
+                    XCTAssertEqual(ran.told?.notices, says.map { NoScreenNotices(queue: $0) }, name)
+                    XCTAssertNil(ran.told?.kept, name)
+                    XCTAssertEqual(handed.all, says == nil ? [] : ["handed"], name)
+                } else {
+                    let notices = ran.told?.notices
+                    XCTAssertNotNil(notices?.queue ?? notices?.notYet, "nothing to tell with its time left: \(name)")
+                    XCTAssertNotEqual(notices?.queue, says ?? "", "nothing kept back once the time is up: \(name)")
+                    XCTAssertNotNil(ran.told?.kept, name)
+                    XCTAssertEqual(handed.all, ["handed"], name)
+                }
+            }
+        }
+    }
+
     /// One attempt from a home of `rows`, bent first as a test says.
     private func run(_ rows: [PendingReservation], credentials: TVCredentials? = TVNoScreenTests.kept,
                      _ bend: (Home) async -> Void = { _ in }) async -> NoScreenSending {
@@ -902,4 +981,16 @@ private final class QueueBehindTheCookie: TVCredentialStore, @unchecked Sendable
     func remove() { kept.remove() }
 
     deinit { sqlite3_close(connection) }
+}
+
+/// What a run did, in the order it did it, put down from whichever task it is in.
+private final class Steps: @unchecked Sendable {
+    private let lock = NSLock()
+    private var steps: [String] = []
+
+    var all: [String] { lock.withLock { steps } }
+
+    func note(_ step: String) {
+        lock.withLock { steps.append(step) }
+    }
 }

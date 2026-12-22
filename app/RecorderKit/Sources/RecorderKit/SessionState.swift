@@ -97,11 +97,8 @@ public final class SessionState {
     /// True once a MAC is known, which is what a magic packet needs.
     public var canWake: Bool { !macsToWake.isEmpty }
 
-    /// Every MAC a magic packet goes to, each once: the one the reader typed first, then the wired one and the
-    /// wireless one the recorder reported.
-    public var macsToWake: [String] {
-        [typedMac, mac, wirelessMac].compactMap { $0 }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-    }
+    /// Every MAC a magic packet goes to, in the order it goes to them (`RecorderMacs.toWake`).
+    public var macsToWake: [String] { RecorderMacs(typed: typedMac, wired: mac, wireless: wirelessMac).toWake }
 
     /// Whether the phone, now on `network`, is on a network the last try was not made on, or has been since.
     public func networkChanged(now network: String) -> Bool { link.changed(now: network) }

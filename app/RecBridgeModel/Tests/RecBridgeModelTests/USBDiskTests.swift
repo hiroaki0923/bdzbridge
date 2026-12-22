@@ -108,7 +108,7 @@ final class USBDiskTests: XCTestCase {
 
             // No MAC: the run sends its packet itself, and would send it on the network this is run on.
             _ = await BackgroundWork.refresh(client: RecorderClient(host: Bench.host, transport: recorder),
-                                             store: try GuideStore(path: bench.guidePath), mac: nil,
+                                             store: try GuideStore(path: bench.guidePath), macs: .none,
                                              givesTheGuide: true, telling: telling(told))
 
             expectEqual(await told.said, expected, slot ?? "nothing")
@@ -127,7 +127,7 @@ final class USBDiskTests: XCTestCase {
 
         // No MAC, as above.
         let fetched = await BackgroundWork.refresh(client: RecorderClient(host: Bench.host, transport: recorder),
-                                                   store: try GuideStore(path: bench.guidePath), mac: nil,
+                                                   store: try GuideStore(path: bench.guidePath), macs: .none,
                                                    givesTheGuide: true, telling: telling(told))
 
         XCTAssertFalse(fetched)
@@ -148,7 +148,7 @@ final class USBDiskTests: XCTestCase {
 
         // No MAC, as above.
         _ = await BackgroundWork.refresh(client: RecorderClient(host: Bench.host, transport: recorder),
-                                         store: try GuideStore(path: bench.guidePath), mac: nil,
+                                         store: try GuideStore(path: bench.guidePath), macs: .none,
                                          givesTheGuide: true, telling: telling(told))
 
         expectEqual(await told.said, ["free space of HDD"])
@@ -169,7 +169,7 @@ final class USBDiskTests: XCTestCase {
 
         // No MAC, as above.
         _ = await BackgroundWork.refresh(client: RecorderClient(host: Bench.host, transport: recorder),
-                                         store: try GuideStore(path: bench.guidePath), mac: nil,
+                                         store: try GuideStore(path: bench.guidePath), macs: .none,
                                          givesTheGuide: true, telling: telling(told))
 
         expectEqual(await told.said, ["free space of HDD", "USB space of 録画用ディスク"])

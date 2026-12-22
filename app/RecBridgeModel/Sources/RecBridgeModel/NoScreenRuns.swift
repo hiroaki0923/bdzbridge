@@ -17,7 +17,7 @@ public enum BackgroundWork {
     /// recorder's queue says which device it went to (`Notify.queueFlushed`, `BackgroundWork.saying`), and
     /// the television's part tells nothing of a television taken away while it was out.
     public static func televisionSaved(in defaults: UserDefaults) -> Bool {
-        !(defaults.string(forKey: DefaultsKey.tvHost) ?? "").isEmpty
+        SavedTelevision(in: defaults) != nil
     }
 
     /// Which device this home's guide is fetched from, for what runs with no screen and so has no model to
@@ -27,7 +27,7 @@ public enum BackgroundWork {
     /// the model has a helper only with a television's link.
     static func guideSource(in surroundings: NoScreenSurroundings) -> GuideSourceChoice {
         let defaults = surroundings.defaults
-        return .of(recorderSaved: !(defaults.string(forKey: DefaultsKey.recorderHost) ?? "").isEmpty,
+        return .of(recorderSaved: SavedRecorder(in: defaults).host != nil,
                    recorderGivesAGuide: GuideSourceChoice.recorderGivesAGuide(in: defaults),
                    helperRegistered: televisionSaved(in: defaults) && surroundings.tvHelperTokens.load() != nil,
                    preference: .preference(in: defaults))
@@ -64,24 +64,22 @@ public enum BackgroundWork {
     /// (`TVHelperGuide.refreshWithNoScreen`). The helper is reached at the television's address, by the way to
     /// the television handed in, with its token where the platform keeps it, and the cache is opened directly.
     /// The television at that address is asked first which it is, through a client made as the sending's is
-    /// (`sendToTheTelevisionNow`), and held against the MAC saved with it: unless it is the television saved, the
-    /// helper is asked nothing and nothing is written. The time the fetch tells is written where the settings read
-    /// it, as the recorder's night writes its own (`keepWhenAGuideWasFetched`). Nothing is posted, as nothing is
-    /// for the recorder's guide. Nothing is opened, asked or written in the demo, where the recorder gives the
-    /// guide, and with no cache.
+    /// (`NoScreenSurroundings.television(at:)`), and held against the MAC saved with it: unless it is the
+    /// television saved, the helper is asked nothing and nothing is written. The time the fetch tells is written
+    /// where the settings read it, as the recorder's night writes its own (`keepWhenAGuideWasFetched`). Nothing is
+    /// posted, as nothing is for the recorder's guide. Nothing is opened, asked or written in the demo, where the
+    /// recorder gives the guide, and with no cache.
     private static func fetchTheTelevisionsGuideNow(in surroundings: NoScreenSurroundings) async -> Bool {
         let defaults = surroundings.defaults
         guard !DemoData.on(in: defaults), guideSource(in: surroundings) == .tv,
-              let host = defaults.string(forKey: DefaultsKey.tvHost), !host.isEmpty,
-              let store = surroundings.openGuide() else {
+              let saved = SavedTelevision(in: defaults), let store = surroundings.openGuide() else {
             return false
         }
-        let client = TVHelperClient(host: host, transport: surroundings.tvTransport(host),
+        let client = TVHelperClient(host: saved.host, transport: surroundings.tvTransport(saved.host),
                                     tokens: surroundings.tvHelperTokens)
-        let television = ScalarClient(host: host, transport: surroundings.tvTransport(host),
-                                      credentials: surroundings.tvCredentials)
-        return await TVHelperGuide.refreshWithNoScreen(client, store: store, television: television,
-                                                       knownAs: defaults.string(forKey: DefaultsKey.tvMac)) {
+        return await TVHelperGuide.refreshWithNoScreen(client, store: store,
+                                                       television: surroundings.television(at: saved.host),
+                                                       knownAs: saved.mac) {
             keepWhenAGuideWasFetched(at: $0, in: surroundings.defaults)
         }
     }
@@ -112,18 +110,13 @@ public enum BackgroundWork {
     /// waiting reservations, when that is news.
     private static func refreshTheRecorderNow(in surroundings: NoScreenSurroundings) async -> Bool {
         let defaults = surroundings.defaults
-        // Nothing to fetch and nobody to wake while the demo is on the screen.
+        // Nothing to fetch and nobody to wake while the demo is on the screen: what was saved is the real recorder's.
         guard !DemoData.on(in: defaults) else { return false }
-        guard let host = defaults.string(forKey: DefaultsKey.recorderHost), !host.isEmpty,
-              let store = surroundings.openGuide() else {
-            return false
-        }
+        let saved = SavedRecorder(in: defaults)
+        guard let host = saved.host, let store = surroundings.openGuide() else { return false }
         let client = RecorderClient(host: host, transport: surroundings.transport(host),
                                     clientName: surroundings.clientName)
-        return await refresh(client: client, store: store,
-                             mac: defaults.string(forKey: DefaultsKey.recorderMac),
-                             wirelessMac: defaults.string(forKey: DefaultsKey.recorderWirelessMac),
-                             typedMac: defaults.string(forKey: DefaultsKey.recorderTypedMac),
+        return await refresh(client: client, store: store, macs: saved.macs,
                              sendingPacketsBy: surroundings.sendPacket,
                              givesTheGuide: guideSource(in: surroundings) == .recorder,
                              telling: .through(surroundings), told: KeptOnce.recorder(in: defaults).reading,
@@ -133,20 +126,15 @@ public enum BackgroundWork {
     /// The television's sending in a run with no screen -- the overnight run's, before its guide, and the
     /// Shortcuts action's -- from what the screens saved: its address and MAC in the defaults, its registration
     /// where the platform keeps it, the cache opened directly, a transport that keeps no cookies. The helper is
-    /// asked nothing here. What it found is posted (`Notifications.television`), what was told is written back
-    /// (`KeptOnce`), as the run hands them over, and what it came to is handed back for the Shortcuts action to
-    /// say. Nil, with nothing opened, asked, posted or written, in the demo, with no television saved, and with
+    /// asked nothing here. What it found is posted (`Notifications.television`) and then what was told is written
+    /// back (`KeptOnce`), as the run hands them over, and what it came to is handed back for the Shortcuts action
+    /// to say. Nil, with nothing opened, asked, posted or written, in the demo, with no television saved, and with
     /// no cache.
     ///
-    /// Nothing is posted or written when the television was taken away while the run was out. Once the task's
-    /// time is up, only what the queue says of its rows is posted, without its sentence for a round cut short
-    /// by silence, and nothing is written. That is inferred, not seen: a request the suspension cut would come
-    /// back, once the process resumes, as a failure of the transport, which the client reads as silence.
-    /// Apple's page on `BGProcessingTask` says that "the system can interrupt the process". Its archived
-    /// TN2277, "Networking and Multitasking", is about BSD sockets and what was built on them before
-    /// `URLSession`: once an app is suspended, "the socket's resources might get reclaimed by the kernel, after
-    /// which all networking operations on the socket will fail". What becomes of a `URLSession` request then
-    /// is in no page read. Silence so read is not the television's doing.
+    /// Whether anything is told, and whether anything is kept, is the driver's
+    /// (`TVDriver.sendWithNoScreen(_:store:knownAs:told:nextRun:now:stillSaved:tell:)`): nothing is posted or
+    /// written when the television was taken away while the run was out, which it asks here by what is saved, and
+    /// nothing is written once the task's time is up.
     ///
     /// What was told is written whether or not a notification could be heard: one posted with the quiet
     /// permission the app takes at its first connect still reaches Notification Centre, and a reader who
@@ -154,33 +142,20 @@ public enum BackgroundWork {
     @discardableResult
     public static func sendToTheTelevisionNow(in surroundings: NoScreenSurroundings) async -> NoScreenSending? {
         let defaults = surroundings.defaults
-        guard !DemoData.on(in: defaults), let host = defaults.string(forKey: DefaultsKey.tvHost), !host.isEmpty,
+        guard !DemoData.on(in: defaults), let saved = SavedTelevision(in: defaults),
               let store = surroundings.openGuide() else {
             return nil
         }
-        let client = ScalarClient(host: host, transport: surroundings.tvTransport(host),
-                                  credentials: surroundings.tvCredentials)
         let kept = KeptOnce.television(in: defaults)
         let now = Date()
-        let run = await sendToTheTelevision(client: client, store: store,
-                                            mac: defaults.string(forKey: DefaultsKey.tvMac), told: kept.reading,
-                                            nextRun: nextNightlyRun(after: now), now: now) { sending, notices, told in
-            // Taken away while the run was out: what it found is no longer anybody's to be told.
-            guard televisionSaved(in: surroundings.defaults) else { return }
-            // The task's time ran out while the run was out.
-            if Task.isCancelled {
-                if case .sent(var outcome) = sending, !outcome.isEmpty {
-                    // The suspension may be what cut the round short, and the television is not to be said to.
-                    if outcome.interrupted { outcome.stopped = nil }
-                    await surroundings.notifications.television(
-                        NoScreenNotices(queue: outcome.says(naming: DeviceSlot.tv.label)))
-                }
-                return
-            }
+        let (sending, _) = await TVDriver.sendWithNoScreen(
+            surroundings.television(at: saved.host), store: store, knownAs: saved.mac, told: kept.reading,
+            nextRun: nextNightlyRun(after: now), now: now,
+            stillSaved: { televisionSaved(in: surroundings.defaults) }) { notices, told in
             await surroundings.notifications.television(notices)
-            kept.keep(told)
+            if let told { kept.keep(told) }
         }
-        return run.sending
+        return sending
     }
 
     /// Sends what is waiting in the queue, for the Shortcuts action (`SendWaitingIntent` in the app), which an
@@ -198,18 +173,13 @@ public enum BackgroundWork {
     public static func sendWaiting(in surroundings: NoScreenSurroundings) async -> Sending {
         let defaults = surroundings.defaults
         guard !DemoData.on(in: defaults) else { return .demo }
-        guard let host = defaults.string(forKey: DefaultsKey.recorderHost), !host.isEmpty,
-              let store = surroundings.openGuide() else {
-            return .noRecorder
-        }
+        let saved = SavedRecorder(in: defaults)
+        guard let host = saved.host, let store = surroundings.openGuide() else { return .noRecorder }
         let kept = KeptOnce.recorder(in: defaults)
         let notifications = surroundings.notifications
         let client = RecorderClient(host: host, transport: surroundings.transport(host),
                                     clientName: surroundings.clientName)
-        let (sending, _) = await sendWaiting(client: client, store: store,
-                                             mac: defaults.string(forKey: DefaultsKey.recorderMac),
-                                             wirelessMac: defaults.string(forKey: DefaultsKey.recorderWirelessMac),
-                                             typedMac: defaults.string(forKey: DefaultsKey.recorderTypedMac),
+        let (sending, _) = await sendWaiting(client: client, store: store, macs: saved.macs,
                                              sendingPacketsBy: surroundings.sendPacket,
                                              told: kept.reading, nextRun: nextNightlyRun()) { sending, news in
             if case .sent(let outcome) = sending { await notifications.queueFlushed(outcome) }
@@ -221,34 +191,6 @@ public enum BackgroundWork {
     }
 
     // MARK: - with the client and the cache handed in
-
-    /// The television's part with its client and cache handed in, which is what most of the tests give it: the
-    /// run, the queue read after it, and what that tells against what was told before (`ToldOnce.after`), which
-    /// `told` reads, with
-    /// the television named as the screens name it. What it tells and what is told from then on are handed to
-    /// `tell`, which is where the entry posts and keeps them, and handed back. All of that is done inside the
-    /// queue's turn, the round's or one of its own (`TVDriver.sendWithNoScreen(_:store:knownAs:now:then:)`):
-    /// what the screens send or forget in the turn comes wholly before it or wholly after it; a registration
-    /// also forgets at once, outside the turn, which can fall inside a telling, and once more in the turn,
-    /// which then comes after that telling and takes away only what is kept under a registration before it:
-    /// what is kept carries the registration it was learnt under (`ToldOnce.registration`).
-    public static func sendToTheTelevision(client: ScalarClient, store: GuideStore, mac: String?,
-                                           told reading: @escaping @Sendable () -> ToldOnce, nextRun: Date,
-                                           now: Date = Date(),
-                                           tell: @escaping @Sendable (NoScreenSending, NoScreenNotices, ToldOnce) async
-                                               -> Void)
-        async -> (sending: NoScreenSending, notices: NoScreenNotices, told: ToldOnce) {
-        let (sending, told) = await TVDriver.sendWithNoScreen(client, store: store, knownAs: mac,
-                                                              now: now) { sending, registration, refusedBefore in
-            let waiting = try? await store.pendingReservations()
-            let (notices, after) = reading().after(sending, waiting: waiting, before: nextRun, now: now,
-                                                   naming: DeviceSlot.tv.label, registration: registration,
-                                                   refusedForTheCookieBefore: refusedBefore)
-            await tell(sending, notices, after)
-            return (notices: notices, after: after)
-        }
-        return (sending, told.notices, told.after)
-    }
 
     /// How a run with no screen tells the reader what it did, and what it keeps for the screens to show.
     /// Handed in, so that the run can be tried without the notifications and the settings of whatever it is
@@ -300,16 +242,14 @@ public enum BackgroundWork {
     /// that hands none, nothing of it is done and nothing comes to `Telling.kept`. `givesTheGuide` is handed on
     /// as well: whether the recorder is the device this home's guide is fetched from, which the entry says
     /// (`guideSource(in:)`), and whoever else asks says too.
-    static func refresh(client: RecorderClient, store: GuideStore, mac: String?, wirelessMac: String? = nil,
-                               typedMac: String? = nil,
+    static func refresh(client: RecorderClient, store: GuideStore, macs: RecorderMacs,
                                sendingPacketsBy send: @escaping PacketSending = packetOnTheLAN,
                                givesTheGuide: Bool, telling: Telling,
                                told: @escaping @Sendable () -> ToldOnce = { ToldOnce() },
                                nextRun: Date? = nil) async -> Bool {
         await RecorderDriver.refreshWithNoScreen(client, store: store, givesTheGuide: givesTheGuide, told: told,
                                                  nextRun: nextRun,
-                                                 sendPacket: packet(for: client, macs: [typedMac, mac, wirelessMac],
-                                                                    sentBy: send)) { found in
+                                                 sendPacket: packet(for: client, macs: macs, sentBy: send)) { found in
             switch found {
             case .heldBack: await telling.heldBack()
             case .queue(let outcome): await telling.flushed(outcome)
@@ -343,9 +283,9 @@ public enum BackgroundWork {
     ///
     /// The sending and its order are the driver's (`RecorderDriver.sendWithNoScreen`), which reads the queue
     /// before anything goes on the network; what it came to is said here as the action's own `Sending`.
-    static func sendWaiting(client: RecorderClient, store: GuideStore, mac: String?,
+    static func sendWaiting(client: RecorderClient, store: GuideStore, macs: RecorderMacs,
                             now: Date = Date()) async -> Sending {
-        await sendWaiting(client: client, store: store, mac: mac, wirelessMac: nil, told: { ToldOnce() }, nextRun: nil,
+        await sendWaiting(client: client, store: store, macs: macs, told: { ToldOnce() }, nextRun: nil,
                           now: now, tell: { _, _ in }).sending
     }
 
@@ -355,16 +295,14 @@ public enum BackgroundWork {
     /// its withdrawal, and what to keep. The two are handed to `tell` inside the queue's turn, which is where the
     /// entry posts and keeps them; whether there is anything to tell is the driver's
     /// (`RecorderDriver.sendWithNoScreen`).
-    static func sendWaiting(client: RecorderClient, store: GuideStore, mac: String?, wirelessMac: String? = nil,
-                                   typedMac: String? = nil,
+    static func sendWaiting(client: RecorderClient, store: GuideStore, macs: RecorderMacs,
                                    sendingPacketsBy send: @escaping PacketSending = packetOnTheLAN,
                                    told: @escaping @Sendable () -> ToldOnce, nextRun: Date?, now: Date = Date(),
                                    tell: @escaping @Sendable (NoScreenSending, NoScreenTold) async -> Void) async
         -> (sending: Sending, news: NoScreenTold) {
         let (came, news) = await RecorderDriver.sendWithNoScreen(client, store: store, told: told, nextRun: nextRun,
                                                                  now: now,
-                                                                 sendPacket: packet(for: client,
-                                                                                    macs: [typedMac, mac, wirelessMac],
+                                                                 sendPacket: packet(for: client, macs: macs,
                                                                                     sentBy: send),
                                                                  tell: tell)
         let sending: Sending = switch came {
@@ -385,23 +323,22 @@ public enum BackgroundWork {
         WakeOnLan.wake(mac, addresses: WakeOnLan.addresses(forRecorderAt: host)) > 0
     }
 
-    /// The magic packet for the recorder the client asks, to each MAC the app wrote down for it -- the one the
-    /// reader typed, and the wired one and the wireless one it reported the last time it was reached, since it does
-    /// not say which it is on the network by -- each sent by `send`, one packet to a MAC kept as both as the screens send it (`SessionState.macsToWake`), and
-    /// whether one went out: without a MAC there is nothing to send and nothing to wait for. It goes before the
-    /// first probe (`RecorderDriver.reachWithNoScreen`), which saves five seconds the Shortcuts action can ill
-    /// afford: how long the system lets it run in the background is not published.
-    private static func packet(for client: RecorderClient, macs: [String?],
+    /// The magic packet for the recorder the client asks, to each MAC the app wrote down for it, as the screens send
+    /// it (`RecorderMacs.toWake`), each sent by `send`, and whether one went out: without a MAC there is nothing to
+    /// send and nothing to wait for. It goes before the first probe (`RecorderDriver.reachWithNoScreen`), which saves
+    /// five seconds the Shortcuts action can ill afford: how long the system lets it run in the background is not
+    /// published.
+    private static func packet(for client: RecorderClient, macs: RecorderMacs,
                                sentBy send: @escaping PacketSending) -> @Sendable () -> Bool {
         let host = client.host
-        let macs = macs.compactMap { $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let macs = macs.toWake
         return { macs.reduce(false) { went, mac in send(mac, host) || went } }
     }
 
     /// What the action says with the television's sending beside the recorder's. With none -- no television
     /// saved, or the demo -- it is `saying(_:televisionSaved:)`, as it has always been. With one: the
     /// recorder's sentence as that gives it with a television saved, then the television's
-    /// (`TVDriver.says`); a device with nothing to say is left out, and with neither, 「送信待ちの予約はありません。」
+    /// (`TVDriver.says`); a device with nothing to say is left out, and with neither, `ActionWords.nothingWaiting`
     /// once. The television has nothing to say only when nothing waited for it, or another sending took what
     /// did. The recorder has nothing to say in a home with no recorder, with nothing waiting for it, and after a
     /// sending with nothing in it that was neither cut short nor stopped by a recorder that has not let this
@@ -421,7 +358,7 @@ public enum BackgroundWork {
             recorders = saying(sending, televisionSaved: true)
         }
         let halves = [recorders, TVDriver.says(television, naming: DeviceSlot.tv.label)].compactMap { $0 }
-        guard halves.count > 1 else { return halves.first?.asABody ?? "送信待ちの予約はありません。" }
+        guard halves.count > 1 else { return halves.first?.asABody ?? ActionWords.nothingWaiting }
         return halves.map { $0.hasSuffix("。") ? String($0.dropLast()) : $0 }.joined(separator: "。").asABody
     }
 
@@ -434,21 +371,21 @@ public enum BackgroundWork {
     /// to ask; left out, it is a home with a recorder alone, whose sentences are as they have always been.
     ///
     /// What the recorder's sending came to is said in the driver's sentences (`RecorderDriver.says`), ended with
-    /// 。 as a body is (`String.asABody`), and 「送信待ちの予約はありません。」 where those have nothing to say;
-    /// the demo and a home with no recorder are the app's to say. Of a round the driver says what the
-    /// notification says of it (`RecorderDriver.tells`), a reservation held after silence at its create among
-    /// it, and beyond that what a round with no news still has for whoever ran the action. `.unreachable` is also a recorder that
-    /// answered and could not be told from the one the queue was made for, said as one not reached. Nothing
-    /// is read, kept or written here: what is told once is the entry's (`BackgroundWork.sendWaiting(in:)`), and
-    /// is a notification, not part of the answer.
+    /// 。 as a body is (`String.asABody`), and `ActionWords.nothingWaiting` where those have nothing to say;
+    /// the demo and a home with no recorder are the app's to say (`ActionWords`). Of a round the driver says what
+    /// the notification says of it (`RecorderDriver.tells`), a reservation held after silence at its create among
+    /// it, and beyond that what a round with no news still has for whoever ran the action. `.unreachable` is also
+    /// a recorder that answered and could not be told from the one the queue was made for, said as one not
+    /// reached. Nothing is read, kept or written here: what is told once is the entry's
+    /// (`BackgroundWork.sendWaiting(in:)`), and is a notification, not part of the answer.
     static func saying(_ sending: BackgroundWork.Sending, televisionSaved: Bool = false) -> String {
         let recorders: NoScreenSending
         var device: String?
         switch sending {
         case .demo:
-            return "サンプルデータの表示中は送りません。"
+            return ActionWords.inTheDemo
         case .noRecorder:
-            return "レコーダーが設定されていません。"
+            return ActionWords.noRecorder
         case .nothingWaiting:
             recorders = .nothingWaiting
         case .unreachable:
@@ -459,7 +396,7 @@ public enum BackgroundWork {
             recorders = .sent(outcome)
             if televisionSaved { device = outcome.slot.label }
         }
-        return RecorderDriver.says(recorders, naming: device)?.asABody ?? "送信待ちの予約はありません。"
+        return RecorderDriver.says(recorders, naming: device)?.asABody ?? ActionWords.nothingWaiting
     }
 }
 
@@ -529,6 +466,12 @@ public struct NoScreenSurroundings: @unchecked Sendable {
         self.tvCredentials = tvCredentials
         self.tvHelperTokens = tvHelperTokens
         self.notifications = notifications
+    }
+
+    /// A client of the television at `host`, by the way to it and with the registration handed in: the one the
+    /// sending asks through, and the one the guide's fetch asks which television is there.
+    func television(at host: String) -> ScalarClient {
+        ScalarClient(host: host, transport: tvTransport(host), credentials: tvCredentials)
     }
 
     /// The cache, opened directly: the one the screens open (`Storage.guidePath(demo:in:)`), or nil when the

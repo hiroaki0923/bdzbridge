@@ -17,7 +17,7 @@ final class SendWaitingTests: XCTestCase {
 
         let sending = await BackgroundWork.sendWaiting(
             client: RecorderClient(host: Bench.host, transport: recorder),
-            store: try GuideStore(path: bench.guidePath), mac: nil)
+            store: try GuideStore(path: bench.guidePath), macs: .none)
 
         XCTAssertEqual(sending, .nothingWaiting)
         let asked = await recorder.asked
@@ -33,7 +33,7 @@ final class SendWaitingTests: XCTestCase {
         let store = try GuideStore(path: bench.guidePath)
 
         let sending = await BackgroundWork.sendWaiting(
-            client: RecorderClient(host: Bench.host, transport: RecorderAtHome()), store: store, mac: nil)
+            client: RecorderClient(host: Bench.host, transport: RecorderAtHome()), store: store, macs: .none)
 
         guard case .sent(let outcome) = sending else {
             return XCTFail("nothing was sent: \(sending)")
@@ -53,7 +53,7 @@ final class SendWaitingTests: XCTestCase {
         await recorder.setReachable(false)
 
         let sending = await BackgroundWork.sendWaiting(
-            client: RecorderClient(host: Bench.host, transport: recorder), store: store, mac: nil)
+            client: RecorderClient(host: Bench.host, transport: recorder), store: store, macs: .none)
 
         XCTAssertEqual(sending, .unreachable)
         expectEqual(try await store.pendingReservations().map(\.id), [waiting.id])
@@ -82,7 +82,7 @@ final class SendWaitingTests: XCTestCase {
 
         async let screens: Void = model.connect()
         async let action = BackgroundWork.sendWaiting(
-            client: RecorderClient(host: Bench.host, transport: recorder), store: store, mac: nil)
+            client: RecorderClient(host: Bench.host, transport: recorder), store: store, macs: .none)
         // Both have got as far as the recorder, and one of them as far as the reservation.
         try await until("the two did not both reach the recorder") {
             await recorder.asked("description.xml", since: before) >= 2

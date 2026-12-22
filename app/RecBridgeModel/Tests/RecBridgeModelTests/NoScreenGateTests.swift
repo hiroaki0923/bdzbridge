@@ -50,7 +50,7 @@ final class NoScreenGateTests: XCTestCase {
         -> (stored: Bool, told: Tellings, heard: [String]) {
         let told = Tellings()
         let count = await recorder.heard.count
-        let stored = await BackgroundWork.refresh(client: aClient(of: recorder), store: store, mac: nil,
+        let stored = await BackgroundWork.refresh(client: aClient(of: recorder), store: store, macs: .none,
                                                   givesTheGuide: true, telling: telling(told))
         return (stored, told, await recorder.heard(since: count))
     }
@@ -127,7 +127,7 @@ final class NoScreenGateTests: XCTestCase {
         await recorder.holdTheNext(kind)
         addTeardownBlock { await recorder.letGo() }
         let run = Task {
-            await BackgroundWork.refresh(client: client, store: store, mac: nil, givesTheGuide: true, telling: tell)
+            await BackgroundWork.refresh(client: client, store: store, macs: .none, givesTheGuide: true, telling: tell)
         }
         try await until("the night never asked for \(kind)") { await recorder.asked(kind, since: before) == 1 }
         run.cancel()
@@ -191,7 +191,7 @@ final class NoScreenGateTests: XCTestCase {
         await recorder.holdTheNext(kind)
         addTeardownBlock { await recorder.letGo() }
         let run = Task {
-            await BackgroundWork.refresh(client: client, store: store, mac: nil, givesTheGuide: true, telling: tell)
+            await BackgroundWork.refresh(client: client, store: store, macs: .none, givesTheGuide: true, telling: tell)
         }
         try await until("the night never asked for \(kind)") { await recorder.asked(kind, since: before) == 1 }
         try await meanwhile(run)
@@ -280,7 +280,7 @@ final class NoScreenGateTests: XCTestCase {
         }
         let (client, count, tellingIt) = (aClient(of: recorder), await recorder.heard.count, tell)
         let stored = await Task {
-            await BackgroundWork.refresh(client: client, store: store, mac: nil, givesTheGuide: true,
+            await BackgroundWork.refresh(client: client, store: store, macs: .none, givesTheGuide: true,
                                          telling: tellingIt)
         }.value
         XCTAssertEqual(told.names, ["flushed"])
@@ -422,7 +422,7 @@ final class NoScreenGateTests: XCTestCase {
             _ = try? await screens.claim(for: another)
         }
         let (client, count, tellingIt) = (aClient(of: recorder), await recorder.heard.count, tell)
-        let stored = await BackgroundWork.refresh(client: client, store: store, mac: nil, givesTheGuide: true,
+        let stored = await BackgroundWork.refresh(client: client, store: store, macs: .none, givesTheGuide: true,
                                                   telling: tellingIt)
         XCTAssertEqual(told.names, ["flushed"])
         expectEqual(await recorder.heard(since: count), [Ask.description, Ask.reservations, Ask.create],
@@ -611,7 +611,7 @@ final class NoScreenGateTests: XCTestCase {
         let client = aClient(of: recorder)
         let count = await recorder.heard.count
         let run = Task {
-            await BackgroundWork.refresh(client: client, store: store, mac: nil, givesTheGuide: true, telling: tell)
+            await BackgroundWork.refresh(client: client, store: store, macs: .none, givesTheGuide: true, telling: tell)
         }
         try await until("the night never came to its guide") { told.names.contains("freeSpace") }
         run.cancel()
@@ -713,7 +713,7 @@ final class NoScreenGateTests: XCTestCase {
         await recorder.holdTheNext(Ask.guide[0])
         addTeardownBlock { await recorder.letGo() }
         let run = Task {
-            await BackgroundWork.refresh(client: client, store: store, mac: nil, givesTheGuide: true, telling: tell)
+            await BackgroundWork.refresh(client: client, store: store, macs: .none, givesTheGuide: true, telling: tell)
         }
         try await until("the night never asked for the guide") {
             await recorder.asked(Ask.guide[0], since: before) == 1
@@ -803,7 +803,7 @@ final class NoScreenGateTests: XCTestCase {
         let client = RecorderClient(host: Bench.host, transport: recorder, busyRetryDelay: 0...0,
                                     slotSettling: SlotSettling(every: .milliseconds(5), for: .milliseconds(50)))
 
-        let stored = await BackgroundWork.refresh(client: client, store: store, mac: nil, givesTheGuide: false,
+        let stored = await BackgroundWork.refresh(client: client, store: store, macs: .none, givesTheGuide: false,
                                                   telling: telling(told))
 
         XCTAssertFalse(stored)
@@ -880,7 +880,7 @@ final class NoScreenGateTests: XCTestCase {
     private func action(on recorder: NamedRecorder, _ store: GuideStore) async
         -> (sending: BackgroundWork.Sending, heard: [String]) {
         let count = await recorder.heard.count
-        let sending = await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, mac: nil)
+        let sending = await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, macs: .none)
         return (sending, await recorder.heard(since: count))
     }
 
@@ -1117,7 +1117,7 @@ final class NoScreenGateTests: XCTestCase {
             addTeardownBlock { await recorder.letGo() }
         }
         let run = Task {
-            await BackgroundWork.refresh(client: client, store: store, mac: nil, givesTheGuide: true,
+            await BackgroundWork.refresh(client: client, store: store, macs: .none, givesTheGuide: true,
                                          telling: tell, told: { told }, nextRun: Self.nextRun)
         }
         if let kind {
@@ -1297,7 +1297,7 @@ final class NoScreenGateTests: XCTestCase {
         let kept = ToldOnce(rows: [evening.id])
         func action(from told: ToldOnce = ToldOnce(), before nextRun: Date? = Self.nextRun) async
             -> (sending: BackgroundWork.Sending, news: NoScreenTold) {
-            await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, mac: nil, told: { told },
+            await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, macs: .none, told: { told },
                                              nextRun: nextRun, now: Self.dueAt, tell: { _, _ in })
         }
 
@@ -1311,7 +1311,7 @@ final class NoScreenGateTests: XCTestCase {
 
         let stranger = NamedRecorder(2)
         func asked(of stranger: NamedRecorder, from told: ToldOnce, before nextRun: Date?) async -> NoScreenTold {
-            await BackgroundWork.sendWaiting(client: aClient(of: stranger), store: store, mac: nil, told: { told },
+            await BackgroundWork.sendWaiting(client: aClient(of: stranger), store: store, macs: .none, told: { told },
                                              nextRun: nextRun, now: Self.dueAt, tell: { _, _ in }).news
         }
         let late = ToldOnce(stop: .another, rows: [evening.id])
@@ -1480,7 +1480,7 @@ final class NoScreenGateTests: XCTestCase {
         addTeardownBlock { await held.letGo() }
         let notices = Notices()
         let action = Task {
-            await BackgroundWork.sendWaiting(client: aClient(of: SilentRecorder()), store: store, mac: nil,
+            await BackgroundWork.sendWaiting(client: aClient(of: SilentRecorder()), store: store, macs: .none,
                                              told: { kept.value ?? ToldOnce() }, nextRun: Self.nextRun,
                                              now: Self.dueAt, tell: { _, news in
                 notices.note(news.notYet)
@@ -1542,7 +1542,7 @@ final class NoScreenGateTests: XCTestCase {
         let telling = Held()
         addTeardownBlock { await telling.letGo() }
         let action = Task {
-            await BackgroundWork.sendWaiting(client: aClient(of: SilentRecorder()), store: store, mac: nil,
+            await BackgroundWork.sendWaiting(client: aClient(of: SilentRecorder()), store: store, macs: .none,
                                              told: { kept.value ?? ToldOnce() }, nextRun: Self.nextRun,
                                              now: Self.dueAt, tell: { _, news in
                 await telling.wait()
@@ -1582,7 +1582,7 @@ final class NoScreenGateTests: XCTestCase {
             kept.value = told
         }
         let night = Task { [tell] in
-            await BackgroundWork.refresh(client: aClient(of: SilentRecorder()), store: store, mac: nil,
+            await BackgroundWork.refresh(client: aClient(of: SilentRecorder()), store: store, macs: .none,
                                          givesTheGuide: true, telling: tell, told: { kept.value ?? ToldOnce() },
                                          nextRun: Self.nextRun)
         }

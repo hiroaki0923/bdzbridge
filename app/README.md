@@ -25,7 +25,7 @@
   `HelperRegisterState`, and the words of 番組表を更新 on `AppModel`), the words of the screen that says what the
   television speaks (`TVCapabilitiesWords`), the guide's words (`GuideWords`, the stations' screen's own on
   `ChannelsState`), the tabs' names (`TabWords`), the words the reservations' list and the recordings' say alike (`ListWords`, each list's
-  own on `ReservationsState` and `RecordingsState`, a recording's swipe's on `AppModel.TitleSwipe`, a programme's page's on `GroupSheetState`, the job bar's on `BulkJob`, the duplicates' on `DuplicatesState`, and the keyword conditions' list's and form's on `RecorderRulesState` and `RecorderRuleSheetState`), the disclaimer's words (`Disclaimer`) and the tutorial's (`Tutorial`, but for the three that say iPhone or name the
+  own on `ReservationsState` and `RecordingsState`, a recording's swipe's on `AppModel.TitleSwipe`, a programme's page's on `GroupSheetState`, the job bar's on `BulkJob`, the duplicates' on `DuplicatesState`, and the keyword conditions' list's and form's on `RecorderRulesState` and `RecorderRuleSheetState`), what the Shortcuts action answers of the app's own (`ActionWords`), the disclaimer's words (`Disclaimer`) and the tutorial's (`Tutorial`, but for the three that say iPhone or name the
   system's question, which the view keeps); the SwiftUI views lay them out and hand them the reader's presses. The connection to each device -- when it is
   asked, woken, made sure of, looked for at another address and given up on -- is RecorderKit's `DeviceLink`
   with the device's driver (`RecorderDriver`, `TVDriver`); what the link tells the app is told to a host of
@@ -1590,7 +1590,8 @@ recorder answered is told when something waits and it was not what was told last
 home. And a reservation that starts before the next overnight run, carries no reason and has not reached the
 recorder is warned of in a notification of its own (`not-yet-sent`), 「レコーダーにまだ届いていない予約があります（…）」, with what stands
 in its way: another recorder; the recorder not answering -- nobody reached, a round that silence stopped, or a
-recorder that could not be told apart; or nothing known, when opening the app sends it. The warning is of every
+recorder that could not be told apart; a recorder that has not let this device in, with where to let it in; or
+nothing known, when opening the app sends it. The warning is of every
 such reservation whenever one is new, the first by its title and start and then how many more, and is taken away
 once none of them waits to go -- by the next run, or in the queue's turn after a sending, a reservation made by
 hand or a delete of the app's own, made in the demo or not and of the cache in play as it was asked, so that one

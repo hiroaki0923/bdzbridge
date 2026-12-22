@@ -1342,6 +1342,12 @@ func aClient(of recorder: any HTTPTransport) -> RecorderClient {
     RecorderClient(host: Bench.host, transport: recorder, busyRetryDelay: 0...0)
 }
 
+extension RecorderMacs {
+    /// None kept: what a test hands a run with no screen, whose packet would go out on the network the tests are
+    /// run on.
+    static let none = RecorderMacs()
+}
+
 // MARK: - what a run with no screen tells
 
 /// What a run with no screen told the reader and kept for the screens (`BackgroundWork.Telling`), each telling
