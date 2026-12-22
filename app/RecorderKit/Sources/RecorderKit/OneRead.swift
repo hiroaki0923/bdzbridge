@@ -20,14 +20,15 @@ final class OneRead<Value: Sendable> {
         /// Whatever is out. A television's lists: its driver and its link are of the one television saved, and are
         /// let go of with it, so a read out is of the television in play whatever client it went out on.
         case whateverIsOut
-        /// One out for the same recorder on the same client. One out otherwise is left to come back by itself, and
-        /// the read asked now goes beside it and takes its place, for whoever asks next to join.
+        /// One out for the same recorder on the same client, but none for whoever asks `insideAWaking`. One out
+        /// otherwise is left to come back by itself, and the read asked now goes beside it and takes its place, for
+        /// whoever asks next to join.
         ///
         /// The recorder's reservations, which are read inside an attach as well: the attach of a waking that a check
-        /// began sends what waits, and reads the list after it (`RecorderDriver.sendWhatWaits`). Where another
-        /// recorder describes itself to that attach, the check can be that of a read out for the last one, which
-        /// comes back only once the attach is over: the attach waiting for it would wait for ever.
-        case theSameOrBeside(AskedOf)
+        /// began sends what waits, and reads the list after it (`RecorderDriver.sendWhatWaits`). The check can be
+        /// that of a read out, of the same recorder or of one let go of since, which comes back only once the attach
+        /// is over: the attach joining it, or waiting for it, would wait for ever.
+        case theSameOrBeside(AskedOf, insideAWaking: Bool = false)
         /// One out for the same recorder on the same client, but none for whoever asks `afresh`, having seen what the
         /// one out handed over. Any other is waited for first, whatever it comes to, and what is out by then is
         /// looked at again, by whom the read is asked of by then: two clients do not ask the recorder at once.
@@ -39,7 +40,7 @@ final class OneRead<Value: Sendable> {
         fileprivate var asked: AskedOf? {
             switch self {
             case .whateverIsOut: nil
-            case .theSameOrBeside(let asked): asked
+            case .theSameOrBeside(let asked, _): asked
             case .theSameOrAfter(let asked, _): asked()
             }
         }
@@ -47,7 +48,7 @@ final class OneRead<Value: Sendable> {
         fileprivate func joins(_ out: AskedOf?) -> Bool {
             switch self {
             case .whateverIsOut: true
-            case .theSameOrBeside: out == asked
+            case .theSameOrBeside(_, let insideAWaking): !insideAWaking && out == asked
             case .theSameOrAfter(_, let afresh): !afresh && out == asked
             }
         }

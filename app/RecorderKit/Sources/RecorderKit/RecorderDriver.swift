@@ -445,17 +445,20 @@ public final class RecorderDriver: LinkDriver {
     /// link holding the client it went out on, gets its answer, and no second request is sent. A read begun
     /// before a let-go is never joined by one asked after it, which reads for the recorder in play; nor is one
     /// out on a client a connect has since put another in place of -- the recorder found at another address,
-    /// or connected to again -- by one that reads on the connect's. One still out when a write has gone
+    /// or connected to again -- by one that reads on the connect's; nor any by the read a waking's attach makes
+    /// after sending what waits, which the one out may be waiting for. One still out when a write has gone
     /// through was sent after that write -- the client sends one request at a time -- so its answer shows it.
     /// The line is the one the read that went out was asked under.
     public func reservations() async -> [Reservation]? {
         await reservations(since: link?.generation)
     }
 
-    private func reservations(since began: Int?, underALine: Bool = true) async -> [Reservation]? {
+    private func reservations(since began: Int?, underALine: Bool = true,
+                              insideAWaking: Bool = false) async -> [Reservation]? {
         guard let link, let client = link.client as? RecorderClient, !link.session.unreachable else { return nil }
         let generation = began ?? link.generation
-        return await readingReservations.read(joining: .theSameOrBeside(AskedOf(under: generation, on: client))) {
+        let asked = AskedOf(under: generation, on: client)
+        return await readingReservations.read(joining: .theSameOrBeside(asked, insideAWaking: insideAWaking)) {
             await self.readNow(link, since: generation, underALine: underALine)
         }
     }
@@ -594,7 +597,8 @@ public final class RecorderDriver: LinkDriver {
             if toGo { guard case .up = await link.check(evenIfRecent: link.checksAgain) else { return (nil, nil) } }
             guard let round = await self.flush(store, on: link, since: began, now: now) else { return (nil, nil) }
             guard !round.sent.isEmpty, link.session.waking, !link.session.connecting else { return (round, nil) }
-            return (round, await self.reservations(since: began, underALine: false))
+            // Beside any read that is out: the waking may be that of its own check, which it waits for.
+            return (round, await self.reservations(since: began, underALine: false, insideAWaking: true))
         }
     }
 
