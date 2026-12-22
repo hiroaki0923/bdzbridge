@@ -474,6 +474,10 @@ public actor RecorderClient {
     /// device was let go of and waited its turn is not sent to whatever answers at the address now. Nor does it
     /// send beside another client of the same link that has a request on the wire at the same address, which
     /// the recorder would answer 503 or answer out of order (`onTheWire`).
+    ///
+    /// What the transport throws is the recorder's silence, and becomes the recorder's error here
+    /// (`RecorderError.init(_:)`). Anything else thrown on the way goes on as it is: a retired client's refusal to
+    /// send (`DeviceLetGo`), a cancellation.
     private func send(_ request: HTTPRequest, asking: String,
                       keepingTheWire: Bool = false) async throws -> HTTPResponse {
         let request = named(request)
@@ -481,17 +485,22 @@ public actor RecorderClient {
         let delay = busyRetryDelay
         let place = self.place, host = self.host
         let waitingAtMost = min(request.timeout, wireWaitLimit ?? request.timeout)
-        let response = try await queue.run {
-            var response = try await Self.onTheWire(request, through: transport, as: place, at: host,
-                                                    waitingAtMost: waitingAtMost, keeping: keepingTheWire)
-            var retries = 0
-            while response.statusCode == 503, retries < Self.busyRetries {
-                retries += 1
-                try await Task.sleep(for: .seconds(Double.random(in: delay)))
-                response = try await Self.onTheWire(request, through: transport, as: place, at: host,
-                                                    waitingAtMost: waitingAtMost, keeping: keepingTheWire)
+        let response: HTTPResponse
+        do {
+            response = try await queue.run {
+                var response = try await Self.onTheWire(request, through: transport, as: place, at: host,
+                                                        waitingAtMost: waitingAtMost, keeping: keepingTheWire)
+                var retries = 0
+                while response.statusCode == 503, retries < Self.busyRetries {
+                    retries += 1
+                    try await Task.sleep(for: .seconds(Double.random(in: delay)))
+                    response = try await Self.onTheWire(request, through: transport, as: place, at: host,
+                                                        waitingAtMost: waitingAtMost, keeping: keepingTheWire)
+                }
+                return response
             }
-            return response
+        } catch let error as TransportError {
+            throw RecorderError(error)
         }
         lastAnswer = Date()
         if response.statusCode == 503 { throw RecorderError.busy(action: asking) }
@@ -570,5 +579,15 @@ public actor RecorderClient {
     private func pvr(_ action: String, _ arguments: [(String, String)] = []) async throws -> String {
         let root = try await call(Upnp.pvrControlURL, Upnp.pvrService, action, arguments)
         return root.firstDescendantText("Result") ?? ""
+    }
+}
+
+private extension RecorderError {
+    /// What a transport threw, as the recorder's: silence either way (`failure`), the system's text kept.
+    init(_ error: TransportError) {
+        self = switch error {
+        case .transport(let text): .transport(text)
+        case .notHTTP: .notHTTP
+        }
     }
 }

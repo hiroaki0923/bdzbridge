@@ -1366,7 +1366,7 @@ final class HelperOnTheTelevision: @unchecked Sendable {
             return (silent, holds == path)
         }
         if holding { await withCheckedContinuation { continuation in lock.withLock { held = continuation } } }
-        guard !quiet else { throw TVHelperError.transport("no answer") }
+        guard !quiet else { throw TransportError.transport("no answer") }
         let (programs, changedAt) = lock.withLock { (self.programs, self.changedAt) }
         let type = path.split(separator: "/").last.map(String.init) ?? ""
         switch path {

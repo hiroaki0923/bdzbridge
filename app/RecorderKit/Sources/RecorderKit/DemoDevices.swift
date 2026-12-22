@@ -67,6 +67,6 @@ public struct DemoDevices: HTTPTransport {
         if RecorderAddress.same(host, DemoTV.host), (request.url.port ?? 80) == 80 {
             return try await television.send(request)
         }
-        throw RecorderError.transport("Nobody here.")
+        throw TransportError.transport("Nobody here.")
     }
 }

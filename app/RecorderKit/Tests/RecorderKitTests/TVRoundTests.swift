@@ -1214,7 +1214,7 @@ private actor Line: HTTPTransport {
         counts[method] = nth + 1
         sent.append(method)
         switch faults["\(method) \(nth)"] {
-        case .neverArrives?: throw RecorderError.transport("The request timed out.")
+        case .neverArrives?: throw TransportError.transport("The request timed out.")
         case .answered(let response)?: return response
         case nil: return try await television.send(request)
         }

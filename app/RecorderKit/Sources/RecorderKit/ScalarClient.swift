@@ -799,9 +799,8 @@ public actor ScalarClient {
             throw error
         } catch let error as ScalarError {
             throw error
-        } catch let error as RecorderError where error.failure != .silent {
-            throw ScalarError.unreadable(method: method)
         } catch {
+            // What the transport throws (`TransportError`): the television's silence.
             throw ScalarError.transport(String(describing: error))
         }
         lastAnswer = Date()

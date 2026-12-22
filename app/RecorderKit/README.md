@@ -34,7 +34,7 @@ implementations. See [`docs/porting.md`](../../docs/porting.md) for the plan and
 | `RecorderAddress.swift` | The recorder's address as somebody types it, tidied, and the URLs the client builds on it |
 | `WakeOnLan.swift` | The magic packet, and where to aim it for a recorder that has left the network |
 | `Models.swift` | `Reservation`, `RecordedTitle`, `RecorderDescription`, `Recognition`, `RecorderRule`, `NetworkSettings` |
-| `Http.swift` | Request and response types and the transport protocol, so the tests can stub the network |
+| `Http.swift` | Request and response types, the transport protocol (so the tests can stub the network), and what a transport throws (`TransportError`), of which each device's client makes its own error |
 | `SerialQueue.swift` | One request at a time, in the order the calls arrive; a turn that is waited for and given back, for work that has to stay in the task that asked for it; and the clients a link has made (`LinkClients`): which are retired, sending nothing once the device they were made for has been let go of, and which has a request on the wire at an address, for the link's other clients to wait for |
 | `RecorderError.swift` | Faults, transport failures, and what the UPnP error codes mean |
 | `DeviceFailure.swift` | What a failure means whichever device it came from: silent, busy, refused and the rest |

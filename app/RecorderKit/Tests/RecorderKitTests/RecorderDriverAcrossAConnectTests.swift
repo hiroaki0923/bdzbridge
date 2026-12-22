@@ -227,7 +227,7 @@ actor SlotRecorder: HTTPTransport {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let action = request.headers["SOAPACTION"]?.split(separator: "#").last.map { String($0.dropLast()) }
         await world?.put("ask \(action ?? request.url.lastPathComponent) at \(host)")
-        if silent { throw RecorderError.transport("The request timed out.") }
+        if silent { throw TransportError.transport("The request timed out.") }
         if request.url.lastPathComponent == "description.xml" {
             return HTTPResponse(statusCode: 200, body: Data(description.utf8))
         }

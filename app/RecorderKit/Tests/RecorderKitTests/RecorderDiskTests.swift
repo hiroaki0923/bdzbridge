@@ -71,7 +71,7 @@ final class RecorderDiskTests: XCTestCase {
     /// The slot is read at every attach and in every overnight run, and only silence says the recorder is gone.
     func testOnlySilenceGetsOutOfTheSlotsRead() async throws {
         let silent = RecorderClient(host: Stub.host, transport: StubTransport { _, _ in
-            throw RecorderError.transport("timed out")
+            throw TransportError.transport("timed out")
         })
         do {
             let disk = try await RecorderDriver.usbDisk(of: silent)
@@ -392,7 +392,7 @@ final class RecorderDiskTests: XCTestCase {
         let first = "<xsrs>" + titleItem("0x1", on: "HDD") + titleItem("0x2", on: nil) + "</xsrs>"
         let second = "<xsrs>" + titleItem("0x3", on: "USBHDD") + titleItem("0x4", on: "HDD") + "</xsrs>"
         return StubTransport { request, index in
-            guard index < 4 else { throw RecorderError.transport("asked too often") }
+            guard index < 4 else { throw TransportError.transport("asked too often") }
             let body = String(decoding: request.body ?? Data(), as: UTF8.self)
             let page = body.contains("<StartingIndex>0</StartingIndex>") ? first : second
             return Stub.soap("X_GetTitleList", result: page, totalMatches: 4)
@@ -494,7 +494,7 @@ final class RecorderDiskTests: XCTestCase {
             }
             switch slot {
             case .answer(let response): return response
-            case .silence: throw RecorderError.transport("The request timed out.")
+            case .silence: throw TransportError.transport("The request timed out.")
             }
         }
     }

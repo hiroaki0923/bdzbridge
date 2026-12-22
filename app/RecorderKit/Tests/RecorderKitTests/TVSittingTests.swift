@@ -151,7 +151,7 @@ final class TVSittingTests: XCTestCase {
             case .afterTheHouseholdSets(let schedule, let answerLost):
                 await television.put(await television.schedules + [schedule])
                 let answer = try await television.send(request)
-                if answerLost { throw RecorderError.transport("The request timed out.") }
+                if answerLost { throw TransportError.transport("The request timed out.") }
                 return answer
             case .afterTheNewestIsRenumbered:
                 var held = await television.schedules
@@ -187,8 +187,8 @@ final class TVSittingTests: XCTestCase {
                 return HTTPResponse(statusCode: 200, body: Data(body.utf8))
             case .answerLost:
                 _ = try await television.send(request)
-                throw RecorderError.transport("The request timed out.")
-            case .neverArrives: throw RecorderError.transport("The request timed out.")
+                throw TransportError.transport("The request timed out.")
+            case .neverArrives: throw TransportError.transport("The request timed out.")
             case .answered(let body): return HTTPResponse(statusCode: 200, body: Data(body.utf8))
             case nil: return try await television.send(request)
             }
@@ -1388,7 +1388,7 @@ final class TVSittingTests: XCTestCase {
     func testTheLineKeepsOfEachRequestItsMethodAndTheKindOfItsAnswerAndNothingElse() async throws {
         func ok(_ body: String) -> HTTPResponse { HTTPResponse(statusCode: 200, body: Data(body.utf8)) }
         let title = Self.owners[1].title, station = Self.stations[0].name
-        let lost = RecorderError.transport("Could not connect to http://\(Stub.host)/sony/recording")
+        let lost = TransportError.transport("Could not connect to http://\(Stub.host)/sony/recording")
         let cases: [(method: String?, answer: HTTPResponse?, kept: String)] = [
             ("getScheduleList", ok(#"{"result":[[{"id":"recording.46","title":"\#(title)"}]],"id":1}"#),
              "getScheduleList answered"),
@@ -1423,7 +1423,7 @@ final class TVSittingTests: XCTestCase {
                 XCTAssertEqual(answer.body, sent.answer?.body, sent.kept)
             } catch {
                 XCTAssertNil(sent.answer, sent.kept)
-                XCTAssertEqual(error as? RecorderError, lost, sent.kept)
+                XCTAssertEqual(error as? TransportError, lost, sent.kept)
             }
             let handedOn = await stub.requests.last
             XCTAssertEqual(handedOn?.url, url, sent.kept)
@@ -1777,7 +1777,7 @@ final class TVSittingTests: XCTestCase {
     func testWhatGoesWrongWithTheRecorderIsSaidByItsKind() async throws {
         let description = try Vectors.descriptionXML()
         let silent = StubTransport { request, _ in
-            throw RecorderError.transport("Could not connect to \(request.url.absoluteString)")
+            throw TransportError.transport("Could not connect to \(request.url.absoluteString)")
         }
         let guideless = StubTransport { request, _ in
             request.url.path == "/description.xml"

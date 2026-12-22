@@ -391,7 +391,7 @@ actor SilentRecorder: HTTPTransport {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         asked += 1
         if holding { await withCheckedContinuation { held.append($0) } }
-        throw RecorderError.transport("The request timed out.")
+        throw TransportError.transport("The request timed out.")
     }
 
     func letGo() {
@@ -477,7 +477,7 @@ actor Subnet: HTTPTransport {
 
     /// A failure in transit as `URLSessionTransport` keeps one: the system's text for it, which names the
     /// domain and the code first. No address follows here, where the system's own names the one asked.
-    private static func failure(_ code: Int) -> RecorderError {
+    private static func failure(_ code: Int) -> TransportError {
         .transport("Error Domain=NSURLErrorDomain Code=\(code) \"(null)\"")
     }
 }
@@ -516,7 +516,7 @@ actor RecorderAtHome: HTTPTransport {
         asked += 1
         guard reachable else {
             if holding { await withCheckedContinuation { held.append($0) } }
-            throw RecorderError.transport("The request timed out.")
+            throw TransportError.transport("The request timed out.")
         }
         if let action = request.headers["SOAPACTION"],
            action.contains("#X_GetPrivateIp") || refusing.contains(where: { action.contains("#\($0)") }) {
@@ -776,14 +776,14 @@ actor NamedRecorder: HTTPTransport {
         }
         if quietOn == what {
             quietOn = nil
-            throw RecorderError.transport("The request timed out.")
+            throw TransportError.transport("The request timed out.")
         }
         if quiet > 0 {
             if answersBeforeQuiet > 0 {
                 answersBeforeQuiet -= 1
             } else {
                 quiet -= 1
-                throw RecorderError.transport("The request timed out.")
+                throw TransportError.transport("The request timed out.")
             }
         }
         if var script = told[what] {
@@ -900,7 +900,7 @@ extension NamedRecorder {
                 case .body(let body):
                     return HTTPResponse(statusCode: 200, body: body)
                 case .silence:
-                    throw RecorderError.transport("The request timed out.")
+                    throw TransportError.transport("The request timed out.")
                 }
             }
         }

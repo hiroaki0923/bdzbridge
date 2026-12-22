@@ -34,7 +34,7 @@ final class DemoDevicesTests: XCTestCase {
             do {
                 _ = try await devices.send(HTTPRequest(url: try XCTUnwrap(URL(string: url))))
                 XCTFail("\(url) answered")
-            } catch RecorderError.transport {
+            } catch TransportError.transport {
             }
         }
         XCTAssertNotEqual(DemoTV.host, DemoRecorder.host)

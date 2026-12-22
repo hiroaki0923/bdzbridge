@@ -24,7 +24,7 @@ final class SilenceAtACreateTests: XCTestCase {
         let made = Stub.soap("X_CreateRecordSchedule", extra: "<RecordScheduleID>0x1</RecordScheduleID>")
         // The list read as the round opens, and the first create.
         let transport = StubTransport { _, index in
-            guard index <= 1 else { throw RecorderError.transport("timed out") }
+            guard index <= 1 else { throw TransportError.transport("timed out") }
             return made
         }
 

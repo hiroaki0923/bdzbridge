@@ -219,13 +219,13 @@ public enum NotificationPermission: Sendable {
 /// What a search reaches where no subnet has been given: nobody, at any address.
 actor NoRecorderAnywhere: HTTPTransport {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
-        throw RecorderError.transport("Nobody here.")
+        throw TransportError.transport("Nobody here.")
     }
 }
 
 /// What a television's link reaches where no television has been given: silence.
 actor NoTelevision: HTTPTransport {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
-        throw RecorderError.transport("No television here.")
+        throw TransportError.transport("No television here.")
     }
 }

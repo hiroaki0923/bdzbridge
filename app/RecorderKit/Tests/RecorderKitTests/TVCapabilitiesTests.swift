@@ -89,7 +89,7 @@ final class TVCapabilitiesTests: XCTestCase {
     }
 
     func testATelevisionThatSaysNothingIsReportedAsSuch() async {
-        let silent = StubTransport { _, _ in throw RecorderError.transport("no answer") }
+        let silent = StubTransport { _, _ in throw TransportError.transport("no answer") }
         let capabilities = await ScalarClient(host: Stub.host, transport: silent, credentials: MemoryTVCredentials())
             .capabilities()
         XCTAssertNil(capabilities.model)
@@ -287,7 +287,7 @@ final class TVCapabilityTrialsTests: XCTestCase {
 
     func testATelevisionThatStopsAnsweringEndsTheTrials() async throws {
         let stops = StubTransport { request, _ in
-            if request.headers["Cookie"] != nil { throw RecorderError.transport("no answer") }
+            if request.headers["Cookie"] != nil { throw TransportError.transport("no answer") }
             return json(["error": [12, "nope"], "id": 1])
         }
         let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept",

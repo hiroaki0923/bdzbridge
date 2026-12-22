@@ -128,7 +128,7 @@ final class OlderTelevisionTests: XCTestCase {
         let television = DemoTV(recordings: [DemoTV.Recording(contentID: 1, start: Self.start)], older: true)
         await television.knows("BDBridge:test", cookie: "kept")
         let line = StubTransport { request, before in
-            if before == 1 { throw RecorderError.transport("The request timed out.") }
+            if before == 1 { throw TransportError.transport("The request timed out.") }
             return try await television.send(request)
         }
         let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept"))

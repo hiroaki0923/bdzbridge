@@ -66,7 +66,7 @@ final class RecorderToldOnceTests: XCTestCase {
         let made = Stub.soap("X_CreateRecordSchedule", extra: "<RecordScheduleID>0x1</RecordScheduleID>")
         return StubTransport { request, _ in
             await whenAsked()
-            if silent { throw RecorderError.transport("The request timed out.") }
+            if silent { throw TransportError.transport("The request timed out.") }
             if request.url.lastPathComponent == "description.xml" {
                 return HTTPResponse(statusCode: 200, body: Data(description.utf8))
             }
@@ -230,7 +230,7 @@ final class RecorderToldOnceTests: XCTestCase {
                     return HTTPResponse(statusCode: 200, body: Data(description.utf8))
                 }
                 guard (request.headers["SOAPACTION"] ?? "").contains("X_GetRecordScheduleList") else {
-                    throw RecorderError.transport("The request timed out.")
+                    throw TransportError.transport("The request timed out.")
                 }
                 return Stub.soap("X_GetRecordScheduleList")
             }

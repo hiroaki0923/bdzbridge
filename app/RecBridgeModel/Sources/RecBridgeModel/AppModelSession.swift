@@ -222,6 +222,6 @@ extension AppModel {
 /// What a link's client gets once the model that made it is gone: silence.
 private actor Unreachable: HTTPTransport {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
-        throw RecorderError.transport("The model is gone.")
+        throw TransportError.transport("The model is gone.")
     }
 }

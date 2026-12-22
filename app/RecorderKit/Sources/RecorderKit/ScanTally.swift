@@ -153,7 +153,7 @@ public actor ScanTally: HTTPTransport {
     /// ("Error Domain=NSURLErrorDomain Code=-1009 ..."), so the code is read back out of that. Nil for any
     /// other failure, a stub's above all.
     static func systemCode(of error: any Error) -> Int? {
-        guard case RecorderError.transport(let text) = error,
+        guard case TransportError.transport(let text) = error,
               let marker = text.range(of: "NSURLErrorDomain Code=") else { return nil }
         return Int(text[marker.upperBound...].prefix { $0 == "-" || $0.isASCII && $0.isNumber })
     }

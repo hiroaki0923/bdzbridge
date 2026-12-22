@@ -7,7 +7,7 @@ import RecorderKitTesting
 final class ScanTallyTests: XCTestCase {
     /// The system's text for a failure in transit, as `URLSessionTransport` keeps it: the domain and the code
     /// first, and the address the request was for further on.
-    private static func failure(_ code: Int, at host: String) -> RecorderError {
+    private static func failure(_ code: Int, at host: String) -> TransportError {
         .transport("Error Domain=NSURLErrorDomain Code=\(code) \"(null)\" UserInfo={"
                    + "NSErrorFailingURLStringKey=http://\(host):64220/description.xml, "
                    + "NSUnderlyingError={Error Domain=kCFErrorDomainCFNetwork Code=\(code)}}")
@@ -25,8 +25,8 @@ final class ScanTallyTests: XCTestCase {
             case "192.0.2.4": throw Self.failure(-1001, at: host)
             case "192.0.2.5", "192.0.2.6": throw Self.failure(-1009, at: host)
             case "192.0.2.7": throw Self.failure(-1004, at: host)
-            case "192.0.2.8": throw RecorderError.transport("Nobody here.")
-            default: throw RecorderError.notHTTP
+            case "192.0.2.8": throw TransportError.transport("Nobody here.")
+            default: throw TransportError.notHTTP
             }
         }
         let tally = ScanTally(stub)
@@ -37,7 +37,7 @@ final class ScanTallyTests: XCTestCase {
             do {
                 let response = try await tally.send(HTTPRequest(url: URL(string: "http://\(host):64220/")!))
                 cameBack.append("\(response.statusCode) \(response.text)")
-            } catch let error as RecorderError {
+            } catch let error as TransportError {
                 cameBack.append(error == Self.failure(-1001, at: host) ? "timed out"
                     : error == Self.failure(-1009, at: host) ? "no network"
                     : error == Self.failure(-1004, at: host) ? "refused" : "\(error)")
@@ -136,7 +136,7 @@ final class ScanTallyTests: XCTestCase {
             ("cancelled for outliving its time", false, "-999", { throw Self.failure(-999, at: host) }),
             ("refused", false, "-1004", { throw Self.failure(-1004, at: host) }),
             ("dropped", false, "-1005", { throw Self.failure(-1005, at: host) }),
-            ("failed with no code of the system's", false, "no code", { throw RecorderError.transport("Nobody.") }),
+            ("failed with no code of the system's", false, "no code", { throw TransportError.transport("Nobody.") }),
             ("answered by something that is no recorder", false, "404", { HTTPResponse(statusCode: 404) }),
             ("answered with a description", false, "200",
              { HTTPResponse(statusCode: 200, body: Data("サンプル".utf8)) }),
@@ -169,7 +169,7 @@ final class ScanTallyTests: XCTestCase {
             case "192.0.2.3": throw Self.failure(-1001, at: host)
             case "192.0.2.4": throw Self.failure(-999, at: host)
             case "192.0.2.5": return HTTPResponse(statusCode: 404)
-            case "192.0.2.6": throw RecorderError.transport("Nobody here.")
+            case "192.0.2.6": throw TransportError.transport("Nobody here.")
             default: throw Self.failure(-1009, at: host)
             }
         }

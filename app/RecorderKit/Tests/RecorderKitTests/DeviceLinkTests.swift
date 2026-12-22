@@ -50,7 +50,7 @@ final class DeviceLinkTests: XCTestCase {
         func send(_ request: HTTPRequest) async throws -> HTTPResponse {
             let asked = request.url.lastPathComponent
             await world?.put("ask \(asked) at \(host)")
-            if silent { throw RecorderError.transport("The request timed out.") }
+            if silent { throw TransportError.transport("The request timed out.") }
             if busy { return HTTPResponse(statusCode: 503) }
             if let wireless, request.headers["SOAPACTION"]?.contains("#X_GetPrivateIp") == true {
                 let settings = "<network><macAddress>f8:4e:17:00:00:01</macAddress>"
@@ -607,7 +607,7 @@ final class DeviceLinkTests: XCTestCase {
             let problem = await world.problem
             await world.put("line while looking: \(line ?? "none")")
             await world.put("problem while looking: \(problem ?? "none")")
-            throw RecorderError.transport("Nothing is here.")
+            throw TransportError.transport("Nothing is here.")
         }
         world.near = [Self.nobodyHere, Self.moved]
         world.events = []
@@ -776,7 +776,7 @@ final class DeviceLinkTests: XCTestCase {
         let world = LinkWorld()
         world.devices[Self.nobodyHere] = StubTransport { _, _ in
             await MainActor.run { world.network = "another" }
-            throw RecorderError.transport("Nothing is here.")
+            throw TransportError.transport("Nothing is here.")
         }
         world.near = [Self.nobodyHere]
         let link = makeTVLink(world)

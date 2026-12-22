@@ -3470,7 +3470,7 @@ actor TVGate: HTTPTransport {
         asked.append(method)
         versions.append("\(method) \(object?["version"] as? String ?? "")")
         await first[method]?()
-        if silenced.contains(method) { throw RecorderError.transport("The request timed out.") }
+        if silenced.contains(method) { throw TransportError.transport("The request timed out.") }
         if let answer = answers[method] { return answer }
         return try await television.send(request)
     }
