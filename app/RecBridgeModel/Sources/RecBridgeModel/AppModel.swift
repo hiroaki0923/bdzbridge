@@ -128,12 +128,12 @@ public final class AppModel {
     public var info: RecorderDescription? { session.info }
     /// Empty, and `storage` nil, when the recorder would not say. Both are only shown, and another model of
     /// the series need not give them: see `RecorderDriver.attach`.
-    public var firmware: String { session.firmware }
-    public var storage: (free: Int, total: Int)? { session.storage }
+    public var firmware: String { recorderFacts?.firmware ?? "" }
+    public var storage: (free: Int, total: Int)? { recorderFacts?.storage }
     /// The disk in the recorder's USB slot as last known, a registered one; nil in a home with no USB disk, which
     /// is then shown nothing of one (`RecorderDriver.usbDisk`). Shown as it was read while the slot, right after a
-    /// waking, answers none and is to be read again (`SessionState.usbDisk`).
-    public var usbDisk: RecorderDisk? { session.usbDisk }
+    /// waking, answers none and is to be read again (`RecorderFacts.usbDisk`).
+    public var usbDisk: RecorderDisk? { recorderFacts?.usbDisk }
     /// What a new reservation or condition can be made to, for the pickers (`RecorderDisk.choices`): nothing in a
     /// home with no USB disk, which is then drawn no picker. A disk kept through an answer of none is offered as
     /// one answered is, as the settings show it: the recorder answers it seconds after a wake, and a picker that
@@ -168,15 +168,17 @@ public final class AppModel {
 
     /// The slot, when the last request that could name a disk of the recorder's -- a reservation, a change, a
     /// condition, a clash check -- was not sent because the slot answered no disk it could record to while it was
-    /// waited for; nil when that request went, or failed for anything else. The driver decides it, and the session
-    /// holds it (`SessionState.diskNotHad`).
-    public var diskNotHad: String? { session.diskNotHad }
+    /// waited for; nil when that request went, or failed for anything else. The driver decides it, and its
+    /// facts hold it (`RecorderFacts.diskNotHad`).
+    public var diskNotHad: String? { recorderFacts?.diskNotHad }
 
     /// Set while the USB slot is waited for before something that names it is sent, which a sheet says as it says
     /// a waking (`WakingSection`).
-    public var settlingTheSlot: Bool { session.settlingTheSlot }
+    public var settlingTheSlot: Bool { recorderFacts?.settlingTheSlot == true }
 
     var recorderDriver: RecorderDriver? { recorder.driver as? RecorderDriver }
+    /// What the recorder said of itself beside the session, as its driver keeps it.
+    var recorderFacts: RecorderFacts? { recorderDriver?.facts }
 
     public var counts: [String: GuideCounts] = [:]
     public var channels: [Channel] = []
@@ -250,7 +252,7 @@ public final class AppModel {
     /// each ask costs a timeout, one after another in a client that serialises its requests.
     var gaveUp: Bool { session.gaveUp }
     /// Set when the recorder answered that it is in network standby, so the caller can offer to wake it.
-    public var needsPower: Bool { session.needsPower }
+    public var needsPower: Bool { recorderFacts?.needsPower == true }
     /// Set when the recorder answered nothing at all rather than answering with an error.
     var unreachable: Bool { session.unreachable }
     /// What stands between the reader and a guide, for the places that say it where the guide would be. With no

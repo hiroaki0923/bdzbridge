@@ -206,7 +206,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         let recorder = try TwoDisks(slot: .answer(Stub.fault("803")),
                                     own: Self.list(Self.item("0x1", on: "HDD"), Self.item("0x2", on: "USBHDD")))
         let (driver, link, _) = try await connected(to: recorder)
-        XCTAssertNil(link.session.usbDisk)
+        XCTAssertNil(link.facts.usbDisk)
 
         let (read, kept) = await read(through: driver)
 
@@ -223,7 +223,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         for answer in answers {
             let recorder = try TwoDisks(slot: .answer(Stub.soap("X_GetMediaInfo", result: answer)))
             let (driver, link, _) = try await connected(to: recorder)
-            XCTAssertNotNil(link.session.usbDisk)
+            XCTAssertNotNil(link.facts.usbDisk)
 
             let (_, kept) = await read(through: driver)
 
@@ -284,7 +284,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
     func testTheSlotIsWaitedForBeforeItsListIsRead() async throws {
         let recorder = try TwoDisks(slot: .answer(Self.slot))
         let (driver, link, world) = try await connected(to: recorder)
-        link.session.learned(usbDisk: Self.another)
+        link.facts.learned(usbDisk: Self.another)
         await recorder.answerNext(slot: [.answer(RecorderDiskTests.wakingAnswer)])
 
         let (_, kept) = await read(through: driver)
@@ -301,7 +301,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
     func testTheInternalListStandsWhenTheSlotAnswersNoDiskThroughout() async throws {
         let recorder = try TwoDisks(slot: .answer(Self.slot))
         let (driver, link, world) = try await connected(to: recorder)
-        link.session.learned(usbDisk: Self.disk)
+        link.facts.learned(usbDisk: Self.disk)
         await recorder.answer(slot: .answer(RecorderDiskTests.wakingAnswer))
 
         let (read, kept) = await read(through: driver)
@@ -309,7 +309,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         XCTAssertTrue(read)
         XCTAssertEqual(kept.list.map(\.id), ["0x1", "0x2"])
         XCTAssertNil(kept.disk)
-        XCTAssertEqual(link.session.usbDisk, Self.disk)
+        XCTAssertEqual(link.facts.usbDisk, Self.disk)
         expectFalse(await recorder.asked.contains(TwoDisks.usbList))
         XCTAssertNil(world.problem)
     }
@@ -375,7 +375,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
 
         expectEqual(await recorder.asked, ["X_GetMediaInfo", "X_GetTitleDetail", "X_DeleteTitle",
                                            "X_HDLnkGetRecordDestinationInfo", "X_GetMediaInfo"])
-        XCTAssertEqual(link.session.usbDisk?.freeMB, 100_000)
+        XCTAssertEqual(link.facts.usbDisk?.freeMB, 100_000)
 
         await recorder.forget()
         await recorder.answer(slot: .answer(Stub.soap("X_GetMediaInfo", result: USBSlot.answer(remain: "9"))))
@@ -383,7 +383,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         await driver.end(run, deleted: 1, stopped: nil)
 
         expectEqual(await recorder.asked, ["X_HDLnkGetRecordDestinationInfo", "X_GetMediaInfo"])
-        XCTAssertEqual(link.session.usbDisk?.freeMB, 9)
+        XCTAssertEqual(link.facts.usbDisk?.freeMB, 9)
     }
 
     /// An answer of none there does not let the disk known go, as at an attach: it is read again later.
@@ -394,8 +394,8 @@ final class RecorderUSBTitlesTests: XCTestCase {
 
         _ = await driver.delete(own) {}
 
-        XCTAssertEqual(link.session.usbDisk, Self.disk)
-        XCTAssertTrue(link.session.usbDiskUnanswered)
+        XCTAssertEqual(link.facts.usbDisk, Self.disk)
+        XCTAssertTrue(link.facts.usbDiskUnanswered)
         XCTAssertNotNil(link.readLeftForLater, "the slot was not left to be read again")
     }
 
@@ -453,7 +453,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         XCTAssertEqual(deleted.altered, .done(saying: nil))
         expectEqual(await recorder.asked.prefix(4), ["X_GetMediaInfo", "X_UpdateTitle", "X_GetMediaInfo",
                                                      "X_GetTitleDetail"])
-        XCTAssertFalse(link.session.usbDiskUnanswered, "the slot's answer left the disk waited for")
+        XCTAssertFalse(link.facts.usbDiskUnanswered, "the slot's answer left the disk waited for")
     }
 
     /// The disk swapped in the slot with nothing having told the session: no attach, no read left for later. A
@@ -466,7 +466,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         let protected = await driver.protect(usb, true) {}
 
         XCTAssertEqual(protected.altered, .notDone(RecorderDriver.diskChanged))
-        XCTAssertEqual(link.session.usbDisk, Self.another, "what the slot answered was not kept")
+        XCTAssertEqual(link.facts.usbDisk, Self.another, "what the slot answered was not kept")
         expectEqual(await recorder.asked, ["X_GetMediaInfo"])
 
         let again = try TwoDisks(slot: .answer(Self.slot))
@@ -476,7 +476,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         let deleted = await second.delete(row) {}
 
         XCTAssertEqual(deleted.altered, .notDone(RecorderDriver.diskChanged))
-        XCTAssertEqual(secondLink.session.usbDisk, Self.another)
+        XCTAssertEqual(secondLink.facts.usbDisk, Self.another)
         expectEqual(await again.asked, ["X_GetMediaInfo"])
     }
 
@@ -499,7 +499,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         for other: RecorderDisk? in [Self.another, nil] {
             let recorder = try TwoDisks(slot: .answer(Self.slot))
             let (driver, link, world, _, usb, _) = try await rows(of: recorder)
-            link.session.slotAnswered(other)
+            link.facts.slotAnswered(other)
             var kept = 0
 
             let protected = await driver.protect(usb, true) { kept += 1 }
@@ -538,7 +538,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
     func testAWriteWaitsForTheSlot() async throws {
         let recorder = try TwoDisks(slot: .answer(Self.slot))
         let (driver, link, _, _, usb, _) = try await rows(of: recorder)
-        link.session.learned(usbDisk: Self.disk)
+        link.facts.learned(usbDisk: Self.disk)
         await recorder.answerNext(slot: [.answer(RecorderDiskTests.wakingAnswer)])
 
         let protected = await driver.protect(usb, true) {}
@@ -557,7 +557,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         for (what, answer) in answers {
             let recorder = try TwoDisks(slot: .answer(Self.slot))
             let (driver, link, _, _, usb, _) = try await rows(of: recorder)
-            link.session.learned(usbDisk: Self.disk)
+            link.facts.learned(usbDisk: Self.disk)
             await recorder.answer(slot: .answer(answer))
 
             let protected = await driver.protect(usb, true) {}
@@ -575,7 +575,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
     func testSilenceOnTheWaitSendsNothing() async throws {
         let recorder = try TwoDisks(slot: .answer(Self.slot))
         let (driver, link, world, _, usb, _) = try await rows(of: recorder)
-        link.session.learned(usbDisk: Self.disk)
+        link.facts.learned(usbDisk: Self.disk)
         await recorder.answer(slot: .silence)
 
         let protected = await driver.protect(usb, true) {}
@@ -595,14 +595,14 @@ final class RecorderUSBTitlesTests: XCTestCase {
         for other: RecorderDisk? in [Self.another, nil] {
             let recorder = try TwoDisks(slot: .answer(Self.slot))
             let (driver, link, world, _, usb, _) = try await rows(of: recorder)
-            link.session.slotAnswered(other)
-            link.session.powerNeeded(true)
+            link.facts.slotAnswered(other)
+            link.facts.powerNeeded(true)
 
             let played = await driver.play(usb, "play")
 
             XCTAssertEqual(played, .notDone(RecorderDriver.diskChanged))
             XCTAssertEqual(RecorderDriver.whyNot(playing: usb, usb: other), RecorderDriver.diskChanged)
-            XCTAssertTrue(link.session.needsPower, "the offer of the power went with a play turned away at its door")
+            XCTAssertTrue(link.facts.needsPower, "the offer of the power went with a play turned away at its door")
             XCTAssertNil(world.problem, "what the result says was said on the line too")
             expectEqual(await recorder.asked, [])
 
@@ -655,7 +655,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         let list = await read(through: driver).kept.list
         let row = try XCTUnwrap(list.first)
         await recorder.forget()
-        link.session.slotAnswered(nil)
+        link.facts.slotAnswered(nil)
 
         let played = await driver.play(row, "play")
 
@@ -694,7 +694,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
 
             XCTAssertEqual(stopped, .said(RecorderDriver.diskChanged), "\(kind)")
             expectEqual(await recorder.asked, ["X_GetMediaInfo"], "\(kind)")
-            XCTAssertEqual(link.session.usbDisk, Self.another, "\(kind)")
+            XCTAssertEqual(link.facts.usbDisk, Self.another, "\(kind)")
         }
     }
 
@@ -715,7 +715,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
             XCTAssertEqual(stopped, .said(RecorderDriver.diskChanged), "\(kind)")
             expectFalse(await recorder.asked.contains("X_GetTitleDetail"), "\(kind)")
             expectFalse(await recorder.asked.contains("X_UpdateTitle"), "\(kind)")
-            XCTAssertEqual(link.session.usbDisk, Self.disk, "one wait's none let the disk known go")
+            XCTAssertEqual(link.facts.usbDisk, Self.disk, "one wait's none let the disk known go")
             XCTAssertNotNil(link.readLeftForLater, "nothing is left to end the wait: \(kind)")
         }
     }
@@ -741,13 +741,13 @@ final class RecorderUSBTitlesTests: XCTestCase {
         let recorder = try TwoDisks(slot: .answer(Self.slot))
         let (driver, link, _, _, usb, _) = try await rows(of: recorder)
         let run = try driver.beginRun(.delete).get()
-        link.session.slotAnswered(nil)
+        link.facts.slotAnswered(nil)
 
         let came = await driver.delete(usb, in: run)
 
         XCTAssertEqual(came, .stopped(.said(RecorderDriver.diskChanged)))
         expectEqual(await recorder.asked, [])
-        XCTAssertFalse(link.session.usbDiskUnanswered, "no disk known was left waited for")
+        XCTAssertFalse(link.facts.usbDiskUnanswered, "no disk known was left waited for")
     }
 
     /// The internal disk's rows of a run go on whatever has become of the USB disk.
@@ -755,7 +755,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         let recorder = try TwoDisks(slot: .answer(Self.slot))
         let (driver, link, _, own, _, _) = try await rows(of: recorder)
         let run = try driver.beginRun(.delete).get()
-        link.session.slotAnswered(nil)
+        link.facts.slotAnswered(nil)
 
         let came = await driver.delete(own, in: run)
 

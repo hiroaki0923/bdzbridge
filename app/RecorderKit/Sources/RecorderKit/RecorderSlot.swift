@@ -31,27 +31,30 @@ extension RecorderDriver {
     /// What an attach makes of the slot's answer. A disk answered, the one known or another, is taken at once.
     /// No disk answered while one is known -- by this run, or kept with the cache by an earlier one -- does not
     /// let it go, since the waking attach is the common one: the disk known stays, shown as it was read and waited
-    /// for before anything names it (`SessionState.usbDiskUnanswered`), and the slot is read once more a while
+    /// for before anything names it (`RecorderFacts.usbDiskUnanswered`), and the slot is read once more a while
     /// later (`readTheSlotAgain`), which lets it go if it answers no disk too. With no disk known, no disk is what
     /// there is, and nothing is left for later. Whatever was left for later by an earlier attach is over: this
     /// answer is newer.
-    static func learnTheSlot(_ answered: RecorderDisk?, _ link: DeviceLink, client: RecorderClient) async {
+    ///
+    /// The read left for later holds the driver no more than it holds the link while it waits
+    /// (`DeviceLink.readLater`): a link let go of goes, its driver with it.
+    func learnTheSlot(_ answered: RecorderDisk?, on link: DeviceLink, client: RecorderClient) async {
         link.endTheReadLeftForLater()
-        let known = answered == nil ? await knownUSBDisk(link) : nil
+        let known = answered == nil ? await knownUSBDisk(on: link) : nil
         if let known {
-            link.session.learned(usbDisk: known)
-            link.readLater(after: link.environment.slotReadAgainAfter) { link in
-                await readTheSlotAgain(link, client: client)
+            facts.learned(usbDisk: known)
+            link.readLater(after: link.environment.slotReadAgainAfter) { [weak self] link in
+                await self?.readTheSlotAgain(on: link, client: client)
             }
         } else {
-            await keep(answered, link)
+            await keep(answered, on: link)
         }
     }
 
-    /// The USB disk known before the slot's answer: the session's, or at the first attach after a launch, which
+    /// The USB disk known before the slot's answer: the facts', or at the first attach after a launch, which
     /// has none yet, the one kept with the cache.
-    static func knownUSBDisk(_ link: DeviceLink) async -> RecorderDisk? {
-        if let known = link.session.usbDisk { return known }
+    func knownUSBDisk(on link: DeviceLink) async -> RecorderDisk? {
+        if let known = facts.usbDisk { return known }
         return try? await link.owner?.cache?.knownUSBDisk()
     }
 
@@ -63,11 +66,11 @@ extension RecorderDriver {
     /// disk is waited for before anything names it meanwhile (`settleTheSlot`). An answer that comes back after the
     /// read was ended is left, since whatever ended it knows better; so is one that comes back once the link asks
     /// through another client, a connect under way whose attach reads the slot itself.
-    private static func readTheSlotAgain(_ link: DeviceLink, client: RecorderClient) async {
+    private func readTheSlotAgain(on link: DeviceLink, client: RecorderClient) async {
         guard link.client === client, !link.offline else { return }
         let answered: RecorderDisk?
         do {
-            answered = try await registeredDisk(of: client)
+            answered = try await Self.registeredDisk(of: client)
         } catch let error as any DeviceError where error.failure == .silent || error.failure == .busy {
             return
         } catch {
@@ -75,16 +78,16 @@ extension RecorderDriver {
             answered = nil
         }
         guard !Task.isCancelled, link.client === client else { return }
-        await keep(answered, link)
+        await keep(answered, on: link)
     }
 
-    /// Puts `disk`, as the slot answered it, down as the USB disk known, in the session and with the cache, which
+    /// Puts `disk`, as the slot answered it, down as the USB disk known, in the facts and with the cache, which
     /// keeps it for the next launch; nothing is waited for once the slot has answered. The cache is written only
-    /// when the session held something else, so an attach answered as before writes nothing; one that cannot be
+    /// when the facts held something else, so an attach answered as before writes nothing; one that cannot be
     /// written costs only that launch's first waking.
-    private static func keep(_ disk: RecorderDisk?, _ link: DeviceLink) async {
-        if disk != link.session.usbDisk { try? await link.owner?.cache?.keep(knownUSBDisk: disk) }
-        link.session.slotAnswered(disk)
+    private func keep(_ disk: RecorderDisk?, on link: DeviceLink) async {
+        if disk != facts.usbDisk { try? await link.owner?.cache?.keep(knownUSBDisk: disk) }
+        facts.slotAnswered(disk)
     }
 
     // MARK: - before something that names the slot is sent
@@ -123,12 +126,12 @@ extension RecorderDriver {
     /// clash check -- once the recorder has been made sure of. Nothing is sent to the slot on the strength of a disk
     /// it has not answered since the recorder last answered: from the moment an attach finds the recorder answering
     /// with a disk known -- what waits being sent, the slot still to be read -- until the slot answers it
-    /// (`SessionState.usbDiskUnanswered`), the slot is settled first, read as `settle` reads it, under a line of
-    /// its own on the host's screen (`settlingLine`, `SessionState.settlingTheSlot`). That covers the whole time
+    /// (`RecorderFacts.usbDiskUnanswered`), the slot is settled first, read as `settle` reads it, under a line of
+    /// its own on the host's screen (`settlingLine`, `RecorderFacts.settlingTheSlot`). That covers the whole time
     /// after a wake: the attach's own read, the read again half a minute later, and a read again that met silence
     /// or a busy recorder and left the disk kept with nothing more to read.
     ///
-    /// A disk answered is taken as the read again takes one, in the session and with the cache, and the read is
+    /// A disk answered is taken as the read again takes one, in the facts and with the cache, and the read is
     /// ended. None throughout leaves the disk known and the read as they were, still waited for, and what to say
     /// of it is the caller's, which knows what else its screen offers. Silence loses the recorder and says so, as
     /// a read that meets it does; nothing has been sent. What it came to is handed back. Nil, with nothing asked,
@@ -157,14 +160,14 @@ extension RecorderDriver {
     /// that does not say which device gave it says nothing of the device asked next, and each caller then answers
     /// as it does after such a check (`DeviceLink.mayBeSent`).
     public func settleTheSlot(for destination: String) async -> SlotSettled? {
-        guard destination == RecorderDisk.usbID, let link, link.session.usbDiskUnanswered, !link.offline,
+        guard destination == RecorderDisk.usbID, let link, facts.usbDiskUnanswered, !link.offline,
               link.client is RecorderClient else { return nil }
         let owner = link.owner
         let began = link.generation
-        link.session.beganSettlingTheSlot()
+        facts.beganSettlingTheSlot()
         let line = owner?.beginActivity(Self.settlingLine)
         defer {
-            link.session.endedSettlingTheSlot()
+            facts.endedSettlingTheSlot()
             if let line { owner?.endActivity(line) }
         }
         let settling = link.environment.slotSettling
@@ -181,7 +184,7 @@ extension RecorderDriver {
             guard !link.offline, link.clientIsAttached, let client = link.client as? RecorderClient else {
                 return .silent
             }
-            guard link.session.usbDiskUnanswered else { return link.session.usbDisk.map { .answered($0) } ?? .noDisk }
+            guard facts.usbDiskUnanswered else { return facts.usbDisk.map { .answered($0) } ?? .noDisk }
             guard reads < settling.reads else { return answeredForIt ? .noDisk : .cancelled }
             reads += 1
             var disk: RecorderDisk?
@@ -199,7 +202,7 @@ extension RecorderDriver {
             }
             if let disk {
                 link.endTheReadLeftForLater()
-                await Self.keep(disk, link)
+                await keep(disk, on: link)
                 return .answered(disk)
             }
             guard reads < settling.reads else { continue }
@@ -253,9 +256,9 @@ extension RecorderDriver {
     /// disk answered, a home with no USB disk, where nothing is asked -- or the slot answered a disk that is
     /// offered, which is taken. Nil too when a check heard something in place of the recorder while the slot was
     /// waited for: nothing more was read, and the caller, asking whether it may send (`DeviceLink.mayBeSent`),
-    /// sends nothing. Otherwise why not, with a disk not had put down in the session for the sheets
-    /// (`SessionState.diskNotHad`): a disk answered that takes no recordings is not had either. Nothing is put
-    /// down when the recorder was let go of while the slot was waited for: the session is the newcomer's.
+    /// sends nothing. Otherwise why not, with a disk not had put down in the facts for the sheets
+    /// (`RecorderFacts.diskNotHad`): a disk answered that takes no recordings is not had either. Nothing is put
+    /// down when the recorder was let go of while the slot was waited for: the facts are the newcomer's.
     public func withholds(_ disk: String) async -> Withheld? {
         guard let link else { return nil }
         let began = link.generation
@@ -263,7 +266,7 @@ extension RecorderDriver {
         case nil:
             return nil
         case .answered?:
-            guard RecorderDisk.offers(disk, with: link.session.usbDisk) else { break }
+            guard RecorderDisk.offers(disk, with: facts.usbDisk) else { break }
             return nil
         case .noDisk?:
             break
@@ -272,15 +275,15 @@ extension RecorderDriver {
         case .cancelled?:
             return .givenUp
         }
-        if !link.letGo(since: began) { link.session.slotHadNoDisk(for: disk) }
+        if !link.letGo(since: began) { facts.slotHadNoDisk(for: disk) }
         return .noDisk
     }
 
     /// A request that can name a disk of the recorder's begins -- a reservation, a change, a condition, a clash
     /// check -- whichever disk it names: the disk the last one found not to be had is forgotten
-    /// (`SessionState.diskNotHad`).
+    /// (`RecorderFacts.diskNotHad`).
     public func clearTheDiskNotHad() {
-        link?.session.requestNamingADiskBegan()
+        facts.requestNamingADiskBegan()
     }
 }
 

@@ -224,7 +224,7 @@ extension RecorderDriver {
         let came = await asked(Self.turningOnLine, .aWrite(sending: Self.instructionMayHaveArrived), on: link,
                                since: began) { line, client -> Pressed in
             let on = try await self.turnOn(client, link, since: began, line: line)
-            if !link.letGo(since: began) { link.session.powerNeeded(false) }
+            if !link.letGo(since: began) { facts.powerNeeded(false) }
             guard on else { return .inStandby }
             guard let key, key != .power else { return .switchedOn }
             try self.mayGoOn(link, since: began)

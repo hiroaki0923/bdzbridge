@@ -20,7 +20,7 @@ extension RecorderDriver {
     /// something in place of the recorder saying which it is, nothing is read, as for the reservations: what it
     /// heard is what the read fails as (`asked`), and why is said as `conditionsRead` says it.
     ///
-    /// One read at a time, as for the recordings (`titles`, `folded`): whoever asks while one is out for the same
+    /// One read at a time (`OneRead`), as for the recordings (`titles`): whoever asks while one is out for the same
     /// recorder, on the same client, is handed what it came to, and one out otherwise is waited for first. The
     /// list read before a condition is deleted, and after one is added or deleted, is one of them (`readAgain`).
     public func recorderRules() async -> ConditionsRead {
@@ -28,7 +28,9 @@ extension RecorderDriver {
         guard let client = link.client as? RecorderClient, !link.session.unreachable else {
             return (nil, whyNotConnected)
         }
-        return await folded(\.conditionsReading, on: link, client) {
+        return await readingConditions.read(joining: .theSameOrAfter {
+            AskedOf(under: link.generation, on: client)
+        }) {
             let began = link.generation
             return self.conditionsRead(await self.asked(Self.conditionsLine, .aRead, on: link, since: began) {
                 _, client in try await client.recorderRules()
@@ -80,8 +82,8 @@ extension RecorderDriver {
         guard let link else { return .notDone(Self.notConnected) }
         guard link.client is RecorderClient else { return .notDone(whyNotConnected) }
         let owner = link.owner
-        guard RecorderDisk.offers(request.destination, with: link.session.usbDisk) else {
-            return .notDone(RecorderDisk.chooseAnother(than: request.destination, usb: link.session.usbDisk))
+        guard RecorderDisk.offers(request.destination, with: facts.usbDisk) else {
+            return .notDone(RecorderDisk.chooseAnother(than: request.destination, usb: facts.usbDisk))
         }
         guard !link.session.unreachable, canBeAsked(on: link) else { return .notDone(whyNotConnected) }
         let began = link.generation
@@ -101,7 +103,7 @@ extension RecorderDriver {
                 case nil:
                     break
                 case .noDisk?:
-                    return .notDone(RecorderDisk.chooseAnother(than: request.destination, usb: link.session.usbDisk))
+                    return .notDone(RecorderDisk.chooseAnother(than: request.destination, usb: facts.usbDisk))
                 case .silence?:
                     return .notDone(owner?.problem ?? self.whyNotConnected)
                 case .givenUp?:
@@ -209,7 +211,7 @@ extension RecorderDriver {
     /// list to read is the newcomer's, which its own connect reads, and one that comes back once the recorder has
     /// been let go of is neither handed over nor said.
     ///
-    /// One of the conditions' reads (`folded`), but one that takes no other's answer: a read out as it begins was
+    /// One of the conditions' reads (`OneRead`), but one that takes no other's answer: a read out as it begins was
     /// asked before what this step follows was answered, and its list may not show it, so it is waited for, and
     /// the list read after it. Whoever asks for the conditions while this read is out is handed what it comes
     /// to, and a newcomer's connect, which reads them, waits for it as for any read of them out for a recorder
@@ -217,10 +219,12 @@ extension RecorderDriver {
     @discardableResult
     private func readAgain(on link: DeviceLink, since began: Int,
                            keep: @MainActor (ConditionsRead) -> Void) async -> ConditionsRead? {
-        if let out = conditionsReading { _ = await out.value.value }
+        await readingConditions.afterTheOneOut()
         // The client is gone only once the recorder has been let go of (`DeviceLink.forgetTheDevice`).
         guard !link.letGo(since: began), let client = link.client as? RecorderClient else { return nil }
-        let read = await folded(\.conditionsReading, on: link, client) {
+        let read = await readingConditions.read(joining: .theSameOrAfter {
+            AskedOf(under: link.generation, on: client)
+        }) {
             self.conditionsRead(await self.asked(nil, .aRead, on: link, since: began) { _, client in
                 try await client.recorderRules()
             }, on: link)

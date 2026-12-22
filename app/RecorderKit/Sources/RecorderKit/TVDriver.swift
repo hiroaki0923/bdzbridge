@@ -50,10 +50,9 @@ public final class TVDriver: LinkDriver {
     /// off), but with its display on it puts a PIN on the screen. So the reader is to be there. One that lists
     /// the app renewed in standby with nothing shown, more than five hours after it was switched off as well.
     private let inFront: @MainActor () -> Bool
-    /// The read of the reservations that is out, which whoever asks meanwhile waits for.
-    private var reading: Task<[Reservation]?, Never>?
-    /// The read of the recordings that is out, as `reading` is of the reservations.
-    var titlesReading: Task<TVTitles?, Never>?
+    /// The one read at a time of each of the television's lists: the reservations and the recordings.
+    private let readingReservations = OneRead<[Reservation]?>()
+    let readingTitles = OneRead<TVTitles?>()
     /// When the list of recordings was first read empty over a disk that holds something, nil while it is not:
     /// what the wait for it is counted from (`settled`).
     var listEmptySince: Date?
@@ -445,18 +444,14 @@ public final class TVDriver: LinkDriver {
         return await read(link)
     }
 
-    /// One read at a time. The list is asked for when a screen appears, when it is pulled down and when the
-    /// television has just been connected to, and these come together: whoever asks while a read is out gets
+    /// One read at a time (`OneRead`). The list is asked for when a screen appears, when it is pulled down and when
+    /// the television has just been connected to, and these come together: whoever asks while a read is out gets
     /// its answer, and no second request is sent. One still out when a delete has gone through was sent after
     /// that delete -- the client sends one request at a time -- so its answer shows it.
     private func read(_ link: DeviceLink, underALine: Bool = true) async -> [Reservation]? {
-        if let reading { return await reading.value }
-        let read = Task {
-            defer { self.reading = nil }
-            return await self.readNow(link, underALine: underALine)
+        await readingReservations.read(joining: .whateverIsOut) {
+            await self.readNow(link, underALine: underALine)
         }
-        reading = read
-        return await read.value
     }
 
     /// The read itself, as one operation through the link (`DeviceLink.run`): under a line of its own unless

@@ -185,16 +185,12 @@ extension TVDriver {
         }
     }
 
-    /// One read at a time: the tab, a pull-down and the wait come together, and whoever asks while a read is out
-    /// gets its answer, with no second request sent.
+    /// One read at a time (`OneRead`): the tab, a pull-down and the wait come together, and whoever asks while a
+    /// read is out gets its answer, with no second request sent.
     private func readTitles(on link: DeviceLink, underALine: Bool) async -> TVTitles? {
-        if let titlesReading { return await titlesReading.value }
-        let read = Task {
-            defer { self.titlesReading = nil }
-            return await self.readTitlesNow(on: link, underALine: underALine)
+        await readingTitles.read(joining: .whateverIsOut) {
+            await self.readTitlesNow(on: link, underALine: underALine)
         }
-        titlesReading = read
-        return await read.value
     }
 
     /// The read itself, as one operation through the link (`DeviceLink.run`): the television made sure of first,
@@ -594,6 +590,6 @@ extension TVDriver: RunDriver {
     /// (`RecorderDriver.afterTheListRead`): a write waits for it before it is sent, and a run before it looks a
     /// recording up.
     public func afterTheListRead() async {
-        if let titlesReading { _ = await titlesReading.value }
+        await readingTitles.afterTheOneOut()
     }
 }

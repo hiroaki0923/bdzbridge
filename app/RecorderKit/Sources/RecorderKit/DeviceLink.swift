@@ -215,10 +215,20 @@ public protocol LinkDriver: AnyObject, Sendable {
     /// want of a registration (`RecorderFacts.needsPairing`, `TVFacts.needsPairing`); the television's keeps the same
     /// of a failure the link did not say as well (`TVDriver.note`).
     func saidRefusal(_ failure: DeviceFailure?)
+    /// A connect has begun (`DeviceLink.connect`): what of the driver's own a connect bears on, put down in the turn
+    /// the session is told in (`SessionState.beginConnecting`), before anything is asked or waited for. Nothing for
+    /// a television.
+    func connectBegan()
+    /// The device is let go of (`DeviceLink.forgetTheDevice`): what it said of itself that the driver keeps goes, in
+    /// the turn the session is told in (`SessionState.forgotTheDevice`). Nothing for a television, whose driver goes
+    /// with it.
+    func forgotTheDevice()
 }
 
 public extension LinkDriver {
     func saidRefusal(_ failure: DeviceFailure?) {}
+    func connectBegan() {}
+    func forgotTheDevice() {}
 }
 
 /// Why a device is not up for what the reader asked for: what the check before an operation found
@@ -388,6 +398,7 @@ public final class DeviceLink {
             return
         }
         session.beginConnecting()
+        driver.connectBegan()
         defer { session.endConnecting() }
         // This attempt answers what a wait for the permission was waiting to find out, one way or the other.
         owner?.stopWaitingForPermission()
@@ -490,6 +501,7 @@ public final class DeviceLink {
     /// whose attach went through among them. A wait for the permission at it ends too.
     public func forgetTheDevice() {
         session.forgotTheDevice()
+        driver.forgotTheDevice()
         client = nil
         attachedClient = nil
         endTheReadLeftForLater()

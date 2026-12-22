@@ -181,6 +181,7 @@ final class RecorderHost: RecorderLinkHost {
 
     var session: SessionState { link.session }
     var recorderDriver: RecorderDriver? { link.driver as? RecorderDriver }
+    private var facts: RecorderFacts? { recorderDriver?.facts }
     /// The recorder's address on the LAN, as the link has it.
     private var host: String { link.host }
     private var demo: Bool { model?.demo ?? false }
@@ -661,7 +662,7 @@ final class RecorderHost: RecorderLinkHost {
         titleReads += 1
         defer { titleReads -= 1 }
         _ = await recorderDriver?.titles(afresh: afresh) {
-            said.keep(titles: $0, readFrom: $1, usb: self.session.usbDisk)
+            said.keep(titles: $0, readFrom: $1, usb: self.facts?.usbDisk)
         }
     }
 
@@ -674,10 +675,9 @@ final class RecorderHost: RecorderLinkHost {
     /// answered. Not while nothing could be read, nor while a job walks that list, as a pull-down: both end with this
     /// turning true if the list still is, which is what the screen goes by.
     var usbListOutdated: Bool {
-        guard said.titlesLoaded, !jobIsOnTheRecorder, client != nil, !unreachable, !session.usbDiskUnanswered else {
-            return false
-        }
-        return said.titles.isOutdated(readFrom: said.titlesReadFrom, usb: session.usbDisk)
+        guard said.titlesLoaded, !jobIsOnTheRecorder, client != nil, !unreachable,
+              facts?.usbDiskUnanswered != true else { return false }
+        return said.titles.isOutdated(readFrom: said.titlesReadFrom, usb: facts?.usbDisk)
     }
 
     /// What pulling the recordings down asks for: the list read again, or a connect when nothing can be written

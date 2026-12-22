@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 
 /// What the recorder's driver turns away at the doors of a recording's and a keyword condition's writes, on a
@@ -55,7 +55,7 @@ final class RecorderRecordingsTests: XCTestCase {
         await link.connect()
         XCTAssertTrue(link.session.connected, world.problem ?? "no reason given")
         link.lost()
-        link.session.powerNeeded(true)
+        link.facts.powerNeeded(true)
         world.events = []
         world.problem = Self.left
         let begun = world.begun.count
@@ -66,7 +66,7 @@ final class RecorderRecordingsTests: XCTestCase {
         XCTAssertEqual(world.events, [], "something was asked, sent or told of a recorder known to be away")
         XCTAssertEqual(Array(world.begun.dropFirst(begun)), [], "a line went up for a recorder known to be away")
         XCTAssertEqual(world.problem, Self.left, "something was said on the line for a recorder known to be away")
-        XCTAssertTrue(link.session.needsPower, "a play turned away at its door took the offer to turn it on away")
+        XCTAssertTrue(link.facts.needsPower, "a play turned away at its door took the offer to turn it on away")
     }
 
     /// A recording still being recorded, and one protected, asked to be deleted of a recorder that is there and
@@ -260,7 +260,7 @@ final class RecorderRecordingsTests: XCTestCase {
 
         guard case .notDone(let why) = came else { return XCTFail("a recorder still in standby played: \(came)") }
         XCTAssertTrue(why.contains("880"), why)
-        XCTAssertTrue(driver.link?.session.needsPower == true, "nothing offers to turn the recorder on")
+        XCTAssertTrue(driver.facts.needsPower == true, "nothing offers to turn the recorder on")
         let actions = await recorder.actions
         XCTAssertEqual(actions.first, "X_PlayControlTitle")
         XCTAssertEqual(actions.last, "X_PlayControlTitle")
@@ -843,7 +843,7 @@ final class RecorderRecordingsTests: XCTestCase {
                                            holding: "X_HDLnkGetRecordDestinationInfo") {
             await $0.end($1, deleted: 1, stopped: nil)
         }
-        XCTAssertEqual(ended.link.session.storage?.free, 20,
+        XCTAssertEqual(ended.link.facts.storage?.free, 20,
                        "the free space of the recorder let go of is shown as the newcomer's")
     }
 
@@ -861,7 +861,7 @@ final class RecorderRecordingsTests: XCTestCase {
             space: [Self.space(free: 10), Self.space(free: 30), Stub.fault("402")],
         ])
         let link = try XCTUnwrap(driver.link)
-        XCTAssertEqual(link.session.storage?.free, 10, "the connect was meant to read the free space")
+        XCTAssertEqual(link.facts.storage?.free, 10, "the connect was meant to read the free space")
         let deleting = try driver.beginRun(.delete).get()
 
         await driver.end(deleting, deleted: 0, stopped: nil)
@@ -872,16 +872,16 @@ final class RecorderRecordingsTests: XCTestCase {
         await driver.end(try driver.beginRun(.scanning).get(), deleted: 2, stopped: nil)
         expectEqual(await recorder.actions, [],
                     "the free space was read after a run that deleted nothing, was stopped, or is no delete")
-        XCTAssertEqual(link.session.storage?.free, 10)
+        XCTAssertEqual(link.facts.storage?.free, 10)
 
         await driver.end(deleting, deleted: 1, stopped: nil)
         expectEqual(await recorder.actions, [space], "the free space was not read once, after a run that deleted")
-        XCTAssertEqual(link.session.storage?.free, 30, "what the recorder said is not kept for the screens")
+        XCTAssertEqual(link.facts.storage?.free, 30, "what the recorder said is not kept for the screens")
         XCTAssertEqual(world.problem, Self.left, "the free space read as a run ends wrote on the line, or cleared it")
 
         // A recorder that will not say.
         await driver.end(deleting, deleted: 1, stopped: nil)
-        XCTAssertNil(link.session.storage, "the free space the recorder would not say is still shown as it was")
+        XCTAssertNil(link.facts.storage, "the free space the recorder would not say is still shown as it was")
         XCTAssertTrue(link.session.connected, "a recorder that would not say its free space was lost")
         XCTAssertEqual(world.problem, Self.left, "a refusal to say the free space is said on the line")
 
@@ -925,7 +925,7 @@ final class RecorderRecordingsTests: XCTestCase {
         let title = try await Self.title()
         let run = try driver.beginRun(.delete).get()
         let noted = Noted()
-        XCTAssertEqual(link.session.storage?.free, 10, "the connect was meant to read the free space")
+        XCTAssertEqual(link.facts.storage?.free, 10, "the connect was meant to read the free space")
 
         // Beside a check that is out, its ask waiting its turn behind a question held at the recorder.
         await recorder.holdTheNext("X_GetTitleDetail")
@@ -945,7 +945,7 @@ final class RecorderRecordingsTests: XCTestCase {
         expectEqual(await check.value, true, "the recorder was meant to say which it is")
         expectEqual(await recorder.actions, ["X_GetTitleDetail", "description.xml"],
                     "the free space was asked for beside a check that was out")
-        XCTAssertEqual(link.session.storage?.free, 10, "the free space kept is not as it was last read")
+        XCTAssertEqual(link.facts.storage?.free, 10, "the free space kept is not as it was last read")
 
         // After a check that heard the recorder busy with somebody else.
         await recorder.beBusyWhenAskedWhoItIs()
@@ -955,7 +955,7 @@ final class RecorderRecordingsTests: XCTestCase {
         await driver.end(run, deleted: 1, stopped: nil)
         expectEqual(await recorder.actions, [],
                     "the free space was asked for after a check that heard the recorder busy")
-        XCTAssertEqual(link.session.storage?.free, 10, "the free space kept is not as it was last read")
+        XCTAssertEqual(link.facts.storage?.free, 10, "the free space kept is not as it was last read")
         XCTAssertEqual(world.problem, Self.left, "a free space not asked for wrote on the line")
 
         // The recorder says which it is again: read, and kept.
@@ -965,7 +965,7 @@ final class RecorderRecordingsTests: XCTestCase {
         await recorder.forget()
         await driver.end(run, deleted: 1, stopped: nil)
         expectEqual(await recorder.actions, [space], "the free space was not read once nothing was in the way")
-        XCTAssertEqual(link.session.storage?.free, 30)
+        XCTAssertEqual(link.facts.storage?.free, 30)
 
         // A single delete, with a check behind it that hears the recorder busy.
         await recorder.forget()
@@ -986,7 +986,7 @@ final class RecorderRecordingsTests: XCTestCase {
                        "a single delete asks whether the recording is still there first")
         XCTAssertEqual(Set(asked.dropFirst(2)), ["description.xml"],
                        "the free space was asked for after a delete, behind a check that heard busy: \(asked)")
-        XCTAssertEqual(link.session.storage?.free, 30, "the free space kept is not as it was last read")
+        XCTAssertEqual(link.facts.storage?.free, 30, "the free space kept is not as it was last read")
 
         // The list, the same.
         await recorder.sayWhoItIs()
@@ -1008,7 +1008,7 @@ final class RecorderRecordingsTests: XCTestCase {
         XCTAssertEqual(asked.first, "X_GetTitleList")
         XCTAssertEqual(Set(asked.dropFirst()), ["description.xml"],
                        "the free space was asked for with the list, behind a check that heard busy: \(asked)")
-        XCTAssertEqual(link.session.storage?.free, 30, "the free space kept is not as it was last read")
+        XCTAssertEqual(link.facts.storage?.free, 30, "the free space kept is not as it was last read")
 
         // On a client the recorder has not answered yet.
         await recorder.sayWhoItIs()
@@ -1019,7 +1019,7 @@ final class RecorderRecordingsTests: XCTestCase {
         await driver.end(run, deleted: 1, stopped: nil)
         expectEqual(await recorder.actions, [],
                     "the free space was asked for on a client the recorder has not answered")
-        XCTAssertEqual(link.session.storage?.free, 30)
+        XCTAssertEqual(link.facts.storage?.free, 30)
     }
 
     // MARK: - one recording of a run
@@ -2673,7 +2673,7 @@ extension RecorderRecordingsTests {
             Self.key: [Self.taken],
         ])
         let link = try XCTUnwrap(off.link)
-        link.session.powerNeeded(true)
+        link.facts.powerNeeded(true)
         let begun = world.begun.count
         expectEqual(await off.press(.power), .switchedOn)
         expectEqual(await offRecorder.actions, [Self.status, Self.power, Self.status, Self.status])
@@ -2681,7 +2681,7 @@ extension RecorderRecordingsTests {
         XCTAssertTrue(bodies[1].contains("<Operation>on</Operation>"), bodies[1])
         XCTAssertEqual(Array(world.begun.dropFirst(begun)), [Self.turningOn])
         XCTAssertEqual(world.updated, ["レコーダーの電源を入れています（0 秒）", "レコーダーの電源を入れています（0 秒）"])
-        XCTAssertFalse(link.session.needsPower, "the offer to switch the recorder on stayed")
+        XCTAssertFalse(link.facts.needsPower, "the offer to switch the recorder on stayed")
         expectEqual(await off.press(.home), .pressed)
         expectEqual(await offRecorder.actions.dropFirst(4), [Self.key], "the recorder switched on was read again")
 

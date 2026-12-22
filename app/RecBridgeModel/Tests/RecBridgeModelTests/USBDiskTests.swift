@@ -1,5 +1,5 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
@@ -366,7 +366,7 @@ final class USBDiskTests: XCTestCase {
         model.titleDestination = "USBHDD"
         XCTAssertEqual(model.shownDestination, "USBHDD")
 
-        model.session.slotAnswered(nil)
+        model.recorderFacts?.slotAnswered(nil)
 
         XCTAssertNil(model.shownDestination)
         XCTAssertEqual(model.shownTitles.count, 27)
@@ -376,7 +376,7 @@ final class USBDiskTests: XCTestCase {
         await model.loadOutdatedTitles()
         XCTAssertFalse(model.titlesOutOfStep)
 
-        model.session.slotAnswered(disk)
+        model.recorderFacts?.slotAnswered(disk)
         XCTAssertNil(model.shownDestination, "the filter came back with the disk")
     }
 
@@ -385,9 +385,9 @@ final class USBDiskTests: XCTestCase {
     func testTheFilterLetsGoOfADiskWhoseListWasNeverRead() async throws {
         let (_, _, model) = try await connected(answering: nil)
         await model.loadTitles()
-        model.session.slotAnswered(USBSlot.disk())
+        model.recorderFacts?.slotAnswered(USBSlot.disk())
         model.titleDestination = "USBHDD"
-        model.session.slotAnswered(nil)
+        model.recorderFacts?.slotAnswered(nil)
         XCTAssertFalse(model.usbListOutdated, "this was meant to be a list with nothing of the disk in it")
 
         XCTAssertTrue(model.titlesOutOfStep)
@@ -402,11 +402,11 @@ final class USBDiskTests: XCTestCase {
         let row = try aRow(model, on: "USBHDD")
         let name = try XCTUnwrap(row.readFrom?.name)
 
-        model.session.slotAnswered(USBSlot.disk())
+        model.recorderFacts?.slotAnswered(USBSlot.disk())
         XCTAssertNotEqual(USBSlot.disk().name, name)
         XCTAssertEqual(model.diskShown(row), name, "a row of the last disk took the name of the disk there now")
 
-        model.session.slotAnswered(nil)
+        model.recorderFacts?.slotAnswered(nil)
         XCTAssertEqual(model.diskShown(row), name)
     }
 
@@ -427,7 +427,7 @@ final class USBDiskTests: XCTestCase {
         let (_, recorder, model) = try await connectedWithRecordings()
         XCTAssertFalse(model.usbListOutdated, "a list just read was out of date")
 
-        model.session.learned(usbDisk: model.usbDisk)
+        model.recorderFacts?.learned(usbDisk: model.usbDisk)
         XCTAssertFalse(model.usbListOutdated, "a disk the slot has yet to answer put the list out of date")
 
         await recorder.answer("X_GetMediaInfo", with: .result(Self.anotherDisk), times: 1000)
@@ -439,7 +439,7 @@ final class USBDiskTests: XCTestCase {
         XCTAssertEqual(try aRow(model, on: "USBHDD").readFrom?.registered, "2026-02-03T04:05:06+0900")
 
         await recorder.answer("X_GetMediaInfo", with: .result(""), times: 1000)
-        model.session.slotAnswered(nil)
+        model.recorderFacts?.slotAnswered(nil)
         XCTAssertTrue(model.usbListOutdated, "a disk gone left the list as it was")
         await model.loadOutdatedTitles()
         XCTAssertFalse(model.usbListOutdated)
@@ -513,7 +513,7 @@ final class USBDiskTests: XCTestCase {
         XCTAssertTrue(model.usbListOutdated, "the list was taken for read")
 
         // Held, they are the list's rows like any others: once the disk has gone they go with a read.
-        model.session.slotAnswered(nil)
+        model.recorderFacts?.slotAnswered(nil)
         XCTAssertTrue(model.usbListOutdated, "rows held of a disk that has gone stayed in the list")
         await model.loadOutdatedTitles()
         XCTAssertEqual(model.titles.count, 22)
@@ -536,7 +536,7 @@ final class USBDiskTests: XCTestCase {
         for answer: RecorderDisk? in [nil, USBSlot.disk()] {
             let (_, recorder, model) = try await connectedWithRecordings()
             let row = try aRow(model, on: "USBHDD")
-            model.session.slotAnswered(answer)
+            model.recorderFacts?.slotAnswered(answer)
             let before = await recorder.asked
 
             let protected = await model.setProtected(row, true)

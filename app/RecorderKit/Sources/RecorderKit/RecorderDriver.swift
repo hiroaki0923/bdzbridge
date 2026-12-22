@@ -1,21 +1,4 @@
 import Foundation
-import Observation
-
-/// What the recorder's driver has learnt of the recorder for the screens, kept apart from `SessionState`, which
-/// holds what every device has, as a television's is (`TVFacts`). False until the recorder has said.
-@MainActor
-@Observable
-public final class RecorderFacts {
-    /// Set when the recorder answers its description and refuses the rest, not having let this device in
-    /// (`RecorderError.notRegistered`): at an attach, which ends there, or at anything said since
-    /// (`RecorderDriver.saidRefusal`). The settings say so (`SessionState.standing`), nothing is asked of the
-    /// recorder until another attach (`canBeAsked`), and what is not sent says where to let it in
-    /// (`RecorderDriver.whyNotConnected`). An attach that gets past its first call takes it back: the reader has
-    /// registered the device on the recorder, which the app cannot know until it asks.
-    public internal(set) var needsPairing = false
-
-    public init() {}
-}
 
 /// What is particular to a BDZ recorder in a link: it is woken by a magic packet and waited for, found at another
 /// address by the MAC at the end of its UDN, recognised by that UDN, and read on every attach for its firmware,
@@ -61,17 +44,13 @@ public final class RecorderDriver: LinkDriver {
     /// (`DeviceLink.generation`): nil while it is not known to be on (`RecorderRemote.swift`).
     let powerKnownFor: TimeInterval
     var heardOnAt: (at: Date, generation: Int)?
-    /// The read of the reservations that is out, with the count of recorders let go of it was asked under
-    /// (`DeviceLink.generation`) and the client the link held then, which whoever asks under the same count, the
-    /// link holding the same client, meanwhile waits for; and how many reads have been begun, which tells the
-    /// one out from one begun after it.
-    private var reading: (generation: Int, client: ObjectIdentifier, number: Int, list: Task<[Reservation]?, Never>)?
-    private var readsBegun = 0
-    /// The reads of the recordings and of the keyword conditions that are out, in the same way (`ReadOut`).
-    var titlesReading: ReadOut<Bool>?
-    var conditionsReading: ReadOut<ConditionsRead>?
-    var listReadsBegun = 0
-    /// What the screens are shown of the recorder beyond the session: whether it has let this device in.
+    /// The one read at a time of each of the recorder's lists: the reservations, the recordings and the keyword
+    /// conditions.
+    private let readingReservations = OneRead<[Reservation]?>()
+    let readingTitles = OneRead<Bool>()
+    let readingConditions = OneRead<ConditionsRead>()
+    /// What the screens are shown of the recorder beyond the session: what it said of itself, the disk in its USB
+    /// slot, whether it wants powering on, and whether it has let this device in.
     public let facts = RecorderFacts()
 
     /// The reason written on the rows held for another recorder, the waking's limit and interval, the pause
@@ -119,6 +98,12 @@ public final class RecorderDriver: LinkDriver {
     public func saidRefusal(_ failure: DeviceFailure?) {
         if failure == .needsPairing { facts.needsPairing = true }
     }
+
+    /// A USB disk known is waited for from the start of a connect (`RecorderFacts.connectBegan`).
+    public func connectBegan() { facts.connectBegan() }
+
+    /// What the recorder let go of said of itself goes (`RecorderFacts.letGo`).
+    public func forgotTheDevice() { facts.letGo() }
 
     /// Said when something the reader asked for was not done because another recorder answered where the
     /// one it was meant for had been. Not only what is sent: a read comes through the same check. What the link
@@ -225,7 +210,7 @@ public final class RecorderDriver: LinkDriver {
             owner?.keepAddress(link.host)
             recorderHost(owner)?.keepWhetherItGivesAGuide(answered.epgCapable)
             recorderHost(owner)?.keepWhatItIs(answered.product)
-            link.session.learned(firmware: try await Self.unlessRefused { try await client.firmwareVersion() } ?? "")
+            facts.learned(firmware: try await Self.unlessRefused { try await client.firmwareVersion() } ?? "")
             facts.needsPairing = false
             // Kept for waking it later, and read every time: on iOS the recorder is the only place they come from.
             // Both, since a recorder does not say whether it is on the network by wire or by Wi-Fi.
@@ -234,15 +219,15 @@ public final class RecorderDriver: LinkDriver {
                 recorderHost(owner)?.keepWirelessMAC(settings.wireless)
             }
             let storage = try await Self.storage(of: client)
-            link.session.learned(internalSize: storage == nil ? nil : try await Self.internalSize(of: client))
-            link.session.learned(storage: storage)
+            facts.learned(internalSize: storage == nil ? nil : try await Self.internalSize(of: client))
+            facts.learned(storage: storage)
             // From the moment it answers -- a waking above all, after which the slot answers none with the disk in
             // it -- a disk known is not to be had until the slot answers it: in the same turn as the answer, before
             // anything waiting is sent, so that nothing that names the slot goes in between.
-            let diskKnown = await Self.knownUSBDisk(link) != nil
+            let diskKnown = await knownUSBDisk(on: link) != nil
             link.attachedClient = client
             link.session.answered()
-            if diskKnown { link.session.answeredWithAUSBDiskKnown() }
+            if diskKnown { facts.answeredWithAUSBDiskKnown() }
             owner?.problem = nil
             await owner?.sendWhatWaits()
             // The recorder can go quiet in the middle of sending the queue, which leaves the app offline like any
@@ -250,7 +235,7 @@ public final class RecorderDriver: LinkDriver {
             guard !link.session.unreachable else { return false }
             // After what waits, so that a slot slow to answer, or silent, does not hold back a reservation, in a
             // home with no USB disk as much as in one with. Its silence still ends the attach.
-            await Self.learnTheSlot(try await Self.usbDisk(of: client), link, client: client)
+            await learnTheSlot(try await Self.usbDisk(of: client), on: link, client: client)
             link.session.attached()
             return true
         } catch is DeviceLetGo {
@@ -328,6 +313,8 @@ public final class RecorderDriver: LinkDriver {
         let owner = link.owner
         let wasConnected = link.session.connected
         let inMemory = link.session.described(recorder, heardBy: client)
+        // In that turn, before anything else is told: what the last one said of itself is not this one's.
+        if inMemory == .another { facts.letGo() }
         // Heard: the last recorder's clients are retired, and the wire the description kept goes.
         client.letTheWireGo()
         if inMemory == .another {
@@ -362,10 +349,10 @@ public final class RecorderDriver: LinkDriver {
         recorderHost(owner)?.forgetTypedMAC()
         if let mac = link.session.mac, !recorder.hasMAC(mac) { recorderHost(owner)?.forgetMac() }
         guard onDisk == .another else { return true }
-        // A USB disk known goes where the cache goes, from memory as well: one the session still holds was learned
+        // A USB disk known goes where the cache goes, from memory as well: one still known here was learned
         // from a recorder that did not say who it is, which the cache was taken to be of.
         link.endTheReadLeftForLater()
-        link.session.learned(usbDisk: nil)
+        facts.learned(usbDisk: nil)
         await recorderHost(owner)?.cacheMadeOver()
         return true
     }
@@ -395,7 +382,7 @@ public final class RecorderDriver: LinkDriver {
     /// used than the disk holds (measured). Nil where the answer gives none, and the bytes are used then. Only a
     /// retired client's refusal is thrown: the free space has been read, and is worth showing.
     ///
-    /// Read once an attach, beside the free space (`SessionState.learned(internalSize:)`): a disk's size does not
+    /// Read once an attach, beside the free space (`RecorderFacts.internalSize`): a disk's size does not
     /// change, and nothing but the screens shows it, so the reads of the free space after a run and in the night
     /// ask one thing, as they always have.
     static func internalSize(of client: RecorderClient) async throws -> Int? {
@@ -452,8 +439,8 @@ public final class RecorderDriver: LinkDriver {
     /// taken for the recorder in play (`DeviceLink.run`). A read that is a step of something else goes by the
     /// count that operation noted as it began.
     ///
-    /// One read at a time, as a television's: the list is asked for when a screen appears, when it is pulled
-    /// down, when the recorder has just been connected to and by the steps of an operation, and these come
+    /// One read at a time (`OneRead`), as a television's: the list is asked for when a screen appears, when it is
+    /// pulled down, when the recorder has just been connected to and by the steps of an operation, and these come
     /// together. Whoever asks while a read is out, under the same count of recorders let go of and with the
     /// link holding the client it went out on, gets its answer, and no second request is sent. A read begun
     /// before a let-go is never joined by one asked after it, which reads for the recorder in play; nor is one
@@ -467,18 +454,10 @@ public final class RecorderDriver: LinkDriver {
 
     private func reservations(since began: Int?, underALine: Bool = true) async -> [Reservation]? {
         guard let link, let client = link.client as? RecorderClient, !link.session.unreachable else { return nil }
-        let generation = began ?? link.generation, asking = ObjectIdentifier(client)
-        if let reading, reading.generation == generation, reading.client == asking {
-            return await reading.list.value
+        let generation = began ?? link.generation
+        return await readingReservations.read(joining: .theSameOrBeside(AskedOf(under: generation, on: client))) {
+            await self.readNow(link, since: generation, underALine: underALine)
         }
-        readsBegun += 1
-        let number = readsBegun
-        let read = Task { () -> [Reservation]? in
-            defer { if self.reading?.number == number { self.reading = nil } }
-            return await self.readNow(link, since: generation, underALine: underALine)
-        }
-        reading = (generation, asking, number, read)
-        return await read.value
     }
 
     /// The read itself, as one operation through the link.
@@ -1244,7 +1223,7 @@ public final class RecorderDriver: LinkDriver {
         if let why = Self.whyNot(changing: reservation, now: now) { return (.notDone(why), nil) }
         let asked = Date()
         guard link.client is RecorderClient else { return (.notDone(whyNotConnected), nil) }
-        if let disk, !RecorderDisk.offers(disk, with: link.session.usbDisk) {
+        if let disk, !RecorderDisk.offers(disk, with: facts.usbDisk) {
             return (.notDone(refuse(reservation, goingTo: disk, on: link)), nil)
         }
         // Sending would only wait out a timeout, from a list that could not be read again first.
@@ -1298,7 +1277,7 @@ public final class RecorderDriver: LinkDriver {
                     // was. Said here and not by the link, so that a want of registration is not put down
                     // (`saidRefusal`).
                     let said = RecorderDisk.turnedDown(error, sentTo: disk ?? RecorderDisk.internalID,
-                                                       usb: link.session.usbDisk)
+                                                       usb: facts.usbDisk)
                     owner?.problem = said
                     throw TurnedAway(why: said)
                 }
@@ -1324,7 +1303,7 @@ public final class RecorderDriver: LinkDriver {
     /// offering only those two, and the reader is told where it stays rather than asked for a choice the sheet
     /// does not show. For the result: nothing is written on the line.
     private func refuse(_ reservation: Reservation, goingTo disk: String, on link: DeviceLink) -> String {
-        let usb = link.session.usbDisk
+        let usb = facts.usbDisk
         let another = RecorderDisk.choices(keeping: reservation.destination, on: reservation.device, with: usb)
             .contains { $0.destination != reservation.destination && $0.destination != disk }
         return another ? RecorderDisk.chooseAnother(than: disk, usb: usb)
@@ -1383,12 +1362,12 @@ public final class RecorderDriver: LinkDriver {
         guard !link.letGo(since: began) else { return nil }
         if let withheld {
             if withheld == .noDisk {
-                owner?.problem = RecorderDisk.chooseAnother(than: disk, usb: link.session.usbDisk)
+                owner?.problem = RecorderDisk.chooseAnother(than: disk, usb: facts.usbDisk)
             }
             return nil
         }
         // No clash check names the USB disk the slot has not answered as its wait for the slot ends.
-        guard disk != RecorderDisk.usbID || !link.session.usbDiskUnanswered else { return nil }
+        guard disk != RecorderDisk.usbID || !facts.usbDiskUnanswered else { return nil }
         // On the client the recorder was attached on, as the slot is read: a connect the check let through, still
         // to hear which recorder answers it, would meet a recorder it may be waking, and lose it mid-connect.
         guard await Self.waitForAConnectOrACheck(of: link, by: link.environment.slotSettling),
@@ -1550,8 +1529,8 @@ public final class RecorderDriver: LinkDriver {
         clearTheDiskNotHad()
         guard let link else { return (.notDone(Self.notConnected), nil) }
         let owner = link.owner
-        guard RecorderDisk.offers(disk, with: link.session.usbDisk) else {
-            return (.notDone(RecorderDisk.chooseAnother(than: disk, usb: link.session.usbDisk)), nil)
+        guard RecorderDisk.offers(disk, with: facts.usbDisk) else {
+            return (.notDone(RecorderDisk.chooseAnother(than: disk, usb: facts.usbDisk)), nil)
         }
         guard let request = ReservationRequest(program: program, quality: quality, repeating: repeating,
                                                destination: disk)
@@ -1596,7 +1575,7 @@ public final class RecorderDriver: LinkDriver {
             case nil:
                 break
             case .noDisk?:
-                return (.notDone(RecorderDisk.chooseAnother(than: disk, usb: link.session.usbDisk)), nil)
+                return (.notDone(RecorderDisk.chooseAnother(than: disk, usb: facts.usbDisk)), nil)
             case .silence?:
                 // Nothing was sent, as when the recorder could not be made sure of.
                 return (await keptForIt(), nil)
@@ -1622,7 +1601,7 @@ public final class RecorderDriver: LinkDriver {
                 return (answer, nil)
             }
             guard case .waiting(let refused, let reason) = came, refused.problem == reason,
-                  let said = RecorderDisk.turnedDown(asWaiting: reason, sentTo: disk, usb: link.session.usbDisk)
+                  let said = RecorderDisk.turnedDown(asWaiting: reason, sentTo: disk, usb: facts.usbDisk)
             else { return (came, sent.list) }
             // Turned down for what the disk picked could be behind: the sheet that offered it asks for another.
             try? await store.removePending(row.id)

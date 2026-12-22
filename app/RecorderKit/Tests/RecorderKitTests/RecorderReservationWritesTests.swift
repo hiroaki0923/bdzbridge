@@ -322,6 +322,38 @@ final class RecorderReservationWritesTests: XCTestCase {
         }
     }
 
+    /// Another recorder describing itself while the write is out, and a read of the newcomer's list out by the time
+    /// the write is answered: the list read after the write is read for the recorder the write was asked of, so it
+    /// neither takes the newcomer's read nor comes back, and the list handed back is the one read before the write,
+    /// with the write in it.
+    func testTheListReadAfterAWriteAcrossALetGoIsNotTheNewcomers() async throws {
+        let newcomers = [(id: "0x9001", request: pending("サンプル寄席", eventID: 0x3123).request)]
+        let newcomer = try XCTUnwrap(Discovery.parseDescription(try Vectors.descriptionXML(udn: LinkPartsTests.another),
+                                                                host: Stub.host, location: "", via: "test"))
+        for write in Write.allCases {
+            let scene = try await connected(lists: [Self.answer([Self.target, Self.beside]), Self.answer(newcomers)])
+            let row = try row()
+            await scene.recorder.holdTheNext(write.rawValue)
+            let asking = Task { await self.ask(write, scene.driver, row) }
+            try await scene.recorder.whenHeld()
+            // Heard on the client the link holds, as a waking's attach hears it.
+            XCTAssertEqual(scene.link.session.described(newcomer, heardBy: scene.link.client), .another)
+            var begun = false
+            let reading = Task {
+                begun = true
+                return await scene.driver.reservations()
+            }
+            await eventually { begun }
+            await scene.recorder.letGo()
+
+            let came = try await within(10, "\(write) never came back") { await asking.value }
+            let after = write == .delete ? [Self.beside] : [Self.changed, Self.beside]
+            XCTAssertEqual(came, Came(result: .done(saying: nil), list: try Self.rows(after)), "\(write)")
+            expectEqual(await reading.value, try Self.rows(newcomers), "\(write)")
+            expectEqual(await scene.recorder.actions, [Self.list, write.rawValue, Self.list, Self.list], "\(write)")
+        }
+    }
+
     // MARK: - the scene
 
     private typealias Scene = (world: LinkWorld, link: DeviceLink, driver: RecorderDriver, recorder: PlayingRecorder)
