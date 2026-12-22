@@ -217,7 +217,7 @@ public final class RecorderDriver: LinkDriver {
             // From the moment it answers -- a waking above all, after which the slot answers none with the disk in
             // it -- a disk known is not to be had until the slot answers it: in the same turn as the answer, before
             // anything waiting is sent, so that nothing that names the slot goes in between.
-            let diskKnown = await Self.knownUSBDisk(link) != nil
+            let diskKnown = await knownUSBDisk(on: link) != nil
             link.attachedClient = client
             link.session.answered()
             if diskKnown { link.session.answeredWithAUSBDiskKnown() }
@@ -228,7 +228,7 @@ public final class RecorderDriver: LinkDriver {
             guard !link.session.unreachable else { return false }
             // After what waits, so that a slot slow to answer, or silent, does not hold back a reservation, in a
             // home with no USB disk as much as in one with. Its silence still ends the attach.
-            await Self.learnTheSlot(try await Self.usbDisk(of: client), link, client: client)
+            await learnTheSlot(try await Self.usbDisk(of: client), on: link, client: client)
             link.session.attached()
             return true
         } catch is DeviceLetGo {

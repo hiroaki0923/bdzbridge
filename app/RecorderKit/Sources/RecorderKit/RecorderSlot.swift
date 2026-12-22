@@ -35,22 +35,25 @@ extension RecorderDriver {
     /// later (`readTheSlotAgain`), which lets it go if it answers no disk too. With no disk known, no disk is what
     /// there is, and nothing is left for later. Whatever was left for later by an earlier attach is over: this
     /// answer is newer.
-    static func learnTheSlot(_ answered: RecorderDisk?, _ link: DeviceLink, client: RecorderClient) async {
+    ///
+    /// The read left for later holds the driver no more than it holds the link while it waits
+    /// (`DeviceLink.readLater`): a link let go of goes, its driver with it.
+    func learnTheSlot(_ answered: RecorderDisk?, on link: DeviceLink, client: RecorderClient) async {
         link.endTheReadLeftForLater()
-        let known = answered == nil ? await knownUSBDisk(link) : nil
+        let known = answered == nil ? await knownUSBDisk(on: link) : nil
         if let known {
             link.session.learned(usbDisk: known)
-            link.readLater(after: link.environment.slotReadAgainAfter) { link in
-                await readTheSlotAgain(link, client: client)
+            link.readLater(after: link.environment.slotReadAgainAfter) { [weak self] link in
+                await self?.readTheSlotAgain(on: link, client: client)
             }
         } else {
-            await keep(answered, link)
+            await keep(answered, on: link)
         }
     }
 
     /// The USB disk known before the slot's answer: the session's, or at the first attach after a launch, which
     /// has none yet, the one kept with the cache.
-    static func knownUSBDisk(_ link: DeviceLink) async -> RecorderDisk? {
+    func knownUSBDisk(on link: DeviceLink) async -> RecorderDisk? {
         if let known = link.session.usbDisk { return known }
         return try? await link.owner?.cache?.knownUSBDisk()
     }
@@ -63,11 +66,11 @@ extension RecorderDriver {
     /// disk is waited for before anything names it meanwhile (`settleTheSlot`). An answer that comes back after the
     /// read was ended is left, since whatever ended it knows better; so is one that comes back once the link asks
     /// through another client, a connect under way whose attach reads the slot itself.
-    private static func readTheSlotAgain(_ link: DeviceLink, client: RecorderClient) async {
+    private func readTheSlotAgain(on link: DeviceLink, client: RecorderClient) async {
         guard link.client === client, !link.offline else { return }
         let answered: RecorderDisk?
         do {
-            answered = try await registeredDisk(of: client)
+            answered = try await Self.registeredDisk(of: client)
         } catch let error as any DeviceError where error.failure == .silent || error.failure == .busy {
             return
         } catch {
@@ -75,14 +78,14 @@ extension RecorderDriver {
             answered = nil
         }
         guard !Task.isCancelled, link.client === client else { return }
-        await keep(answered, link)
+        await keep(answered, on: link)
     }
 
     /// Puts `disk`, as the slot answered it, down as the USB disk known, in the session and with the cache, which
     /// keeps it for the next launch; nothing is waited for once the slot has answered. The cache is written only
     /// when the session held something else, so an attach answered as before writes nothing; one that cannot be
     /// written costs only that launch's first waking.
-    private static func keep(_ disk: RecorderDisk?, _ link: DeviceLink) async {
+    private func keep(_ disk: RecorderDisk?, on link: DeviceLink) async {
         if disk != link.session.usbDisk { try? await link.owner?.cache?.keep(knownUSBDisk: disk) }
         link.session.slotAnswered(disk)
     }
@@ -199,7 +202,7 @@ extension RecorderDriver {
             }
             if let disk {
                 link.endTheReadLeftForLater()
-                await Self.keep(disk, link)
+                await keep(disk, on: link)
                 return .answered(disk)
             }
             guard reads < settling.reads else { continue }

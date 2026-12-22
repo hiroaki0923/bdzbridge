@@ -140,7 +140,7 @@ extension RecorderDriver {
             guard link.session.usbDisk != nil else { return }
             let disk = try await Self.usbDisk(of: client)
             guard !link.letGo(since: began) else { return }
-            await Self.learnTheSlot(disk, link, client: client)
+            await learnTheSlot(disk, on: link, client: client)
         } catch {
             _ = link.say(OperationFailure(error, sending: nil), since: began, ofARead: true)
         }
@@ -278,7 +278,7 @@ extension RecorderDriver {
         switch settled {
         case nil, .answered?: break
         case .noDisk?:
-            await Self.learnTheSlot(nil, link, client: link.client as? RecorderClient ?? client)
+            await learnTheSlot(nil, on: link, client: link.client as? RecorderClient ?? client)
             throw TurnedAway(why: Self.diskChanged)
         case .silent?: throw TurnedAway(why: link.owner?.problem ?? whyNotConnected)
         case .cancelled?: throw TurnedAway(why: Self.slotWaitGivenUp)
