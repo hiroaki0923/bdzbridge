@@ -1,0 +1,251 @@
+import Foundation
+import XCTest
+@testable import RecorderKit
+import RecorderKitTesting
+
+/// One read of a list at a time, for the four lists the drivers read: the recorder's reservations, its recordings
+/// and its keyword conditions, and the television's two. Whoever asks while a read is out is handed what it came
+/// to; what the four do differently is which reads out they join, and what becomes of one they do not. Asked of the
+/// drivers on links of each test's own, in a world with a recorder at one address and the same one at another
+/// (`PlayingRecorder`), or with a television (`DemoTV`).
+///
+/// The other sides of it are held where the lists' own tests are: the same recorder on the same client, and another
+/// recorder's connect, by the model's (`ReservationGateTests`, `FunnelGateTests`); a read asked for afresh by
+/// `RecorderUSBTitlesTests`; and a television's second asker by `TVDriverTests` and `TVDriverRecordingsTests`.
+@MainActor
+final class OneReadTests: XCTestCase {
+    /// The recorder's lists, by the action each is asked with.
+    private enum List: String {
+        case reservations = "X_GetRecordScheduleList"
+        case recordings = "X_GetTitleList"
+        case conditions = "X_GetPrefRecSettingList"
+    }
+
+    /// An empty list of any of the three, which a read of it goes through with.
+    private static let empty = "<xsrs></xsrs>"
+
+    // MARK: - the recorder
+
+    /// The recorder connected to again at another address, on a client of the connect's own, while a read of its
+    /// reservations is out on the last client: a read asked now goes at once, beside the one out, and takes its
+    /// place. The one out coming back takes away nothing of the one after it: whoever asks then is handed that
+    /// one's answer. Once it has come back too, a read is a request of its own.
+    func testAReadOfTheReservationsOnANewClientGoesBesideTheOneOutAndTakesItsPlace() async throws {
+        let scene = try await connected(to: .reservations, first: Stub.fault("402"))
+        await scene.first.holdTheNext(List.reservations.rawValue)
+        let out = Task { await scene.driver.reservations() }
+        try await scene.first.whenHeld()
+        try await connectElsewhere(scene)
+
+        await scene.second.holdTheNext(List.reservations.rawValue)
+        let beside = Task { await scene.driver.reservations() }
+        // It reaches the recorder with the first still held.
+        try await scene.second.whenHeld()
+        await scene.first.letGo()
+        expectNil(await out.value, "the read out was refused")
+
+        let after = await asked { await scene.driver.reservations() }
+        await scene.second.letGo()
+        expectEqual(await beside.value, [])
+        expectEqual(await after.value, [], "what was asked then was not handed the read that was out")
+        XCTAssertEqual(scene.first.heard.count(List.reservations.rawValue), 1)
+        XCTAssertEqual(scene.second.heard.count(List.reservations.rawValue), 1, "the read out was not joined")
+
+        expectEqual(await scene.driver.reservations(), [])
+        XCTAssertEqual(scene.second.heard.count(List.reservations.rawValue), 2, "a read that had ended was joined")
+    }
+
+    /// The same for the recordings and for the keyword conditions, but that a read asked on the new client waits
+    /// for the one out on the last, whatever that comes to, and then reads: two clients do not ask the recorder for
+    /// them at once. Of two who wait so, one reads and the other is handed what that came to.
+    func testAReadOfTheRecordingsOrTheConditionsOnANewClientWaitsForTheOneOut() async throws {
+        for list in [List.recordings, .conditions] {
+            let scene = try await connected(to: list, first: Stub.fault("402"))
+            await scene.first.holdTheNext(list.rawValue)
+            let out = Task { await read(list, through: scene.driver) }
+            try await scene.first.whenHeld()
+            try await connectElsewhere(scene)
+
+            let waiting = await asked { await self.read(list, through: scene.driver) }
+            let another = await asked { await self.read(list, through: scene.driver) }
+            // Turns enough for a read sent beside the one out to have reached the recorder.
+            for _ in 0..<1_000 { await Task.yield() }
+            XCTAssertEqual(scene.second.heard.count(list.rawValue), 0, "\(list) was asked for beside the read out")
+
+            await scene.first.letGo()
+            expectFalse(await out.value, "\(list): the read out was refused")
+            expectTrue(await waiting.value, "\(list) was handed what the read out on the last client came to")
+            expectTrue(await another.value, "\(list)")
+            XCTAssertEqual(scene.first.heard.count(list.rawValue), 1, "\(list)")
+            XCTAssertEqual(scene.second.heard.count(list.rawValue), 1, "\(list) was not read once for the two")
+        }
+    }
+
+    /// Another recorder describing itself while a read of the recordings or of the conditions is out, on the client
+    /// the link holds, as a waking's attach can hear one: a read asked for it does not take the answer of the one
+    /// out, asked for the recorder let go of. As for the reservations (`RecorderDriverAcrossAConnectTests`).
+    func testAReadOfTheRecordingsOrTheConditionsForAnotherRecorderIsItsOwn() async throws {
+        for list in [List.recordings, .conditions] {
+            let scene = try await connected(to: list)
+            await scene.first.holdTheNext(list.rawValue)
+            let out = Task { await read(list, through: scene.driver) }
+            try await scene.first.whenHeld()
+            let newcomer = try XCTUnwrap(Discovery.parseDescription(
+                try Vectors.descriptionXML(udn: LinkPartsTests.another), host: Stub.host, location: "", via: "test"))
+            XCTAssertEqual(scene.link.session.described(newcomer, heardBy: scene.link.client), .another)
+
+            let after = await asked { await self.read(list, through: scene.driver) }
+            await scene.first.letGo()
+
+            expectFalse(await out.value, "\(list): what was read for the recorder let go of was handed over")
+            expectTrue(await after.value, "\(list) was not read for the newcomer")
+            XCTAssertEqual(scene.first.heard.count(list.rawValue), 2, "\(list)")
+        }
+    }
+
+    // MARK: - the television
+
+    /// A television connected to again, on a client of the connect's own, while a read of its reservations or of its
+    /// recordings is out on the last: whoever asks now is handed what that read comes to, and nothing is sent.
+    func testATelevisionsReadOutIsJoinedWhateverClientItWentOutOn() async throws {
+        for method in ["getScheduleList", "getContentList"] {
+            let (link, driver, gate, _) = await television()
+            let held = Latch()
+            await gate.before(method) { await held.wait() }
+            let out = Task { await self.read(method, through: driver) }
+            await held.whenWaiting()
+            let last = link.client
+            await link.connect()
+            XCTAssertFalse(link.client === last, "the connect was meant to make a client of its own")
+            XCTAssertTrue(driver.canBeAsked)
+
+            let after = await asked { await self.read(method, through: driver) }
+            await held.open()
+
+            expectTrue(await out.value, method)
+            expectTrue(await after.value, method)
+            expectEqual(await gate.asked.filter { $0 == method }.count, 1, "\(method) was asked for again")
+        }
+    }
+
+    // MARK: - a write behind the read of the recordings
+
+    /// What a write to a recording waits for (`afterTheListRead`), on either device: nothing with no read out, and
+    /// the read that is out, though it comes to nothing.
+    func testWhatWaitsForTheReadOfTheRecordingsGoesOnceItHasEnded() async throws {
+        let scene = try await connected(to: .recordings, first: Stub.fault("402"))
+        await scene.driver.afterTheListRead()
+        await scene.first.holdTheNext(List.recordings.rawValue)
+        let out = Task { await read(.recordings, through: scene.driver) }
+        try await scene.first.whenHeld()
+        try await expectItWaits(for: scene.driver) { await scene.first.letGo() }
+        expectFalse(await out.value)
+
+        let (_, driver, gate, world) = await television()
+        await driver.afterTheListRead()
+        let held = Latch()
+        await gate.before("getContentList") { await held.wait() }
+        await gate.silence("getContentList")
+        let reading = Task { await self.read("getContentList", through: driver) }
+        await held.whenWaiting()
+        try await expectItWaits(for: driver) { await held.open() }
+        expectFalse(await reading.value)
+        XCTAssertNotNil(world.problem, "the read was meant to meet silence")
+    }
+
+    private func expectItWaits(for driver: any RunDriver, _ letGo: () async -> Void,
+                               line: UInt = #line) async throws {
+        var ended = false
+        let waiting = await asked {
+            await driver.afterTheListRead()
+            ended = true
+        }
+        for _ in 0..<1_000 { await Task.yield() }
+        XCTAssertFalse(ended, "the read out was not waited for", line: line)
+        await letGo()
+        try await within(10, "what waited for the read never went on", line: line) { await waiting.value }
+    }
+
+    // MARK: - the scene
+
+    private typealias Scene = (link: DeviceLink, driver: RecorderDriver, first: PlayingRecorder,
+                               second: PlayingRecorder)
+
+    /// A recorder connected to a moment ago that answers each read of `list` with `first`, an empty one unless a test
+    /// gives another; and the same recorder at another address, which answers with an empty one.
+    private func connected(to list: List, first: HTTPResponse? = nil) async throws -> Scene {
+        let empty = Stub.soap(list.rawValue, result: Self.empty, totalMatches: 0)
+        let world = LinkWorld()
+        let recorders = try [first ?? empty, empty].map {
+            try PlayingRecorder([list.rawValue: [$0]], udn: DeviceLinkTests.udn)
+        }
+        addTeardownBlock { for recorder in recorders { await recorder.letGo() } }
+        world.devices[Stub.host] = recorders[0]
+        world.devices[DeviceLinkTests.moved] = recorders[1]
+        let driver = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0)
+        let link = DeviceLink(host: Stub.host, session: SessionState(mac: nil), driver: driver,
+                              environment: world.environment)
+        link.owner = world
+        kept.append((world, link))
+        await link.connect()
+        XCTAssertTrue(driver.canBeAsked, world.problem ?? "no reason given")
+        return (link, driver, recorders[0], recorders[1])
+    }
+
+    /// The links of the test, which their drivers hold weakly, and the worlds, which the links do.
+    private var kept: [(LinkWorld, DeviceLink)] = []
+
+    /// Connects to the same recorder at its other address: a client of the connect's own, and nobody let go of.
+    private func connectElsewhere(_ scene: Scene) async throws {
+        let began = scene.link.generation
+        scene.link.host = DeviceLinkTests.moved
+        await scene.link.connect()
+        XCTAssertTrue(scene.driver.canBeAsked, scene.link.owner?.problem ?? "no reason given")
+        XCTAssertEqual(scene.link.generation, began, "the same recorder at another address let go of it")
+    }
+
+    /// A television in standby connected to a moment ago, which holds nothing.
+    private func television() async -> (link: DeviceLink, driver: TVDriver, gate: TVGate, world: LinkWorld) {
+        let television = DemoTV()
+        await television.knows("BDBridge:test", cookie: "kept")
+        let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept",
+                                                            cookieReceived: Date().addingTimeInterval(-86_400),
+                                                            cookieMaxAge: 1_209_600))
+        let gate = TVGate(television)
+        let world = LinkWorld()
+        world.devices[Stub.host] = gate
+        let driver = TVDriver(credentials: credentials, nickname: "RecBridge", inFront: { true })
+        let link = DeviceLink(host: Stub.host, session: SessionState(device: nil), driver: driver,
+                              environment: world.environment)
+        link.owner = world
+        kept.append((world, link))
+        await link.connect()
+        XCTAssertTrue(driver.canBeAsked, world.problem ?? "no reason given")
+        return (link, driver, gate, world)
+    }
+
+    /// Asks for the list, and says whether it was read.
+    private func read(_ list: List, through driver: RecorderDriver) async -> Bool {
+        switch list {
+        case .reservations: await driver.reservations() != nil
+        case .recordings: await driver.titles { _, _ in }
+        case .conditions: await driver.recorderRules().list != nil
+        }
+    }
+
+    private func read(_ method: String, through driver: TVDriver) async -> Bool {
+        method == "getScheduleList" ? await driver.reservations() != nil : await driver.titles { _ in }
+    }
+
+    /// `ask` begun in a task of its own, handed back once it has got as far as it goes without waiting: whatever it
+    /// looks at on the main actor before its first wait, it has looked at.
+    private func asked<T: Sendable>(_ ask: @escaping @MainActor () async -> T) async -> Task<T, Never> {
+        var begun = false
+        let task = Task { @MainActor in
+            begun = true
+            return await ask()
+        }
+        await eventually { begun }
+        return task
+    }
+}
