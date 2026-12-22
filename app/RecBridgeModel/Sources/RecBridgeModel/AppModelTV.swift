@@ -240,11 +240,12 @@ extension AppModel {
     /// What the television at `host` says it speaks (`ScalarClient.capabilities`): what it is and what it can do, for
     /// the screen to show, and the whole as text for the reader to copy, under the app's version. Read through the
     /// television's transport, as finding it is, and nothing changed; with the registration the app holds for the
-    /// television, the app's reads are tried as well. In the demo, the demo's television. The screen that shows it
-    /// says what it does in `TVCapabilitiesWords`.
+    /// television, the app's reads are tried as well, once what answers at `host` has said by its MAC that it is
+    /// the television saved. In the demo, the demo's television. The screen that shows it says what it does in
+    /// `TVCapabilitiesWords`.
     public func tvCapabilities(at host: String) async -> TVCapabilitiesReport {
         let client = ScalarClient(host: host, transport: televisionTransport(host), credentials: televisionCredentials())
-        let capabilities = await client.capabilities()
+        let capabilities = await client.capabilities(knownAs: savedTVMac)
         return TVCapabilitiesReport(about: capabilities.about, summary: capabilities.summary,
                                     text: capabilities.report(app: surroundings.appVersion()))
     }

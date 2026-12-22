@@ -481,7 +481,7 @@ final class LiveTVTests: XCTestCase {
     ///     TV_HOST=192.0.2.20 [TV_JAR=<the jar>] swift test --filter LiveTVTests/testWhatTheTelevisionSpeaks
     func testWhatTheTelevisionSpeaks() async throws {
         let jar: any TVCredentialStore = try Self.file("TV_JAR") == nil ? MemoryTVCredentials() : try liveJar()
-        let capabilities = await try liveClient(jar).capabilities()
+        let capabilities = await try liveClient(jar).capabilities(knownAs: nil)
         // A line at a time and put out at once: the whole of it at the end was seen cut short.
         for line in capabilities.report(app: "test").split(separator: "\n", omittingEmptySubsequences: false)
             where !line.hasPrefix("機種") {

@@ -30,7 +30,7 @@ final class DemoTelevisionTests: XCTestCase {
         let then = try await intoTheDemo(home)
         let report = await home.model.tvCapabilities(at: DemoTV.host)
         let read = await ScalarClient(host: DemoTV.host, transport: DemoLineUp.television(),
-                                      credentials: MemoryTVCredentials()).capabilities()
+                                      credentials: MemoryTVCredentials()).capabilities(knownAs: nil)
         XCTAssertEqual(report.about, read.about)
         XCTAssertEqual(report.about.first, TVCapabilities.Line(label: "機種", value: DemoTV.model + "（5.7.0）"))
         XCTAssertEqual(report.summary, read.summary)

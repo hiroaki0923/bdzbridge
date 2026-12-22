@@ -123,8 +123,38 @@ public struct TVCapabilities: Sendable, Equatable {
     /// What a GET of each place a key is sent to (`ScalarClient.keyPaths`) was answered with, by its status alone.
     public var keyPlaces: [KeyPlace] = []
     public var services: [Service]
-    /// The reads tried with the registration, nil where the app holds none for the television.
+    /// The reads tried with the registration, nil where none was: `untried` says why.
     public var trials: [Trial]?
+    /// Why no read was tried, where `trials` is nil.
+    public var untried = Untried.notRegistered
+
+    /// Why the app's reads were not tried. They carry the registration, which goes to the television saved alone.
+    public enum Untried: Sendable, Equatable {
+        /// The app holds no registration for the television.
+        case notRegistered
+        /// Another television answers at the address, by its MAC.
+        case another
+        /// What answers there did not say which television it is.
+        case unheard
+
+        /// As a line of the summary has it, in its note.
+        var note: String {
+            switch self {
+            case .notRegistered: "テレビの登録がないため"
+            case .another: "別の機器が応答したため"
+            case .unheard: "追加したテレビか確かめられなかったため"
+            }
+        }
+
+        /// As the copied text has it.
+        var said: String {
+            switch self {
+            case .notRegistered: "このテレビの登録が無いため、していません"
+            case .another: "追加したテレビとは別の機器が応答したため、していません"
+            case .unheard: "追加したテレビか確かめられなかったため、していません"
+            }
+        }
+    }
 
     /// Where a television serves its description, which lists its IRCC service among others.
     public static let descriptionPath = "/sony/webapi/ssdp/dd.xml"
@@ -168,7 +198,7 @@ public struct TVCapabilities: Sendable, Equatable {
         }
         lines.append("")
         guard let trials else {
-            lines.append("読み取りの試し: このテレビの登録が無いため、していません")
+            lines.append("読み取りの試し: \(untried.said)")
             return lines.joined(separator: "\n")
         }
         lines.append("読み取りの試し（登録を使い、読むだけです。番組名や局名は含みません）")
@@ -221,8 +251,8 @@ extension TVCapabilities {
     /// A read tried with the registration (`trials`) is said as read or not (`読めます`, `一部だけ読めます` where
     /// the app's reader took only some of the rows, `読めません`), in the version the app would end on: it asks in
     /// the next of its versions only after 12 or 14 (`ScalarError.versionNotThere`), as `ScalarClient.schedules()`
-    /// and `recordings()` do. With no registration such a line says that it was not looked at
-    /// (`調べていません`), and so where the trials stopped before it. What the app only sends and never tries --
+    /// and `recordings()` do. With none tried such a line says that it was not looked at (`調べていません`) and why
+    /// (`untried`), and so where the trials stopped before it. What the app only sends and never tries --
     /// a reservation made, changed or deleted, a recording protected or deleted -- is said by whether the
     /// television lists the method in the version the app sends (`機能があります`, `機能が見当たりません`): a
     /// television was seen to list a method and answer it with an error, so that is not proof, and is worded so.
@@ -258,13 +288,12 @@ extension TVCapabilities {
         case notTried(String)
     }
 
-    static let notRegistered = "テレビの登録がないため"
     static let stoppedAnswering = "テレビが答えなくなったため"
 
     /// The trial of `read` the app would go by, of those in the versions it asks in (`TVCall.versions`): the first
     /// that answered, or that failed otherwise than with 12 or 14, or the last.
     func outcome(of read: Read) -> Outcome {
-        guard let trials else { return .notTried(Self.notRegistered) }
+        guard let trials else { return .notTried(untried.note) }
         let versions = read.call.versions
         for version in versions {
             guard let trial = trials.first(where: { $0.read == read && $0.version == version }) else {
@@ -399,7 +428,7 @@ extension TVCapabilities {
     /// part where some kind was not, and not where none was. The note says how many there are of each, more where
     /// the page was full (`ScalarClient.stationsToAPage`), and of how many rows where the app took only some.
     var stationsSaid: Verdict {
-        guard let trials else { return ("調べていません", Self.notRegistered) }
+        guard let trials else { return ("調べていません", untried.note) }
         let kinds = ["td", "bs", "cs"]
         let tried = kinds.map { code in trials.first { $0.read == .stations(code) } }
         guard tried.contains(where: { $0 != nil }) else { return ("調べていません", Self.stoppedAnswering) }
@@ -668,14 +697,18 @@ extension ScalarClient {
     /// What the television says it speaks (`TVCapabilities`), each service read on its own: one that cannot be
     /// read says why, and the rest are still read. Then where its keys go (`whereTheKeysGo`). Where the app holds a
     /// registration for it, the reads the app makes are tried as well (`trials`).
-    public func capabilities() async -> TVCapabilities {
+    ///
+    /// Those carry the cookie, so none is sent before the device at this address has said that it is the
+    /// television saved: the MAC it wakes on is asked for last of what needs no registration, and held against
+    /// `mac`, the MAC saved with the television, by the rule an attach holds it by (`SessionState.recognition`):
+    /// no MAC saved, or none given, is not another. Another television, or no answer that says which it is, is
+    /// sent none of them, and the report says so (`TVCapabilities.untried`).
+    public func capabilities(knownAs mac: String?) async -> TVCapabilities {
         let interface = try? await interface()
         let power: String
         do { power = TVCapabilities.word(try await powerStatus()) } catch { power = Self.said(error) }
         let recording: String
         do { recording = TVCapabilities.word(try await recordingStatus()) } catch { recording = Self.said(error) }
-        let wake: String
-        do { wake = try await wakeOnLANAddress() == nil ? "なし" : "あり" } catch { wake = Self.said(error) }
         var services: [TVCapabilities.Service] = []
         for name in TVCapabilities.servicesAsked {
             do {
@@ -697,10 +730,22 @@ extension ScalarClient {
             }
         }
         let keys = await whereTheKeysGo()
+        let wake: String
+        var untried: TVCapabilities.Untried?
+        do {
+            let given = try await wakeOnLANAddress()
+            wake = given == nil ? "なし" : "あり"
+            let identity = given.flatMap(WakeOnLan.normalise) ?? ""
+            if SessionState.recognition(of: identity, knownAs: mac) == .another { untried = .another }
+        } catch {
+            wake = Self.said(error)
+            untried = .unheard
+        }
+        if !holdsARegistration { untried = .notRegistered }
         return TVCapabilities(model: interface?.modelName, interfaceVersion: interface?.interfaceVersion,
                               power: power, recordingStatus: recording, wakeOnLAN: wake, keysGo: keys.described,
                               keyPlaces: keys.answered, services: services,
-                              trials: holdsARegistration ? await trials() : nil)
+                              trials: untried == nil ? await trials() : nil, untried: untried ?? .notRegistered)
     }
 
     /// Where the television's keys go, by reads alone, with no cookie: what its description says

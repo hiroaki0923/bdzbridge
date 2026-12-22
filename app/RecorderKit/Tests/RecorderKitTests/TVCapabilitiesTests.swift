@@ -39,7 +39,7 @@ final class TVCapabilitiesTests: XCTestCase {
 
     func testAnOlderTelevisionIsReadServiceByServiceAndWhatCouldNotBeReadIsSaid() async throws {
         let client = ScalarClient(host: Stub.host, transport: anOlderTelevision(), credentials: MemoryTVCredentials())
-        let capabilities = await client.capabilities()
+        let capabilities = await client.capabilities(knownAs: nil)
         XCTAssertEqual(capabilities.model, "KDL-SAMPLE")
         XCTAssertEqual(capabilities.interfaceVersion, "2.4.0")
         XCTAssertEqual(capabilities.services.map(\.name), TVCapabilities.servicesAsked)
@@ -91,7 +91,7 @@ final class TVCapabilitiesTests: XCTestCase {
     func testATelevisionThatSaysNothingIsReportedAsSuch() async {
         let silent = StubTransport { _, _ in throw TransportError.transport("no answer") }
         let capabilities = await ScalarClient(host: Stub.host, transport: silent, credentials: MemoryTVCredentials())
-            .capabilities()
+            .capabilities(knownAs: nil)
         XCTAssertNil(capabilities.model)
         XCTAssertTrue(capabilities.services.allSatisfy { $0.failure != nil })
         XCTAssertTrue(capabilities.report(app: "x").contains("機種: 読めませんでした"))
@@ -101,7 +101,7 @@ final class TVCapabilitiesTests: XCTestCase {
 
     func testTheDemosTelevisionSaysWhatTheAppSpeaksToIt() async throws {
         let client = ScalarClient(host: DemoTV.host, transport: DemoTV(), credentials: MemoryTVCredentials())
-        let capabilities = await client.capabilities()
+        let capabilities = await client.capabilities(knownAs: nil)
         XCTAssertEqual(capabilities.model, DemoTV.model)
         XCTAssertTrue(capabilities.services.allSatisfy { $0.failure == nil })
         let recording = try XCTUnwrap(capabilities.services.first { $0.name == "recording" })
@@ -128,7 +128,7 @@ final class TVCapabilitiesTests: XCTestCase {
             let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept",
                                                                 cookieReceived: Date(), cookieMaxAge: 1_209_600))
             let capabilities = await ScalarClient(host: Stub.host, transport: transport, credentials: credentials)
-                .capabilities()
+                .capabilities(knownAs: nil)
             XCTAssertEqual(capabilities.keysGo, described, name)
             XCTAssertEqual(capabilities.keyPlaces.map(\.said), answered, name)
             let report = capabilities.report(app: "x")
@@ -207,7 +207,7 @@ final class TVCapabilityTrialsTests: XCTestCase {
 
     func testANewerTelevisionsReadsAreTriedInEveryVersionTheAppMaySend() async throws {
         let newer = await television(older: false)
-        let capabilities = await registered(newer).capabilities()
+        let capabilities = await registered(newer).capabilities(knownAs: nil)
         XCTAssertEqual(capabilities.power, "standby")
         XCTAssertEqual(capabilities.recordingStatus, "notStarted")
         XCTAssertEqual(capabilities.trials?.map(\.label), [
@@ -244,7 +244,7 @@ final class TVCapabilityTrialsTests: XCTestCase {
 
     /// As a 2015 set answered: 12 for a method it has in no version, 14 for one it has in another.
     func testAnOlderTelevisionSaysWhichVersionsAnswer() async throws {
-        let capabilities = await registered(await television(older: true)).capabilities()
+        let capabilities = await registered(await television(older: true)).capabilities(knownAs: nil)
         let disk = try trial("getStorageList 1.1", in: capabilities)
         XCTAssertEqual(disk.failure, "エラー 12（getStorageList）")
         XCTAssertEqual([disk.cause, disk.code.map(String.init)], ["エラー 12", "12"])
@@ -265,7 +265,7 @@ final class TVCapabilityTrialsTests: XCTestCase {
     /// older's.
     func testNothingTheRowsSayIsInTheReport() async throws {
         for older in [false, true] {
-            let capabilities = await registered(await television(older: older)).capabilities()
+            let capabilities = await registered(await television(older: older)).capabilities(knownAs: nil)
             let report = capabilities.report(app: "x")
             XCTAssertTrue(report.contains("読み取りの試し（"), report)
             XCTAssertTrue(report.contains(capabilities.summary.map(\.said).joined(separator: "\n")), report)
@@ -279,20 +279,70 @@ final class TVCapabilityTrialsTests: XCTestCase {
     func testWithNoRegistrationNothingIsTriedAndNoCookieIsSent() async throws {
         let television = await television(older: false)
         let capabilities = await ScalarClient(host: Stub.host, transport: television,
-                                              credentials: MemoryTVCredentials()).capabilities()
+                                              credentials: MemoryTVCredentials()).capabilities(knownAs: nil)
         XCTAssertNil(capabilities.trials)
         let calls = await television.calls
         XCTAssertFalse(calls.contains { $0.contains("cookie=yes") }, "\(calls)")
     }
 
+    /// The reads carry the registration, so none goes out before the television has said by its MAC that it is the
+    /// one saved, asked right before them. Another, and one whose answer does not say which it is, are sent no
+    /// cookie, and the summary and the copied text say why; the rest is read of them all the same. A television
+    /// that gives no MAC, or was saved with none, is taken for the one saved, as an attach takes it.
+    func testNoReadIsTriedBeforeTheTelevisionSavedHasSaidItIsTheOne() async throws {
+        enum Says { case itsMAC, noMAC, nothingThatReads }
+        let another = "f8:4e:17:00:00:0b"
+        let cases: [(name: String, says: Says, saved: String?, untried: TVCapabilities.Untried?)] = [
+            ("the one saved", .itsMAC, DemoTV.mac, nil), ("saved with no MAC", .itsMAC, nil, nil),
+            ("gives no MAC", .noMAC, another, nil), ("another", .itsMAC, another, .another),
+            ("does not say", .nothingThatReads, DemoTV.mac, .unheard),
+        ]
+        for (name, says, saved, untried) in cases {
+            let television = await television(older: false)
+            let line = StubTransport { request, _ in
+                let object = try? JSONSerialization.jsonObject(with: request.body ?? Data()) as? [String: Any]
+                guard object?["method"] as? String == "getSystemSupportedFunction" else {
+                    return try await television.send(request)
+                }
+                switch says {
+                case .itsMAC: return try await television.send(request)
+                case .noMAC: return json(["result": [[]], "id": 1])
+                case .nothingThatReads: return HTTPResponse(statusCode: 500)
+                }
+            }
+            let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept",
+                                                                cookieReceived: Date(), cookieMaxAge: 1_209_600))
+            let capabilities = await ScalarClient(host: Stub.host, transport: line, credentials: credentials)
+                .capabilities(knownAs: saved)
+
+            let requests = await line.requests
+            let first = requests.firstIndex { $0.headers["Cookie"] != nil }
+            XCTAssertEqual(first == nil, untried != nil, name)
+            XCTAssertEqual(capabilities.trials == nil, untried != nil, name)
+            XCTAssertEqual(capabilities.model, DemoTV.model, name)
+            if let first {
+                let before = String(decoding: requests[first - 1].body ?? Data(), as: UTF8.self)
+                XCTAssertTrue(before.contains("getSystemSupportedFunction"), "\(name): \(before)")
+            }
+            guard let untried else { continue }
+            XCTAssertEqual(capabilities.untried, untried, name)
+            XCTAssertEqual(capabilities.summary.first?.said, "予約の一覧: 調べていません（\(untried.note)）", name)
+            XCTAssertTrue(capabilities.report(app: "x").hasSuffix("読み取りの試し: \(untried.said)"), name)
+        }
+        XCTAssertEqual([TVCapabilities.Untried.another.note, TVCapabilities.Untried.unheard.note],
+                       ["別の機器が応答したため", "追加したテレビか確かめられなかったため"])
+    }
+
     func testATelevisionThatStopsAnsweringEndsTheTrials() async throws {
         let stops = StubTransport { request, _ in
             if request.headers["Cookie"] != nil { throw TransportError.transport("no answer") }
+            let object = try JSONSerialization.jsonObject(with: request.body ?? Data("{}".utf8)) as? [String: Any]
+            if object?["method"] as? String == "getSystemSupportedFunction" { return json(["result": [[]], "id": 1]) }
             return json(["error": [12, "nope"], "id": 1])
         }
         let credentials = MemoryTVCredentials(TVCredentials(clientID: "BDBridge:test", cookie: "kept",
                                                             cookieReceived: Date(), cookieMaxAge: 1_209_600))
-        let capabilities = await ScalarClient(host: Stub.host, transport: stops, credentials: credentials).capabilities()
+        let capabilities = await ScalarClient(host: Stub.host, transport: stops, credentials: credentials).capabilities(knownAs: nil)
         XCTAssertEqual(capabilities.trials?.map(\.label), ["getStorageList 1.1", "ここで止めました"])
         XCTAssertEqual(capabilities.trials?.map(\.cause), ["応答なし", nil])
         XCTAssertEqual(capabilities.trials?.map(\.read), [.disk, nil])

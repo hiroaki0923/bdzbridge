@@ -628,8 +628,8 @@ HTTP status a GET of each spelling, `/sony/ircc` and `/sony/IRCC`, is answered w
 of each service the app sends to (`TVCapabilities`, `ScalarClient.capabilities`). An older television answers error 12 or 14 to
 a version it does not have -- a 2014 set 12 to version 1.1 of `getStorageList`, a 2015 set 14 to version 1.5 of
 `getContentList` -- and this says what it has in place of it. A method listed may still not answer (a television lists `getScheduleList` 1.0 and answers it with error
-7), so with the registration the app holds, the app's reads are tried as well, in every version the app may send
-them in: the disk, the reservations, the recordings, the stations of each kind of broadcast, and the question a
+7), so with the registration the app holds, once what answers has said by its MAC that it is the television saved,
+the app's reads are tried as well, in every version the app may send them in: the disk, the reservations, the recordings, the stations of each kind of broadcast, and the question a
 reservation is checked with, asked of one as the app writes it, which makes nothing. For each it says whether it
 answered, how many rows came and how many the app's reader takes, each field with its type, and the forms of the
 start and the uri: what the rows are made of, never a title, a station, a time or a MAC. That is what support for
