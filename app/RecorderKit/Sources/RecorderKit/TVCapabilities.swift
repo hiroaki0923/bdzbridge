@@ -73,23 +73,18 @@ public struct TVCapabilities: Sendable, Equatable {
         /// The question a reservation is checked with before it is made.
         case clash
 
-        /// The service and the method it is sent as.
-        var service: String {
+        /// What the app sends for it: its service, its method and the versions it is tried in.
+        var call: TVCall {
             switch self {
-            case .disk: "system"
-            case .reservations, .clash: "recording"
-            case .recordings, .stations: "avContent"
+            case .disk: .disk
+            case .reservations: .reservations
+            case .recordings: .recordings
+            case .stations: .stations
+            case .clash: .clash
             }
         }
 
-        public var method: String {
-            switch self {
-            case .disk: "getStorageList"
-            case .reservations: "getScheduleList"
-            case .recordings, .stations: "getContentList"
-            case .clash: "getConflictScheduleList"
-            }
-        }
+        public var method: String { call.method }
 
         /// What a trial of it in `version` is called in the report.
         func label(in version: String) -> String {
@@ -135,15 +130,10 @@ public struct TVCapabilities: Sendable, Equatable {
     public static let descriptionPath = "/sony/webapi/ssdp/dd.xml"
 
     /// The services asked of: those the app sends to.
-    public static let servicesAsked = ["system", "recording", "avContent", "accessControl"]
+    public static let servicesAsked = TVCall.Service.allCases.map(\.rawValue)
 
     /// The methods the app sends, whose types the report spells out; the others are listed by name and version.
-    public static let methodsSent: Set<String> = [
-        "getPowerStatus", "getInterfaceInformation", "getSystemSupportedFunction", "getStorageList",
-        "getScheduleList", "addSchedule", "deleteSchedule", "getConflictScheduleList", "getRecordingStatus",
-        "getContentList", "getContentCount", "setDeleteProtection", "deleteContent", "setPlayContent", "actRegister",
-        "getRemoteControllerInfo",
-    ]
+    public static let methodsSent = Set(TVCall.allCases.map(\.method))
 
     /// The fields whose values are said, distinct, in a trial: those that take only a few words.
     static let fieldsOfFewValues = ["type", "repeatType", "overlapStatus", "recordingStatus", "quality", "mounted"]
@@ -247,8 +237,8 @@ extension TVCapabilities {
          Self.line("局の一覧", stationsSaid),
          Self.line("USB ハードディスク", diskSaid),
          Self.line("録画の一覧", recordingsSaid),
-         Self.line("録画の保護", recordingsWrite("setDeleteProtection")),
-         Self.line("録画の削除", recordingsWrite("deleteContent")),
+         Self.line("録画の保護", recordingsWrite(.protectRecording)),
+         Self.line("録画の削除", recordingsWrite(.deleteRecording)),
          Self.line("リモコン", remoteSaid)]
     }
 
@@ -271,16 +261,11 @@ extension TVCapabilities {
     static let notRegistered = "テレビの登録がないため"
     static let stoppedAnswering = "テレビが答えなくなったため"
 
-    /// The versions the app reads each in, in the order it asks them (`ScalarClient`): the disk in 1.1 alone, the
-    /// reservations in 1.1 and then 1.0, the recordings in 1.5, 1.2 and then 1.0.
-    static let diskVersions = ["1.1"]
-    static let reservationVersions = ["1.1", "1.0"]
-    static let recordingVersions = ["1.5", "1.2", "1.0"]
-
-    /// The trial of `read` the app would go by, of those in `versions`: the first that answered, or that failed
-    /// otherwise than with 12 or 14, or the last.
-    func outcome(of read: Read, in versions: [String]) -> Outcome {
+    /// The trial of `read` the app would go by, of those in the versions it asks in (`TVCall.versions`): the first
+    /// that answered, or that failed otherwise than with 12 or 14, or the last.
+    func outcome(of read: Read) -> Outcome {
         guard let trials else { return .notTried(Self.notRegistered) }
+        let versions = read.call.versions
         for version in versions {
             guard let trial = trials.first(where: { $0.read == read && $0.version == version }) else {
                 return .notTried(Self.stoppedAnswering)
@@ -319,7 +304,7 @@ extension TVCapabilities {
         }
     }
 
-    /// Whether a service lists a method in a version the app sends it in.
+    /// Whether a television lists a method in a version the app sends it in.
     enum Listed {
         /// In this version, the first of those the app sends it in that is listed.
         case listed(String)
@@ -328,33 +313,33 @@ extension TVCapabilities {
         case unread
     }
 
-    /// Whether `service` lists `method` in one of `versions`.
-    func listed(_ service: String, _ method: String, in versions: [String]) -> Listed {
-        guard let listed = services.first(where: { $0.name == service }), listed.failure == nil else { return .unread }
-        let version = versions.first { version in
-            listed.methods.contains { $0.name == method && $0.version == version }
+    /// Whether the service of `use` lists its method in one of its versions.
+    func listed(_ use: TVCall) -> Listed {
+        guard let service = services.first(where: { $0.name == use.service.rawValue }), service.failure == nil else {
+            return .unread
+        }
+        let version = use.versions.first { version in
+            service.methods.contains { $0.name == use.method && $0.version == version }
         }
         return version.map { .listed($0) } ?? .notListed
     }
 
     /// The same as the summary says it, with the method and the version, or the versions looked for.
-    func listing(_ service: String, _ method: String, in versions: [String]) -> Verdict {
-        switch listed(service, method, in: versions) {
-        case .listed(let version): ("機能があります", "\(method) \(version)")
-        case .notListed: ("機能が見当たりません", "\(method) \(versions.joined(separator: "、"))")
-        case .unread: ("分かりません", "\(service) を読めなかったため")
+    func listing(_ use: TVCall) -> Verdict {
+        switch listed(use) {
+        case .listed(let version): ("機能があります", "\(use.method) \(version)")
+        case .notListed: ("機能が見当たりません", "\(use.method) \(use.versions.joined(separator: "、"))")
+        case .unread: ("分かりません", "\(use.service.rawValue) を読めなかったため")
         }
     }
 
     /// The version the reservations' list is read in: as it was read where it answered (`tried`), otherwise the
     /// first of its versions the television lists. Nil where neither says.
     var reservationsVersion: (version: String, tried: Bool)? {
-        if case .answered(let trial) = outcome(of: .reservations, in: Self.reservationVersions) {
+        if case .answered(let trial) = outcome(of: .reservations) {
             return (trial.version, true)
         }
-        guard case .listed(let version) = listed("recording", "getScheduleList", in: Self.reservationVersions) else {
-            return nil
-        }
+        guard case .listed(let version) = listed(.reservations) else { return nil }
         return (version, false)
     }
 
@@ -362,7 +347,7 @@ extension TVCapabilities {
     /// a failure but 12 or 14, after which the app goes on with the disk not known
     /// (`ScalarClient.storage()`), or an answer with no disk to take.
     var diskStops: Bool {
-        let disk = outcome(of: .disk, in: Self.diskVersions)
+        let disk = outcome(of: .disk)
         if case .failed(let trial) = disk, let code = trial.code, [12, 14].contains(code) { return false }
         return Self.unreadable(disk, needsARow: true)
     }
@@ -371,7 +356,7 @@ extension TVCapabilities {
     static let listUnreadable = "予約の一覧を読めないため"
 
     /// The reservations, read in 1.1 and in 1.0 where 1.1 is not there (`ScalarClient.schedules()`).
-    var reservationsSaid: Verdict { Self.said(outcome(of: .reservations, in: Self.reservationVersions)) }
+    var reservationsSaid: Verdict { Self.said(outcome(of: .reservations)) }
 
     /// A reservation is made in a round, which reads the disk and the list first, and asks the question of each
     /// reservation before it is sent (`ScalarClient.openRound`, `send`): a question that fails stops it, and one
@@ -379,34 +364,35 @@ extension TVCapabilities {
     /// where the list is read in 1.0.
     var reservingSaid: Verdict {
         if diskStops { return ("できません", Self.diskUnreadable) }
-        if Self.unreadable(outcome(of: .reservations, in: Self.reservationVersions)) {
+        if Self.unreadable(outcome(of: .reservations)) {
             return ("できません", Self.listUnreadable)
         }
-        if case .failed(let trial) = outcome(of: .clash, in: ["1.0"]), trial.asked {
+        if case .failed(let trial) = outcome(of: .clash), trial.asked {
             return ("できません", "予約の重なりの確認ができないため")
         }
-        return listing("recording", "addSchedule", in: [reservationsVersion?.version == "1.0" ? "1.0" : "1.1"])
+        let byTimes = reservationsVersion.map { TVCall.reservesByTimes(listingIn: $0.version) } ?? false
+        return listing(byTimes ? .createByTimes : .create)
     }
 
     /// A change reads the list first, and is sent in 1.2 (`TVDriver.update`); a reservation listed in 1.0 has no
     /// programme id and is never changed (`TVDriver.whyNot(changing:)`).
     var changingSaid: Verdict {
-        if Self.unreadable(outcome(of: .reservations, in: Self.reservationVersions)) {
+        if Self.unreadable(outcome(of: .reservations)) {
             return ("できません", Self.listUnreadable)
         }
-        if let read = reservationsVersion, read.tried, read.version == "1.0" {
+        if let read = reservationsVersion, read.tried, TVCall.reservesByTimes(listingIn: read.version) {
             return ("できません", "このテレビへの予約は時刻を指定して送るため")
         }
-        return listing("recording", "addSchedule", in: ["1.2"])
+        return listing(.change)
     }
 
     /// A delete reads the list first, and is sent in 1.1, or in 1.0 where 1.1 is not there
     /// (`ScalarClient.deleteSchedule`).
     var deletingSaid: Verdict {
-        if Self.unreadable(outcome(of: .reservations, in: Self.reservationVersions)) {
+        if Self.unreadable(outcome(of: .reservations)) {
             return ("できません", Self.listUnreadable)
         }
-        return listing("recording", "deleteSchedule", in: Self.reservationVersions)
+        return listing(.deleteReservation)
     }
 
     /// The stations of each kind of broadcast, in 1.0, a page of them: read where every kind was read whole, in
@@ -433,14 +419,14 @@ extension TVCapabilities {
         } else {
             "一部だけ読めます"
         }
-        return (value, (said + ["getContentList 1.0"]).joined(separator: "、"))
+        return (value, (said + ["\(TVCall.stations.method) \(TVCall.stations.newest)"]).joined(separator: "、"))
     }
 
     /// The disk, in 1.1 alone; a television that has not that says nothing of its disk.
-    var diskSaid: Verdict { Self.said(outcome(of: .disk, in: Self.diskVersions), needsARow: true) }
+    var diskSaid: Verdict { Self.said(outcome(of: .disk), needsARow: true) }
 
     /// The recordings, read after the disk, in 1.5, 1.2 or 1.0 (`ScalarClient.recordings()`).
-    var recordingsOutcome: Outcome { outcome(of: .recordings, in: Self.recordingVersions) }
+    var recordingsOutcome: Outcome { outcome(of: .recordings) }
 
     var recordingsSaid: Verdict {
         if diskStops { return ("読めません", Self.diskUnreadable) }
@@ -448,9 +434,9 @@ extension TVCapabilities {
     }
 
     /// A recording is protected or deleted in 1.0, once the list has been read to find it (`TVDriver`).
-    func recordingsWrite(_ method: String) -> Verdict {
+    func recordingsWrite(_ use: TVCall) -> Verdict {
         if diskStops || Self.unreadable(recordingsOutcome) { return ("できません", "録画の一覧を読めないため") }
-        return listing("avContent", method, in: ["1.0"])
+        return listing(use)
     }
 
     /// Where a key is pressed, by the GETs of `keyPlaces`.
@@ -477,11 +463,11 @@ extension TVCapabilities {
     var remoteSaid: Verdict {
         let keysGo = keysGoTo
         if keysGo == .nowhere { return ("機能が見当たりません", "キーの送り先がありません") }
-        guard case .listed(let version) = listed("system", "getRemoteControllerInfo", in: ["1.0"]) else {
-            return listing("system", "getRemoteControllerInfo", in: ["1.0"])
+        guard case .listed(let version) = listed(.remoteKeys) else {
+            return listing(.remoteKeys)
         }
         let goes = if case .to(let path) = keysGo { "送り先 \(path)" } else { "送り先は分かりません" }
-        return ("機能があります", "getRemoteControllerInfo \(version)、\(goes)")
+        return ("機能があります", "\(TVCall.remoteKeys.method) \(version)、\(goes)")
     }
 }
 
@@ -751,13 +737,13 @@ extension ScalarClient {
     func trials() async -> [TVCapabilities.Trial] {
         let disk = ScalarClient.recordingsSource
         var trials: [TVCapabilities.Trial] = []
-        guard await tried(.disk, "1.1", ["uri": disk], into: &trials,
+        guard await tried(.disk, TVCall.disk.newest, ["uri": disk], into: &trials,
                           takes: { $0["mounted"] is String }) != nil else { return trials }
-        for version in TVCapabilities.reservationVersions {
+        for version in TVCall.reservations.versions {
             guard await tried(.reservations, version, ["stIdx": 0, "cnt": 130], into: &trials,
                               takes: { TVScheduleRow($0) != nil }) != nil else { return trials }
         }
-        for version in TVCapabilities.recordingVersions {
+        for version in TVCall.recordings.versions {
             guard await tried(.recordings, version,
                               [version == "1.5" ? "uri" : "source": disk, "stIdx": 0, "cnt": Self.recordingsToAPage],
                               into: &trials, takes: { row in
@@ -768,12 +754,12 @@ extension ScalarClient {
         var station: TVStation?
         for code in ["td", "bs", "cs"] {
             guard let type = Codes.broadcasting[code], let source = TVStation.source(of: type) else { continue }
-            guard let rows = await tried(.stations(code), "1.0",
+            guard let rows = await tried(.stations(code), TVCall.stations.newest,
                                          ["source": source, "stIdx": 0, "cnt": Self.stationsToAPage],
                                          into: &trials, takes: { TVStation($0, broadcastingType: type) != nil }) else { return trials }
             station = station ?? rows.lazy.compactMap { TVStation($0, broadcastingType: type) }.first
         }
-        var trial = TVCapabilities.Trial(.clash, "1.0")
+        var trial = TVCapabilities.Trial(.clash, TVCall.clash.newest)
         let hour = (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600
         guard let station,
               let body = TVReservationBody(ReservationRequest(title: "RecBridge", start: Date(timeIntervalSince1970: hour + 86_400),
@@ -818,7 +804,7 @@ extension ScalarClient {
         var trial = TVCapabilities.Trial(read, version)
         let result: Any
         do {
-            result = try await registeredResult(read.service, read.method, version: version, params: [params])
+            result = try await registeredResult(read.call, version: version, params: [params])
         } catch {
             trial.failed(error)
             return (trial, nil, (error as? any DeviceError)?.failure != .silent)

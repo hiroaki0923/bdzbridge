@@ -24,9 +24,10 @@ public actor ScalarClient {
     /// each registration, and with each renewal.
     nonisolated var cookieReceived: Date? { credentials.load()?.cookieReceived }
     private var nextID = 1
-    /// The version a method answered in on this television, where it was found by asking another first: an
-    /// older television answers error 12 or 14 to a version it does not have (`ScalarError.versionNotThere`).
-    private(set) var speaks: [String: String] = [:]
+    /// The version this television is asked a use in, and whether it has answered in it: an older television
+    /// answers error 12 or 14 to a version it does not have (`ScalarError.versionNotThere`). A use that is not here
+    /// is asked in its newest (`inItsVersion`).
+    private var speaks: [TVCall: (version: String, answered: Bool)] = [:]
     /// For a request with no timeout of its own. The television answers in a fraction of a second, in standby
     /// as well, so this is generous.
     static let timeout: TimeInterval = 10
@@ -52,17 +53,17 @@ public actor ScalarClient {
 
     /// `standby` or `active`. Active is not the same as a lit screen.
     public func powerStatus(timeout: TimeInterval? = nil) async throws -> String {
-        let result = try await call("system", "getPowerStatus", version: "1.0", timeout: timeout)
+        let result = try await call(.power, timeout: timeout)
         guard let status = (result as? [[String: Any]])?.first?["status"] as? String else {
-            throw ScalarError.unreadable(method: "getPowerStatus")
+            throw TVCall.power.unreadable
         }
         return status
     }
 
     public func interface(timeout: TimeInterval? = nil) async throws -> TVInterface {
-        let result = try await call("system", "getInterfaceInformation", version: "1.0", timeout: timeout)
+        let result = try await call(.interface, timeout: timeout)
         guard let fields = (result as? [[String: Any]])?.first else {
-            throw ScalarError.unreadable(method: "getInterfaceInformation")
+            throw TVCall.interface.unreadable
         }
         return TVInterface(productCategory: fields["productCategory"] as? String ?? "",
                            productName: fields["productName"] as? String ?? "",
@@ -72,9 +73,9 @@ public actor ScalarClient {
 
     /// The MAC the television wakes on, which is also what tells it from any other: nil when it gives none.
     public func wakeOnLANAddress(timeout: TimeInterval? = nil) async throws -> String? {
-        let result = try await call("system", "getSystemSupportedFunction", version: "1.0", timeout: timeout)
+        let result = try await call(.supportedFunctions, timeout: timeout)
         guard let rows = (result as? [[[String: Any]]])?.first else {
-            throw ScalarError.unreadable(method: "getSystemSupportedFunction")
+            throw TVCall.supportedFunctions.unreadable
         }
         return rows.first { $0["option"] as? String == "WOL" }?["value"] as? String
     }
@@ -198,12 +199,13 @@ public actor ScalarClient {
         }
         let params: [Any] = [["clientid": clientID, "nickname": nickname, "level": "private"],
                              [["value": "no", "function": "WOL"]]]
-        let response = try await send("accessControl", "actRegister", version: "1.0", params: params,
+        let use = TVCall.register
+        let response = try await send(use.service.rawValue, use.method, version: use.newest, params: params,
                                       headers: headers, timeout: nil)
         if response.statusCode == 401 { return nil }
-        _ = try Self.result(of: response, method: "actRegister", version: "1.0")
+        _ = try Self.result(of: response, method: use.method, version: use.newest)
         guard let cookie = response.header("Set-Cookie").flatMap(Self.authCookie) else {
-            throw ScalarError.unreadable(method: "actRegister")
+            throw use.unreadable
         }
         return cookie
     }
@@ -238,6 +240,29 @@ public actor ScalarClient {
 
     // MARK: - what needs a registration
 
+    /// Asks `use` in the version this television has, by `ask`, which is handed the version: the one remembered, or
+    /// the newest. Answered that the television has not that version (`ScalarError.versionNotThere`), it is asked in
+    /// the next older, which is remembered at once for this client: whatever that one then meets, silence included,
+    /// the version turned down is not asked for again. With none older the error is thrown, as any other is. So is
+    /// one after an answer in that version: the television has it, and a reservation is not to go by its times
+    /// (`TVCall.reservesByTimes`) for one stray error. With the answer, the version it came in.
+    private func inItsVersion<Answer>(
+        _ use: TVCall, _ ask: (String) async throws -> Answer
+    ) async throws -> (answer: Answer, version: String) {
+        var version = speaks[use]?.version ?? use.newest
+        while true {
+            do {
+                let answer = try await ask(version)
+                speaks[use] = (version, answered: true)
+                return (answer, version)
+            } catch let error as ScalarError where error.versionNotThere {
+                guard speaks[use]?.answered != true, let older = use.older(than: version) else { throw error }
+                speaks[use] = (older, answered: false)
+                version = older
+            }
+        }
+    }
+
     /// The USB disk: `usb:recStorage`. Version 1.1 only; 1.0 answers error 12. Nil for a television that has not
     /// 1.1 either (`ScalarError.versionNotThere`): an older one, which has no way to say its disk (a 2014 set lists
     /// no `getStorageList` at all, and a 2015 set answered it with error 12), and whose disk is then not known
@@ -245,13 +270,12 @@ public actor ScalarClient {
     public func storage() async throws -> TVStorage? {
         let result: Any
         do {
-            result = try await authenticated("system", "getStorageList", version: "1.1",
-                                             params: [["uri": "usb:recStorage"]])
+            result = try await authenticated(.disk, params: [["uri": "usb:recStorage"]])
         } catch let error as ScalarError where error.versionNotThere {
             return nil
         }
         guard let row = (result as? [[[String: Any]]])?.first?.first else {
-            throw ScalarError.unreadable(method: "getStorageList")
+            throw TVCall.disk.unreadable
         }
         return TVStorage(mounted: row["mounted"] as? String == "mounted",
                          freeMB: row["freeCapacityMB"] as? Int, totalMB: row["wholeCapacityMB"] as? Int)
@@ -259,36 +283,31 @@ public actor ScalarClient {
 
     /// What the television is set to record, and the reminders to watch it lists among them, in its own
     /// order: the reservations were seen newest first, and the one reminder ever seen came after them, which
-    /// says little of where reminders go. Version 1.1 only. One request for 130 rows, the most it is said to
+    /// says little of where reminders go. Version 1.1. One request for 130 rows, the most it is said to
     /// hold, and never a second: what `stIdx` counts from has not been measured. A row without what every row
     /// has is left out (`TVScheduleRow.init`), as the recorder's are.
     ///
     /// An older television has the method in 1.0 alone, and answers error 12 or 14 to 1.1
-    /// (`ScalarError.versionNotThere`): it is asked in 1.0 then, the same parameters, and its rows carry no `eventId`. Which version answered is kept for this client
-    /// (`speaks`), so that the next read goes straight to it.
-    func schedules() async throws -> [TVScheduleRow] {
-        if speaks["getScheduleList"] == nil {
-            do {
-                let rows = try await schedules(version: "1.1")
-                speaks["getScheduleList"] = "1.1"
-                return rows
-            } catch let error as ScalarError where error.versionNotThere {
-                speaks["getScheduleList"] = "1.0"
-            }
-        }
-        return try await schedules(version: speaks["getScheduleList"] ?? "1.1")
+    /// (`ScalarError.versionNotThere`): it is asked in 1.0 then, the same parameters, and its rows carry no
+    /// `eventId`. The next read goes straight to 1.0 (`inItsVersion`).
+    func schedules() async throws -> [TVScheduleRow] { try await schedulesAndHow().rows }
+
+    /// The same read, with how the television reserves, by the version it listed them in: whether by their times
+    /// alone (`TVCall.reservesByTimes`), which a list with no rows in it says as well.
+    func schedulesAndHow() async throws -> (rows: [TVScheduleRow], byTimes: Bool) {
+        let (rows, version) = try await inItsVersion(.reservations) { try await self.schedules(version: $0) }
+        return (rows, TVCall.reservesByTimes(listingIn: version))
     }
 
     /// The reservations as `getScheduleList` in `version` lists them: 1.1, or 1.0 on an older television.
     func schedules(version: String) async throws -> [TVScheduleRow] {
-        let result = try await authenticated("recording", "getScheduleList", version: version,
-                                             params: [["stIdx": 0, "cnt": 130]])
+        let result = try await authenticated(.reservations, version: version, params: [["stIdx": 0, "cnt": 130]])
         guard let rows = (result as? [Any])?.first as? [Any] else {
-            throw ScalarError.unreadable(method: "getScheduleList")
+            throw TVCall.reservations.unreadable
         }
         return rows.compactMap { ($0 as? [String: Any]).flatMap { TVScheduleRow($0) } }.map { row in
             var row = row
-            row.listedByTimes = version == "1.0"
+            row.listedByTimes = TVCall.reservesByTimes(listingIn: version)
             return row
         }
     }
@@ -299,24 +318,14 @@ public actor ScalarClient {
     /// it never gave as well. Nothing is sent a second time for silence: the first may have arrived.
     ///
     /// An older television has the method in 1.0 alone, and answers error 12 or 14 to 1.1: the same row is sent to it
-    /// in 1.0, as the one object of the parameters rather than in a list. Which version answered is kept for this
-    /// client (`speaks`).
+    /// in 1.0, as the one object of the parameters rather than in a list, and so is the next (`inItsVersion`).
     func deleteSchedule(_ row: TVScheduleRow) async throws {
-        if speaks["deleteSchedule"] == nil {
-            do {
-                try await deleteSchedule(row, version: "1.1")
-                speaks["deleteSchedule"] = "1.1"
-                return
-            } catch let error as ScalarError where error.versionNotThere {
-                speaks["deleteSchedule"] = "1.0"
-            }
-        }
-        try await deleteSchedule(row, version: speaks["deleteSchedule"] ?? "1.1")
+        _ = try await inItsVersion(.deleteReservation) { try await self.deleteSchedule(row, version: $0) }
     }
 
     /// The delete in `version`: 1.1, the row in a list of its own inside the parameters, or 1.0, the row alone.
     func deleteSchedule(_ row: TVScheduleRow, version: String) async throws {
-        _ = try await authenticated("recording", "deleteSchedule", version: version,
+        _ = try await authenticated(.deleteReservation, version: version,
                                     params: version == "1.0" ? [row.deletion] : [[row.deletion]])
     }
 
@@ -356,7 +365,7 @@ public actor ScalarClient {
             stations += page.stations
             rows = page.rows
         }
-        guard rows < Self.stationsToAPage else { throw ScalarError.unreadable(method: "getContentList") }
+        guard rows < Self.stationsToAPage else { throw TVCall.stations.unreadable }
         return stations
     }
 
@@ -368,9 +377,9 @@ public actor ScalarClient {
     func stationPage(of broadcastingType: Int, from index: Int) async throws -> (stations: [TVStation], rows: Int) {
         guard let source = TVStation.source(of: broadcastingType) else { return ([], 0) }
         let asked: [String: Any] = ["source": source, "stIdx": index, "cnt": Self.stationsToAPage]
-        let result = try await authenticated("avContent", "getContentList", version: "1.0", params: [asked])
+        let result = try await authenticated(.stations, params: [asked])
         guard let rows = (result as? [Any])?.first as? [Any] else {
-            throw ScalarError.unreadable(method: "getContentList")
+            throw TVCall.stations.unreadable
         }
         let stations = rows.compactMap { row in
             (row as? [String: Any]).flatMap { TVStation($0, broadcastingType: broadcastingType) }
@@ -385,14 +394,13 @@ public actor ScalarClient {
     /// caller's to say. An empty list is nothing lost. An answer that is no list throws, and so does one with
     /// a row that cannot be read: left out, it would pass for a reservation that costs nobody anything.
     func wouldPushOut(_ body: TVReservationBody) async throws -> [TVScheduleRow] {
-        let result = try await authenticated("recording", "getConflictScheduleList", version: "1.0",
-                                             params: [body.asking])
+        let result = try await authenticated(.clash, params: [body.asking])
         guard let named = (result as? [Any])?.first as? [Any] else {
-            throw ScalarError.unreadable(method: "getConflictScheduleList")
+            throw TVCall.clash.unreadable
         }
         return try named.map { row in
             guard let row = (row as? [String: Any]).flatMap({ TVScheduleRow($0) }) else {
-                throw ScalarError.unreadable(method: "getConflictScheduleList")
+                throw TVCall.clash.unreadable
             }
             return row
         }
@@ -410,7 +418,7 @@ public actor ScalarClient {
     /// to depend on it: it is there for whoever sends a create to see what came back.
     @discardableResult
     func addSchedule(_ body: TVReservationBody) async throws -> Int? {
-        let result = try await authenticated("recording", "addSchedule", version: "1.1", params: [body.creating])
+        let result = try await authenticated(.create, params: [body.creating])
         return (result as? [[String: Any]])?.first?["annotation"] as? Int
     }
 
@@ -423,7 +431,7 @@ public actor ScalarClient {
     func addSchedule(byTime body: TVReservationBody, quality: String? = nil) async throws -> Int? {
         var fields = body.asking.merging(["type": "recording"]) { $1 }
         if let quality { fields["quality"] = quality }
-        let result = try await authenticated("recording", "addSchedule", version: "1.0", params: [fields])
+        let result = try await authenticated(.createByTimes, params: [fields])
         return (result as? [[String: Any]])?.first?["annotation"] as? Int
     }
 
@@ -438,8 +446,7 @@ public actor ScalarClient {
     /// became of the row is read from the list afterwards.
     @discardableResult
     func changeSchedule(_ row: TVScheduleRow, repeatType: String) async throws -> Int? {
-        let result = try await authenticated("recording", "addSchedule", version: "1.2",
-                                             params: [row.changing(to: repeatType)])
+        let result = try await authenticated(.change, params: [row.changing(to: repeatType)])
         return (result as? [[String: Any]])?.first?["annotation"] as? Int
     }
 
@@ -464,19 +471,10 @@ public actor ScalarClient {
     /// not there, 41020. A list that has not ended after `recordingPages` throws as an answer that cannot be read.
     ///
     /// An older television answers error 12 or 14 to 1.5 (`ScalarError.versionNotThere`; a 2015 set gave 14): it is
-    /// asked in 1.2 then, and in 1.0 after the same again, by `source` in place of `uri`. Which version answered is kept for this client (`speaks`).
+    /// asked in 1.2 then, and in 1.0 after the same again, by `source` in place of `uri`. A version turned down so is
+    /// not asked for again (`inItsVersion`).
     func recordings() async throws -> [RecordedTitle] {
-        if let known = speaks["getContentList"] { return try await recordings(version: known) }
-        for version in ["1.5", "1.2", "1.0"] {
-            do {
-                let titles = try await recordings(version: version)
-                speaks["getContentList"] = version
-                return titles
-            } catch let error as ScalarError where error.versionNotThere && version != "1.0" {
-                continue
-            }
-        }
-        throw ScalarError.unreadable(method: "getContentList")
+        try await inItsVersion(.recordings) { try await self.recordings(version: $0) }.answer
     }
 
     /// The recordings as `getContentList` in `version` lists them: 1.5 by `uri`, 1.2 and 1.0 by `source`.
@@ -491,7 +489,7 @@ public actor ScalarClient {
             guard rows.count >= Self.recordingsToAPage else { return titles }
             index += rows.count
         }
-        throw ScalarError.unreadable(method: "getContentList")
+        throw TVCall.recordings.unreadable
     }
 
     /// One page of a content list: `avContent.getContentList` in `version`, with `params` as its one parameter
@@ -510,9 +508,9 @@ public actor ScalarClient {
     /// television wrote it: what a page is read from, and what is left to look at when it is not a page.
     func contentResult(version: String, params: [String: ScalarValue],
                        timeout: TimeInterval? = nil) async throws -> ScalarValue {
-        let result = try await authenticated("avContent", "getContentList", version: version,
+        let result = try await authenticated(.recordings, version: version,
                                              params: [params.mapValues(\.json)], timeout: timeout)
-        guard let value = ScalarValue(json: result) else { throw ScalarError.unreadable(method: "getContentList") }
+        guard let value = ScalarValue(json: result) else { throw TVCall.recordings.unreadable }
         return value
     }
 
@@ -520,10 +518,10 @@ public actor ScalarClient {
     /// cannot be read.
     static func contentRows(_ result: ScalarValue) throws -> [[String: ScalarValue]] {
         guard case .list(let outer) = result, case .list(let rows)? = outer.first else {
-            throw ScalarError.unreadable(method: "getContentList")
+            throw TVCall.recordings.unreadable
         }
         return try rows.map { row in
-            guard case .object(let fields) = row else { throw ScalarError.unreadable(method: "getContentList") }
+            guard case .object(let fields) = row else { throw TVCall.recordings.unreadable }
             return fields
         }
     }
@@ -533,11 +531,11 @@ public actor ScalarClient {
     /// be read.
     func contentCount(version: String, params: [String: ScalarValue],
                       timeout: TimeInterval? = nil) async throws -> Int {
-        let result = try await authenticated("avContent", "getContentCount", version: version,
+        let result = try await authenticated(.recordingsCount, version: version,
                                              params: [params.mapValues(\.json)], timeout: timeout)
         guard let written = (result as? [[String: Any]])?.first?["count"],
               case .int(let count)? = ScalarValue(json: written) else {
-            throw ScalarError.unreadable(method: "getContentCount")
+            throw TVCall.recordingsCount.unreadable
         }
         return count
     }
@@ -545,9 +543,9 @@ public actor ScalarClient {
     /// What the television says of its recording: `recording.getRecordingStatus` 1.0, which needs no
     /// registration. `notStarted` is all a television has been seen to say, on and in standby.
     func recordingStatus(timeout: TimeInterval? = nil) async throws -> String {
-        let result = try await call("recording", "getRecordingStatus", version: "1.0", timeout: timeout)
+        let result = try await call(.recordingStatus, timeout: timeout)
         guard let status = (result as? [[String: Any]])?.first?["status"] as? String else {
-            throw ScalarError.unreadable(method: "getRecordingStatus")
+            throw TVCall.recordingStatus.unreadable
         }
         return status
     }
@@ -556,14 +554,13 @@ public actor ScalarClient {
     /// with `{uri, isProtected}`, the uri as the content list gave it. The television's signature for it says
     /// no more than that, and gives nothing back. Nothing is sent a second time for silence.
     func setDeleteProtection(uri: String, _ protected: Bool) async throws {
-        _ = try await authenticated("avContent", "setDeleteProtection", version: "1.0",
-                                    params: [["uri": uri, "isProtected": protected]])
+        _ = try await authenticated(.protectRecording, params: [["uri": uri, "isProtected": protected]])
     }
 
     /// Deletes a recording on the television: `avContent.deleteContent` 1.0 with `{uri}`, the uri as the content
     /// list gave it; it gives nothing back. Nothing is sent a second time for silence: the first may have arrived.
     func deleteContent(uri: String) async throws {
-        _ = try await authenticated("avContent", "deleteContent", version: "1.0", params: [["uri": uri]])
+        _ = try await authenticated(.deleteRecording, params: [["uri": uri]])
     }
 
     /// Shows what `uri` names on the television: `avContent.setPlayContent` 1.0 with `{uri}`, the uri as the
@@ -572,7 +569,7 @@ public actor ScalarClient {
     /// standby answers 40005 and its panel stays dark. Nothing is sent a second time for silence: the first may have
     /// arrived, and what is on the screen is then not known.
     func setPlayContent(uri: String) async throws {
-        _ = try await authenticated("avContent", "setPlayContent", version: "1.0", params: [["uri": uri]])
+        _ = try await authenticated(.play, params: [["uri": uri]])
     }
 
     // MARK: - the remote
@@ -589,10 +586,10 @@ public actor ScalarClient {
     /// no keys. A row that is not a key (`TVRemoteKey.init`) is left out, as a row of the reservations is.
     public func remoteKeys(withTheCookie: Bool = false) async throws -> [TVRemoteKey] {
         let result = withTheCookie
-            ? try await authenticated("system", "getRemoteControllerInfo", version: "1.0")
-            : try await call("system", "getRemoteControllerInfo", version: "1.0", timeout: nil)
+            ? try await authenticated(.remoteKeys)
+            : try await call(.remoteKeys, timeout: nil)
         guard let rows = (result as? [Any])?.first(where: { $0 is [Any] }) as? [Any] else {
-            throw ScalarError.unreadable(method: "getRemoteControllerInfo")
+            throw TVCall.remoteKeys.unreadable
         }
         return rows.compactMap { ($0 as? [String: Any]).flatMap { TVRemoteKey($0) } }
     }
@@ -691,11 +688,11 @@ public actor ScalarClient {
 
     // MARK: - plumbing
 
-    private func call(_ service: String, _ method: String, version: String, params: [Any] = [],
-                      timeout: TimeInterval?) async throws -> Any {
-        let response = try await send(service, method, version: version, params: params,
+    /// The `result` of a request that needs no registration and has no parameters, in the newest version of `use`.
+    private func call(_ use: TVCall, timeout: TimeInterval?) async throws -> Any {
+        let response = try await send(use.service.rawValue, use.method, version: use.newest, params: [],
                                       headers: ["Content-Type": "application/json"], timeout: timeout)
-        return try Self.result(of: response, method: method, version: version)
+        return try Self.result(of: response, method: use.method, version: use.newest)
     }
 
     /// A request that needs no registration, handed back as the whole answer: what `getMethodTypes` lists comes
@@ -720,8 +717,8 @@ public actor ScalarClient {
 
     /// The `result` of a request that needs the cookie, as the television wrote it, sent as every such request
     /// is: what the capabilities report tries the app's reads with (`TVCapabilities.Trial`).
-    func registeredResult(_ service: String, _ method: String, version: String, params: [Any]) async throws -> Any {
-        try await authenticated(service, method, version: version, params: params)
+    func registeredResult(_ use: TVCall, version: String, params: [Any]) async throws -> Any {
+        try await authenticated(use, version: version, params: params)
     }
 
     /// A GET of `path` on port 80 with nothing on it, no cookie either, through the same queue as every request:
@@ -735,18 +732,19 @@ public actor ScalarClient {
                                  asking: "GET \(path)")
     }
 
-    /// A request that needs the cookie. A 403 is sent again once when the store has a newer cookie than the
-    /// one it went with: another client renewed in between. A 403 after that is a cookie the television no
-    /// longer takes -- the app taken off its list, as seen, or a cookie that ran out -- and the registration is
-    /// wanted again; a client still listed gets it without a PIN.
-    private func authenticated(_ service: String, _ method: String, version: String, params: [Any] = [],
+    /// A request that needs the cookie, in the newest version of `use` unless one is given. A 403 is sent again
+    /// once when the store has a newer cookie than the one it went with: another client renewed in between. A 403
+    /// after that is a cookie the television no longer takes -- the app taken off its list, as seen, or a cookie
+    /// that ran out -- and the registration is wanted again; a client still listed gets it without a PIN.
+    private func authenticated(_ use: TVCall, version: String? = nil, params: [Any] = [],
                                timeout: TimeInterval? = nil) async throws -> Any {
-        let response = try await sendingTheCookie(asking: method) { cookie in
-            try await self.send(service, method, version: version, params: params,
+        let version = version ?? use.newest
+        let response = try await sendingTheCookie(asking: use.method) { cookie in
+            try await self.send(use.service.rawValue, use.method, version: version, params: params,
                                 headers: ["Content-Type": "application/json", "Cookie": "auth=\(cookie)"],
                                 timeout: timeout)
         }
-        return try Self.result(of: response, method: method, version: version)
+        return try Self.result(of: response, method: use.method, version: version)
     }
 
     /// What `request` was answered with, sent with the cookie in the store, by the rule `authenticated` states: a
