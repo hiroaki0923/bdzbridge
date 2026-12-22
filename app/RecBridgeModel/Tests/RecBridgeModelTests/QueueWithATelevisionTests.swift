@@ -78,7 +78,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         // neither sent again nor said again.
         try await store.queue(waiting("夜の番組", startingIn: 122, programme: 4323))
         await recorder.beBusy(with: Self.create)
-        let sending = await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, mac: nil)
+        let sending = await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, macs: .none)
         XCTAssertEqual(BackgroundWork.saying(sending, televisionSaved: true),
                        Said.deferred("夜の番組", naming: named) + "。")
     }
@@ -1231,7 +1231,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         func sendToTheTelevision(with credentials: any TVCredentialStore) async -> NoScreenSending {
             await TVDriver.sendWithNoScreen(client(with: credentials), store: store, knownAs: nil)
         }
-        let recorders = await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, mac: nil)
+        let recorders = await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: store, macs: .none)
         func recordersRound() async -> BackgroundWork.Sending {
             .sent(await PendingQueue.flush(client: aClient(of: recorder), store: store))
         }
@@ -2358,7 +2358,7 @@ final class QueueWithATelevisionTests: XCTestCase {
             try await untilInLineForTheTurn(1, "\(name): set up wrong: another than the action's sending was in line")
             let asked = await recorder.asked
             let sending = Task {
-                await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: theirs, mac: nil)
+                await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: theirs, macs: .none)
             }
             try await untilInLineForTheTurn(2, "\(name): the recorder's sending never waited for the queue's turn")
 
@@ -2412,7 +2412,9 @@ final class QueueWithATelevisionTests: XCTestCase {
         let theirs = try GuideStore(path: try model.guidePath())
         let asked = await recorder.asked
         await recorder.hold(only: Self.create)
-        let action = Task { await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: theirs, mac: nil) }
+        let action = Task {
+            await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: theirs, macs: .none)
+        }
         try await until("the action never reached the create") { await recorder.asked(Self.create, since: asked) == 1 }
 
         let returned = Returned()

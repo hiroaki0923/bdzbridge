@@ -133,6 +133,21 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.session.macsToWake, [WhichRecorderTests.firstsMAC, "f8:4e:17:00:00:0b"])
     }
 
+    /// The MACs saved are taken as they are where no address is saved: a model made so has no recorder, and would wake
+    /// one at each of them.
+    func testTheMACsSavedAreTakenWithNoAddressSaved() throws {
+        let bench = try aBench()
+        bench.keep(mac: WhichRecorderTests.firstsMAC)
+        bench.defaults.set("f8:4e:17:00:00:0a", forKey: DefaultsKey.recorderWirelessMac)
+        bench.defaults.set("f8:4e:17:00:00:0c", forKey: DefaultsKey.recorderTypedMac)
+
+        let model = bench.modelWithNoRecorder()
+
+        XCTAssertEqual(model.host, "")
+        XCTAssertEqual(model.session.macsToWake,
+                       ["f8:4e:17:00:00:0c", WhichRecorderTests.firstsMAC, "f8:4e:17:00:00:0a"])
+    }
+
     /// A recorder on Wi-Fi that reports its wired MAC and no wireless one wakes only at the wireless MAC its
     /// reader types: a BDZ-EW520 did, and every connect put its wired MAC back in the field. The MAC typed is kept
     /// apart: the reconnect that reports the wired one again replaces neither it nor what the field shows, it is

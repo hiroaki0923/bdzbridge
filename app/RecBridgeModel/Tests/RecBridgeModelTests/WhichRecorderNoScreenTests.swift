@@ -20,7 +20,7 @@ extension WhichRecorderTests {
         XCTAssertEqual(owner, NamedRecorder.udn(1))
         try await queueAReservation(bench, model)
 
-        let sending = await BackgroundWork.sendWaiting(client: client(recorder), store: cache, mac: nil)
+        let sending = await BackgroundWork.sendWaiting(client: client(recorder), store: cache, macs: .none)
 
         guard case .sent(let outcome) = sending else { return XCTFail("not sent: \(sending)") }
         XCTAssertEqual(outcome.sent.count, 1)
@@ -36,7 +36,7 @@ extension WhichRecorderTests {
         try await queueAReservation(bench, model)
         let stranger = NamedRecorder(2)
 
-        let sending = await BackgroundWork.sendWaiting(client: client(stranger), store: cache, mac: nil)
+        let sending = await BackgroundWork.sendWaiting(client: client(stranger), store: cache, macs: .none)
 
         XCTAssertEqual(sending, .anotherRecorder)
         XCTAssertEqual(BackgroundWork.saying(sending), Said.anotherAnsweredWithNoScreen)
@@ -67,7 +67,7 @@ extension WhichRecorderTests {
         let before = await recorder.asked
         let told = Told()
 
-        _ = await BackgroundWork.refresh(client: client(recorder), store: try store(bench), mac: nil,
+        _ = await BackgroundWork.refresh(client: client(recorder), store: try store(bench), macs: .none,
                                          givesTheGuide: true, telling: telling(told))
 
         expectEqual(await recorder.asked("X_CreateRecordSchedule"), 1)
@@ -87,7 +87,7 @@ extension WhichRecorderTests {
             let stranger = NamedRecorder(2)
             let told = Told()
 
-            let refreshed = await BackgroundWork.refresh(client: client(stranger), store: cache, mac: nil,
+            let refreshed = await BackgroundWork.refresh(client: client(stranger), store: cache, macs: .none,
                                                          givesTheGuide: true, telling: telling(told))
 
             XCTAssertFalse(refreshed)

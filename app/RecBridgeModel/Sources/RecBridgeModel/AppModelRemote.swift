@@ -73,7 +73,7 @@ extension AppModel {
     /// The device the reader last turned the remote to, which a remote opens on while it is still among
     /// `remoteDevices`; nil for none. Kept on the phone (`DefaultsKey.remoteDevice`), and in the demo in memory
     /// alone (`demoRemoteDevice`), the saved one neither read nor written there, as the demo's television's address
-    /// stands in for the real one's (`savedTVHost`).
+    /// stands in for the real one's (`savedTelevision`).
     var lastRemoteDevice: DeviceSlot? {
         get {
             guard !demo else { return demoRemoteDevice }
