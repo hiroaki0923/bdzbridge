@@ -232,6 +232,40 @@ final class TVRoundTests: XCTestCase {
         }
     }
 
+    /// Everything the television was asked, in order, each as its method and the version it was asked in.
+    private func versions(asked bench: Bench) async -> [String] {
+        await bench.television.bodies.map { body in
+            let sent = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any]
+            return "\(sent?["method"] as? String ?? "?") \(sent?["version"] as? String ?? "?")"
+        }
+    }
+
+    /// A round sends every reservation in the version the television lists them in, one that lists nothing as well,
+    /// where no row says which it is. An older television's list is asked for in 1.1 and then in 1.0, once, as the
+    /// round opens: each create goes in 1.0, the list after it is read in 1.0, and nothing is asked in 1.1 again but
+    /// the disk before it, which has no older version. A newer television is asked for its list and sent its creates
+    /// in 1.1 alone.
+    func testARoundSendsEveryReservationInTheVersionAnEmptyListWasReadIn() async throws {
+        let cases: [(name: String, older: Bool, opening: [String], version: String)] = [
+            ("older", true, ["\(Self.list) 1.1", "\(Self.list) 1.0"], "1.0"),
+            ("newer", false, ["\(Self.list) 1.1"], "1.1"),
+        ]
+        for (name, older, opening, version) in cases {
+            let bench = await bench(older: older)
+            let waiting = [row("サンプル劇場", 50101, on: 0), row("サンプル紀行", 50102, on: 1, at: 7200)]
+            var (round, there) = try await open(bench, for: waiting)
+            XCTAssertEqual(there, [], name)
+            XCTAssertEqual(round.listed, [], name)
+            for row in waiting {
+                expectEqual(await send(row, in: &round, on: bench).sent, .made(saying: nil), name)
+            }
+            let made = ["\(Self.question) 1.0", "\(Self.create) \(version)", "\(Self.list) \(version)"]
+            expectEqual(await versions(asked: bench),
+                        ["\(Self.disk) 1.1"] + opening + ["\(Self.kind) 1.0"] + made + made, name)
+            expectEqual(await bench.television.schedules.count, 2, name)
+        }
+    }
+
     /// What a television is not sent is held with its reason before anything is asked: a reservation with
     /// no programme id, and a repeat that is not sent for its programme -- Monday's weekly code and Monday to
     /// Friday, on a Sunday's programme. Not even the stations are read for them.
@@ -1074,6 +1108,9 @@ final class TVRoundTests: XCTestCase {
 
         expectEqual(await send(viewing("サンプル劇場", 50102, on: 1), in: &round, on: bench),
                     Came(.refused(reason: "このテレビには、視聴予約はまだ送れません。"), asked: []))
+        expectEqual(await versions(asked: bench), ["\(Self.disk) 1.1", "\(Self.list) 1.1", "\(Self.list) 1.0"],
+                    "asked for more than the opening's list, which is empty")
+        expectEqual(await bench.television.schedules, [])
     }
 
     /// A viewing reservation made and marked as sharing its time is said so in its own words: it records
