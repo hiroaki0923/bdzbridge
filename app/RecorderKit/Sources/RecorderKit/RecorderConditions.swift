@@ -82,8 +82,8 @@ extension RecorderDriver {
         guard let link else { return .notDone(Self.notConnected) }
         guard link.client is RecorderClient else { return .notDone(whyNotConnected) }
         let owner = link.owner
-        guard RecorderDisk.offers(request.destination, with: link.session.usbDisk) else {
-            return .notDone(RecorderDisk.chooseAnother(than: request.destination, usb: link.session.usbDisk))
+        guard RecorderDisk.offers(request.destination, with: facts.usbDisk) else {
+            return .notDone(RecorderDisk.chooseAnother(than: request.destination, usb: facts.usbDisk))
         }
         guard !link.session.unreachable, canBeAsked(on: link) else { return .notDone(whyNotConnected) }
         let began = link.generation
@@ -103,7 +103,7 @@ extension RecorderDriver {
                 case nil:
                     break
                 case .noDisk?:
-                    return .notDone(RecorderDisk.chooseAnother(than: request.destination, usb: link.session.usbDisk))
+                    return .notDone(RecorderDisk.chooseAnother(than: request.destination, usb: facts.usbDisk))
                 case .silence?:
                     return .notDone(owner?.problem ?? self.whyNotConnected)
                 case .givenUp?:

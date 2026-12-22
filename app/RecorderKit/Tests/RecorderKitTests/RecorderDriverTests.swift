@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 
 /// What the recorder's driver does with the reservations asked of it after its attach, on a link of its own in
@@ -154,7 +154,7 @@ final class RecorderDriverTests: XCTestCase {
     func testATelevisionsReservationChangedThroughTheRecordersDriverIsLeftAlone() async throws {
         let (world, driver, link) = try await connected()
         let televisions = try Self.televisionsReservation()
-        link.session.slotHadNoDisk(for: RecorderDisk.usbID)
+        link.facts.slotHadNoDisk(for: RecorderDisk.usbID)
         let begun = world.begun.count
 
         let came = await driver.update(televisions, quality: "SR", repeating: "daily", disk: nil)
@@ -164,7 +164,7 @@ final class RecorderDriverTests: XCTestCase {
         XCTAssertEqual(world.events, [], "something was asked, sent or told for another device's reservation")
         XCTAssertEqual(Array(world.begun.dropFirst(begun)), [], "a line went up for another device's reservation")
         XCTAssertEqual(world.problem, Self.left, "something was said for another device's reservation")
-        XCTAssertEqual(link.session.diskNotHad, RecorderDisk.usbID,
+        XCTAssertEqual(link.facts.diskNotHad, RecorderDisk.usbID,
                        "the disk not had was forgotten for another device's reservation")
         XCTAssertTrue(link.session.connected)
     }

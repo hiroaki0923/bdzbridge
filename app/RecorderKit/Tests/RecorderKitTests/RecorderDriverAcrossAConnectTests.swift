@@ -134,7 +134,7 @@ final class RecorderDriverAcrossAConnectTests: XCTestCase {
             link.owner = world
             await link.connect()
             XCTAssertTrue(link.session.connected, world.problem ?? "no reason given")
-            XCTAssertTrue(link.session.usbDiskUnanswered, "the slot was meant to be still to answer the disk")
+            XCTAssertTrue(link.facts.usbDiskUnanswered, "the slot was meant to be still to answer the disk")
             let listed = await driver.reservations()
             let row = try XCTUnwrap(listed?.first)
             let began = link.generation

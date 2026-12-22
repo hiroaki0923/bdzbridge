@@ -25,38 +25,22 @@ final class SessionStateTests: XCTestCase {
         let session = SessionState(mac: mac)
         session.tried(on: "home")
         session.described(description())
-        session.learned(firmware: "1.0")
-        session.learned(storage: (free: 100, total: 200))
         session.answered()
         session.attached()
         return session
     }
 
-    /// Connected is decided by the description alone, and from the moment it arrives: the rest is read
-    /// after, and is only shown. What the device would not say is put down as not known, over what an earlier
-    /// attach read.
+    /// Connected is decided by the description alone, and from the moment it arrives: the rest is read after.
     func testADeviceThatDescribesItselfIsConnectedBeforeTheRestIsRead() {
         let session = SessionState()
         session.described(description())
         XCTAssertTrue(session.connected)
         XCTAssertFalse(session.unreachable, "nothing has gone unanswered")
-        XCTAssertEqual(session.firmware, "")
-        XCTAssertNil(session.storage)
         XCTAssertEqual(session.timesAttached, 0, "not counted until the attach is through")
 
-        session.learned(firmware: "1.0")
-        session.learned(storage: (free: 100, total: 200))
         session.answered()
         session.attached()
-        XCTAssertEqual(session.firmware, "1.0")
-        XCTAssertEqual(session.storage?.free, 100)
         XCTAssertEqual(session.timesAttached, 1)
-
-        // The next attach, at which it would say neither.
-        session.learned(firmware: "")
-        session.learned(storage: nil)
-        XCTAssertEqual(session.firmware, "")
-        XCTAssertNil(session.storage)
     }
 
     /// After silence, the description makes it connected at once and the mark of having been unreachable
@@ -196,13 +180,8 @@ final class SessionStateTests: XCTestCase {
         session.waitingForPermission()
         // Described again, as it is part way through a reconnect: the description is one of the things to go.
         session.described(description())
-        // And it had asked to be powered on, which the next device has not.
-        session.powerNeeded(true)
         session.forgotTheDevice()
-        XCTAssertFalse(session.needsPower, "the next device is offered a power button for what the last one said")
         XCTAssertFalse(session.connected)
-        XCTAssertEqual(session.firmware, "")
-        XCTAssertNil(session.storage)
         XCTAssertFalse(session.unreachable)
         XCTAssertFalse(session.gaveUp)
         XCTAssertFalse(session.connectBlocked)
@@ -231,8 +210,6 @@ final class SessionStateTests: XCTestCase {
             session.finishedTrying(reached: false)
             let what = String(describing: failure)
             XCTAssertFalse(session.connected, what)
-            XCTAssertEqual(session.firmware, "", what)
-            XCTAssertNil(session.storage, what)
             XCTAssertFalse(session.unreachable, what)
             XCTAssertFalse(session.gaveUp, "it answered, so it is there and not given up on: \(what)")
             XCTAssertEqual(session.mac, "f8:4e:17:00:00:01", what)
@@ -253,40 +230,30 @@ final class SessionStateTests: XCTestCase {
     // MARK: - who answered
 
     /// The address is only where to knock: the device is known by what it says it is. The first to describe
-    /// itself is nobody's successor, and the same one answering again -- wherever -- keeps what it said.
-    func testTheSameDeviceIsKnownAgainAtAnyAddressAndKeepsWhatItSaid() {
+    /// itself is nobody's successor, and the same one answering again -- wherever -- is the one known.
+    func testTheSameDeviceIsKnownAgainAtAnyAddress() {
         let session = SessionState()
         XCTAssertNil(session.device)
         XCTAssertEqual(session.described(description()), .first)
         XCTAssertEqual(session.device, "uuid:00000000-0000-0000-0000-000000000000")
-        session.learned(firmware: "1.0")
-        session.learned(storage: (free: 100, total: 200))
-        session.powerNeeded(true)
 
         XCTAssertEqual(session.recognises(description(host: "192.0.2.11")), .same)
         XCTAssertEqual(session.described(description(host: "192.0.2.11")), .same)
         XCTAssertEqual(session.info?.host, "192.0.2.11", "the description is the one just given")
-        XCTAssertEqual(session.firmware, "1.0")
-        XCTAssertEqual(session.storage?.free, 100)
-        XCTAssertTrue(session.needsPower)
     }
 
-    /// Another device answering -- at another address or at the same one -- is not the one the firmware, the
-    /// free space and the wish for power were read from: they go before its description is put down, and the
-    /// caller is told, since the lists it holds are the other one's as well.
-    func testAnotherDeviceAnsweringForgetsWhatTheLastOneSaidOfItself() {
+    /// Another device answering -- at another address or at the same one -- takes the last one's place, and the
+    /// caller is told, since what the last one said of itself and the lists it holds are the other one's.
+    func testAnotherDeviceAnsweringTakesTheLastOnesPlace() {
         let session = attached()
-        session.powerNeeded(true)
+        let known = session.device
 
         XCTAssertEqual(session.recognises(description(udn: Self.anotherUDN)), .another)
-        XCTAssertEqual(session.firmware, "1.0", "asking who it is changes nothing")
+        XCTAssertEqual(session.device, known, "asking who it is changes nothing")
         XCTAssertEqual(session.described(description(udn: Self.anotherUDN)), .another)
         XCTAssertTrue(session.connected)
         XCTAssertEqual(session.info?.udn, Self.anotherUDN)
         XCTAssertEqual(session.device, Self.anotherUDN)
-        XCTAssertEqual(session.firmware, "", "the free space shown over the next device was the last one's")
-        XCTAssertNil(session.storage)
-        XCTAssertFalse(session.needsPower)
         XCTAssertEqual(session.timesAttached, 1, "the count goes on")
 
         XCTAssertEqual(session.described(description(udn: Self.anotherUDN)), .same, "it is the one known now")
@@ -332,87 +299,6 @@ final class SessionStateTests: XCTestCase {
         XCTAssertEqual(named.timesLetGo, 1, "another naming itself did not move it")
     }
 
-    /// The disk in a recorder's USB slot is that recorder's, as its free space is: it stands through the same
-    /// recorder answering again and through silence, and goes with another device's answer, whichever way that
-    /// device says who it is, and with the device forgotten. So does waiting for the slot to answer it.
-    func testTheUSBDiskGoesWhereTheFreeSpaceGoes() {
-        let disk = RecorderDisk(destination: RecorderDisk.usbID, name: "録画用ディスク", mounted: true,
-                                freeMB: 1_000, totalMB: 2_000, registered: "2026-01-02T03:04:05+0900")
-        let forgetting: [(String, (SessionState) -> Void)] = [
-            ("another recorder", { $0.described(self.description(udn: Self.anotherUDN)) }),
-            ("another identity", { $0.identified(as: "f8:4e:17:00:00:02") }),
-            ("forgotten", { $0.forgotTheDevice() }),
-        ]
-        for (what, forget) in forgetting {
-            let session = attached()
-            session.learned(usbDisk: disk)
-            session.described(description(host: "192.0.2.11"))
-            session.wentSilent(on: "home")
-            XCTAssertEqual(session.usbDisk, disk, "the same recorder, then silence: \(what)")
-            XCTAssertTrue(session.usbDiskUnanswered, "a disk kept with no answer was not waited for: \(what)")
-            forget(session)
-            XCTAssertNil(session.usbDisk, what)
-            XCTAssertFalse(session.usbDiskUnanswered, "a disk let go of was still waited for: \(what)")
-        }
-    }
-
-    /// The slot's answer -- a disk, or none -- ends the wait for it, which the recorder answering with a disk
-    /// known begins, and so does a connect begun with a disk known.
-    func testTheSlotsAnswerEndsTheWaitTheRecordersAnswerBegins() {
-        let disk = RecorderDisk(destination: RecorderDisk.usbID, name: "録画用ディスク", mounted: true,
-                                freeMB: 1_000, totalMB: 2_000, registered: "2026-01-02T03:04:05+0900")
-        for answer in [disk, nil] {
-            let session = attached()
-            session.slotAnswered(disk)
-            XCTAssertFalse(session.usbDiskUnanswered)
-            session.answeredWithAUSBDiskKnown()
-            XCTAssertTrue(session.usbDiskUnanswered)
-            session.slotAnswered(answer)
-            XCTAssertEqual(session.usbDisk, answer)
-            XCTAssertFalse(session.usbDiskUnanswered, "the slot answered \(answer?.name ?? "none")")
-            session.beginConnecting()
-            XCTAssertEqual(session.usbDiskUnanswered, answer != nil, "a connect began after \(answer?.name ?? "none")")
-        }
-    }
-
-    /// A disk the slot answered no disk for, waited for before a request that names it, is put down for the
-    /// sheets, and the next request that can name a disk forgets it, whichever disk that one names.
-    func testTheNextRequestThatCanNameADiskForgetsTheDiskNotHad() {
-        let session = attached()
-        XCTAssertNil(session.diskNotHad)
-        session.slotHadNoDisk(for: RecorderDisk.usbID)
-        XCTAssertEqual(session.diskNotHad, RecorderDisk.usbID)
-        session.requestNamingADiskBegan()
-        XCTAssertNil(session.diskNotHad, "the next request left the disk not to be had")
-        session.requestNamingADiskBegan()
-        XCTAssertNil(session.diskNotHad)
-    }
-
-    /// The disk not had is the last request's, not the device's: what happens to the device leaves it as it was
-    /// -- the same recorder answering again or another, silence, the slot answering, the device forgotten -- and
-    /// only the next request takes it away.
-    func testADiskNotHadStandsThroughWhatHappensToTheDevice() {
-        let disk = RecorderDisk(destination: RecorderDisk.usbID, name: "録画用ディスク", mounted: true,
-                                freeMB: 1_000, totalMB: 2_000, registered: "2026-01-02T03:04:05+0900")
-        let events: [(String, (SessionState) -> Void)] = [
-            ("the same recorder", { $0.described(self.description(host: "192.0.2.11")) }),
-            ("another recorder", { $0.described(self.description(udn: Self.anotherUDN)) }),
-            ("another identity", { $0.identified(as: "f8:4e:17:00:00:02") }),
-            ("silence", { $0.lost() }),
-            ("the slot answering a disk", { $0.slotAnswered(disk) }),
-            ("the slot answering none", { $0.slotAnswered(nil) }),
-            ("forgotten", { $0.forgotTheDevice() }),
-        ]
-        for (what, event) in events {
-            let session = attached()
-            session.slotHadNoDisk(for: RecorderDisk.usbID)
-            event(session)
-            XCTAssertEqual(session.diskNotHad, RecorderDisk.usbID, "\(what) took the disk not had away")
-            session.requestNamingADiskBegan()
-            XCTAssertNil(session.diskNotHad, what)
-        }
-    }
-
     /// A UDN is a UUID, which reads the same in either case: a device that spells its own another way is the
     /// one known. Which device it is stays written as it was first given, for a caller that compares it.
     func testADeviceIsTheSameHoweverItsUDNIsCased() {
@@ -421,7 +307,7 @@ final class SessionStateTests: XCTestCase {
         XCTAssertEqual(session.recognises(shouting), .same)
         XCTAssertEqual(session.described(shouting), .same)
         XCTAssertEqual(session.device, "uuid:00000000-0000-0000-0000-000000000000")
-        XCTAssertEqual(session.firmware, "1.0")
+        XCTAssertEqual(session.timesLetGo, 0, "it was let go of for another")
     }
 
     /// A device that has stopped answering is still the one the lists were read from: whoever answers next is
@@ -567,16 +453,13 @@ final class SessionStateTests: XCTestCase {
                        ["f8:4e:17:00:00:01"])
     }
 
-    /// A waking that is over, and a wish for power that has been met, are shown no more. Nothing else reads these
-    /// two going down; the flags going up, and the connect's either way, are read where they are used.
+    /// A waking that is over is shown no more. Nothing else reads it going down; the flags going up, and the
+    /// connect's either way, are read where they are used.
     func testTheFlagsSayWhatIsUnderWay() {
         let session = SessionState()
         session.beginWaking()
         session.endWaking()
         XCTAssertFalse(session.waking)
-        session.powerNeeded(true)
-        session.powerNeeded(false)
-        XCTAssertFalse(session.needsPower)
     }
 
     /// The screens are redrawn by this: a reader is told when the field it read changes, and not when another
@@ -633,16 +516,16 @@ final class SessionStateTests: XCTestCase {
         XCTAssertNil(session.device)
     }
 
-    /// Measured as a UDN is: case does not matter, an empty identity is the one known, and another one takes away
-    /// what the last said of itself. One saved at the last launch is known before anything has answered.
+    /// Measured as a UDN is: case does not matter, an empty identity is the one known, and another one takes the
+    /// last one's place. One saved at the last launch is known before anything has answered.
     func testAnIdentityIsRecognisedAsAUDNIs() {
         let session = SessionState()
         session.identified(as: "f8:4e:17:00:00:02")
-        session.learned(storage: (free: 1, total: 2))
         XCTAssertEqual(session.recognises(identity: "F8:4E:17:00:00:02"), .same)
         XCTAssertEqual(session.recognises(identity: ""), .same)
+        XCTAssertEqual(session.timesLetGo, 0)
         XCTAssertEqual(session.identified(as: "f8:4e:17:00:00:03"), .another)
-        XCTAssertNil(session.storage)
+        XCTAssertEqual(session.timesLetGo, 1)
         XCTAssertEqual(session.device, "f8:4e:17:00:00:03")
 
         let launched = SessionState(device: "f8:4e:17:00:00:02")

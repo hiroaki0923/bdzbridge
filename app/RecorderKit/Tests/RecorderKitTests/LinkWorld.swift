@@ -182,3 +182,9 @@ final class LinkWorld: RecorderLinkHost {
     func waitForPermission(at host: String) { waitingAt = host }
     func stopWaitingForPermission() { waitingAt = nil }
 }
+
+extension DeviceLink {
+    /// What a recorder's link knows of what the recorder said of itself, as its driver keeps it. Only of a
+    /// recorder's link.
+    var facts: RecorderFacts { (driver as! RecorderDriver).facts }
+}

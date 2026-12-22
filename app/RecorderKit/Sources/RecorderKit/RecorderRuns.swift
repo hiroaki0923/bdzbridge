@@ -313,7 +313,7 @@ extension RecorderDriver {
 
     /// Ends a run. After a bulk delete that deleted something (`deleted`, how many) and that nothing stopped on
     /// the recorder's account (`stopped`) -- it came to the end of its recordings, or the reader pressed 中止 --
-    /// the free space is read again and kept in the session for the screens, as after a single delete
+    /// the free space is read again and kept in the facts for the screens, as after a single delete
     /// (`learnTheFreeSpace`), on the client the link has in hand. It is only shown, so a recorder that will not
     /// say leaves it unknown (`storage(of:)`) and the run it follows is not said to have failed. Silence is said
     /// as any read's, on the line of what went wrong, and loses the recorder.
@@ -330,7 +330,7 @@ extension RecorderDriver {
     ///
     /// Not for a recorder the run did not begin with (`Run`): let go of since, nothing is read, the free space
     /// being another recorder's or nobody's to ask. Let go of while the read is out, what comes back is not
-    /// kept in the session, which is the newcomer's by then, and its silence is neither said nor taken.
+    /// kept in the facts, which are the newcomer's by then, and its silence is neither said nor taken.
     public func end(_ run: Run, deleted: Int, stopped: RunStop?) async {
         guard case .delete = run.kind, deleted > 0, stopped == nil, let link, !link.letGo(since: run.began),
               let client = link.client as? RecorderClient else { return }

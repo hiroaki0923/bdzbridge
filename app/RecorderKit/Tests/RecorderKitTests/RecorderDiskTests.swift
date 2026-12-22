@@ -180,17 +180,17 @@ final class RecorderDiskTests: XCTestCase {
         XCTAssertEqual(size, 4_000_000_000_000, "the disk's own size, in its MB of a million bytes")
         let space = try await RecorderDriver.storage(of: recorder(own))
         XCTAssertEqual(space?.total, 4_294_967_296_000, "the free space's read asks one thing, and says its bytes")
-        let session = SessionState()
-        session.learned(internalSize: size)
-        session.learned(storage: space)
-        XCTAssertEqual(session.storage?.free, 167_252_066_304)
-        XCTAssertEqual(session.storage?.total, 4_000_000_000_000, "the free space shown against the disk's own size")
+        let facts = RecorderFacts()
+        facts.learned(internalSize: size)
+        facts.learned(storage: space)
+        XCTAssertEqual(facts.storage?.free, 167_252_066_304)
+        XCTAssertEqual(facts.storage?.total, 4_000_000_000_000, "the free space shown against the disk's own size")
 
         let unsaid = try await RecorderDriver.internalSize(of: recorder(Stub.fault("402")))
         XCTAssertNil(unsaid)
-        session.learned(internalSize: unsaid)
-        session.learned(storage: space)
-        XCTAssertEqual(session.storage?.total, 4_294_967_296_000, "the bytes, where the disk gives no size of its own")
+        facts.learned(internalSize: unsaid)
+        facts.learned(storage: space)
+        XCTAssertEqual(facts.storage?.total, 4_294_967_296_000, "the bytes, where the disk gives no size of its own")
     }
 
     /// A size is shown as its own device's screen shows it, the figures measured on each: a recorder's MB over
@@ -525,12 +525,12 @@ final class RecorderDiskTests: XCTestCase {
     func testTheAttachReadsTheSlotAndOnlySilenceFailsIt() async {
         let (link, world) = await connected(to: .answer(Stub.soap("X_GetMediaInfo", result: USBSlot.answer())))
         XCTAssertTrue(link.session.connected)
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk())
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk())
         XCTAssertEqual(link.session.timesAttached, 1)
 
         let (refused, refusedWorld) = await connected(to: .answer(Stub.fault("803")))
         XCTAssertTrue(refused.session.connected)
-        XCTAssertNil(refused.session.usbDisk)
+        XCTAssertNil(refused.facts.usbDisk)
         XCTAssertEqual(refused.session.timesAttached, 1, "a slot refused failed the attach")
         XCTAssertNil(refusedWorld.problem)
         XCTAssertNil(world.problem)
@@ -568,17 +568,17 @@ final class RecorderDiskTests: XCTestCase {
         let first = Stub.soap("X_GetMediaInfo", result: USBSlot.answer())
         let recorder = SlotRecorder(.answer(first))
         let (link, _) = await connected(to: recorder)
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk())
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk())
 
         await recorder.answer(.answer(Stub.soap("X_GetMediaInfo",
                                                 result: USBSlot.answer(registered: "2026-02-03T04:05:06+0900"))))
         await link.connect()
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk(registered: "2026-02-03T04:05:06+0900"),
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk(registered: "2026-02-03T04:05:06+0900"),
                        "the disk read before was kept")
 
         await recorder.answer(.answer(first))
         await link.connect()
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk())
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk())
         XCTAssertTrue(link.session.connected)
     }
 
@@ -627,13 +627,13 @@ final class RecorderDiskTests: XCTestCase {
             let cache = try temporaryStore()
             let (link, recorder, world) = await waitingToReadAgain(after: .milliseconds(1), cache: cache, none: none,
                                                                    holding: true)
-            XCTAssertEqual(link.session.usbDisk, USBSlot.disk(), "let go of on one answer of none: \(what)")
+            XCTAssertEqual(link.facts.usbDisk, USBSlot.disk(), "let go of on one answer of none: \(what)")
             expectEqual(try await cache.knownUSBDisk(), USBSlot.disk(), what)
             let later = try XCTUnwrap(link.readLeftForLater, "the slot was not left to be read again: \(what)")
 
             await recorder.letGo()
             await untilOver(later)
-            XCTAssertNil(link.session.usbDisk, "kept after the slot answered none twice: \(what)")
+            XCTAssertNil(link.facts.usbDisk, "kept after the slot answered none twice: \(what)")
             expectNil(try await cache.knownUSBDisk(), what)
             expectEqual(await recorder.slotReads, 3, what)
             XCTAssertTrue(link.session.connected, what)
@@ -653,7 +653,7 @@ final class RecorderDiskTests: XCTestCase {
 
         var fuller = USBSlot.disk()
         fuller.freeMB = 100_000
-        XCTAssertEqual(link.session.usbDisk, fuller, "the read again was not taken")
+        XCTAssertEqual(link.facts.usbDisk, fuller, "the read again was not taken")
         expectEqual(try await cache.knownUSBDisk(), fuller)
     }
 
@@ -669,7 +669,7 @@ final class RecorderDiskTests: XCTestCase {
         await recorder.letGo()
         await untilOver(later)
 
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk(), "silence was taken for no disk")
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk(), "silence was taken for no disk")
         expectEqual(try await cache.knownUSBDisk(), USBSlot.disk())
         XCTAssertTrue(link.session.connected)
         XCTAssertFalse(link.session.unreachable)
@@ -689,7 +689,7 @@ final class RecorderDiskTests: XCTestCase {
         await recorder.letGo()
         await untilOver(later)
 
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk(), "a busy recorder was taken for no disk")
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk(), "a busy recorder was taken for no disk")
         expectEqual(try await cache.knownUSBDisk(), USBSlot.disk())
         expectEqual(await recorder.slotReads, 5, "the read again was not made, or not sent again while busy")
         XCTAssertTrue(link.session.connected)
@@ -724,7 +724,7 @@ final class RecorderDiskTests: XCTestCase {
             XCTAssertFalse(link.client === before, "the connect asks through the client of the read")
             await recorder.letGo()
             await later.value
-            knownMeanwhile = link.session.usbDisk
+            knownMeanwhile = link.facts.usbDisk
         }
 
         await link.connect()
@@ -747,14 +747,14 @@ final class RecorderDiskTests: XCTestCase {
         XCTAssertNil(link.readLeftForLater)
         await recorder.letGo()
         await untilOver(left)
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk(), "the read the leaving ended was taken")
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk(), "the read the leaving ended was taken")
 
         let attached = link.session.timesAttached
         await link.returned(wasAway: true, busy: false)
         XCTAssertEqual(link.session.timesAttached, attached, "the return attached")
         let again = try XCTUnwrap(link.readLeftForLater, "the return left nothing for later")
         await untilOver(again)
-        XCTAssertNil(link.session.usbDisk, "the read left for later again did not settle the disk")
+        XCTAssertNil(link.facts.usbDisk, "the read left for later again did not settle the disk")
         expectNil(try await cache.knownUSBDisk())
         XCTAssertTrue(link.session.connected)
     }
@@ -813,7 +813,7 @@ final class RecorderDiskTests: XCTestCase {
         let (link, _) = await connected(to: recorder, in: world)
         await link.connect()
 
-        XCTAssertNil(link.session.usbDisk)
+        XCTAssertNil(link.facts.usbDisk)
         XCTAssertNil(link.readLeftForLater, "the slot was left to be read again with no disk known")
         expectEqual(await recorder.slotReads, 2)
     }
@@ -836,13 +836,13 @@ final class RecorderDiskTests: XCTestCase {
         world.cache = cache
         let recorder = SlotRecorder(.answer(Self.wakingAnswer))
         let (link, _) = await connected(to: recorder, in: world)
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk(), "the disk kept with the cache was not taken up")
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk(), "the disk kept with the cache was not taken up")
         let later = try XCTUnwrap(link.readLeftForLater)
 
         await recorder.become(udn: Self.anotherUDN)
         await link.connect()
         XCTAssertTrue(later.isCancelled)
-        XCTAssertNil(link.session.usbDisk)
+        XCTAssertNil(link.facts.usbDisk)
         expectNil(try await cache.knownUSBDisk(), "the last recorder's disk was kept for another")
         XCTAssertNil(link.readLeftForLater)
     }
@@ -862,13 +862,13 @@ final class RecorderDiskTests: XCTestCase {
         world.cache = cache
         let recorder = SlotRecorder(.answer(Stub.soap("X_GetMediaInfo", result: USBSlot.answer())), udn: "")
         let (link, _) = await connected(to: recorder, in: world)
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk())
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk())
 
         await recorder.become(udn: Self.anotherUDN)
         await recorder.answer(.answer(Self.wakingAnswer))
         await link.connect()
         XCTAssertEqual(world.count("another device"), 0, "the session knew the last recorder for another")
-        XCTAssertNil(link.session.usbDisk, "the disk known stayed through the cache made over")
+        XCTAssertNil(link.facts.usbDisk, "the disk known stayed through the cache made over")
         XCTAssertNil(link.readLeftForLater)
     }
 
@@ -894,13 +894,13 @@ final class RecorderDiskTests: XCTestCase {
         fuller.freeMB = 100_000
         XCTAssertEqual(settled, .answered(fuller))
         expectEqual(await recorder.slotReads - before, 2, "not read again after an answer of none, or past the disk")
-        XCTAssertEqual(link.session.usbDisk, fuller, "the disk answered was not taken")
+        XCTAssertEqual(link.facts.usbDisk, fuller, "the disk answered was not taken")
         expectEqual(try await cache.knownUSBDisk(), fuller)
         XCTAssertNil(link.readLeftForLater, "the read left for later was not ended")
         XCTAssertTrue(later.isCancelled)
         XCTAssertEqual(world.begun.last, RecorderDriver.settlingLine)
         XCTAssertNil(world.line)
-        XCTAssertFalse(link.session.settlingTheSlot)
+        XCTAssertFalse(link.facts.settlingTheSlot)
     }
 
     /// None throughout: the slot is read once and again every interval of the settling, six times in all, under a
@@ -916,18 +916,18 @@ final class RecorderDiskTests: XCTestCase {
 
         let settling = Task { await driver.settleTheSlot(for: RecorderDisk.usbID) }
         try await untilTheSlotIsAsked(before + 1, by: recorder)
-        XCTAssertTrue(link.session.settlingTheSlot)
+        XCTAssertTrue(link.facts.settlingTheSlot)
         XCTAssertEqual(world.line, RecorderDriver.settlingLine)
         await recorder.letGo()
         let settled = await settling.value
 
         XCTAssertEqual(settled, .noDisk)
         expectEqual(await recorder.slotReads - before, 6)
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk(), "the disk known was let go of")
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk(), "the disk known was let go of")
         expectEqual(try await cache.knownUSBDisk(), USBSlot.disk())
         XCTAssertEqual(link.readLeftForLater, later, "the read left for later was not left as it was")
         XCTAssertFalse(later.isCancelled)
-        XCTAssertFalse(link.session.settlingTheSlot)
+        XCTAssertFalse(link.facts.settlingTheSlot)
         XCTAssertNil(world.line)
         XCTAssertTrue(link.session.connected)
         XCTAssertNil(world.problem)
@@ -967,9 +967,9 @@ final class RecorderDiskTests: XCTestCase {
         XCTAssertFalse(link.session.connected, "the recorder was not lost")
         XCTAssertTrue(link.session.unreachable)
         XCTAssertEqual(world.problem, driver.noAnswerLine)
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk(), "the disk known was let go of on silence")
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk(), "the disk known was let go of on silence")
         expectEqual(try await cache.knownUSBDisk(), USBSlot.disk())
-        XCTAssertFalse(link.session.settlingTheSlot)
+        XCTAssertFalse(link.facts.settlingTheSlot)
         XCTAssertNil(world.line)
     }
 
@@ -984,7 +984,7 @@ final class RecorderDiskTests: XCTestCase {
         let recorder = SlotRecorder(.answer(Stub.soap("X_GetMediaInfo", result: USBSlot.answer())))
         let (link, _) = await connected(to: recorder, in: world)
         let driver = try recorderDriver(of: link)
-        XCTAssertFalse(link.session.usbDiskUnanswered, "a disk the slot answered was waited for")
+        XCTAssertFalse(link.facts.usbDiskUnanswered, "a disk the slot answered was waited for")
         await recorder.answer(.answer(Self.wakingAnswer))
         var asSent: SlotSettled?
         var readsWhileSent = 0
@@ -999,12 +999,12 @@ final class RecorderDiskTests: XCTestCase {
 
         XCTAssertEqual(asSent, .noDisk, "a request to the slot was not held back as the recorder answered")
         XCTAssertEqual(readsWhileSent, 6)
-        XCTAssertTrue(link.session.usbDiskUnanswered, "the disk kept through an answer of none was not waited for")
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk())
+        XCTAssertTrue(link.facts.usbDiskUnanswered, "the disk kept through an answer of none was not waited for")
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk())
 
         await recorder.answer(.answer(Stub.soap("X_GetMediaInfo", result: USBSlot.answer())))
         expectEqual(await driver.settleTheSlot(for: RecorderDisk.usbID), .answered(USBSlot.disk()))
-        XCTAssertFalse(link.session.usbDiskUnanswered, "the disk answered was still waited for")
+        XCTAssertFalse(link.facts.usbDiskUnanswered, "the disk answered was still waited for")
         let answered = await recorder.slotReads
         expectNil(await driver.settleTheSlot(for: RecorderDisk.usbID))
         expectEqual(await recorder.slotReads, answered)
@@ -1019,7 +1019,7 @@ final class RecorderDiskTests: XCTestCase {
         await recorder.letGo()
         await untilOver(later)
         XCTAssertNil(link.readLeftForLater)
-        XCTAssertEqual(link.session.usbDisk, USBSlot.disk())
+        XCTAssertEqual(link.facts.usbDisk, USBSlot.disk())
         let before = await recorder.slotReads
         await recorder.answer(.answer(Stub.soap("X_GetMediaInfo", result: USBSlot.answer())))
 

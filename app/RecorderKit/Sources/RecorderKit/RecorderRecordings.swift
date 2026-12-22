@@ -92,9 +92,9 @@ extension RecorderDriver {
     /// has come back. Silence is silence, and is said as any read's: the recorder lost, and the line saying so.
     private func usbTitles(on client: RecorderClient, _ link: DeviceLink, since began: Int) async
         -> (titles: [RecordedTitle], disk: RecorderDisk?) {
-        guard link.session.usbDisk != nil, await checkWouldAskNothing(of: client, on: link) else { return ([], nil) }
+        guard facts.usbDisk != nil, await checkWouldAskNothing(of: client, on: link) else { return ([], nil) }
         _ = await settleTheSlot(for: RecorderDisk.usbID)
-        guard !link.letGo(since: began), !link.session.usbDiskUnanswered, let disk = link.session.usbDisk,
+        guard !link.letGo(since: began), !facts.usbDiskUnanswered, let disk = facts.usbDisk,
               disk.takesRecordings, let client = link.client as? RecorderClient else { return ([], nil) }
         do {
             let rows = try await client.allTitles(on: RecorderDisk.usbID)
@@ -111,7 +111,7 @@ extension RecorderDriver {
         }
     }
 
-    /// The free space read again, after a delete or with the list of recordings, and kept in the session for
+    /// The free space read again, after a delete or with the list of recordings, and kept in the facts for
     /// the screens: the internal disk's, and the slot's while a USB disk is known, which is how the disk's own
     /// figure follows them and how a disk swapped since the last attach is noticed. In a home with no USB disk the
     /// slot is not asked. An answer of none is taken as an attach takes it (`learnTheSlot`). A step of that
@@ -136,8 +136,8 @@ extension RecorderDriver {
         do {
             let storage = try await Self.storage(of: client)
             guard !link.letGo(since: began) else { return }
-            link.session.learned(storage: storage)
-            guard link.session.usbDisk != nil else { return }
+            facts.learned(storage: storage)
+            guard facts.usbDisk != nil else { return }
             let disk = try await Self.usbDisk(of: client)
             guard !link.letGo(since: began) else { return }
             await learnTheSlot(disk, on: link, client: client)
@@ -259,7 +259,7 @@ extension RecorderDriver {
     /// the last read, and nothing tells the app of a disk swapped or unplugged: not a check, which asks who answers,
     /// and not the connect a return would make, which a run holds off. So the slot is read here, one request for
     /// each recording, and waited for as before anything that names it is sent (`settleTheSlot`), the disk known
-    /// standing as one not yet answered (`SessionState.answeredWithAUSBDiskKnown`); and the door's rule is asked
+    /// standing as one not yet answered (`RecorderFacts.answeredWithAUSBDiskKnown`); and the door's rule is asked
     /// again of what it answered, which is kept. With no disk known there is nothing to read it for.
     ///
     /// Why not goes back as `TurnedAway`, so that a single write says it in its result and a run stops there: another
@@ -272,7 +272,7 @@ extension RecorderDriver {
     func waitForTheDisk(of title: RecordedTitle, handed client: RecorderClient, since began: Int) async throws
         -> RecorderClient {
         guard title.readFrom != nil, let link else { return client }
-        if link.session.usbDisk != nil { link.session.answeredWithAUSBDiskKnown() }
+        if facts.usbDisk != nil { facts.answeredWithAUSBDiskKnown() }
         let settled = await settleTheSlot(for: RecorderDisk.usbID)
         guard !link.letGo(since: began) else { throw TurnedAway(why: whyLetGo(on: link)) }
         switch settled {
@@ -283,7 +283,7 @@ extension RecorderDriver {
         case .silent?: throw TurnedAway(why: link.owner?.problem ?? whyNotConnected)
         case .cancelled?: throw TurnedAway(why: Self.slotWaitGivenUp)
         }
-        if let why = Self.whyNot(altering: title, usb: link.session.usbDisk) { throw TurnedAway(why: why) }
+        if let why = Self.whyNot(altering: title, usb: facts.usbDisk) { throw TurnedAway(why: why) }
         guard link.mayBeSent else { throw TurnedAway(why: whyNotSent(on: link)) }
         return link.client as? RecorderClient ?? client
     }
@@ -323,7 +323,7 @@ extension RecorderDriver {
     public func protect(_ title: RecordedTitle, _ on: Bool, keep: @MainActor () -> Void) async
         -> (altered: Altered, readAgain: Bool) {
         guard let link else { return (.notDone(Self.notConnected), false) }
-        if let why = Self.whyNot(altering: title, usb: link.session.usbDisk) { return (.notDone(why), false) }
+        if let why = Self.whyNot(altering: title, usb: facts.usbDisk) { return (.notDone(why), false) }
         guard link.client is RecorderClient else { return (.notDone(whyNotConnected), false) }
         guard !link.session.unreachable else { return (.notDone(whyNotConnected), false) }
         guard canBeAsked(on: link) else { return (.notDone(whyNotConnected), false) }
@@ -369,7 +369,7 @@ extension RecorderDriver {
     public func delete(_ title: RecordedTitle, keep: @MainActor () -> Void) async
         -> (altered: Altered, readAgain: Bool) {
         guard let link else { return (.notDone(Self.notConnected), false) }
-        if let why = Self.whyNot(deleting: title, usb: link.session.usbDisk) { return (.notDone(why), false) }
+        if let why = Self.whyNot(deleting: title, usb: facts.usbDisk) { return (.notDone(why), false) }
         guard link.client is RecorderClient else { return (.notDone(whyNotConnected), false) }
         guard !link.session.unreachable else { return (.notDone(whyNotConnected), false) }
         guard canBeAsked(on: link) else { return (.notDone(whyNotConnected), false) }
@@ -438,7 +438,7 @@ extension RecorderDriver {
     /// Playing turns a recorder in network standby on first -- as it usually is, since it keeps answering the LAN
     /// in standby and is only switched on to be watched -- and waits for it (`playTurningItOn`), saying on the
     /// line how long it has been (`poweringOnLine`). One still not on by the end of the wait, or a pause or a
-    /// stop sent to one in standby, answers 880, which the session keeps (`SessionState.needsPower`) for the
+    /// stop sent to one in standby, answers 880, which the facts keep (`RecorderFacts.needsPower`) for the
     /// sheet to offer to turn it on. What it came to, with its sentence.
     ///
     /// Turned away at the door as a protect is (`protect`), the result saying that the app is not connected and
@@ -469,14 +469,14 @@ extension RecorderDriver {
     public func play(_ title: RecordedTitle, _ operation: String) async -> Altered {
         guard title.device == .recorder else { return .notDone(Self.notTheRecordersRecording) }
         guard let link else { return .notDone(Self.notConnected) }
-        if operation == "play", let why = Self.whyNot(playing: title, usb: link.session.usbDisk) {
+        if operation == "play", let why = Self.whyNot(playing: title, usb: facts.usbDisk) {
             return .notDone(why)
         }
         guard link.client is RecorderClient, !link.session.unreachable, canBeAsked(on: link) else {
             return .notDone(whyNotConnected)
         }
         let began = link.generation
-        link.session.powerNeeded(false)
+        facts.powerNeeded(false)
         let shown = operation == "stop" ? Self.stoppingLine : Self.playingLine
         let came = await asked(shown, .aWrite(sending: Self.instructionMayHaveArrived), on: link,
                                since: began) { line, client in
@@ -489,7 +489,7 @@ extension RecorderDriver {
                 }
                 self.heardOn(link, since: began)
             } catch let error as any DeviceError where error.failure == .needsPower {
-                if !link.letGo(since: began) { link.session.powerNeeded(true) }
+                if !link.letGo(since: began) { facts.powerNeeded(true) }
                 throw error
             }
         }
@@ -557,7 +557,7 @@ extension RecorderDriver {
         let came = await asked(Self.turningOnLine, .aWrite(sending: Self.instructionMayHaveArrived), on: link,
                                since: began) { _, client in
             _ = try await client.powerOn()
-            if !link.letGo(since: began) { link.session.powerNeeded(false) }
+            if !link.letGo(since: began) { facts.powerNeeded(false) }
         }
         return altered(came, on: link)
     }

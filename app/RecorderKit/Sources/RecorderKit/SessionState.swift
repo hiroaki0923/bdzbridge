@@ -10,9 +10,13 @@ import Observation
 /// stays marked unreachable from before until `answered()`, once the rest has been read, and having given up
 /// stands through the next connect until `finishedTrying`.
 ///
+/// It holds what every device has. What one kind alone says of itself is its driver's to keep: a recorder's in
+/// `RecorderFacts`, a television's in `TVFacts`. The MACs are here though only a recorder is woken at them: they
+/// are what waking goes by, and are saved, and handed in as the session is made.
+///
 /// The client, the tasks under way and what is said on screen are the caller's, so this can be tried without a
-/// device. A class bound to the main actor, the one type in the package that is: the screens read it field by
-/// field as they draw (`@Observable`), and a screen is told of the field it reads and not of the rest.
+/// device. A class bound to the main actor: the screens read it field by field as they draw (`@Observable`), and a
+/// screen is told of the field it reads and not of the rest.
 @MainActor
 @Observable
 public final class SessionState {
@@ -23,22 +27,6 @@ public final class SessionState {
     /// having no recorder's description to give -- is answering (`identified(as:)`). It stands for such a
     /// device where `info` stands for a recorder, and goes wherever `info` goes.
     public private(set) var named = false
-    /// Empty, and `storage` nil, when the device would not say. Both are only shown.
-    public private(set) var firmware = ""
-    public private(set) var storage: (free: Int, total: Int)?
-    /// The disk in a recorder's USB slot as last known: the last registered disk the slot answered with
-    /// (`RecorderDriver.usbDisk`), which one answer of none does not take away until the slot has been read again
-    /// (`RecorderDriver.learnTheSlot`); nil when none is known. Only shown, as `storage` is, and it goes where
-    /// `storage` goes.
-    public private(set) var usbDisk: RecorderDisk?
-    /// Set while the USB disk known has not been answered by the slot since the recorder last answered: from the
-    /// start of a connect with a disk known, whose recorder may be coming up from sleep while it is asked; from an
-    /// attach that finds the recorder answering with a disk known -- in the session, or kept with the cache --
-    /// before anything waiting is sent; and from an answer of none that keeps the disk, until the slot answers a
-    /// disk or none (`slotAnswered`), or the disk is let go of. Right after a waking the slot answers none with the
-    /// disk in it, so while this is set nothing that names the slot is sent on the strength of the disk
-    /// (`RecorderDriver.settleTheSlot`, which waits for the slot then and only then). It goes where `usbDisk` goes.
-    public private(set) var usbDiskUnanswered = false
     /// Set when the last ask got no answer at all, which is the only case worth sending a magic packet for.
     public private(set) var unreachable = false
     /// Set once the device has been given every chance and did not answer, or while the local network
@@ -48,23 +36,10 @@ public final class SessionState {
     /// Set while the app is only waiting for the device to come back from a magic packet, or looking for it
     /// at another address after that.
     public private(set) var waking = false
-    /// Set while a recorder's USB slot is waited for before something that names it is sent
-    /// (`RecorderDriver.settleTheSlot`), some seconds at most, or as long as a connect or a check it waits for
-    /// takes: a sheet says so, as it says a waking.
-    public var settlingTheSlot: Bool { slotSettlings > 0 }
-    private var slotSettlings = 0
-    /// The slot, when the last request that could name a disk of the recorder's -- a reservation, a change, a
-    /// condition, a clash check -- was not sent because the slot answered no disk it could record to while it was
-    /// waited for (`slotHadNoDisk`); nil once the next such request begins (`requestNamingADiskBegan`). A sheet goes
-    /// back to the internal disk on it. It is the last request's and not the device's: nothing else changes it,
-    /// another device answering and the device forgotten among them.
-    public private(set) var diskNotHad: String?
     public private(set) var connecting = false
     /// Set while the local network permission is why the device cannot be reached, and the app is waiting
     /// for it rather than for the device.
     public private(set) var connectBlocked = false
-    /// Set when the device answered that it is in standby, so that the screen can offer to turn it on.
-    public private(set) var needsPower = false
     /// Bumped each time an attach goes through. A count rather than a flag, so that a screen where a device
     /// has just been chosen can tell the answer to that choice from a connection that was already up.
     public private(set) var timesAttached = 0
@@ -87,10 +62,10 @@ public final class SessionState {
     public private(set) var typedMac: String?
     /// Where the device was last tried, and whether the phone has been elsewhere since (`LinkState`).
     public private(set) var link = LinkState()
-    /// Which device this is all about: the UDN of the last one that described itself. The firmware, the free
-    /// space and the wish for power above are its own, and so are the lists the caller holds, so it stands
-    /// through silence, until another device describes itself (`described`) or the caller lets go of it
-    /// (`forgotTheDevice`). Nil before any has, and for a device that gives no UDN.
+    /// Which device this is all about: the UDN of the last one that described itself. What its driver keeps of what
+    /// it said is its own, and so are the lists the caller holds, so it stands through silence, until another
+    /// device describes itself (`described`) or the caller lets go of it (`forgotTheDevice`). Nil before any has,
+    /// and for a device that gives no UDN.
     public private(set) var device: String?
     /// Bumped each time the device this is all about stops being the one it was: the caller lets go of it
     /// (`forgotTheDevice`), or another describes itself, or names itself, in its place (`described`,
@@ -131,12 +106,8 @@ public final class SessionState {
 
     // MARK: - an attempt
 
-    /// A connect begins. A disk known is waited for from here: what is sent while the recorder is being asked
-    /// whether it answers goes to a recorder that may be waking, before its attach has read the slot.
-    public func beginConnecting() {
-        connecting = true
-        if usbDisk != nil { usbDiskUnanswered = true }
-    }
+    /// A connect begins. The link tells its driver in the same turn (`LinkDriver.connectBegan`).
+    public func beginConnecting() { connecting = true }
     public func endConnecting() { connecting = false }
 
     /// A try is being made, on this network.
@@ -162,9 +133,9 @@ public final class SessionState {
 
     /// The device said who it is. That alone decides that the app is connected; the rest is read after, and
     /// having been unreachable stands until `answered()`. Who it is is measured against the device known
-    /// before, by its UDN and not by its address (`Recognition`): when it is another one, what the last one
-    /// said of itself goes before this one's description is put down, and the caller is told, since the lists
-    /// it holds are the other one's as well.
+    /// before, by its UDN and not by its address (`Recognition`): when it is another one, the caller is told, since
+    /// what the last one said of itself, which the caller keeps (`RecorderFacts.letGo`), is to go in that turn, and
+    /// the lists it holds are the other one's as well.
     ///
     /// `client` is the one that heard it, the attach's: another device retires every client the link made before
     /// that one (`clients`), and with none handed in, every client.
@@ -172,14 +143,7 @@ public final class SessionState {
     public func described(_ description: RecorderDescription, heardBy client: (any LinkClient)? = nil)
         -> Recognition {
         let who = recognises(description)
-        if who == .another {
-            letGo(keeping: client)
-            firmware = ""
-            storage = nil
-            usbDisk = nil
-            usbDiskUnanswered = false
-            needsPower = false
-        }
+        if who == .another { letGo(keeping: client) }
         info = description
         // Written as it was first given: the same device spelling its UDN another way is still that one, to
         // a caller that keeps `device` to compare later.
@@ -200,19 +164,12 @@ public final class SessionState {
         return identity.isEmpty || identity.caseInsensitiveCompare(device) == .orderedSame ? .same : .another
     }
 
-    /// `described`, for such a device: it said who it is, and the app is connected. Another one forgets what
-    /// the last said of itself, as `described` does, and retires the clients as `described` does.
+    /// `described`, for such a device: it said who it is, and the app is connected. Another one retires the clients
+    /// as `described` does.
     @discardableResult
     public func identified(as identity: String, heardBy client: (any LinkClient)? = nil) -> Recognition {
         let who = recognises(identity: identity)
-        if who == .another {
-            letGo(keeping: client)
-            firmware = ""
-            storage = nil
-            usbDisk = nil
-            usbDiskUnanswered = false
-            needsPower = false
-        }
+        if who == .another { letGo(keeping: client) }
         named = true
         if who != .same, !identity.isEmpty { device = identity }
         return who
@@ -225,34 +182,8 @@ public final class SessionState {
         named = false
     }
 
-    public func learned(firmware: String) { self.firmware = firmware }
-    /// The free space, shown against the disk's own size where an attach read one (`internalSize`).
-    public func learned(storage: (free: Int, total: Int)?) {
-        self.storage = storage.map { ($0.free, internalSize ?? $0.total) }
-    }
-
-    /// The internal disk's own size, read once an attach (`RecorderDriver.internalSize`), nil where it gave none:
-    /// each read of the free space after it is shown against this.
-    public private(set) var internalSize: Int?
-    public func learned(internalSize: Int?) { self.internalSize = internalSize }
-    /// A USB disk known that the slot has not answered: one kept through an answer of none, which is then waited
-    /// for (`usbDiskUnanswered`), or none, the one known let go of with no answer behind it -- the cache made over
-    /// to another recorder.
-    public func learned(usbDisk: RecorderDisk?) {
-        self.usbDisk = usbDisk
-        usbDiskUnanswered = usbDisk != nil
-    }
-    /// The slot answered: `disk`, the USB disk known from now, or none, which lets the one known go. Either way
-    /// there is nothing left to wait for.
-    public func slotAnswered(_ disk: RecorderDisk?) {
-        usbDisk = disk
-        usbDiskUnanswered = false
-    }
     /// It answered everything asked of it so far.
     public func answered() { unreachable = false }
-    /// It answered with a USB disk known that the slot has not answered since: the disk is waited for from here
-    /// (`usbDiskUnanswered`). Told in the same turn as `answered()`, so that nothing is sent between the two.
-    public func answeredWithAUSBDiskKnown() { usbDiskUnanswered = true }
     /// The attach is through.
     public func attached() { timesAttached += 1 }
 
@@ -306,15 +237,6 @@ public final class SessionState {
 
     public func beginWaking() { waking = true }
     public func endWaking() { waking = false }
-    public func beganSettlingTheSlot() { slotSettlings += 1 }
-    public func endedSettlingTheSlot() { slotSettlings = max(0, slotSettlings - 1) }
-    /// The slot was waited for before a request that names `disk`, and answered no disk it could record to: the
-    /// request is not sent, and `disk` cannot be had now (`diskNotHad`).
-    public func slotHadNoDisk(for disk: String) { diskNotHad = disk }
-    /// A request that can name a disk begins, whichever disk it names: what the last one found not to be had is
-    /// forgotten.
-    public func requestNamingADiskBegan() { diskNotHad = nil }
-    public func powerNeeded(_ needed: Bool) { needsPower = needed }
 
     /// Keeps a MAC for waking the device. Anything that is not one is ignored rather than kept, so a
     /// half-typed address never replaces a good one. Returns whether it was kept. Kept here only: writing it
@@ -382,23 +304,18 @@ public final class SessionState {
     }
 
     /// Another device is in play, or may be: the reader has pointed the app at another address, or the demo
-    /// was entered or left. What the last one said of itself is forgotten -- that it wanted powering on among
-    /// it -- and so is having given up on it, and which device it was: the next to describe itself is the
-    /// first. The MAC and where the app last tried are the caller's to change. The device has been let go of
-    /// (`timesLetGo`).
+    /// was entered or left. The description of the last one is forgotten, and so is having given up on it, and which
+    /// device it was: the next to describe itself is the first. What else it said of itself goes in the same turn,
+    /// from its driver, which the link tells (`LinkDriver.forgotTheDevice`). The MAC and where the app last tried
+    /// are the caller's to change. The device has been let go of (`timesLetGo`).
     public func forgotTheDevice() {
         letGo(keeping: nil)
         device = nil
         info = nil
         named = false
-        firmware = ""
-        storage = nil
-        usbDisk = nil
-        usbDiskUnanswered = false
         unreachable = false
         gaveUp = false
         connectBlocked = false
-        needsPower = false
     }
 
     /// The device this is all about is let go of: the count moves, and in the same turn the clients made for it
