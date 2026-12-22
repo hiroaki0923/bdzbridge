@@ -817,8 +817,12 @@ Two scripts, each documented in its own header, and nothing about Apple's websit
   and writes `Signing.local.xcconfig` from the workflow's `DEVELOPMENT_TEAM` and `CI_BUILD_NUMBER`.
 - `ci_scripts/ci_pre_xcodebuild.sh` runs `swift test` in each of the two packages, RecorderKit's and the model's,
   before an archive, and a failure fails the build, so nothing goes to TestFlight that the package's tests would
-  have stopped. The app's own few tests and the demo's UI tests need a simulator; a Test action in the workflow, which is set up in App Store
-  Connect, runs both through the scheme.
+  have stopped. It does the same before a pull request's tests are built, after seeing that the committed project
+  is what `project.yml` generates.
+
+The app's own few tests need a simulator: a workflow for pull requests, set up in App Store Connect, has a Test
+action over the scheme `BDBridgeUnitTests`, which is `BDBridgeTests` alone. The scheme `BDBridge` holds the demo's UI
+tests as well, which are run by hand.
 
 `ITSAppUsesNonExemptEncryption` in `project.yml` is what keeps every upload from stopping to ask about
 export compliance. The build number comes from the xcconfig rather than `project.yml`, because a setting on
