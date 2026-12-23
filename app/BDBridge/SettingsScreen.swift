@@ -231,11 +231,11 @@ struct SettingsScreen: View {
             // device as they are about to start, and each of the recorder's disks falling below the line.
             if model.tv == nil {
                 Text("送信待ちの予約をレコーダーに送ったときと、レコーダーへの予約が届かないまま始まりそうなときと、"
-                     + "レコーダーの残り容量が \(Int(Notify.lowSpaceGB)) GB を下回ったときにお知らせします。"
+                     + "レコーダーの残り容量が \(Int(LowSpaceWarning.line)) GB を下回ったときにお知らせします。"
                      + "どれも夜間の自動更新などで起きることなので、音は鳴りません。")
             } else {
                 Text("送信待ちの予約をレコーダーやテレビに送ったときと、予約が届かないまま始まりそうなときと、"
-                     + "レコーダーの残り容量が \(Int(Notify.lowSpaceGB)) GB を下回ったときにお知らせします。"
+                     + "レコーダーの残り容量が \(Int(LowSpaceWarning.line)) GB を下回ったときにお知らせします。"
                      + "どれも夜間の自動更新などで起きることなので、音は鳴りません。")
             }
         }

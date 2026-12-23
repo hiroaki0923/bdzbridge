@@ -80,7 +80,7 @@ final class NoScreenEntryTests: XCTestCase {
     /// With a recorder saved, the overnight run goes through as the driver has it go, through what was handed
     /// in: the cache in the folder handed in, the recorder asked through the way handed in for it -- who it is,
     /// what waits sent, its slot and its free space read, and every type of the guide asked for. What became of
-    /// the queue is posted, then that nothing is told once of it, then the free space; and the time a guide was
+    /// the queue is posted, then that nothing is told once of it, then the warning of a disk with little room; and the time a guide was
     /// fetched is written where the settings read it, which then say it (`AppModel.lastOvernightRefresh`). With
     /// no television saved, the television's part opens nothing and asks nobody.
     func testWithARecorderSavedTheNightGoesThroughAndWritesTheTimeTheSettingsShow() async throws {
@@ -88,6 +88,9 @@ final class NoScreenEntryTests: XCTestCase {
         let store = try GuideStore(path: bench.guidePath)
         let morning = waiting("朝の番組", startingIn: 120, programme: 4321)
         try await store.queue(morning)
+        await recorder.answer(Ask.freeSpace,
+                              with: .text("<recordDestinationInfo totalCapacity=\"2000000000000\" "
+                                          + "availableCapacity=\"30000000000\" />", in: "RecordDestinationInfo"))
         let (surroundings, reached, posted) = handedIn(bench, recorder: recorder)
         let count = await recorder.heard.count
         let began = Date()
@@ -97,7 +100,7 @@ final class NoScreenEntryTests: XCTestCase {
         expectEqual(await recorder.heard(since: count), [Ask.description, Ask.reservations, Ask.create, Ask.slot,
                                                          Ask.freeSpace, Ask.portOfTheGuide] + Ask.guide)
         XCTAssertEqual(reached.all, ["folder", "recorder \(Bench.host)"])
-        XCTAssertEqual(posted.names, ["queueFlushed", "recorder", "freeSpace"])
+        XCTAssertEqual(posted.names, ["queueFlushed", "recorder", "lowSpace"])
         guard case .queueFlushed(let round) = posted.all.first?.post else { return XCTFail("\(posted.all)") }
         XCTAssertEqual(round.sent.map(\.id), [morning.id])
         XCTAssertEqual(posted.all.dropFirst().first?.post, .recorder(notYet: nil, withdraws: false))
@@ -495,8 +498,7 @@ private final class Posted: @unchecked Sendable {
         case queueFlushed(PendingQueue.Outcome)
         case queueHeldBack
         case recorder(notYet: String?, withdraws: Bool)
-        case freeSpace(free: Int, total: Int, naming: String?)
-        case usbSpace(RecorderDisk)
+        case lowSpace(LowSpaceWarning.Disk, String)
         case television(NoScreenNotices)
 
         var name: String {
@@ -504,8 +506,7 @@ private final class Posted: @unchecked Sendable {
             case .queueFlushed: "queueFlushed"
             case .queueHeldBack: "queueHeldBack"
             case .recorder: "recorder"
-            case .freeSpace: "freeSpace"
-            case .usbSpace: "usbSpace"
+            case .lowSpace: "lowSpace"
             case .television: "television"
             }
         }
@@ -529,8 +530,8 @@ private final class Posted: @unchecked Sendable {
         return Notifications(recorder: { self.put(.recorder(notYet: $0, withdraws: $1), recorder) },
                              queueFlushed: { self.put(.queueFlushed($0), recorder) },
                              queueHeldBack: { self.put(.queueHeldBack, recorder) },
-                             lowSpace: { self.put(.freeSpace(free: $0, total: $1, naming: $2), recorder) },
-                             usbLowSpace: { self.put(.usbSpace($0), recorder) },
+                             mayPost: { true },
+                             lowSpace: { self.put(.lowSpace($0, $1), recorder) },
                              television: { self.put(.television($0), television) })
     }
 

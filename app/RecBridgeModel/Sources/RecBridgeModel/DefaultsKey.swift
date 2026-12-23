@@ -101,11 +101,11 @@ public enum DefaultsKey {
     /// still its recorder's, or the television's, through the helper (`BackgroundWork.refreshNow(in:)`). This
     /// and the two marks below go with the cache when it is made over to another recorder.
     public static let lastBackgroundRefresh = "lastBackgroundRefresh"
-    /// Whether the low-space warning has been given since the disk last had room. See `Notify.lowSpace`.
-    public static let warnedLowSpace = "warnedLowSpace"
+    /// Whether the low-space warning has been given since the disk last had room. See `LowSpaceWarning`.
+    static let warnedLowSpace = "warnedLowSpace"
     /// The same for the disk in the recorder's USB slot, as which disk was warned about (`RecorderDisk.identity`),
-    /// so that another disk in the slot has not been. See `Notify.lowSpace(on:)`.
-    public static let warnedLowSpaceOnUSB = "warnedLowSpaceOnUSB"
+    /// so that another disk in the slot has not been. See `LowSpaceWarning`.
+    static let warnedLowSpaceOnUSB = "warnedLowSpaceOnUSB"
 
     // MARK: - the demo
 

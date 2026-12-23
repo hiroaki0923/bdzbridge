@@ -349,8 +349,8 @@ final class GuideSourceTests: XCTestCase {
             let notifications = Notifications(recorder: { _, _ in posted.note("recorder") },
                                               queueFlushed: { _ in posted.note("queueFlushed") },
                                               queueHeldBack: { posted.note("queueHeldBack") },
-                                              lowSpace: { _, _, _ in posted.note("lowSpace") },
-                                              usbLowSpace: { _ in posted.note("usbLowSpace") },
+                                              mayPost: { true },
+                                              lowSpace: { posted.note("lowSpace \($0) \($1)") },
                                               television: { posted.note("television \($0.queue ?? "")") })
             let stored = await BackgroundWork.refreshNow(in: noScreen(home, notifications: notifications))
             let heard = await home.recorder.heard

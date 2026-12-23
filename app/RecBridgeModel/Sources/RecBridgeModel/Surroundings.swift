@@ -194,11 +194,11 @@ public struct Notifications: Sendable {
     var queueFlushed: @Sendable (PendingQueue.Outcome) async -> Void
     /// That the recorder's queue was held back, another recorder having answered (`Notify.queueHeldBack`).
     var queueHeldBack: @Sendable () async -> Void
-    /// The internal disk's free space as a night read it, with its label while a USB disk beside it takes
-    /// recordings (`Notify.lowSpace(freeBytes:totalBytes:naming:)`).
-    var lowSpace: @Sendable (_ freeBytes: Int, _ totalBytes: Int, _ naming: String?) async -> Void
-    /// The USB disk's, when it takes recordings (`Notify.lowSpace(on:)`).
-    var usbLowSpace: @Sendable (RecorderDisk) async -> Void
+    /// Whether a notification posted now would reach the reader at all, quietly included (`Notify.mayPost`). No, for a
+    /// platform that posts none: a warning given once is not to be used up where nobody hears it.
+    var mayPost: @Sendable () async -> Bool
+    /// The warning of a disk running out of room, in its words (`LowSpaceWarning`, `Notify.lowSpace`).
+    var lowSpace: @Sendable (_ disk: LowSpaceWarning.Disk, _ body: String) async -> Void
     /// What a run with no screen tells of the television (`Notify.television`).
     var television: @Sendable (NoScreenNotices) async -> Void
 
@@ -210,9 +210,9 @@ public struct Notifications: Sendable {
                 withdrawTelevisionNotYet: @escaping @Sendable () -> Void = {},
                 queueFlushed: @escaping @Sendable (PendingQueue.Outcome) async -> Void = { _ in },
                 queueHeldBack: @escaping @Sendable () async -> Void = {},
-                lowSpace: @escaping @Sendable (_ freeBytes: Int, _ totalBytes: Int, _ naming: String?) async -> Void
-                    = { _, _, _ in },
-                usbLowSpace: @escaping @Sendable (RecorderDisk) async -> Void = { _ in },
+                mayPost: @escaping @Sendable () async -> Bool = { false },
+                lowSpace: @escaping @Sendable (_ disk: LowSpaceWarning.Disk, _ body: String) async -> Void
+                    = { _, _ in },
                 television: @escaping @Sendable (NoScreenNotices) async -> Void = { _ in }) {
         self.permission = permission
         self.allowQuietly = allowQuietly
@@ -222,8 +222,8 @@ public struct Notifications: Sendable {
         self.withdrawTelevisionNotYet = withdrawTelevisionNotYet
         self.queueFlushed = queueFlushed
         self.queueHeldBack = queueHeldBack
+        self.mayPost = mayPost
         self.lowSpace = lowSpace
-        self.usbLowSpace = usbLowSpace
         self.television = television
     }
 }

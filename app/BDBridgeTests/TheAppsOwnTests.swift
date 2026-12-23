@@ -38,35 +38,11 @@ final class TheAppsOwnTests: XCTestCase {
         XCTAssertEqual(Notify.televisionNotYet, "tv-not-yet-sent")
     }
 
-    /// The USB disk's warning is given once per fall below the line, for the disk in the slot: a disk that was
-    /// warned about is not warned about again until it has had room, and another disk -- or the same one renamed,
-    /// which is not to be told from another -- has not been warned about yet. A warning leaves the disk's
-    /// identity as the mark, and goes under an identifier of its own.
-    func testTheUSBDisksLowSpaceMarkIsTheDisksOwn() {
-        func disk(freeGB: Int, name: String = "録画用ディスク", registered: String = "2026-01-02T03:04:05+0900",
-                  mounted: Bool = true) -> RecorderDisk {
-            RecorderDisk(destination: RecorderDisk.usbID, name: name, mounted: mounted, freeMB: freeGB * 1000,
-                         totalMB: 2_000_398, registered: registered)
-        }
-        let low = disk(freeGB: 10), roomy = disk(freeGB: 100)
-        let another = disk(freeGB: 10, registered: "2026-02-03T04:05:06+0900")
-        let renamed = disk(freeGB: 10, name: "別のディスク")
-
-        XCTAssertEqual(Notify.usbSpace(low, marked: nil, warnBelowGB: 50), .warn(freeGB: 10, mark: low.identity),
-                       "the warning does not leave the disk's identity as its mark")
-        XCTAssertEqual(Notify.usbSpace(low, marked: low.identity, warnBelowGB: 50), .nothing, "warned twice")
-        XCTAssertEqual(Notify.usbSpace(another, marked: low.identity, warnBelowGB: 50),
-                       .warn(freeGB: 10, mark: another.identity), "another disk taken for the one warned about")
-        XCTAssertEqual(Notify.usbSpace(renamed, marked: low.identity, warnBelowGB: 50),
-                       .warn(freeGB: 10, mark: renamed.identity))
-        XCTAssertEqual(Notify.usbSpace(roomy, marked: roomy.identity, warnBelowGB: 50), .roomAgain)
-        XCTAssertEqual(Notify.usbSpace(roomy, marked: another.identity, warnBelowGB: 50), .nothing)
-        XCTAssertEqual(Notify.usbSpace(roomy, marked: nil, warnBelowGB: 50), .nothing)
-        XCTAssertEqual(Notify.usbSpace(disk(freeGB: 10, mounted: false), marked: nil, warnBelowGB: 50), .nothing,
-                       "a disk that is not there was warned about")
-
-        // Pinned as written: a notice still shown from an earlier version is replaced by the next under it.
-        XCTAssertEqual(Notify.usbLowSpaceID, "low-space-usb")
+    /// Each disk's low-space notice has an identifier of its own, and neither takes the other's place. Pinned as
+    /// written: a notice still shown from an earlier version is replaced by the next under it.
+    func testTheLowSpaceNoticesHaveIdentifiersOfTheirOwn() {
+        XCTAssertEqual(Notify.lowSpaceID(of: .own), "low-space")
+        XCTAssertEqual(Notify.lowSpaceID(of: .usb), "low-space-usb")
     }
 
     /// Six terrestrial stations and three on BS, by their ids and names in the guide's order, each with a logo
