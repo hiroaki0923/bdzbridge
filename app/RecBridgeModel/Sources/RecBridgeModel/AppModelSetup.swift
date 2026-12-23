@@ -234,6 +234,8 @@ extension AppModel {
     static let singleRequestsAllowed = 120
 
     private func scan() async {
+        // Stopped in the turn it was pressed in: there is nothing to end, and nobody is asked.
+        guard !Task.isCancelled else { return }
         scanRun += 1
         let run = scanRun
         // What the last search said is not about this one. The devices' lines are left as they are: only the
@@ -241,6 +243,8 @@ extension AppModel {
         // (`forgetTheRecorder`).
         scanOutcome = nil
         scanBlocked = false
+        // Nor is how far it had got, where this press was made behind the notice with it still asking.
+        scanning = nil
         found = []
         foundTelevisions = []
         // The interfaces, the transport and the pause are the surroundings' (`Surroundings`), the device's own

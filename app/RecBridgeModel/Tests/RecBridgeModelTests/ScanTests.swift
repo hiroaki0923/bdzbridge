@@ -616,6 +616,47 @@ final class ScanTests: XCTestCase {
         expectEqual(await subnet.asked, requests + requests, "the first press's search asked again after the press")
     }
 
+    /// The phone off the Wi-Fi by the time of a press made behind the notice, while the search before it is
+    /// asking one address again: the press says there is no Wi-Fi and is over, and the button is the reader's
+    /// for another. How far the search before it had got is not left standing as this one's.
+    func testAPressBehindTheNoticeWithTheWiFiGoneLeavesTheButtonLive() async throws {
+        let bench = try aBench()
+        bench.holdTheSingleRequests()
+        let subnet = bench.joinWiFi(with: [Bench.host: NamedRecorder(1)])
+        await subnet.turnEverythingAway()
+        let model = await aModel(on: bench)
+        model.scanForDevices()
+        try await until("the search never came to its first pause") { bench.scanPauses.count == 1 }
+
+        bench.leaveWiFi()
+        model.scanForDevices()
+        try await until("the press with no Wi-Fi never said anything") { model.scanOutcome != nil }
+
+        XCTAssertEqual(model.scanOutcome, .noWiFi)
+        XCTAssertNil(model.scanning, "the search before it was shown as still going")
+        XCTAssertFalse(model.scanHoldsTheButton, "the button was left held back with no search under way")
+        expectEqual(await subnet.asked, requests, "somebody was asked with the phone off the Wi-Fi")
+    }
+
+    /// A press stopped in the turn it was made in, before its search has begun: nobody is asked, and nothing is
+    /// left standing as a search under way.
+    func testAPressStoppedBeforeItsSearchBeganAsksNobody() async throws {
+        let bench = try aBench()
+        let subnet = bench.joinWiFi(with: [Bench.host: NamedRecorder(1)])
+        let model = await aModel(on: bench)
+
+        model.scanForDevices()
+        let search = try XCTUnwrap(model.scanTask)
+        model.stopScanning()
+        try await within(10, "the search that was stopped never ended") { await search.value }
+
+        XCTAssertNil(model.scanning, "a search that was stopped was shown as going")
+        XCTAssertFalse(model.scanHoldsTheButton, "the button was left held back with no search under way")
+        XCTAssertNil(model.scanOutcome)
+        expectEqual(await subnet.asked, 0, "somebody was asked after the search was stopped")
+        XCTAssertEqual(bench.scanLog, ["stopped"])
+    }
+
     // MARK: - what a search leaves in the log
 
     /// The course of a first press as the log has it, for reading off a phone afterwards, in the phone's own
