@@ -255,7 +255,7 @@ extension WhichRecorderTests {
                 await model.enterDemo()
             } else {
                 try await bench.cacheAGuide()
-                DemoData.turnOn(realHost: Bench.host, realMac: Self.firstsMAC, in: bench.defaults)
+                DemoData.turnOn(in: bench.defaults)
                 model = bench.model(recorders: [Bench.host: NamedRecorder(1)])
                 await model.start()
             }
@@ -310,7 +310,7 @@ extension WhichRecorderTests {
                 await model.enterDemo()
             } else {
                 try await bench.cacheAGuide()
-                DemoData.turnOn(realHost: Bench.host, realMac: nil, in: bench.defaults)
+                DemoData.turnOn(in: bench.defaults)
                 model = bench.model(recorders: [Bench.host: NamedRecorder(1)])
                 await model.start()
             }
@@ -351,7 +351,7 @@ extension WhichRecorderTests {
         let bench = try aBench()
         try await bench.cacheAGuide()
         let wireless = "f8:4e:17:00:00:0a"
-        DemoData.turnOn(realHost: Bench.host, realMac: Self.firstsMAC, in: bench.defaults)
+        bench.inTheDemoOfAnEarlierVersion(realHost: Bench.host, realMac: Self.firstsMAC)
         bench.keep(mac: DemoRecorder.mac)
         bench.defaults.set(wireless, forKey: DefaultsKey.recorderWirelessMac)
         let model = bench.model(recorders: [Bench.host: NamedRecorder(1)])

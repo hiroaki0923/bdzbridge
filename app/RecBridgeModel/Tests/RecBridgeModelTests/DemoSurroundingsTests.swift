@@ -13,6 +13,47 @@ final class DemoSurroundingsTests: XCTestCase {
 
     // MARK: - the recorder's address
 
+    /// Nothing is written where the real recorder's address is kept, nor set aside from there, by entering the demo or
+    /// launching in it, connecting in it, or leaving it: with a recorder saved the address stays as it was, and with
+    /// none there is none after it either. What else the phone keeps of the real devices is as it was too.
+    func testNothingIsWrittenWhereTheRealRecordersAddressIsKept() async throws {
+        for saved in [Bench.host, nil] {
+            for way in ["entered", "launched in"] {
+                let what = "\(way) \(saved ?? "with none saved")"
+                let bench = try aBench()
+                try await bench.cacheAGuide()
+                if saved != nil { bench.keep(mac: Self.realMac) }
+                if way == "launched in" { bench.defaults.set(true, forKey: DefaultsKey.demoData) }
+                let model = saved.map { bench.model(recorders: [$0: NamedRecorder(1)]) } ?? bench.modelWithNoRecorder()
+                XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderHost), saved, "set up wrong: \(what)")
+                var before = kept(bench)
+                await model.start()
+                if way == "entered" {
+                    if saved != nil { try await untilConnected(model) }
+                    before = kept(bench)
+                    await model.enterDemo()
+                }
+                try await untilConnected(model, "the demo did not start: \(what)")
+                XCTAssertTrue(model.demo, what)
+                XCTAssertEqual(model.host, DemoRecorder.host, what)
+                await model.connect()
+                try await untilIdle(model)
+                XCTAssertEqual(kept(bench), before, "the demo wrote what is kept of the real devices: \(what)")
+
+                await model.leaveDemo()
+                XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderHost), saved, what)
+                XCTAssertEqual(model.host, saved ?? "", what)
+                if saved == nil {
+                    XCTAssertEqual(kept(bench), before, what)
+                } else {
+                    try await untilConnected(model, "the real recorder did not come back: \(what)")
+                    XCTAssertEqual(model.info?.udn, NamedRecorder.udn(1), what)
+                    XCTAssertEqual(model.mac, Self.realMac, what)
+                }
+            }
+        }
+    }
+
     /// A phone updated in the middle of the demo of a version that wrote the demo's address over the real recorder's
     /// and set the real one aside. Launched, it is still in the demo; left, or the real recorder chosen from inside
     /// it, the real recorder is connected to, its address is where the runs with no screen read it, and nothing is set
@@ -58,6 +99,38 @@ final class DemoSurroundingsTests: XCTestCase {
         XCTAssertNil(SavedRecorder(in: bench.defaults).host, "a recorder was left saved")
         XCTAssertEqual(bench.clientsMade, 0, "somebody was asked through the real way out")
         expectNothingSetAside(bench)
+    }
+
+    /// The wired MAC that goes with it, where an earlier version wrote the demo's over it: with none set aside, or
+    /// something that is no MAC, the demo's goes with where it was read. Where nothing was set aside -- the demo of
+    /// this version, however it was begun -- the MAC saved is the real recorder's, and stays.
+    func testTheMACSavedGoesOnlyWhereAnEarlierVersionSetNoneAside() async throws {
+        for setAside in ["", "half a MAC", nil] {
+            let what = setAside.map { "'\($0)' set aside" } ?? "nothing set aside"
+            let bench = try aBench()
+            try await bench.cacheAGuide()
+            if let setAside {
+                bench.inTheDemoOfAnEarlierVersion(realHost: Bench.host, realMac: setAside)
+                bench.keep(mac: DemoRecorder.mac, readAt: DemoRecorder.host)
+            } else {
+                DemoData.turnOn(in: bench.defaults)
+                bench.keep(mac: Self.realMac)
+            }
+            let model = bench.model(recorders: [Bench.host: NamedRecorder(1)],
+                                    saved: setAside == nil ? Bench.host : DemoRecorder.host)
+            await model.start()
+            try await untilConnected(model, "the demo did not start: \(what)")
+
+            await model.leaveDemo()
+
+            XCTAssertEqual(model.host, Bench.host, what)
+            let kept = setAside == nil ? Self.realMac : nil
+            XCTAssertEqual(model.mac, kept, what)
+            XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderMac), kept, what)
+            XCTAssertEqual(bench.defaults.string(forKey: DefaultsKey.recorderMacHost), kept == nil ? nil : Bench.host,
+                           what)
+            expectNothingSetAside(bench, what)
+        }
     }
 
     // MARK: - notifications
@@ -214,6 +287,16 @@ final class DemoSurroundingsTests: XCTestCase {
             return XCTFail("set up wrong: the reservation was meant to be kept to go by itself: \(reserved)",
                            file: file, line: line)
         }
+    }
+
+    /// What the phone keeps of the devices, by its names in the defaults, what the demo sets aside among it.
+    private func kept(_ bench: Bench) -> [String: String] {
+        let keys = [DefaultsKey.recorderHost, DefaultsKey.recorderMac, DefaultsKey.recorderMacHost,
+                    DefaultsKey.recorderWirelessMac, DefaultsKey.recorderTypedMac, DefaultsKey.recorderGivesAGuide,
+                    DefaultsKey.recorderProduct, DefaultsKey.recorderTold, DefaultsKey.tvHost, DefaultsKey.tvMac,
+                    DefaultsKey.tvTold, DefaultsKey.remoteDevice, DefaultsKey.hostBeforeDemo,
+                    DefaultsKey.macBeforeDemo]
+        return keys.reduce(into: [:]) { kept, key in kept[key] = bench.defaults.object(forKey: key).map { "\($0)" } }
     }
 
     /// What an earlier version set aside as the demo began is gone, and so is the demo's flag.

@@ -16,16 +16,13 @@ extension AppModel {
         // and so is a registration of it under way: its client id is not to be the demo's.
         dropTVLink()
         tvClientID = nil
-        DemoData.turnOn(realHost: host, realMac: mac, in: defaults)
+        DemoData.turnOn(in: defaults)
         demo = true
         await openStore()
         host = DemoRecorder.host
         // The invented recorder's MAC, and no wireless one, which it has none of, nor the one the reader typed for
-        // the real one, as at a launch in the demo: in the session alone, the demo being on
-        // (`RecorderHost.remember(mac:)`).
-        recorderHost.remember(mac: DemoRecorder.mac)
-        recorderHost.forgetWirelessMAC()
-        recorderHost.forgetTypedMAC()
+        // the real one, as at a launch in the demo.
+        recorderHost.takeUp(RecorderMacs(wired: DemoRecorder.mac))
         await connect()
     }
 
@@ -35,40 +32,37 @@ extension AppModel {
         guard demo, canChangeRecorder else { return }
         // A look still going in the demo would list the invented devices outside it.
         stopScanning()
-        host = endDemo()
+        endDemo()
         await openStore()
         if !host.isEmpty { await connect() }
     }
 
-    /// Turns the demo off, deletes its guide and puts back the MACs from before it, and hands back the address
-    /// from before it for the caller to go back to or not: leaving the demo does, choosing a recorder from
-    /// inside it does not (see `adopt`). The demo's own MAC is nobody's, so it goes either way.
-    ///
-    /// The wired MAC comes back from what the demo was turned on with (`DemoData.turnOff`) rather than from the
-    /// defaults, where an earlier version wrote the demo's own, and is written down again; with none from before,
-    /// the wired MAC is forgotten alone. The wireless MAC, which the demo leaves in the defaults, is taken up from
-    /// there either way: a recorder may be known by it alone (`RecorderHost.takeUpTheMACsKept`).
+    /// Turns the demo off, deletes its guide and takes the real recorder up from what is saved of it, as a launch does
+    /// (`SavedRecorder`): its address, for the caller to connect to or not -- leaving the demo does, choosing a recorder
+    /// from inside it does not (see `adopt`) -- and the MACs it is woken at, the demo's own being nobody's. A recorder
+    /// may be known by its wireless MAC, or the one typed, alone.
     ///
     /// The demo's television goes first, whole: its link, which would otherwise stand where the real one's is
     /// made below, then the television, what it was registered with and a registration of it under way. What
     /// waited for it goes with the demo's guide, and the device the remote was last turned to in the demo with
     /// the demo.
-    private func endDemo() -> String {
+    private func endDemo() {
         dropTVLink()
         demoTV = nil
         demoTVCredentials = nil
         demoTVHost = nil
         demoRemoteDevice = nil
         tvClientID = nil
-        let before = DemoData.turnOff(in: defaults)
+        DemoData.turnOff(in: defaults)
         demo = false
         demoRecorder = nil
         if let folder = try? surroundings.folder() { Storage.removeDemoGuide(in: folder) }
-        recorderHost.takeUpTheMACsKept(wired: before.mac)
+        let saved = SavedRecorder(in: defaults)
+        host = saved.host ?? ""
+        recorderHost.takeUp(saved.macs)
         // The real television, when one is saved, comes back with the real recorder.
         makeTVLink()
         if let tv { Task { await tv.connect() } }
-        return before.host
     }
 
     /// The invented recorder, made the first time the demo needs it and kept for as long as the demo lasts,
@@ -111,7 +105,8 @@ extension AppModel {
         // The demo's own recorder, chosen from its search, ends nothing and forgets nothing.
         if demo, !RecorderAddress.same(chosen, DemoRecorder.host) {
             // What the recorder from before the demo said it is stays only for that recorder chosen again.
-            if !RecorderAddress.same(chosen, endDemo()) { recorderHost.forgetWhatItIs() }
+            endDemo()
+            if !RecorderAddress.same(chosen, host) { recorderHost.forgetWhatItIs() }
             host = chosen
             await openStore()
         } else if !demo {

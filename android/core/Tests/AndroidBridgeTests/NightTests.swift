@@ -122,15 +122,16 @@ final class NightTests: XCTestCase {
         assertNothingWritten()
     }
 
-    /// In the demo, on the network of its recorder and with a television saved there too, the run asks nothing and
-    /// writes nothing: the model's entry does nothing in the demo.
+    /// In the demo, on the network of the recorder saved before it and with a television saved there too, the run asks
+    /// nothing and writes nothing: the model's entry does nothing in the demo. The demo saves no address of its own.
     @MainActor
     func testInTheDemoTheRunDoesNothing() async throws {
         let app = RecBridgeApp.made(files: files, kept: kept, version: "0.1 (1)")
         await app.start()
         await app.devices().enterDemo()
         let defaults = defaults
-        XCTAssertEqual(defaults.string(forKey: DefaultsKey.recorderHost), DemoRecorder.host)
+        XCTAssertNil(defaults.string(forKey: DefaultsKey.recorderHost), "the demo's address was saved as a recorder's")
+        defaults.set(DemoRecorder.host, forKey: DefaultsKey.recorderHost)
         defaults.set("192.0.2.64", forKey: DefaultsKey.tvHost)
         XCTAssertTrue(NightRun.mayGo(in: defaults, on: [home]), "the rule, not the demo, would end the run")
         let reached = Reached()

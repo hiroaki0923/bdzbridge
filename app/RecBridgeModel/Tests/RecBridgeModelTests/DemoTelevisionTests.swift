@@ -250,7 +250,7 @@ final class DemoTelevisionTests: XCTestCase {
     /// left.
     func testALaunchWithTheDemoOnHasNoTelevisionAndNothingWaitsForOne() async throws {
         let bench = try aBench()
-        DemoData.turnOn(realHost: "", realMac: nil, in: bench.defaults)
+        DemoData.turnOn(in: bench.defaults)
         let demoGuide = try GuideStore(path: Storage.guidePath(demo: true, in: bench.folder))
         let later = Date().addingTimeInterval(86_400)
         var forTheTelevision = PendingReservation(

@@ -280,26 +280,13 @@ final class RecorderHost: RecorderLinkHost {
         model?.defaults.removeObject(forKey: DefaultsKey.recorderWirelessMac)
     }
 
-    /// The real recorder's MACs, taken up by the session again as the demo ends, with the demo off. The wired one is
-    /// `wired`, the one from before the demo, and written down again; with none from before -- or none that is a MAC
-    /// -- the wired MAC goes, the demo's from the session and, from the defaults, one an earlier version wrote there
-    /// in the demo, with where it was read. The wireless one and the one typed are taken up from the defaults, which
-    /// the demo left alone, and stay with no wired MAC: a recorder may be known by them alone. One typed in the demo
-    /// goes with it.
-    func takeUpTheMACsKept(wired: String?) {
-        let keptTheWired = wired.map { remember(mac: $0) } ?? false
-        if !keptTheWired {
-            session.forgetWiredMac()
-            model?.defaults.removeObject(forKey: DefaultsKey.recorderMac)
-            model?.defaults.removeObject(forKey: DefaultsKey.recorderMacHost)
-        }
-        if let kept = model?.defaults.string(forKey: DefaultsKey.recorderWirelessMac) {
-            session.remember(wirelessMac: kept)
-        }
-        session.forgetTypedMac()
-        if let typed = model?.defaults.string(forKey: DefaultsKey.recorderTypedMac) {
-            session.remember(typedMac: typed)
-        }
+    /// The MACs the session wakes the recorder at from here on, in place of those it had: the demo's recorder's as the
+    /// demo begins, and the real one's as they are saved as it ends. In the session alone: what is saved is left.
+    func takeUp(_ macs: RecorderMacs) {
+        session.forgetMac()
+        if let wired = macs.wired { session.remember(mac: wired) }
+        if let wireless = macs.wireless { session.remember(wirelessMac: wireless) }
+        if let typed = macs.typed { session.remember(typedMac: typed) }
     }
 
     /// The recordings and the keyword conditions, read from a recorder that has taken the place of another
@@ -357,9 +344,15 @@ final class RecorderHost: RecorderLinkHost {
     }
 
     /// The overnight run reads the address from here and has no screen to ask, so an address that works is
-    /// written down however it arrived.
+    /// written down however it arrived; an empty one is none, and none is saved. Not the demo's, which is no recorder
+    /// for the run to ask: what is saved of the real one stays through the demo.
     func keepAddress(_ host: String) {
-        model?.defaults.set(host, forKey: DefaultsKey.recorderHost)
+        guard !demo, let defaults = model?.defaults else { return }
+        if host.isEmpty {
+            defaults.removeObject(forKey: DefaultsKey.recorderHost)
+        } else {
+            defaults.set(host, forKey: DefaultsKey.recorderHost)
+        }
     }
 
     /// With the address it was read at, which lets the recorder be recognised by it elsewhere. Not the demo's.
