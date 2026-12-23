@@ -201,7 +201,8 @@ but the timeoutIntervalForResource property does." とあります（iOS 27.0 �
 ### 走査は待たない
 
 押すとすぐ、そのときの Wi-Fi のアドレスを 1 回だけ回り、見つかったものをすぐに言います
-（`AppModel.scanForDevices`）。その前には何も尋ねません。許可の待ちも、決まったアドレスへの確かめもしません。
+（`DeviceSearch.press`。モデルの `AppModel.scanForDevices` は、その段階を画面に出すだけです）。その前には何も
+尋ねません。許可の待ちも、決まったアドレスへの確かめもしません。
 走査の要求そのものが確かめで、待てない要求にテックノートが勧めるとおりに読みます（"add appropriate retry
 logic"）。走査の要求は待てる API にできません（上の「`URLSession` の `waitsForConnectivity` は使いません」）。
 Wi-Fi が無ければ「Wi-Fi に接続されていません」と言い、誰にも尋ねません。許可済みの利用者には、これまでの待ちのハ
@@ -254,7 +255,7 @@ access, the system allows the operation. If not, the system blocks it."）、両
   い、もう誰にも尋ねません。別のサブネットに移っていれば（尋ね直すアドレスが、今の Wi-Fi で回るアドレスに無けれ
   ば）、古いサブネットには何も送らず、その周の要求の代わりに、新しいサブネットですぐに走査し直します。案内は出し
   たままで、その走査の結果を同じ規則で読みます。
-- 1 件ずつの要求は、1 回押すごとに合わせて 120 件までです（`AppModel.singleRequestsAllowed`）。使い切ったら、案
+- 1 件ずつの要求は、1 回押すごとに合わせて 120 件までです（`DeviceSearch.singleRequestsAllowed`）。使い切ったら、案
   内はそのまま、何も言わず、ボタンは押せます。
 - 網にかからないものがあります。確認の裏でシステムが要求を止めておいて、時間切れにした場合です。時間切れは誰もい
   ない家と見分けがつかないので、「見つかりませんでした」と出ます。まだ見ていません。

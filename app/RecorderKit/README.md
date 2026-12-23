@@ -26,6 +26,7 @@ implementations. See [`docs/porting.md`](../../docs/porting.md) for the plan and
 | `XsrsParse.swift` | `<item>` elements into `Reservation` and `RecordedTitle` |
 | `Discovery.swift` | `description.xml` into `RecorderDescription`, and looking through a subnet for one |
 | `DeviceSearch.swift` | One search for the recorder and the television together, every address of the Wi-Fi asked whether it is either, and what each address turned out to be |
+| `DeviceSearchPress.swift` | One press of that search, from its first look to what is said of it: the single requests after a look the system turned away, the Wi-Fi read again before each, and when the press is given up, told to the app a step at a time |
 | `ScanTally.swift` | A search's requests passed on and counted by how each came back, which tells a subnet with nobody on it from a phone that let nothing out |
 | `TVDiscovery.swift` | Looking through the subnet for a television, by the loop a look for a recorder goes through, with nothing registered in what is sent |
 | `LocalNetwork.swift` | This device's own interfaces, the addresses worth trying around them, and where a broadcast goes |
