@@ -31,9 +31,6 @@ extension AppModel {
     /// sentence (`RecorderDriver.tookOverLine`).
     public static let anotherTookOverLine = RecorderDriver.tookOverLine
 
-    /// True once a MAC is known, which is what a magic packet needs.
-    var canWake: Bool { session.canWake }
-
     /// Keeps a MAC the reader typed for waking the recorder, as its host does (`RecorderHost.remember(typedMac:)`):
     /// apart from the ones the recorder reports, which it forgets nothing of and which never replace it. Whether it
     /// was kept. Not for a MAC the app comes by itself, which its host keeps (`RecorderHost.remember(mac:)`).

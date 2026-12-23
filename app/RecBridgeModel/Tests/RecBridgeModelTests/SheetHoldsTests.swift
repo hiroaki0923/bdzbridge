@@ -24,7 +24,7 @@ final class SheetHoldsTests: XCTestCase {
     private func whileTheRecorderWorks(_ recorder: NamedRecorder, _ model: AppModel,
                                        _ look: () throws -> Void) async throws {
         await recorder.hold(only: "X_GetTitleList")
-        let reading = Task { await model.loadTitles(force: true) }
+        let reading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
         XCTAssertFalse(model.waking, "set up wrong: the recorder was being woken")
         try look()

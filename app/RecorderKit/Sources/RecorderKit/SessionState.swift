@@ -53,14 +53,13 @@ public final class SessionState {
     /// which of them it is on the network by, and one on Wi-Fi wakes only to this one (issue #185). Read from the
     /// recorder alone (`remember(wirelessMac:)`), never typed, and never used to tell one recorder from another.
     /// An answer of none leaves it; it goes when the caller says it is no longer this recorder's
-    /// (`forgetWirelessMac`, `forgetMac`), and stays when the wired one alone goes (`forgetWiredMac`).
+    /// (`forgetWirelessMac`, `forgetMac`).
     public private(set) var wirelessMac: String?
     /// A MAC the reader typed for waking a recorder, which a packet is sent to as well (`macsToWake`): the
     /// wireless MAC of a recorder that does not report it -- a BDZ-EW520 on Wi-Fi was woken only by the one its
     /// reader typed -- or the MAC of one never reached. Nothing the recorder reports replaces it, so that it is
     /// typed once, and it never tells one recorder from another. It goes when the caller says it is no longer
-    /// this recorder's (`forgetTypedMac`, `forgetMac`), and stays when the wired one alone goes
-    /// (`forgetWiredMac`).
+    /// this recorder's (`forgetTypedMac`, `forgetMac`).
     public private(set) var typedMac: String?
     /// Where the device was last tried, and whether the phone has been elsewhere since (`LinkState`).
     public private(set) var link = LinkState()
@@ -293,13 +292,6 @@ public final class SessionState {
     /// none.
     public func forgetWirelessMac() {
         wirelessMac = nil
-    }
-
-    /// Forgets the wired MAC alone, and leaves the wireless one and the one typed, which a recorder known by them
-    /// alone is still woken at: for a caller with no wired MAC for the recorder in play and the others still, as
-    /// the demo ends with none kept from before it.
-    public func forgetWiredMac() {
-        mac = nil
     }
 
     /// Another device is in play, or may be: the reader has pointed the app at another address, or the demo

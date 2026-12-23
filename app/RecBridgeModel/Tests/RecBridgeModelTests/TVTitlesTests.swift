@@ -1056,7 +1056,7 @@ final class TVTitlesTests: XCTestCase {
         let onTheRecorder = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
 
         await home.recorder.hold(only: "X_GetTitleList")
-        let reading = Task { await model.loadTitles(force: true) }
+        let reading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recorder was never busy") { model.isBusy }
 
         XCTAssertFalse(model.canStartARun)

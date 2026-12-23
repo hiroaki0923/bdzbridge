@@ -461,7 +461,7 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertNil(model.wakingLine, "a line said with the recorder awake")
 
         await recorder.hold(only: "X_GetTitleList")
-        let reading = Task { await model.loadTitles(force: true) }
+        let reading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recorder was never busy") { model.busy != nil }
         XCTAssertFalse(model.waking)
         XCTAssertNil(model.wakingLine, "a line said for work with the recorder awake")

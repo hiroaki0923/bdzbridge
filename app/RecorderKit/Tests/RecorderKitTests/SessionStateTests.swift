@@ -381,7 +381,7 @@ final class SessionStateTests: XCTestCase {
     /// A recorder's wireless MAC is kept beside the other, and none for an empty one, the all-zero one or anything
     /// that is not a MAC, which leaves one kept as it was: a recorder can answer none for a while. Another one
     /// reported takes its place. The packet goes to both, the other first and the same one once; either is enough
-    /// to wake by. Forgetting either MAC alone leaves the other, and forgetting the MAC forgets both.
+    /// to wake by. Forgetting the wireless MAC alone leaves the other, and forgetting the MAC forgets both.
     func testTheWirelessMACIsKeptBesideTheOther() {
         let session = SessionState(mac: "f8:4e:17:00:00:01")
         let nones = ["", "00:00:00:00:00:00", "FF:FF:FF:FF:FF:FF", "not a mac"]
@@ -404,8 +404,6 @@ final class SessionStateTests: XCTestCase {
         XCTAssertEqual(session.macsToWake, ["f8:4e:17:00:00:01"])
 
         XCTAssertTrue(session.remember(wirelessMac: "f8:4e:17:00:00:02"))
-        session.forgetWiredMac()
-        XCTAssertEqual(session.macsToWake, ["f8:4e:17:00:00:02"], "the wireless MAC went with the wired one alone")
         XCTAssertTrue(session.canWake)
 
         XCTAssertTrue(session.remember(mac: "f8:4e:17:00:00:01"))
@@ -421,7 +419,7 @@ final class SessionStateTests: XCTestCase {
 
     /// A MAC the reader typed is kept apart from the ones the recorder reports and woken at first, beside them:
     /// what is reported after it replaces it not, and it replaces nothing reported. Text that is not a MAC is not
-    /// kept. It goes alone, with every MAC, and not with the wired one alone; the same MAC kept twice is woken at
+    /// kept. It goes alone, and with every MAC; the same MAC kept twice is woken at
     /// once, and a recorder known by it alone can be woken.
     func testAMACTypedIsKeptApartAndWokenAtFirst() {
         let session = SessionState(mac: "f8:4e:17:00:00:01", wirelessMac: "f8:4e:17:00:00:02")
@@ -436,12 +434,10 @@ final class SessionStateTests: XCTestCase {
         XCTAssertFalse(session.remember(typedMac: "02:00"))
         XCTAssertEqual(session.typedMac, "f8:4e:17:00:00:0c", "a half-typed MAC replaced the one typed")
 
-        session.forgetWiredMac()
-        XCTAssertEqual(session.macsToWake, ["f8:4e:17:00:00:0c", "f8:4e:17:00:00:03"],
-                       "the MAC typed went with the wired one alone")
         session.forgetTypedMac()
         XCTAssertNil(session.typedMac)
-        XCTAssertEqual(session.macsToWake, ["f8:4e:17:00:00:03"], "the wireless MAC went with the one typed")
+        XCTAssertEqual(session.macsToWake, ["f8:4e:17:00:00:01", "f8:4e:17:00:00:03"],
+                       "the reported MACs went with the one typed")
 
         XCTAssertTrue(session.remember(typedMac: "f8:4e:17:00:00:0c"))
         session.forgetMac()

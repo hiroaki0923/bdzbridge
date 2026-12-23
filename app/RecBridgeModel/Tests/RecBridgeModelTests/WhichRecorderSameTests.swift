@@ -76,7 +76,7 @@ extension WhichRecorderTests {
     func testTheSameRecorderBackAfterSilenceKeepsItsLists() async throws {
         let (bench, recorder, model) = try await atHome()
         await recorder.goQuiet(for: 1)
-        await model.loadTitles(force: true)
+        await model.recorderHost.loadTitles(force: true)
         XCTAssertTrue(model.gaveUp)
         let before = await recorder.asked
 

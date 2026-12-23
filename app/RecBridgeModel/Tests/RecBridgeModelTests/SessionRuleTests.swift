@@ -80,14 +80,14 @@ final class SessionRuleTests: XCTestCase {
         XCTAssertTrue(model.connected)
 
         await recorder.setReachable(false)
-        await model.loadTitles(force: true)
+        await model.recorderHost.loadTitles(force: true)
 
         XCTAssertTrue(model.offline)
         XCTAssertFalse(model.connected)
         XCTAssertTrue(model.gaveUp, "a request that met silence did not leave the app given up")
         let asked = await recorder.asked
         await model.loadReservations()
-        await model.loadTitles(force: true)
+        await model.recorderHost.loadTitles(force: true)
         await model.loadRecorderRules()
         expectEqual(await recorder.asked, asked, "a screen asked a recorder the app knew was not answering")
     }
@@ -628,7 +628,7 @@ final class SessionRuleTests: XCTestCase {
         let gone = try XCTUnwrap(again.duplicates.first?.items.first)
         try await aClient(of: recorder).deleteTitle(id: gone.id)
         XCTAssertFalse(again.duplicates.isEmpty)
-        await again.loadTitles(force: true)
+        await again.recorderHost.loadTitles(force: true)
         XCTAssertFalse(again.titles.contains { $0.id == gone.id }, "the list was not read again")
         XCTAssertTrue(again.duplicates.isEmpty, "the set of the list before is still shown")
     }

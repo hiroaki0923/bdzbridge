@@ -85,12 +85,6 @@ final class TVHost: LinkHost {
     /// this host or of its link: nothing is asked then.
     private var driver: TVDriver? { inPlay ? link?.driver as? TVDriver : nil }
 
-    /// A change and a reservation by what a television takes, its repeat: it records in its one mode and has no
-    /// disk to choose (`DeviceHost.change`, `DeviceHost.reserve`).
-    func update(_ reservation: Reservation, repeating: String) async -> Altered? {
-        await change(reservation, .changing(quality: TVDriver.recordsIn, repeating: repeating, disk: nil))
-    }
-
     /// A viewing reservation of `program` (`TVDriver.reserveToWatch`), kept and followed as a reservation is by the
     /// entry both devices share (`DeviceHost.reserve`): the list read back is kept, and what follows a reservation is
     /// done. Only a television has one, so it goes by its own entry here.
@@ -101,11 +95,6 @@ final class TVHost: LinkHost {
         if let list = came.list { keep(list) }
         await afterAReservation(came.reserved)
         return came.reserved
-    }
-
-    func reserve(_ program: GuideProgramRow, repeating: String) async -> Reserved {
-        await reserve(program, .reserving(quality: TVDriver.recordsIn, repeating: repeating,
-                                          disk: RecorderDisk.internalID))
     }
 
     private func keep(_ list: [Reservation]) {

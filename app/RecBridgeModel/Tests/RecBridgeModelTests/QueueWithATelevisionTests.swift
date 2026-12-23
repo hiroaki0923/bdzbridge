@@ -304,7 +304,10 @@ final class QueueWithATelevisionTests: XCTestCase {
         await door.hold(only: Self.tvCreate)
         let heard = await recorder.heard.count
 
-        let asking = Task { await host.reserve(wanted, repeating: "none") }
+        let asking = Task {
+            await host.reserve(wanted, .reserving(quality: TVDriver.recordsIn, repeating: "none",
+                                                  disk: RecorderDisk.internalID))
+        }
         try await until("the television was never asked to make the reservation") { await door.isHolding }
 
         XCTAssertEqual(model.busy, TVDriver.reservingLine)
@@ -334,7 +337,8 @@ final class QueueWithATelevisionTests: XCTestCase {
         XCTAssertTrue(link.session.gaveUp)
         let calls = await television.calls, tries = link.session.link.tries
 
-        let kept = await host.reserve(another, repeating: "none")
+        let kept = await host.reserve(another, .reserving(quality: TVDriver.recordsIn, repeating: "none",
+                                                          disk: RecorderDisk.internalID))
 
         let onThePhone = try await home.store.pendingReservations()
         let row = try XCTUnwrap(onThePhone.first, "the reservation was not kept")

@@ -11,7 +11,7 @@ import RecorderKit
 extension AppModel {
     // MARK: - recordings
 
-    public func loadTitles(force: Bool = false) async { await recorderHost.loadTitles(force: force) }
+    public func loadTitles() async { await recorderHost.loadTitles() }
 
     /// What pulling the recorder's recordings down asks for (`RecorderHost.refreshTitles`).
     func refreshTitles() async { await recorderHost.refreshTitles() }

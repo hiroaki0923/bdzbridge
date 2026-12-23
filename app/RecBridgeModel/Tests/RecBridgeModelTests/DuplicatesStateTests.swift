@@ -144,7 +144,7 @@ final class DuplicatesStateTests: XCTestCase {
         state.delete()
 
         await recorder.hold(only: "X_GetTitleList")
-        let reading = Task { await model.loadTitles(force: true) }
+        let reading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
         XCTAssertEqual(state.asked?.action, .init(label: "1 件を削除する", destructive: true, held: true))
         await recorder.letGo()
@@ -163,7 +163,7 @@ final class DuplicatesStateTests: XCTestCase {
         XCTAssertFalse(state.holdsScanningAgain, "held with the recorder at rest")
 
         await recorder.hold(only: "X_GetTitleList")
-        let reading = Task { await model.loadTitles(force: true) }
+        let reading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
         XCTAssertFalse(model.jobRunning, "set up wrong: a run was under way")
         XCTAssertTrue(state.holdsScanningAgain, "not held while the recorder worked")

@@ -619,7 +619,8 @@ final class TVReservationTests: XCTestCase {
         await host.loadReservations()
         await host.refreshReservations()
         expectFalse(await deleteThroughTheHost(host, held))
-        expectEqual(await host.update(held, repeating: "none"), .notDone(TVDriver.notConnected))
+        expectEqual(await host.change(held, .changing(quality: TVDriver.recordsIn, repeating: "none", disk: nil)),
+                    .notDone(TVDriver.notConnected))
         let line = host.beginActivity(TVDriver.deletingLine)
         XCTAssertNil(model.busy, "a host the app let go of put a line on the screens")
         XCTAssertTrue(model.televisionLines.isEmpty)
