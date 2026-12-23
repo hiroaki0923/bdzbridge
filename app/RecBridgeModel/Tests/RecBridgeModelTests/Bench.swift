@@ -13,6 +13,9 @@ final class Bench {
     let folder: URL
     /// What the model is told the network is. A different value is a different network.
     var network = "home"
+    /// How often a model made here has read which network it is on (`Surroundings.networkSignature`): at a report of
+    /// the network, and twice more at each look after it (`DeviceLink.networkReported`), among others.
+    private(set) var networkReads = 0
     /// How long the model's writes to its cache wait for another connection: the app's five seconds, unless a
     /// test that holds the lock on purpose shortens it before making the model.
     var storeBusyTimeoutMilliseconds: Int32 = 5000
@@ -44,6 +47,9 @@ final class Bench {
     /// test holds a probe for as long as it likes, which its deadline would otherwise cut short on a machine that
     /// stands still for a second or two (`Discovery.raced`).
     var scanProbeTimeout: TimeInterval = 60
+    /// How long the demo's recorder takes to answer a model made here: no time, where the app has the package's pace,
+    /// unless a test that looks at that pace says so (`Surroundings.demoAnswerDelay`).
+    var demoAnswerDelay: Duration = .zero
     /// What a model made here calls this device to the recorder and the helper: the model's own unless a test
     /// gives one (`Surroundings.clientName`).
     var clientName = Surroundings.defaultClientName
@@ -322,7 +328,10 @@ final class Bench {
                 return transport(host)
             },
             // Weak: the looks after a network report can outlast the test that made them.
-            networkSignature: { [weak self] in self?.network ?? "" },
+            networkSignature: { [weak self] in
+                self?.networkReads += 1
+                return self?.network ?? ""
+            },
             reachesTheLAN: reachesTheLAN,
             asksAboutNotifications: asksAboutNotifications,
             busyRetryDelay: 0...0,
@@ -360,6 +369,7 @@ final class Bench {
             scanProbeTimeout: scanProbeTimeout,
             scanLog: { [weak self] in self?.scanLog.append($0) })
         surroundings.clientName = clientName
+        surroundings.demoAnswerDelay = demoAnswerDelay
         surroundings.notifications = notifications.asked
         surroundings.watchTheNetwork = { [weak self] reported in
             let watcher = Watcher(reported)

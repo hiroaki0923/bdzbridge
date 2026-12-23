@@ -12,6 +12,29 @@ import XCTest
 final class DemoSurroundingsTests: XCTestCase {
     private static let realMac = "f8:4e:17:00:00:01"
 
+    // MARK: - its pace
+
+    /// The app's surroundings have the package's own pace, which only a test takes away, and the demo's recorder
+    /// takes as long over an answer as the surroundings say, in the demo entered as in the one launched in.
+    func testTheDemosRecorderAnswersAtThePaceOfTheSurroundings() async throws {
+        let bench = try aBench()
+        let folder = bench.folder
+        let apps = Surroundings(defaults: bench.defaults, folder: { folder }, transport: { _ in SilentRecorder() },
+                                networkSignature: { "" }, reachesTheLAN: false, asksAboutNotifications: false)
+        XCTAssertEqual(apps.demoAnswerDelay, DemoRecorder.answerDelay)
+
+        bench.demoAnswerDelay = .milliseconds(30)
+        let entered = bench.modelWithNoRecorder()
+        await entered.start()
+        await entered.enterDemo()
+        for (model, how) in [(entered, "entered"), (bench.modelWithNoRecorder(), "launched in")] {
+            let recorder = try XCTUnwrap(model.theDemo?.recorder, "the demo was not \(how)")
+            let began = ContinuousClock.now
+            _ = try await RecorderClient(host: DemoRecorder.host, transport: recorder).describe()
+            XCTAssertGreaterThanOrEqual(ContinuousClock.now - began, .milliseconds(30), "the demo \(how) had no pace")
+        }
+    }
+
     // MARK: - the recorder's address
 
     /// Nothing is written where the real recorder's address is kept, nor set aside from there, by entering the demo or

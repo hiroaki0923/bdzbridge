@@ -321,7 +321,7 @@ public final class AppModel {
     public init(surroundings: Surroundings) {
         let defaults = surroundings.defaults
         let apps = surroundings.withNobodyAtTheDemosTelevision
-        let demo = DemoData.on(in: defaults) ? DemoInPlay() : nil
+        let demo = DemoData.on(in: defaults) ? DemoInPlay(answerDelay: surroundings.demoAnswerDelay) : nil
         let inPlay = demo.map(apps.inTheDemo) ?? apps
         appSurroundings = apps
         theDemo = demo

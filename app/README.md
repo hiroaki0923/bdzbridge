@@ -228,13 +228,13 @@ databases go in, how a request reaches the recorder, which network it takes itse
 put anything on the LAN by itself -- the magic packet, the look at the local network permission, the search for
 a recorder the router has moved, the watch on the network -- or ask about notifications, and how long the
 recorder's client pauses before sending a 503 again, a request to the recorder waits at most while another of
-the link's clients has one out at the same address (`wireWaitLimit`), and a write to the cache waits for
-another connection's.
+the link's clients has one out at the same address (`wireWaitLimit`), a write to the cache waits for
+another connection's, and the demo's recorder takes over each answer (`demoAnswerDelay`).
 And what the search begun by レコーダーとテレビを探す reaches: the interfaces it looks round, the transport its requests go
 through, the pause between the single requests it makes after a look that was turned away, and where it writes
 its log. The app passes `Surroundings.app` and nothing else. A test builds its model on a `Bench`: a defaults
 suite and a temporary folder that are thrown away afterwards, no pause before a 503 is sent again, a moment's
-wait at most for another client's request at the same address, an invented
+wait at most for another client's request at the same address, a demo that answers at once, an invented
 recorder as the transport -- RecorderKit's `DemoRecorder`, which answers at once unless it is given the demo's
 pace, a `SilentRecorder` that answers nothing, one that is at home or not as the test says and may refuse the
 calls named to it, one with a broadcast on its disk twice, something that answers and is no recorder, and

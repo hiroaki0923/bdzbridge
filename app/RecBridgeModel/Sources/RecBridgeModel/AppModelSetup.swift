@@ -17,7 +17,7 @@ extension AppModel {
         dropTVLink()
         tvClientID = nil
         DemoData.turnOn(in: defaults)
-        turn(to: DemoInPlay())
+        turn(to: DemoInPlay(answerDelay: appSurroundings.demoAnswerDelay))
         await openStore()
         // Not before the demo's cache is open: the first connect of a launch, still to come, goes by whether an address
         // is set, and would take this one's place over the cache of before.
