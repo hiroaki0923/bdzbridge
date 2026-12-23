@@ -13,7 +13,7 @@ extension AppModel {
     /// The recorder's free space as the settings list it. With its own disk alone, the one row it has always
     /// had. Once a USB disk is known, a row to a disk, each under the recorder's word for it and in the words the
     /// television's USB disk is described in, and the internal disk's only when it said how full it is, as before.
-    public static func storageRows(storage: (free: Int, total: Int)?, usb: RecorderDisk?) -> [StorageRow] {
+    static func storageRows(storage: (free: Int, total: Int)?, usb: RecorderDisk?) -> [StorageRow] {
         var rows: [StorageRow] = []
         if let storage {
             rows.append(usb == nil
@@ -37,7 +37,7 @@ extension AppModel {
     public var wakingLine: String? { waking || settlingTheSlot ? busy : nil }
 
     /// What is about to go, and how much of the disk it gives back. Said in full because there is no undo.
-    public static func deleteMessage(_ title: RecordedTitle) -> String {
+    static func deleteMessage(_ title: RecordedTitle) -> String {
         var lines = [title.title, Format.dateTime.string(from: title.start)]
         if let size = Format.size(of: title) { lines.append(size) }
         return lines.joined(separator: "\n") + "\n" + [title].deletedForGood.asABody
@@ -45,7 +45,7 @@ extension AppModel {
 
     /// The recordings ticked, of those the sheet lists. By key (`RecordedTitle.listKey`): the list can be read
     /// again under an open sheet, and a tick on a disk since gone says nothing of a row of the next one.
-    public static func chosenTitles(among members: [RecordedTitle], _ selected: Set<String>) -> [RecordedTitle] {
+    static func chosenTitles(among members: [RecordedTitle], _ selected: Set<String>) -> [RecordedTitle] {
         members.filter { selected.contains($0.listKey) }
     }
 }

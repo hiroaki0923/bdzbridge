@@ -82,7 +82,7 @@ public enum SettingsWords {
 
     public static let guideSourceLabel = "番組表の取得元"
     public static let lastRefreshLabel = "最終更新"
-    public static let lastOvernightRefreshLabel = "最終自動更新"
+    static let lastOvernightRefreshLabel = "最終自動更新"
 
     /// Each device the guide can be fetched from, as 番組表の取得元 names it.
     public static func guideSourceName(_ choice: GuideSourceChoice) -> String {

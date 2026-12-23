@@ -62,7 +62,7 @@ public enum Format {
 
     /// How full a disk of `device` is, in the words the television's USB disk was first given and the recorder's
     /// disks share: both sizes, or that a disk is there and has not said how full, or that it is not there.
-    public static func storage(mounted: Bool, freeBytes: Int?, totalBytes: Int?, on device: DeviceSlot) -> String {
+    static func storage(mounted: Bool, freeBytes: Int?, totalBytes: Int?, on device: DeviceSlot) -> String {
         guard mounted else { return "つながっていません" }
         guard let freeBytes, let totalBytes else { return "つながっています" }
         return "残り \(gigabytes(freeBytes, on: device)) / \(gigabytes(totalBytes, on: device))"

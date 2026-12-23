@@ -30,7 +30,7 @@ public final class TVSettingsState {
     public static let heading = "テレビ"
     public static let factsHeading = RecorderSettingsState.factsHeading
     public static let linkHeading = RecorderSettingsState.linkHeading
-    public static let productLabel = RecorderSettingsState.productLabel
+    static let productLabel = RecorderSettingsState.productLabel
     public static let hostLabel = RecorderSettingsState.hostLabel
     public static let standingLabel = RecorderSettingsState.standingLabel
     public static let capabilitiesLabel = "対応状況を調べる"
@@ -49,7 +49,7 @@ public final class TVSettingsState {
 
     /// With no television, the way to add one by its address, and what its row says.
     public static let addLabel = "アドレスを入力して追加"
-    public static let noTelevision = "未設定"
+    static let noTelevision = "未設定"
 
     /// What is said under the part with no television: in the demo, that the invented one can be added and goes with
     /// the demo.

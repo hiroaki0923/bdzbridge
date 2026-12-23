@@ -16,7 +16,7 @@ import RecorderKit
 /// surroundings (`Surroundings.inTheDemo`). What is saved of the real one, and what the runs with no screen told of
 /// it, are left as they are.
 extension AppModel {
-    public var tvDriver: TVDriver? { tv?.driver as? TVDriver }
+    var tvDriver: TVDriver? { tv?.driver as? TVDriver }
 
     /// What the television is listed as among the devices registered with it.
     static let tvNickname = "RecBridge"
@@ -45,7 +45,7 @@ extension AppModel {
     }
 
     /// Both go: the reader closed the line, or left the app.
-    public func closeQueueReport() {
+    func closeQueueReport() {
         for device in Self.reportedDevices { deviceHost(for: device)?.report = nil }
     }
 
@@ -56,14 +56,14 @@ extension AppModel {
     /// sheet (`TVHost.tune`); with no television in play, the sentence for that. A television in standby is sent
     /// nothing and comes to `Pressed.inStandby`, for the sheet to ask, and to call `switchOnAndTune` on a yes.
     @discardableResult
-    public func tune(to program: GuideProgramRow) async -> Pressed {
+    func tune(to program: GuideProgramRow) async -> Pressed {
         await tvHost?.tune(to: program, switchingOn: false) ?? .notDone(DeviceSlot.tv.notConnected)
     }
 
     /// The television switched on and then to the station of `program`, once the reader has said yes to switching
     /// it on (`TVHost.tune`).
     @discardableResult
-    public func switchOnAndTune(to program: GuideProgramRow) async -> Pressed {
+    func switchOnAndTune(to program: GuideProgramRow) async -> Pressed {
         await tvHost?.tune(to: program, switchingOn: true) ?? .notDone(DeviceSlot.tv.notConnected)
     }
 
@@ -182,7 +182,7 @@ extension AppModel {
 
     /// The sheet that adds a television has closed: a wait for the permission at the address it was given ends
     /// with nothing answering, and the sheet's notice goes.
-    public func stopFindingTV() {
+    func stopFindingTV() {
         tvFindRun += 1
         tvAddressTurnedAway = false
     }
@@ -289,7 +289,7 @@ extension AppModel {
     /// the phone and not from the queue on screen, which is read only once the reservations tab has been
     /// opened. Nil when the phone's queue cannot be read, which is not none: the question then gives no
     /// count, where none would have it say nothing of reservations that 外す goes on to delete.
-    public func waitingForTheTelevision() async -> Int? {
+    func waitingForTheTelevision() async -> Int? {
         guard let store, let rows = try? await store.pendingReservations() else { return nil }
         return rows.filter { $0.target == .tv }.count
     }
@@ -322,7 +322,7 @@ extension AppModel {
     /// was counted leaves a count that no longer holds. Taken away while such a run had its round out, the
     /// registration would go from under it, and the run would tell the reader to register a television that is
     /// no longer there.
-    public func takeTheTelevisionAway(counted: Int?) async -> Bool {
+    func takeTheTelevisionAway(counted: Int?) async -> Bool {
         whyTheTelevisionStays = nil
         guard !isBusy(for: .tv) else { return false }
         // The television the question was about: the demo begun or ended while this waits for the queue's turn

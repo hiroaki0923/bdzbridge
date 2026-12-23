@@ -23,21 +23,21 @@ extension AppModel {
     }
 
     /// Connects, and wakes the recorder first if that is what it needs (`DeviceLink.connect`).
-    public func connect() async {
+    func connect() async {
         await recorder.connect()
     }
 
     /// What the strip says while `anotherTookOver` is set and the app is connected: the recorder's driver's
     /// sentence (`RecorderDriver.tookOverLine`).
-    public static let anotherTookOverLine = RecorderDriver.tookOverLine
+    static let anotherTookOverLine = RecorderDriver.tookOverLine
 
     /// Keeps a MAC the reader typed for waking the recorder, as its host does (`RecorderHost.remember(typedMac:)`):
     /// apart from the ones the recorder reports, which it forgets nothing of and which never replace it. Whether it
     /// was kept. Not for a MAC the app comes by itself, which its host keeps (`RecorderHost.remember(mac:)`).
     @discardableResult
-    public func remember(typedMac text: String) -> Bool { recorderHost.remember(typedMac: text) }
+    func remember(typedMac text: String) -> Bool { recorderHost.remember(typedMac: text) }
 
-    public func forgetMac() { recorderHost.forgetMac() }
+    func forgetMac() { recorderHost.forgetMac() }
 
     /// The app has stopped being active, or is active again (`ScenePhase`): told at each change, in the turn
     /// it happens and so in order. Nothing goes by it. A scan for a recorder that is under way writes it to
@@ -210,16 +210,16 @@ extension AppModel {
     func sendWhatWaits() async { await recorderHost.sendWhatWaits() }
 
     /// The recorder's bulk job, as its host runs it (`RecorderHostRuns`), under the names the screens call.
-    public var jobRunning: Bool { recorderHost.jobRunning }
+    var jobRunning: Bool { recorderHost.jobRunning }
     var jobIsOnTheTelevision: Bool { recorderHost.jobIsOnTheTelevision }
-    public var canStartARun: Bool { recorderHost.canStartARun }
-    public func canStartARun(over titles: [RecordedTitle]) -> Bool { recorderHost.canStartARun(over: titles.map(\.id)) }
-    public var scannedForDuplicates: Bool { recorderHost.scannedForDuplicates }
+    var canStartARun: Bool { recorderHost.canStartARun }
+    func canStartARun(over titles: [RecordedTitle]) -> Bool { recorderHost.canStartARun(over: titles.map(\.id)) }
+    var scannedForDuplicates: Bool { recorderHost.scannedForDuplicates }
     @discardableResult
-    public func startBulk(_ kind: BulkJob.Kind, ids: [String]) -> Bool { recorderHost.startBulk(kind, ids: ids) }
+    func startBulk(_ kind: BulkJob.Kind, ids: [String]) -> Bool { recorderHost.startBulk(kind, ids: ids) }
     public func cancelBulk() { recorderHost.cancelBulk() }
     public func clearJob() { recorderHost.clearJob() }
-    public func startDuplicateScan() { recorderHost.startDuplicateScan() }
+    func startDuplicateScan() { recorderHost.startDuplicateScan() }
 
     /// The warning the runs with no screen left of reservations not yet at a device is taken away once a sending of
     /// the app's own, or a delete, leaves none of them waiting to go, and they are told of no more

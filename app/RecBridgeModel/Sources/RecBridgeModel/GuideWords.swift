@@ -29,7 +29,7 @@ public enum GuideWords {
 
     /// A broadcasting type's name, as the guide's bar offers it and the settings count it: `地上デジタル`, `BS` and the
     /// rest, and a code with no name as it is.
-    public static func broadcastingLabel(_ broadcasting: String) -> String {
+    static func broadcastingLabel(_ broadcasting: String) -> String {
         Codes.broadcastingLabel[broadcasting] ?? broadcasting
     }
 

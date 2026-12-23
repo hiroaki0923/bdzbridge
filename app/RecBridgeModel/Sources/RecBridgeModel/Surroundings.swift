@@ -6,10 +6,10 @@ import RecorderKit
 /// screen of its own accord, and what a search for a recorder and a television looks round, asks through and
 /// pauses by.
 ///
-/// The app has one of these, `app`, and passes no other. It is here for the unit tests (`BDBridgeTests`),
-/// which make models of their own: settings in a suite they throw away, a database in a folder of their own,
-/// an invented recorder for a transport -- the demo's, or one that never answers -- a network that
-/// changes when the test says so, and a Wi-Fi of invented addresses for a search to go through.
+/// The app has one of these, `app`, and passes no other. It is here for the model's tests (`RecBridgeModelTests`), which
+/// make models of their own: settings in a suite they throw away, a database in a folder of their own, an invented
+/// recorder for a transport -- the demo's, or one that never answers -- a network that changes when the test says so, and
+/// a Wi-Fi of invented addresses for a search to go through.
 ///
 /// The demo has its own, made from the app's (`inTheDemo`), which are the ones in play for as long as it lasts
 /// (`AppModel.surroundings`).
@@ -134,7 +134,7 @@ public struct Surroundings {
     /// iPad.
     public var clientName = Surroundings.defaultClientName
     /// The name of a device the app gives none of its own: the app's alone.
-    public static let defaultClientName = "RecBridge"
+    static let defaultClientName = "RecBridge"
     /// What a search looks through in place of the addresses round `lanInterfaces`: the demo's two devices'
     /// (`inTheDemo`). Nil in the app.
     var searchedAddresses: [String]?
