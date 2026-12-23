@@ -32,11 +32,14 @@ class WindowTestCase: XCTestCase {
         return app
     }
 
-    /// Waits for what a window shows to come to `done`, reading it as the screen does.
+    /// Waits for what a window shows to come to `done`, reading it as the screen does, every 25 milliseconds and for
+    /// `seconds` at most by the clock: ten unless a test says otherwise, which a machine that stands still for seconds
+    /// does not use up.
     @MainActor
-    func until<Shown>(_ read: () async -> Shown, tries: Int = 200, _ done: (Shown) -> Bool,
-                              file: StaticString = #filePath, line: UInt = #line) async -> Shown {
-        for _ in 0..<tries {
+    func until<Shown>(_ read: () async -> Shown, within seconds: Double = 10, _ done: (Shown) -> Bool,
+                      file: StaticString = #filePath, line: UInt = #line) async -> Shown {
+        let deadline = ContinuousClock.now + .seconds(seconds)
+        while ContinuousClock.now < deadline {
             let shown = await read()
             if done(shown) { return shown }
             try? await Task.sleep(for: .milliseconds(25))
@@ -71,7 +74,7 @@ class WindowTestCase: XCTestCase {
     func demoWithItsTelevision() async -> RecBridgeApp {
         let app = await demo()
         await addTheDemosTelevision(app)
-        _ = await until({ app.model.tvRemoteKeys.count }, tries: 800) { $0 > 0 }
+        _ = await until({ app.model.tvRemoteKeys.count }, within: 20) { $0 > 0 }
         return app
     }
 

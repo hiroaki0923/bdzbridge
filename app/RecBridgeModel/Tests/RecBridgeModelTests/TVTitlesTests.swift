@@ -490,7 +490,7 @@ final class TVTitlesTests: XCTestCase {
         following.task.cancel()
         try await until("the reads went on once their task was cancelled") { following.ended }
         let reads = await powerReads(television)
-        try await Task.sleep(for: .milliseconds(100))
+        try await polls(5, every: .milliseconds(20))
         expectEqual(await powerReads(television), reads, "the power was read once the task had ended")
     }
 
@@ -529,7 +529,8 @@ final class TVTitlesTests: XCTestCase {
         try await untilThePowerIsReadAgain(television)
 
         model.wentToBackground()
-        try await Task.sleep(for: .milliseconds(60))
+        // A read may have been on its way.
+        try await afterTheQueuesTurn()
         try await expectNoPowerRead(television, "while the app was away")
         await model.returnedToForeground()
         try await untilThePowerIsReadAgain(television)
@@ -571,10 +572,10 @@ final class TVTitlesTests: XCTestCase {
         try await until("the power was never read again") { await self.powerReads(television) >= before + 2 }
     }
 
-    /// No read of the power over ten polls of the sheet's.
+    /// No read of the power over ten polls of the sheet's, 20 milliseconds each.
     private func expectNoPowerRead(_ television: KeyedTelevision, _ when: String) async throws {
         let before = await powerReads(television)
-        try await Task.sleep(for: .milliseconds(200))
+        try await polls(10, every: .milliseconds(20))
         expectEqual(await powerReads(television), before, "the power was read \(when)")
     }
 

@@ -57,7 +57,7 @@ final class TutorialWindowTests: WindowTestCase {
         let app = await demo()
         let devices = await app.devices()
         await devices.search()
-        let found = await until(devices.read, tries: 800) { !$0.recorders.isEmpty && !$0.searching }
+        let found = await until(devices.read, within: 20) { !$0.recorders.isEmpty && !$0.searching }
         XCTAssertEqual(found.recorders.first?.host, DemoRecorder.host)
         XCTAssertFalse(found.done)
         XCTAssertFalse(found.choosing)

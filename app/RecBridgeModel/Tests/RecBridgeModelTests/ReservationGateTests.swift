@@ -1,5 +1,5 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
@@ -469,8 +469,9 @@ final class ReservationGateTests: XCTestCase {
         }
         let pulling = Task { await model.refreshReservations() }
         try await until("the pull-down's read was never asked for") { model.busy == "予約一覧を取得中" }
-        // Long enough for that read to be waiting its turn behind the delete.
-        try await Task.sleep(for: .milliseconds(300))
+        try await until("the pull-down's read was never queued behind the delete") {
+            await model.client?.requestsInLine == 2
+        }
         // Silent to the delete held, and to the read after it.
         await recorder.goQuiet(for: 2)
         await recorder.letGo()

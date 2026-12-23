@@ -124,6 +124,9 @@ public struct Surroundings {
     /// The logo the demo's guide shows for a station, from the station's two characters and its place in the
     /// line-up (`DemoLineUp.seed`): a coloured tile drawn in the app (`DemoData.logo`). None in a test.
     public var demoLogo: @MainActor (_ text: String, _ index: Int) -> Data? = { _, _ in nil }
+    /// How long the demo's recorder takes to answer each request (`DemoInPlay`): the package's own pace, slow enough
+    /// for a reader to see the app at work. None at all in a test, which would wait it out at every request.
+    var demoAnswerDelay: Duration = DemoRecorder.answerDelay
     /// The app's version and build as the store calls them, `0.2 (12)`, for what the reader copies to send
     /// (`AppModel.tvCapabilities`): the settings' in the app (`SettingsScreen.version`).
     public var appVersion: () -> String = { "?" }

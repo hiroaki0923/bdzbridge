@@ -90,7 +90,7 @@ extension WhichRecorderTests {
             let rule = try XCTUnwrap(model.recorderRules.first)
 
             let came = try await asking(model, on: bench, of: recorder, heard: .onTheProbe,
-                                        begun: asked == .details ? .aMoment : .itsLine) {
+                                        begun: asked == .details ? .someTurns : .itsLine) {
                 await asked.ask(model, title, rule)
             }
 
@@ -343,12 +343,10 @@ extension WhichRecorderTests {
     }
 
     /// How `asking` knows that what it asks has got as far as waiting for the check: its line is up, or, for
-    /// what puts up none, a moment has gone by -- a fifth of a second, nothing public saying that it waits, so
-    /// there is no better sign to wait for. The moment is a guess: on a loaded machine what is asked can reach
-    /// the check only after it has heard the newcomer, and go to the newcomer once the connect that follows has
-    /// made a client of its own, and the test then fails though nothing is wrong.
+    /// what puts up none, turns enough for it to have got there (`afterTheQueuesTurn`), nothing saying that it
+    /// waits.
     private enum Begun {
-        case itsLine, aMoment
+        case itsLine, someTurns
     }
 
     /// `asking`, for what may put up no line of its own: the same steps, waiting for `begun`.
@@ -362,7 +360,7 @@ extension WhichRecorderTests {
         let answer = Task { await something() }
         switch begun {
         case .itsLine: try await until("what was asked for never put its line up") { model.busy != nil }
-        case .aMoment: try await Task.sleep(for: .milliseconds(200))
+        case .someTurns: try await afterTheQueuesTurn()
         }
         await recorder.become(2)
         if heard == .afterAWaking { await recorder.goQuiet(for: 1) }

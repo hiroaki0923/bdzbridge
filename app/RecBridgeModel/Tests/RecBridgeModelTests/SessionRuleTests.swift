@@ -455,7 +455,8 @@ final class SessionRuleTests: SessionRuleBench {
         let check = Task { await lookAtTheNetwork(model) }
         try await until("the recorder was never made sure of") { await recorder.asked > asked }
         let reserving = Task { await reserveOnTheRecorder(model, program, quality: "DR", repeating: "none") }
-        try await Task.sleep(for: .milliseconds(200))
+        // Turns enough for the reservation to be waiting on the check, or to have asked something of its own.
+        try await afterTheQueuesTurn()
         await recorder.letGo()
         _ = await check.value
         let kept = await reserving.value
@@ -703,7 +704,7 @@ final class SessionRuleTests: SessionRuleBench {
         XCTAssertFalse(model.canChangeRecorder)
         // In a task of its own: let through, the choice would wait on the same held recorder as the check.
         let choosing = Task { await model.adopt(host: Bench.otherHost) }
-        try await Task.sleep(for: .milliseconds(200))
+        try await afterTheQueuesTurn()
         XCTAssertEqual(model.host, Bench.host, "the recorder was changed under a check still asking the last one")
 
         await recorder.letGo()

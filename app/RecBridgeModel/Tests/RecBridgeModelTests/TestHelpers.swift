@@ -614,14 +614,14 @@ final class Notices: @unchecked Sendable {
 }
 
 extension XCTestCase {
-    /// Returns once the queue's turn has come round (`PendingQueue.betweenFlushes`), ten seconds at most, the
-    /// main actor given a few turns first for a task the screens set going just now to have asked for it. For
-    /// a look that expects what the screens set going in the turn -- what they forget of what was told once --
-    /// to have changed nothing, which has no sign of its own to wait for: it rests on that task's having asked
-    /// for the turn by then. A look that expects a change waits for the change (`afterTheQueuesTurn(until:)`).
+    /// Returns once the queue's turn has come round (`PendingQueue.betweenFlushes`), ten seconds at most, a thousand
+    /// turns given first (`aThousandTurns`) for a task set going just now to have asked for it. For a look that expects
+    /// what was set going, in the queue's turn or out of it, to have changed nothing, which has no sign of its own to
+    /// wait for: it rests on that task's having got there by then. A look that expects a change waits for the change
+    /// (`afterTheQueuesTurn(until:)`), and one made while the turn is held gives the turns alone.
     @MainActor
     func afterTheQueuesTurn(_ what: String = "the queue's turn never came round") async throws {
-        for _ in 0..<100 { await Task.yield() }
+        await aThousandTurns()
         _ = try await within(10, what) { await PendingQueue.betweenFlushes {} }
     }
 
@@ -638,12 +638,17 @@ extension XCTestCase {
     }
 
     /// Returns once `count` have asked for the queue's turn and are not back from it -- whoever has it, and
-    /// those waiting behind it (`PendingQueue.inLineForTheTurn`) -- failing the test if they have not within ten
-    /// seconds: for a look that needs what was set going in a task of its own to be waiting behind the one that
-    /// holds the turn, which has no other sign. A test waits for the one that holds it to be alone in line
-    /// first, so that one still on its way back from an earlier turn is not taken for one waiting behind it.
+    /// those waiting behind it (`PendingQueue.inLineForTheTurn`) -- and are as many a thousand turns later, which
+    /// one that did not wait would not be, failing the test if they have not within ten seconds: for a look that
+    /// needs what was set going in a task of its own to be waiting behind the one that holds the turn. A test waits
+    /// for the one that holds it to be alone in line first, so that one still on its way back from an earlier turn is
+    /// not taken for one waiting behind it.
     @MainActor
     func untilInLineForTheTurn(_ count: Int, _ what: String) async throws {
-        try await until(what) { await PendingQueue.inLineForTheTurn == count }
+        try await until(what) {
+            guard await PendingQueue.inLineForTheTurn == count else { return false }
+            await aThousandTurns()
+            return await PendingQueue.inLineForTheTurn == count
+        }
     }
 }

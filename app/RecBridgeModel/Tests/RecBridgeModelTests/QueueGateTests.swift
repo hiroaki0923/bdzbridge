@@ -274,8 +274,8 @@ final class QueueGateTests: XCTestCase {
             await recorder.heard(since: count).contains(Kind.description)
         }
         let pulling = Task { await model.refreshReservations() }
-        // Long enough for the pull-down's sending to be waiting on the check before its probe is let go.
-        try await Task.sleep(for: .milliseconds(300))
+        // Turns enough for the pull-down's sending to be waiting on the check before its probe is let go.
+        try await afterTheQueuesTurn()
         await recorder.goQuiet(on: Kind.description)
         await recorder.letGo()
         expectTrue(await check.value, "the recorder was not woken")

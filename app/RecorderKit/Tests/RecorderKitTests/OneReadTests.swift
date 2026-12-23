@@ -130,7 +130,7 @@ final class OneReadTests: XCTestCase {
             let waiting = await asked { await self.read(list, through: scene.driver) }
             let another = await asked { await self.read(list, through: scene.driver) }
             // Turns enough for a read sent beside the one out to have reached the recorder.
-            for _ in 0..<1_000 { await Task.yield() }
+            await aThousandTurns()
             XCTAssertEqual(scene.second.heard.count(list.rawValue), 0, "\(list) was asked for beside the read out")
 
             await scene.first.letGo()
@@ -221,7 +221,7 @@ final class OneReadTests: XCTestCase {
             await driver.afterTheListRead()
             ended = true
         }
-        for _ in 0..<1_000 { await Task.yield() }
+        await aThousandTurns()
         XCTAssertFalse(ended, "the read out was not waited for", line: line)
         await letGo()
         try await within(10, "what waited for the read never went on", line: line) { await waiting.value }

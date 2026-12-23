@@ -15,6 +15,8 @@ import XCTest
 /// in RecorderKit's tests.
 @MainActor
 final class RemoteStateTests: XCTestCase {
+    /// How often a remote here that follows the television's power reads it again, where the app waits seconds.
+    private static let poll: Duration = .milliseconds(20)
     private static let key = "X_InputRemoteKey", status = "X_GetPlayStatus", power = "X_PowerControl"
 
     /// A model connected to `recorder` over a guide already cached, and to `television`, with a registration it
@@ -264,7 +266,7 @@ final class RemoteStateTests: XCTestCase {
         await none.television.turn("active")
         unlisted.press(RemoteLayout.home)
         unlisted.press(RemoteLayout.power)
-        try await Task.sleep(for: .milliseconds(100))
+        try await afterTheQueuesTurn()
         expectEqual(await none.keys, [], "a button the television has not was pressed on it")
     }
 
@@ -363,7 +365,7 @@ final class RemoteStateTests: XCTestCase {
         try await until("the television's standby was never said") { remote.subdued }
         let heard = await television.heard.count
         try press("home", "volumeUp", "num1", on: remote)
-        try await Task.sleep(for: .milliseconds(300))
+        try await afterTheQueuesTurn()
         expectEqual(await television.heard.count, heard, "a press of a subdued button reached the television")
         XCTAssertNil(remote.failure, "a press of a subdued button said something")
         XCTAssertEqual(remote.note, RemoteState.televisionInStandby)
@@ -377,7 +379,7 @@ final class RemoteStateTests: XCTestCase {
     func testATelevisionsPowerIsFollowedWhileTheRemoteIsTurnedToIt() async throws {
         let television = KeyedTelevision()
         let model = try await connected(KeyedRecorder(), television)
-        let remote = RemoteState(model: model, poll: .milliseconds(50))
+        let remote = RemoteState(model: model, poll: Self.poll)
         remote.choose(.tv)
         await remote.opened()
         try await until("the television's standby was never said") { remote.subdued }
@@ -414,10 +416,10 @@ final class RemoteStateTests: XCTestCase {
         let model = try await connected(recorder, television)
         func recorderReads() async -> Int { await recorder.heard.filter { $0 == Self.status }.count }
         func televisionReads() async -> Int { await television.heard.filter { $0 == "getPowerStatus" }.count }
-        let remote = RemoteState(model: model, poll: .milliseconds(50))
+        let remote = RemoteState(model: model, poll: Self.poll)
         let recorderBefore = await recorderReads(), televisionBefore = await televisionReads()
         await remote.opened()
-        try await Task.sleep(for: .milliseconds(500))
+        try await polls(10, every: Self.poll)
         expectEqual(await recorderReads(), recorderBefore + 1, "the recorder's power was read again and again")
         expectEqual(await televisionReads(), televisionBefore, "the television's power was read for the recorder")
 
@@ -429,10 +431,10 @@ final class RemoteStateTests: XCTestCase {
         try await until("the recorder's power was not read as it was chosen") {
             await recorderReads() == recorderBefore + 2
         }
-        // A read of the television's may have been out as the remote was turned away.
-        try await Task.sleep(for: .milliseconds(100))
+        // A read of the television's may have been on its way as the remote was turned away.
+        try await afterTheQueuesTurn()
         let televisionAfter = await televisionReads()
-        try await Task.sleep(for: .milliseconds(500))
+        try await polls(10, every: Self.poll)
         expectEqual(await televisionReads(), televisionAfter, "the television's power was read for the recorder")
         expectEqual(await recorderReads(), recorderBefore + 2, "the recorder's power was read again and again")
         remote.closed()
@@ -445,18 +447,19 @@ final class RemoteStateTests: XCTestCase {
         let model = try await connected(KeyedRecorder(), television)
         func reads() async -> Int { await television.heard.filter { $0 == "getPowerStatus" }.count }
 
-        let closing = RemoteState(model: model, poll: .milliseconds(50))
+        let closing = RemoteState(model: model, poll: Self.poll)
         closing.choose(.tv)
         await closing.opened()
         var before = await reads()
         try await until("the television's power was never read again") { await reads() >= before + 2 }
         closing.closed()
-        try await Task.sleep(for: .milliseconds(100))
+        // A read may have been on its way.
+        try await afterTheQueuesTurn()
         before = await reads()
-        try await Task.sleep(for: .milliseconds(500))
+        try await polls(10, every: Self.poll)
         expectEqual(await reads(), before, "the television's power was read once the remote had closed")
 
-        var held: RemoteState? = RemoteState(model: model, poll: .milliseconds(50))
+        var held: RemoteState? = RemoteState(model: model, poll: Self.poll)
         weak var letGo = held
         held?.choose(.tv)
         await held?.opened()
@@ -465,7 +468,7 @@ final class RemoteStateTests: XCTestCase {
         held = nil
         try await until("the reads kept the state") { letGo == nil }
         before = await reads()
-        try await Task.sleep(for: .milliseconds(500))
+        try await polls(10, every: Self.poll)
         expectEqual(await reads(), before, "the television's power was read once the state was let go of")
     }
 
@@ -483,16 +486,17 @@ final class RemoteStateTests: XCTestCase {
         let model = try await connected(KeyedRecorder(), television)
         func reads() async -> Int { await television.heard.filter { $0 == "getPowerStatus" }.count }
 
-        let remote = RemoteState(model: model, poll: .milliseconds(50))
+        let remote = RemoteState(model: model, poll: Self.poll)
         remote.choose(.tv)
         await remote.opened()
         var before = await reads()
         try await until("the television's power was never read again") { await reads() >= before + 2 }
 
         model.wentToBackground()
-        try await Task.sleep(for: .milliseconds(100))
+        // A read may have been on its way.
+        try await afterTheQueuesTurn()
         before = await reads()
-        try await Task.sleep(for: .milliseconds(500))
+        try await polls(10, every: Self.poll)
         expectEqual(await reads(), before, "the television's power was read while the app was away")
 
         await model.returnedToForeground()
@@ -858,8 +862,8 @@ final class RemoteStateTests: XCTestCase {
         let check = Task { await makeSure(model) }
         try await until("the recorder was never made sure of") { await recorder.holding == 1 }
         try press("home", on: remote)
-        // Nothing says the key has joined the check, which has no line: a moment for it to.
-        try await Task.sleep(for: .milliseconds(300))
+        // Nothing says the key has joined the check, which has no line: turns enough for it to.
+        try await afterTheQueuesTurn()
         expectEqual(await recorder.keys, [], "the key went before the check had answered")
         XCTAssertTrue(model.connected)
         XCTAssertNil(remote.progress, "a key out to a connected recorder said something")
@@ -981,12 +985,17 @@ final class RemoteStateTests: XCTestCase {
         await recorder.answerNext(Self.key, with: .fault(803))
         try press("guide", on: remote)
         try await until("the refusal was never said") { remote.failure != nil }
+        let televisionReads = await television.heard.filter { $0 == "getPowerStatus" }.count
         try press("power", on: remote)
         try await until("the power key never went") { remote.failure == nil }
-        let reads = await recorder.heard.filter { $0 == Self.status }.count
-        let televisionReads = await television.heard.filter { $0 == "getPowerStatus" }.count
+        // Well within the second after which the recorder's power would be read again.
         remote.choose(.tv)
-        try await Task.sleep(for: .milliseconds(1_300))
+        let reads = await recorder.heard.filter { $0 == Self.status }.count
+        try await until("the television's power was not read as it was chosen again") {
+            await television.heard.filter { $0 == "getPowerStatus" }.count > televisionReads
+        }
+        // That second, and two tenths more.
+        try await polls(12, every: .milliseconds(100))
         expectEqual(await recorder.heard.filter { $0 == Self.status }.count, reads,
                     "the recorder's power was read again with the television chosen")
         expectEqual(await television.heard.filter { $0 == "getPowerStatus" }.count, televisionReads + 1,
@@ -1151,8 +1160,8 @@ final class RemoteStateTests: XCTestCase {
         let check = Task { await makeSure(model) }
         try await until("the recorder was never made sure of") { await recorder.holding == 1 }
         try press("recordings", on: remote)
-        // Nothing says the way has joined the check, which has no line: a moment for it to.
-        try await Task.sleep(for: .milliseconds(300))
+        // Nothing says the way has joined the check, which has no line: turns enough for it to.
+        try await afterTheQueuesTurn()
         expectEqual(await recorder.keys, [], "the way went before the check had answered")
 
         await recorder.letTheFirstGo()

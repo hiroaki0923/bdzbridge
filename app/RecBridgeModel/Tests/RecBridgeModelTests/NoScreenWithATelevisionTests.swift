@@ -114,6 +114,7 @@ final class NoScreenWithATelevisionTests: QueueWithATelevisionBench {
 
         let screens = Task { await host.refreshReservations() }
         try await until("the screens' sending never reached the create") { await door.isHolding }
+        try await untilInLineForTheTurn(1, "set up wrong: another than the screens' sending was in line")
         let macReads = await television.calls.filter { $0 == readsTheMAC }.count
         let action = Task {
             await televisionsRun(client: client, store: theirs)
@@ -121,8 +122,7 @@ final class NoScreenWithATelevisionTests: QueueWithATelevisionBench {
         try await until("the action never read the MAC") {
             await television.calls.filter { $0 == readsTheMAC }.count > macReads
         }
-        // Long enough for the action to have sent it too, were it not waiting its turn.
-        try await Task.sleep(for: .milliseconds(300))
+        try await untilInLineForTheTurn(2, "the action did not wait for the queue's turn behind the screens' sending")
         await door.letGo()
         await screens.value
         let run = await action.value

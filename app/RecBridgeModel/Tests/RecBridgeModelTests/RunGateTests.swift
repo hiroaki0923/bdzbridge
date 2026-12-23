@@ -617,7 +617,7 @@ final class RunGateTests: XCTestCase {
             }
             model.startBulk(.delete, ids: [idle[0].id])
             // The run's first turn takes it to its wait for the check that is out, with no other wait before it.
-            for _ in 0..<1_000 { await Task.yield() }
+            await aThousandTurns()
             XCTAssertTrue(model.jobRunning && isMakingSure(model), "the run was meant to be waiting for the check")
             if freeAgain {
                 await recorder.answer(Ask.description, with: .status(503), times: 3)
@@ -738,7 +738,7 @@ final class RunGateTests: XCTestCase {
         }
         // Its arrival at the door has no sign of its own: from there to its wait for the check the run has no
         // other wait, as in the test above that waits for the check with a run begun (`startBulk`).
-        for _ in 0..<1_000 { await Task.yield() }
+        await aThousandTurns()
         XCTAssertTrue(model.jobRunning && isMakingSure(model), "the run was meant to be waiting for the check")
         await recorder.goQuiet(on: Ask.description)
         await recorder.letGo()
@@ -991,7 +991,7 @@ final class RunGateTests: XCTestCase {
         }
         // Its arrival at the door has no sign of its own: from there to its wait for the check the run has no
         // other wait, as in the test above that waits for the check with a run begun (`startBulk`).
-        for _ in 0..<1_000 { await Task.yield() }
+        await aThousandTurns()
         XCTAssertTrue(model.jobRunning && isMakingSure(model), "the run was meant to be waiting for the check")
         await recorder.goQuiet(on: Ask.description)
         await recorder.letGo()

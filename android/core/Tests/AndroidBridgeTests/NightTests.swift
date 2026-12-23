@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import AndroidBridge
 @testable import RecBridgeModel
@@ -184,13 +185,7 @@ final class NightTests: XCTestCase {
         addTeardownBlock { await recorder.letGo() }
         let overnight = night(on: [home], recorder: recorder)
         let run = Task { await overnight.run() }
-        var tries = 0
-        while !(await recorder.isHolding), tries < 400 {
-            tries += 1
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        let holding = await recorder.isHolding
-        XCTAssertTrue(holding, "the run never asked the recorder")
+        try await until("the run never asked the recorder") { await recorder.isHolding }
 
         overnight.stop()
         await recorder.letGo()
@@ -221,11 +216,9 @@ final class NightTests: XCTestCase {
         await app.devices().enterDemo()
         let settings = await app.settings()
         var shown = await settings.read()
-        var tries = 0
-        while !shown.guide.contains(where: { $0.label == "最終更新" }), tries < 200 {
-            tries += 1
-            try await Task.sleep(for: .milliseconds(25))
+        try await until("the settings never said when the guide was fetched") {
             shown = await settings.read()
+            return shown.guide.contains { $0.label == "最終更新" }
         }
         let refreshed = try XCTUnwrap(app.model.counts["td"]?.refreshed)
         XCTAssertEqual(shown.guide.last?.label, "最終更新")

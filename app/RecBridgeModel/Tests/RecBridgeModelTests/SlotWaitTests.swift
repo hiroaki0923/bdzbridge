@@ -446,11 +446,15 @@ final class SlotWaitTests: USBDiskBench {
         XCTAssertEqual(bench.clientsMade, made + 1, "the connect was meant to make a client of its own")
         if wakeable { await recorder.answer("X_GetConflictList", with: .silence) }
         let sentBefore = await sent.sent.count
+        let looked = bench.pausesBetweenLooks
         let checking = Task {
             await model.conflicts(for: program, quality: "DR", repeating: "none", disk: RecorderDisk.internalID)
         }
-        // Long enough for the clash check to have been asked, had it gone at once.
-        try await Task.sleep(for: .milliseconds(300))
+        // Waiting for the connect, or gone at once, which the callers say is wrong.
+        try await until("the clash check never looked at the connect under way") {
+            if bench.pausesBetweenLooks > looked { return true }
+            return await recorder.asked("X_GetConflictList", since: before) > 0
+        }
         return (recorder, model, checking, connecting,
                 BesideAConnect(before: before, sentBefore: sentBefore, sent: sent, connects: made + 1))
     }
@@ -956,9 +960,14 @@ final class SlotWaitTests: USBDiskBench {
         }
         XCTAssertEqual(bench.clientsMade, made + 1, "the connect was meant to make a client of its own")
         let sentBefore = await sent.sent.count
+        let looked = bench.pausesBetweenLooks
         await recorder.letGo(only: Ask.slot)
-        // Long enough for the wait to have taken in what the held read came to while the probe is out.
-        try await Task.sleep(for: .milliseconds(300))
+        // Once the wait has taken in what the held read came to, the probe being out, it waits for the connect, or
+        // reads again on its client, which the callers say is wrong.
+        try await until("the wait for the slot never looked at the connect under way") {
+            if bench.pausesBetweenLooks > looked { return true }
+            return await !sent.clients(sending: Ask.slot, since: sentBefore).isEmpty
+        }
         return (bench, recorder, model, asking, connecting,
                 BesideAConnect(before: before, sentBefore: sentBefore, sent: sent, connects: made + 1))
     }

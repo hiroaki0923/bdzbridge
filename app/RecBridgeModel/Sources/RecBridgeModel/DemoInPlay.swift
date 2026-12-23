@@ -8,12 +8,18 @@ import RecorderKit
 @MainActor
 final class DemoInPlay {
     /// With a USB disk, so that the screens of a home with one can be seen in the demo.
-    private(set) lazy var recorder = DemoRecorder(delay: DemoRecorder.answerDelay, usbDisk: true)
+    private(set) lazy var recorder = DemoRecorder(delay: answerDelay, usbDisk: true)
     /// Made the first time it is reached; the reader adds it from the demo's search.
     private(set) lazy var television = DemoLineUp.television()
     let credentials = MemoryTVCredentials()
     let helperTokens = MemoryTVHelperToken()
     let memory = DemoMemory()
+    private let answerDelay: Duration
+
+    /// A demo whose recorder takes `answerDelay` over each answer (`Surroundings.demoAnswerDelay`).
+    init(answerDelay: Duration) {
+        self.answerDelay = answerDelay
+    }
 }
 
 extension Surroundings {

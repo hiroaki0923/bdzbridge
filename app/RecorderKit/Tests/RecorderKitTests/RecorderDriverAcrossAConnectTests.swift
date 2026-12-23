@@ -90,8 +90,9 @@ final class RecorderDriverAcrossAConnectTests: XCTestCase {
         await recorder.become(LinkPartsTests.another)
         world.events = []
         let after = Task { await driver.reservations() }
-        // Long enough for the read asked after to have been asked for.
-        try await Task.sleep(for: .milliseconds(300))
+        let client = try XCTUnwrap(link.client as? RecorderClient)
+        expectTrue(await eventually { await client.requestsInLine == 2 },
+                   "the read asked after was not queued behind the one held, on the client both go by")
         await door.letGo()
 
         let first = await before.value, second = await after.value

@@ -133,8 +133,8 @@ final class LocalNetworkAccessTests: XCTestCase {
         let waiting = Task { await played.wait() }
 
         try await until("the wait never said the permission was in the way", within: 3) { played.timesBlocked == 1 }
-        // Long enough for a wait that did not stay on its connection to have ended or made another.
-        try await Task.sleep(for: .milliseconds(200))
+        // Turns enough for a wait that did not stay on its connection to have ended or made another.
+        await aThousandTurns()
         XCTAssertFalse(played.over, "the wait ended with the permission still in the way")
         XCTAssertEqual(played.made.count, 1, "another connection was made while the system kept the first")
         XCTAssertFalse(connection.stopped)
@@ -168,8 +168,8 @@ final class LocalNetworkAccessTests: XCTestCase {
         try await until("the wait never said the permission may be in the way when the time was up", within: 3) {
             played.timesBlocked == 1
         }
-        // Long enough for a wait that said so again, ended, or made another connection to have done it.
-        try await Task.sleep(for: .milliseconds(200))
+        // Turns enough for a wait that said so again, ended, or made another connection to have done it.
+        await aThousandTurns()
         XCTAssertEqual(played.timesBlocked, 1, "said more than once for one connection")
         XCTAssertFalse(played.over, "the wait ended when the connection's time was up")
         XCTAssertEqual(played.made.count, 1, "another connection was made when the first one's time was up")
@@ -346,8 +346,8 @@ final class LocalNetworkAccessTests: XCTestCase {
         let looking = Task { await played.look() }
 
         try await until("the look was never given its time", within: 3) { played.timesGiven.count == 1 }
-        // Long enough for a look that took the path for an answer to have ended.
-        try await Task.sleep(for: .milliseconds(200))
+        // Turns enough for a look that took the path for an answer to have ended.
+        await aThousandTurns()
         XCTAssertFalse(played.over, "the look took a path for an answer before its connection had come to any")
         XCTAssertFalse(connection.stopped, "the connection was ended before the look's time was up")
 
