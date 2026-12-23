@@ -7,7 +7,8 @@ import RecorderKitTesting
 /// a world that puts down what it was asked (`LinkWorld`). The steps themselves are held by the app's tests, which
 /// ask them through the screens' entries; here, what needs no screen: the rule both drivers keep at their doors,
 /// that a row of another device is refused with nothing read, sent or said, as `TVDriverTests` holds it for the
-/// television's; and the rule the change's door keeps of a reservation being recorded or over.
+/// television's; the rule the change's door keeps of a reservation being recorded or over; and the letters of what
+/// the driver says.
 @MainActor
 final class RecorderDriverTests: XCTestCase {
     /// A line an earlier failure left on the screen.
@@ -312,6 +313,38 @@ final class RecorderDriverTests: XCTestCase {
         XCTAssertEqual(TVDriver.madeBeforeItsDelete(pending("サンプル劇場", target: .tv), naming: "テレビ"),
                        "「サンプル劇場」は、削除する前にテレビに予約されていました。"
                            + "取り消すときは、テレビの予約を削除してください。")
+    }
+
+    /// What the recorder's driver says, letter for letter. The other tests compare with these constants, so that a
+    /// rewording of one is an edit in two places, the constant and here, and a slip in one is caught here. For one
+    /// of them the letters are more than wording: `heldForAnotherRecorder` is stored on the waiting rows of the
+    /// phones that have the app, and a row is known for one held for another recorder by its sentence being equal
+    /// to this (`heldBack`, `RecorderClient.openRound`). Reworded, the rows kept by an earlier version would be
+    /// neither counted nor passed over.
+    func testWhatTheDriverSaysLetterForLetter() {
+        let sentences = [
+            (RecorderDriver.heldForAnotherRecorder,
+             "別のレコーダーに切り替わったため、送らずに残しています。「もう一度送る」を選ぶと、いまのレコーダーに送ります。"),
+            (RecorderDriver.mayHaveArrived,
+             "送信の途中でレコーダーの応答がなくなりました。届いている場合もあるため、送り直していません。再接続してから一覧で確かめてください。"),
+            (RecorderDriver.instructionMayHaveArrived,
+             "指示の途中でレコーダーの応答がなくなりました。届いている場合もあるため、送り直していません。テレビの画面で確かめてください。"),
+            (RecorderDriver.anotherAnswered,
+             "別のレコーダーが応答したため、この操作は行っていません。一覧を読み直しますので、確かめてからもう一度お試しください。"),
+            (RecorderDriver.cacheNotMadeOver,
+             "この端末内のデータベースに書き込めなかったため、接続を中断しました。少し待ってから、もう一度お試しください。"),
+            (RecorderDriver.notInList, "この予約はレコーダーの予約一覧に見つかりませんでした。一覧を更新しました。"),
+            (RecorderDriver.renumbered, "レコーダー側で予約が変更されていました。一覧を更新したので、もう一度お試しください。"),
+            (RecorderDriver.notInTheTables, "この録画モードと毎回録画の組み合わせは、レコーダーに送れません。"),
+            (RecorderDriver.slotWaitGivenUp, "録画先のディスクの確認を中断したため、送っていません。"),
+            (RecorderDriver.changeNotReflected, "変更がレコーダーの予約一覧に反映されていません。一覧を更新しました。"),
+            (RecorderDriver.goneAfterAChange,
+             "レコーダーは変更を受け付けたと答えましたが、この予約が一覧に見つかりません。レコーダー本体の予約一覧で確かめてください。"),
+            (RecorderDriver.conditionNotInList,
+             "この条件はレコーダーのおまかせ・まる録の一覧に見つかりませんでした。レコーダーで変更された場合も含みます。一覧を更新しました。"),
+            (RecorderDriver.notInTheList, "一覧に見つかりません"),
+        ]
+        for (said, letters) in sentences { XCTAssertEqual(said, letters) }
     }
 
     /// A recorder at the bench's address, on a link of the test's own connected to it a moment ago, and the world
