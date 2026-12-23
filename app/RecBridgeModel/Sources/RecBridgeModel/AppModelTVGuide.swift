@@ -144,11 +144,6 @@ extension AppModel {
 
     // MARK: - 番組表を更新
 
-    /// The press's button, and the title of the alert that says what it had to say, on the guide's tab and in
-    /// Settings alike (`GuideRefreshPress`).
-    public static let refreshGuideLabel = "番組表を更新"
-    static let refreshFailedTitle = "番組表を取得できませんでした"
-
     /// The press of 番組表を更新, on the guide's tab and in Settings, by whichever device the guide is fetched
     /// from: every type, and what there is to say of it, or nil.
     func refreshGuideByHandFromSource() async -> String? {

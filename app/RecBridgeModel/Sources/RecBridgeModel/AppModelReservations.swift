@@ -66,32 +66,6 @@ extension AppModel {
         await television
     }
 
-    public enum ReservationSort: String, CaseIterable, Sendable {
-        case time, genre, channel
-
-        public var label: String {
-            switch self {
-            case .time: "日時"
-            case .genre: "ジャンル"
-            case .channel: "局"
-            }
-        }
-    }
-
-    /// The recorder keeps its own automatic recordings alongside the ones an app put in, and so does Sony's
-    /// app: two lists rather than one.
-    public enum ReservationKind: String, CaseIterable, Sendable {
-        case all, mine, automatic
-
-        public var label: String {
-            switch self {
-            case .all: ListWords.allLabel
-            case .mine: "通常の予約"
-            case .automatic: "おまかせ"
-            }
-        }
-    }
-
     public struct ReservationSection: Identifiable, Sendable {
         public var title: String
         public var items: [Reservation]
@@ -131,7 +105,7 @@ extension AppModel {
             return sections(byStart) { Format.day.string(from: $0.start) }
         case .genre:
             return sections(byStart.sorted { key($0) < key($1) }) {
-                $0.genreCode.flatMap { Codes.genreLabel[$0 / 16] } ?? "ジャンルなし"
+                $0.genreCode.flatMap { Codes.genreLabel[$0 / 16] } ?? ReservationsState.noGenreHeading
             }
         case .channel:
             return sections(byStart.sorted { ($0.serviceID, $0.start) < ($1.serviceID, $1.start) }) {
@@ -479,7 +453,7 @@ extension AppModel {
         channelNames["\(reservation.broadcastingType)-\(reservation.serviceID)"]
             ?? reservation.tvRow?.channelName.flatMap { $0.isEmpty ? nil : $0 }
             ?? Codes.broadcastingLabel[Codes.broadcasting(code: reservation.broadcastingType) ?? ""]
-            ?? "不明な局"
+            ?? ReservationsState.unknownChannelName
     }
 
     /// The programme a reservation follows, when it is still in the cached guide.

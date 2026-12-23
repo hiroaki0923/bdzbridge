@@ -184,7 +184,7 @@ struct SettingsScreen: View {
             ForEach(guide.facts, id: \.label) { fact in
                 LabeledContent(fact.label, value: fact.value)
             }
-            Button(AppModel.refreshGuideLabel) {
+            Button(GuideWords.refreshGuideLabel) {
                 Task { await guide.refresh.press() }
             }
             .disabled(guide.refresh.held)

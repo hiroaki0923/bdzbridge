@@ -11,18 +11,6 @@ import RecorderKit
 extension AppModel {
     // MARK: - recordings
 
-    public enum TitleSort: String, CaseIterable, Sendable {
-        case newest, oldest, largest
-
-        public var label: String {
-            switch self {
-            case .newest: "新しい順"
-            case .oldest: "古い順"
-            case .largest: "大きい順"
-            }
-        }
-    }
-
     public func loadTitles(force: Bool = false) async { await recorderHost.loadTitles(force: force) }
 
     /// What pulling the recorder's recordings down asks for (`RecorderHost.refreshTitles`).

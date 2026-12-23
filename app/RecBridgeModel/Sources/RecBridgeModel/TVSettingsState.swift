@@ -177,6 +177,11 @@ public final class TVSettingsState {
 
     // MARK: - what is said under it
 
+    /// Said in the television's footer when it was not taken away because what waits for it could not be deleted
+    /// (`AppModel.whyTheTelevisionStays`).
+    static let rowsNotTakenAway = "送信待ちの予約を削除できなかったため、テレビを外していません。"
+        + "少し待ってから、もう一度お試しください。"
+
     /// Why 外す left the television in place, above what went wrong with the television: both when both stand.
     public var footer: String? {
         let lines = [model.whyTheTelevisionStays, model.problem(for: .tv)].compactMap { $0 }

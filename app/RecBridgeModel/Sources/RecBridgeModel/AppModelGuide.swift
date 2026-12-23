@@ -154,7 +154,7 @@ extension AppModel {
             programs = try await store.day(day, broadcasting: broadcasting)
             phoneProblem = nil
         } catch {
-            phoneProblem = "番組表を読み込めませんでした: \(error)"
+            phoneProblem = GuideWords.cacheNotRead(error)
         }
     }
 
@@ -231,12 +231,7 @@ extension AppModel {
            let channel = channels.first(where: { $0.serviceID == serviceID }) {
             return channel.name
         }
-        return Codes.broadcastingShortLabel[broadcasting] ?? Codes.broadcastingLabel[broadcasting] ?? "番組表"
-    }
-
-    /// What the button that turns the guide between the list and the grid is called: what a press of it does, from
-    /// the one on screen.
-    public static func guideModeLabel(grid: Bool) -> String {
-        grid ? "リスト表示にする" : "表形式で表示"
+        return Codes.broadcastingShortLabel[broadcasting] ?? Codes.broadcastingLabel[broadcasting]
+            ?? GuideWords.headingFallback
     }
 }

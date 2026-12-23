@@ -110,7 +110,7 @@ extension Summary {
 }
 
 /// The settings' labels and sentences that never change, as the model words them -- the recorder's part's
-/// (`RecorderSettingsState`), the rest of the screen's (`SettingsWords`), 番組表を更新 (`AppModel.refreshGuideLabel`),
+/// (`RecorderSettingsState`), the rest of the screen's (`SettingsWords`), 番組表を更新 (`GuideWords.refreshGuideLabel`),
 /// and ご利用上の注意 (`Disclaimer.title`) -- for Kotlin to keep from the model's start. The television's own words,
 /// its part's, its sheets' and its capabilities page's, are kept the same way (`TelevisionWordsText`). The tutorial
 /// says the search's button, the recorders and the televisions it found, the address field's label and placeholder,
@@ -175,7 +175,7 @@ public struct SettingsWordsText: Sendable {
         foundTelevisionsHeading: SettingsWords.foundTelevisionsHeading, inUseLabel: SettingsWords.inUseLabel,
         registerFoundLabel: SettingsWords.registerFoundLabel, connectFoundLabel: SettingsWords.connectFoundLabel,
         channelsLabel: SettingsWords.channelsLabel, guideSourceLabel: SettingsWords.guideSourceLabel,
-        refreshGuideLabel: AppModel.refreshGuideLabel,
+        refreshGuideLabel: GuideWords.refreshGuideLabel,
         enterDemoLabel: SettingsWords.enterDemoLabel, leaveDemoLabel: SettingsWords.leaveDemoLabel,
         appHeading: SettingsWords.appHeading, disclaimerLabel: Disclaimer.title,
         versionLabel: SettingsWords.versionLabel)

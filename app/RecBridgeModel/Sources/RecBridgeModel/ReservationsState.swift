@@ -2,6 +2,35 @@ import Foundation
 import Observation
 import RecorderKit
 
+extension AppModel {
+    /// The orders the reservations' list is put in.
+    public enum ReservationSort: String, CaseIterable, Sendable {
+        case time, genre, channel
+
+        public var label: String {
+            switch self {
+            case .time: "日時"
+            case .genre: "ジャンル"
+            case .channel: "局"
+            }
+        }
+    }
+
+    /// The recorder keeps its own automatic recordings alongside the ones an app put in, and so does Sony's
+    /// app: two lists rather than one.
+    public enum ReservationKind: String, CaseIterable, Sendable {
+        case all, mine, automatic
+
+        public var label: String {
+            switch self {
+            case .all: ListWords.allLabel
+            case .mine: "通常の予約"
+            case .automatic: "おまかせ"
+            }
+        }
+    }
+}
+
 /// The reservations' screen as the reader works it: the delete a row's swipe asks for and its question, a waiting
 /// row sent again and what that came to, what the one alert says, and what the screen says over its list. The
 /// screen lays it out and hands this what is swiped and pressed; the lists themselves, how they are sorted and
@@ -181,6 +210,11 @@ public final class ReservationsState {
     /// The menu's button, and the heading of the kinds it offers (the sort's is `ListWords.sortHeading`).
     public static let menuLabel = "並び順を変更"
     public static let kindHeading = "種類"
+
+    /// The heading over the reservations of no genre when the list is grouped by genre, and the name of a channel
+    /// that neither the guide nor the television gave one for.
+    static let noGenreHeading = "ジャンルなし"
+    static let unknownChannelName = "不明な局"
 
     /// What a row marks: a reservation that clashes with another, and one the recorder's own conditions made, which
     /// is what the kind of the same name lists.

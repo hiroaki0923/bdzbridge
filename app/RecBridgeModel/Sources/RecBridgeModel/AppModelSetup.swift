@@ -142,7 +142,7 @@ extension AppModel {
                                    busyTimeoutMilliseconds: surroundings.storeBusyTimeoutMilliseconds)
         } catch {
             store = nil
-            phoneProblem = Self.cacheNotOpened(error)
+            phoneProblem = GuideWords.cacheNotOpened(error)
         }
         if let store {
             if demo { try? await DemoLineUp.seed(store, logo: surroundings.demoLogo) }

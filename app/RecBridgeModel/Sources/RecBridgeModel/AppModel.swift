@@ -477,13 +477,8 @@ public final class AppModel {
             // screen by now, and a search made meanwhile waits for this rather than missing the cast.
             if let store { Task { _ = try? await store.updateSearchText() } }
         } catch {
-            phoneProblem = Self.cacheNotOpened(error)
+            phoneProblem = GuideWords.cacheNotOpened(error)
         }
-    }
-
-    /// What the phone's line says of a cache that could not be opened, at launch or as the demo begins or ends.
-    static func cacheNotOpened(_ error: any Error) -> String {
-        "番組表の保存領域を開けませんでした: \(error)"
     }
 
     /// The database of whichever recorder is in play, the demo's or a real one's.

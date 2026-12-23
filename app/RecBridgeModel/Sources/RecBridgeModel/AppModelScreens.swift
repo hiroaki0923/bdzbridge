@@ -17,7 +17,7 @@ extension AppModel {
         var rows: [StorageRow] = []
         if let storage {
             rows.append(usb == nil
-                ? StorageRow(label: "残り容量",
+                ? StorageRow(label: RecorderSettingsState.freeSpaceLabel,
                              value: "\(Format.gigabytes(storage.free, on: .recorder))"
                                  + " / \(Format.gigabytes(storage.total, on: .recorder))")
                 : StorageRow(label: RecorderDisk.label(RecorderDisk.internalID, named: nil),

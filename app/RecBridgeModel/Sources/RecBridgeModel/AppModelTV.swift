@@ -331,7 +331,7 @@ extension AppModel {
         return await PendingQueue.betweenFlushes { @MainActor in
             guard self.tvHost === asked, await self.waitingForTheTelevision() == counted else { return false }
             guard let store = self.store, (try? await store.removePending(waitingFor: .tv)) != nil else {
-                self.whyTheTelevisionStays = AppModel.rowsNotTakenAway
+                self.whyTheTelevisionStays = TVSettingsState.rowsNotTakenAway
                 return false
             }
             self.removeTV()
@@ -339,11 +339,6 @@ extension AppModel {
             return true
         } ?? false
     }
-
-    /// Said in the television's footer when it was not taken away because what waits for it could not be
-    /// deleted (`whyTheTelevisionStays`).
-    static let rowsNotTakenAway = "送信待ちの予約を削除できなかったため、テレビを外していません。"
-        + "少し待ってから、もう一度お試しください。"
 }
 
 /// What the screen that says what the television speaks has to show and to copy (`AppModel.tvCapabilities(at:)`):

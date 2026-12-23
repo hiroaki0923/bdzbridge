@@ -4,7 +4,7 @@ import RecorderKit
 /// The settings' words, for the screen to lay out: its title, the headings of the devices and of the guide, the mode a
 /// new reservation starts at, the search, the stations shown, the guide kept on the phone, the demo and the app. The
 /// recorder's part says its own (`RecorderSettingsState`), the television's part its own (`TVSettingsState`), and
-/// 番組表を更新 is the press's (`AppModel.refreshGuideLabel`). The tutorial says the search's button, its progress, the
+/// 番組表を更新 is the press's (`GuideWords.refreshGuideLabel`). The tutorial says the search's button, its progress, the
 /// causes it lists, the recorders and the televisions it found and the demo's button in the same words.
 public enum SettingsWords {
     public static let title = "設定"

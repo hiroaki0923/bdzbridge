@@ -156,6 +156,8 @@ public final class RecorderSettingsState {
     /// What the row says with no address.
     public static let notSetUp = "未設定"
     public static let productLabel = "機種"
+    /// The label of the recorder's free space, the one row it has when no USB disk is known (`AppModel.storageRows`).
+    static let freeSpaceLabel = "残り容量"
     public static let nameLabel = "名前"
     public static let firmwareLabel = "ファームウェア"
     public static let guideLabel = "番組表"
