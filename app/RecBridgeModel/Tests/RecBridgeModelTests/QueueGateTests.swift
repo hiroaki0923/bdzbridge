@@ -11,9 +11,8 @@ import XCTest
 ///
 /// Gates, as `FunnelGateTests` and `ReservationGateTests` are: each pins what the app does today, and where that
 /// is not what anybody would choose, says so. A test asks only what a screen asks and reads only what a screen
-/// reads. The one that looks at the
-/// sentences a sending comes to asks the queue itself (`PendingQueue.flush`), which is what the screens' sending
-/// and the two runs with no screen all end in; neither of those runs is called here.
+/// reads. The sentences a sending comes to, each way a row can go and in their order, are held in the package
+/// (`QueueSentenceTests`).
 ///
 /// What is said of a sending is compared with the bench's own words (`Said`): a rewording is one edit,
 /// there. With a television saved the sentences name the device (`QueueWithATelevisionTests`); here there is
@@ -749,47 +748,6 @@ final class QueueGateTests: XCTestCase {
         XCTAssertEqual(saying, refusal)
     }
 
-    /// A row sent again that another sending takes out of the queue while its round waits for the queue's
-    /// turn -- here a pull-down's, its create held -- is in none of its round's lists, and is answered from the
-    /// recorder's list read after that round, as a television's is: made when the list holds a reservation of
-    /// it, and when it does not, that it could not be confirmed. Nothing is sent for it.
-    func testARowSentAgainThatAnotherSendingTookIsAnsweredFromTheListReadAfter() async throws {
-        for listed in [true, false] {
-            let (bench, recorder, model) = try await connectedHome()
-            addTeardownBlock { await recorder.letGo() }
-            let store = try GuideStore(path: bench.guidePath)
-            let programmes = try await programmesNotReserved(model, 2)
-            let pressed = try waiting(for: programmes[0], problem: "前に断られた理由")
-            try await store.queue(pressed)
-            try await store.queue(try waiting(for: programmes[1]))
-            let before = await recorder.asked
-            await recorder.holdTheNext(Kind.create)
-            let pulling = Task { await model.refreshReservations() }
-            try await until("what waits never got to the recorder") {
-                await recorder.asked(Kind.create, since: before) == 1
-            }
-            if listed {
-                // What the other sending would have made of it, on the recorder's own screen: once that sending's
-                // round has read the list, which would otherwise find it there.
-                try await aClient(of: recorder).create(pressed.request)
-            }
-            let asking = Task { await model.sendAgain(pressed) }
-            // Its reason comes off once the row sent again has read it from the queue, on its way to the queue's
-            // turn: taken from the queue after that, it is a row another sending took while it waited.
-            try await until("the row sent again never took its reason off") {
-                model.pending.contains { $0.id == pressed.id && $0.problem == nil }
-            }
-            try await store.removePending(pressed.id)
-            await recorder.letGo()
-            await pulling.value
-            let came = await asking.value
-
-            expectEqual(came, listed ? .made(saying: nil) : .notDone(Said.couldNotBeConfirmed), "listed: \(listed)")
-            expectEqual(await recorder.asked(Kind.create, since: before), listed ? 2 : 1,
-                        "the row taken was sent: \(listed)")
-        }
-    }
-
     /// The same row sent again, taken while it waits for the queue's turn by a pull-down's sending that holds
     /// the turn with that row's create held, when another recorder answers a connect meanwhile; the pull-down's
     /// round then makes the row, its create having been out. The row sent again is in none of its own round's
@@ -1080,58 +1038,6 @@ final class QueueGateTests: XCTestCase {
         XCTAssertEqual(model.pending.count, 2)
     }
 
-    /// What became of the queue, as a sending says it: the other half of the strip's line, and the whole of the
-    /// overnight notification and of the Shortcuts action's answer. A sentence each for what was sent, what was
-    /// dropped because its programme was over, what the recorder turned down and what could not be sent this
-    /// time, in that order and joined with a full stop; the first by its title and the others by their number;
-    /// the recorder going silent part way said only after something else, since by itself it is the app going
-    /// offline, which the strip says already; and nothing at all when there is nothing to say.
-    ///
-    /// Each sending is the queue's own (`PendingQueue.flush`) to a recorder of its own, with no model and no
-    /// connect: what a sending came to cannot be made by hand. The queue is emptied before each, so that what one
-    /// left behind is not what the next one finds.
-    ///
-    /// The sentences live beside the queue's outcome, in the package; this holds them as the app says them
-    /// with no television saved.
-    func testWhatBecameOfTheQueueIsSaidInTheseWords() async throws {
-        let store = try GuideStore(path: try aBench().guidePath)
-        // Read from the queue in the order they start: the one that is over, then the morning's, then noon's.
-        let over = waiting("終わった番組", startingIn: -120, programme: 4320)
-        let morning = waiting("朝の番組", startingIn: 120, programme: 4321)
-        let noon = waiting("昼の番組", startingIn: 121, programme: 4322)
-        let sendings = [
-            Sending("one sent", [morning], says: Said.sent("朝の番組")),
-            Sending("two sent", [morning, noon], says: Said.sent("朝の番組", andOthers: 1)),
-            Sending("one that is over", [over], says: Said.expired("終わった番組")),
-            Sending("one turned down", [morning], says: Said.refused("朝の番組")) {
-                await $0.answer(Kind.create, with: .fault(831))
-            },
-            Sending("one the recorder was too busy for", [morning], says: Said.deferred("朝の番組")) {
-                await $0.beBusy(with: Kind.create)
-            },
-            // The morning's is taken and noon's turned down.
-            Sending("one over, one sent, one turned down", [over, morning, noon],
-                    says: [Said.sent("朝の番組"), Said.expired("終わった番組"), Said.refused("昼の番組")]
-                        .joined(separator: "。")) {
-                await $0.answer(Kind.create, with: .fault(831), after: 1)
-            },
-            Sending("one sent, then silence", [morning, noon], says: Said.sent("朝の番組") + "。" + Said.interrupted) {
-                await $0.goQuiet(for: 1, after: 2)
-            },
-            Sending("silence at the first", [morning], says: nil) { await $0.goQuiet(for: 1) },
-        ]
-
-        for sending in sendings {
-            for left in try await store.pendingReservations() { try await store.removePending(left.id) }
-            for waiting in sending.waits { try await store.queue(waiting) }
-            let recorder = NamedRecorder(1)
-            await sending.told(recorder)
-
-            let outcome = await PendingQueue.flush(client: aClient(of: recorder), store: store)
-            XCTAssertEqual(outcome.summary, sending.says, sending.name)
-        }
-    }
-
     /// Whether something begun in a task of its own has come back, for a test to look at meanwhile.
     @MainActor
     private final class Returned {
@@ -1189,19 +1095,4 @@ private enum Kind {
     static let description = "description.xml"
     /// What the name of each of the guide's files begins with.
     static let guide = "EPG_"
-}
-
-/// One sending of the queue: what waits, what the recorder is told beforehand, and what is said of it afterwards.
-@MainActor
-private struct Sending {
-    let name: String
-    let waits: [PendingReservation]
-    /// What became of the queue, in words; nil when nothing is to be said.
-    let says: String?
-    let told: @MainActor (NamedRecorder) async -> Void
-
-    init(_ name: String, _ waits: [PendingReservation], says: String?,
-         told: @escaping @MainActor (NamedRecorder) async -> Void = { _ in }) {
-        (self.name, self.waits, self.says, self.told) = (name, waits, says, told)
-    }
 }

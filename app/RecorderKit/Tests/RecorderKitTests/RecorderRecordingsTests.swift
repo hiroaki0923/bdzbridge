@@ -4,11 +4,12 @@ import XCTest
 import RecorderKitTesting
 
 /// What the recorder's driver turns away at the doors of a recording's and a keyword condition's writes, on a
-/// link of its own in a world that puts down what it was asked (`LinkWorld`). The steps past the doors are held
-/// by the app's tests, which ask them through the screens' entries; here, what needs no screen: that each door
-/// sends nothing, puts up no line and leaves the line an earlier failure left, and says why in its result, by
-/// the rule the reservations' doors keep (`Reserved`). The recordings and the condition are read through a
-/// client of their own from what a recorder answers, as the app has them.
+/// link of its own in a world that puts down what it was asked (`LinkWorld`). The steps of a single write past the
+/// doors are held by the app's tests, which ask them through the screens' entries; here, what needs no screen: that
+/// each door sends nothing, puts up no line and leaves the line an earlier failure left, and says why in its result,
+/// by the rule the reservations' doors keep (`Reserved`); and the requests of a run, where the free space is read,
+/// and the guide's refresh. The recordings and the condition are read through a client of their own from what a
+/// recorder answers, as the app has them.
 @MainActor
 final class RecorderRecordingsTests: XCTestCase {
     /// A line an earlier failure left on the screen.

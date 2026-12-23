@@ -9,9 +9,10 @@ import RecorderKitTesting
 /// drivers on links of each test's own, in a world with a recorder at one address and the same one at another
 /// (`PlayingRecorder`), or with a television (`DemoTV`).
 ///
-/// The other sides of it are held where the lists' own tests are: the same recorder on the same client, and another
-/// recorder's connect, by the model's (`ReservationGateTests`, `FunnelGateTests`); a read asked for afresh by
-/// `RecorderUSBTitlesTests`; and a television's second asker by `TVDriverTests` and `TVDriverRecordingsTests`.
+/// The other sides of it are held where the lists' own tests are: the recordings and the conditions asked for twice
+/// of the same recorder on the same client, and another recorder's connect, by the model's (`FunnelGateTests`,
+/// `ReservationGateTests`); a read asked for afresh by `RecorderUSBTitlesTests`; and a television's second asker by
+/// `TVDriverTests` and `TVDriverRecordingsTests`.
 @MainActor
 final class OneReadTests: XCTestCase {
     /// The recorder's lists, by the action each is asked with.

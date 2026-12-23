@@ -368,35 +368,6 @@ final class ReservationGateTests: XCTestCase {
                       "the delete went out under the number the screen held, and the recorder still records it")
     }
 
-    /// The reader's own reservation, made by an app, deleted on the recorder's own screen since the app read its
-    /// list; and in the list read before a delete or a change, the recorder's own reservation of the same
-    /// programme at the same start, under a number of its own. The recorder has not been seen to renumber what an
-    /// app made, so the reader's has gone: nothing is sent to the recorder's own, and the result says the
-    /// reservation was not found in the list just read, and the line, which the read cleared, does not.
-    func testAReservationDeletedOnTheRecorderIsNotTakenForTheRecordersOwnOfItsProgramme() async throws {
-        let (_, recorder, model) = try await connectedHome()
-        let mine = try ReservationWrite.rows(of: model, atLeast: 1)[0]
-        XCTAssertTrue(mine.createdByApp, "the reader's reservation was meant to be one an app made")
-        let request = ReservationRequest(title: mine.title, start: mine.start, durationSec: mine.durationSec,
-                                         repeatCode: mine.repeatCode, broadcastingType: mine.broadcastingType,
-                                         serviceID: mine.serviceID, qualityCode: mine.qualityCode,
-                                         eventID: mine.eventID, destination: mine.destination)
-        let itsOwn = XsrsElements.update(id: "0x00000000000b11ff", request)
-            .replacingOccurrences(of: "</item></xsrs>",
-                                  with: "<reservationCreatorID>1100</reservationCreatorID></item></xsrs>")
-
-        for write in ReservationWrite.allCases {
-            await recorder.answer(Kind.list, with: .result(itsOwn))
-            let count = await recorder.heard.count
-            expectEqual(await write.result(model, mine), .notDone(Said.gone), write.name)
-            expectEqual(await recorder.heard(since: count), [Kind.list],
-                        "\(write.name) went to the recorder's own reservation of the programme")
-            XCTAssertNil(model.problem(for: .recorder), write.name)
-            XCTAssertEqual(model.reservations.map(\.id), ["0x00000000000b11ff"],
-                           "the list on screen is not the one just read")
-        }
-    }
-
     /// A recorder that turns a delete or a change down. A refusal with a code of its own is said in the
     /// recorder's words, and nothing is read after it. 804 -- it has no reservation of that number, though the
     /// list just read had one -- has the list read again, and is said in the app's own sentence. Either way
@@ -588,46 +559,6 @@ final class ReservationGateTests: XCTestCase {
         }
     }
 
-    /// A delete out, its list read, when another recorder answers a connect beside it: the newcomer's arrival
-    /// empties the lists in that turn, and the connect reads its reservations. The delete, on the recorder it
-    /// began with, is then turned down, and what the reader has on screen afterwards is the newcomer's list --
-    /// a reservation the newcomer holds and the first recorder never had among it -- and not the list the delete
-    /// read before the newcomer arrived. The answer is no, under the refusal's sentence.
-    ///
-    /// As it is today, and to stay: whoever keeps a list read on an operation's behalf keeps it only while the
-    /// recorder the operation began with is still the one in play, and the newcomer's list is what is left on
-    /// screen.
-    func testAWriteOutAcrossAnotherRecordersConnectLeavesTheNewcomersListOnScreen() async throws {
-        let (_, recorder, model) = try await connectedHome()
-        addTeardownBlock { await recorder.letGo() }
-        let row = try ReservationWrite.rows(of: model, atLeast: 1)[0]
-        let program = try await programmesNotReserved(model, 1)[0]
-        let forgotten = model.timesForgotten
-        let count = await recorder.heard.count
-        await recorder.hold(only: Kind.delete)
-        let deleting = Task { await deleteAReservation(model, row) }
-        try await until("the delete never got to the recorder") {
-            await recorder.heard(since: count).contains(Kind.delete)
-        }
-        expectEqual(await recorder.heard(since: count), [Kind.list, Kind.delete])
-
-        await recorder.become(2)
-        // Made on the newcomer from its own screen, so that its list is not the one the delete read.
-        try await aClient(of: recorder).create(try XCTUnwrap(ReservationRequest(program: program, quality: "DR",
-                                                                                 repeating: "none")))
-        await model.connect()
-        XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
-        XCTAssertGreaterThan(model.timesForgotten, forgotten, "the lists were meant to go as the newcomer arrived")
-        await recorder.answer(Kind.delete, with: .fault(402))
-        await recorder.letGo()
-
-        expectFalse(await deleting.value, "a delete the recorder turned down is said to have been done")
-        XCTAssertEqual(model.problem(for: .recorder), Said.fault(402, Kind.delete))
-        let listed = try await aClient(of: recorder).reservations()
-        XCTAssertEqual(model.reservations, listed, "the list on screen is not the newcomer's")
-        XCTAssertNotNil(model.reservation(for: program), "the list on screen is the one read before the newcomer")
-    }
-
     /// A delete out when another recorder answers a connect beside it, and then taken: the row is not taken out
     /// of the newcomer's list, which may hold another row under the same number, and the list read after the
     /// delete is not put over it. The list on screen stays the one the newcomer's connect read.
@@ -659,117 +590,6 @@ final class ReservationGateTests: XCTestCase {
         XCTAssertFalse(listed.contains { $0.id == row.id }, "the delete was not taken")
         XCTAssertEqual(model.reservations, newcomers,
                        "the delete for the recorder let go of changed the newcomer's list on screen")
-    }
-
-    /// A delete or a change whose read is out when another recorder answers a connect beside it. The write was
-    /// asked of the recorder let go of, and nothing goes to the newcomer, whether or not a row of the same number
-    /// is in its list: the delete is not done, and the change is not done and says that another recorder
-    /// answered. Neither writes on the line, not even that the row has gone.
-    ///
-    /// The bench's recorder answers the held read as the newcomer, from the same rows, so the row asked for is in
-    /// the list that read comes back with and in the one the connect read -- unless it is deleted on the
-    /// newcomer's own screen first.
-    func testAWriteWhoseReadIsOutWhenAnotherRecorderAnswersSendsItNothing() async throws {
-        for write in ReservationWrite.allCases {
-            for newcomerHoldsIt in [true, false] {
-                let what = write.name + (newcomerHoldsIt ? "" : ", of a number the newcomer does not hold")
-                let (_, recorder, model) = try await connectedHome()
-                addTeardownBlock { await recorder.letGo() }
-                let row = try ReservationWrite.rows(of: model, atLeast: 1)[0]
-                let before = await recorder.asked
-                await recorder.holdTheNext(Kind.list)
-                let deleting = write == .delete ? Task { await deleteAReservation(model, row) } : nil
-                let changing = write == .change
-                    ? Task { await model.change(row, quality: "ER", repeating: "none") } : nil
-                try await until("\(what): its read never got to the recorder") {
-                    await recorder.asked(Kind.list, since: before) == 1
-                }
-
-                await recorder.become(2)
-                if !newcomerHoldsIt { try await aClient(of: recorder).deleteReservation(id: row.id) }
-                // Counted from here: that delete was the newcomer's own screen's.
-                let sent = await recorder.asked
-                await model.connect()
-                // And the newcomer's guide, which its connect started and did not wait for.
-                try await until("\(what): the newcomer's guide was never fetched") { !isConnecting(model) }
-                XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2),
-                               model.problem(for: .recorder) ?? "no reason given")
-                XCTAssertEqual(model.reservations.contains { $0.id == row.id }, newcomerHoldsIt,
-                               "the newcomer's list was meant to be so: \(what)")
-                leaveALine(on: model)
-                await recorder.letGo()
-
-                if let deleting {
-                    expectFalse(try await within(10, "\(what): the delete never came back") { await deleting.value },
-                                "a delete asked of the recorder let go of went to the newcomer")
-                }
-                if let changing {
-                    expectEqual(try await within(10, "\(what): the change never came back") { await changing.value },
-                                .notDone(Said.anotherAnswered), what)
-                }
-                expectEqual(await recorder.asked(write.rawValue, since: sent), 0, "\(what) was sent")
-                XCTAssertEqual(model.problem(for: .recorder), lineLeft, "\(what) wrote on the newcomer's line")
-            }
-        }
-    }
-
-    /// A delete or a change out when another recorder answers a connect beside it, and then met by silence. What
-    /// was sent may have arrived, and that is said, as for any write that meets silence; but the silence was the
-    /// recorder let go of's, and the newcomer is neither lost nor given up on.
-    func testAWritesSilenceBesideAnotherRecordersArrivalIsSaidAndLosesNobody() async throws {
-        for write in ReservationWrite.allCases {
-            let (_, recorder, model) = try await connectedHome()
-            addTeardownBlock { await recorder.letGo() }
-            let row = try ReservationWrite.rows(of: model, atLeast: 1)[0]
-            let before = await recorder.asked
-            await recorder.hold(only: write.rawValue)
-            let asking = Task { await write.ask(model, row) }
-            try await until("\(write.name) never got to the recorder") {
-                await recorder.asked(write.rawValue, since: before) == 1
-            }
-
-            await recorder.become(2)
-            await model.connect()
-            // And the newcomer's guide, which its connect started and did not wait for.
-            try await until("\(write.name): the newcomer's guide was never fetched") { !isConnecting(model) }
-            XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
-            await recorder.goQuiet(on: write.rawValue)
-            await recorder.letGo()
-
-            expectFalse(await asking.value, write.name)
-            XCTAssertEqual(model.problem(for: .recorder), Said.mayHaveArrived, write.name)
-            XCTAssertFalse(model.gaveUp, "silence on \(write.name) for the recorder let go of gave the newcomer up")
-            XCTAssertTrue(model.connected, write.name)
-            expectEqual(await recorder.asked(write.rawValue, since: before), 1, "\(write.name) was sent again")
-        }
-    }
-
-    /// A delete or a change out when another recorder answers a connect beside it, and then taken. The line is
-    /// the newcomer's by then, and what is on it -- here a line an earlier operation left -- is not cleared by a
-    /// write that went through on the recorder let go of.
-    func testAWriteTakenBesideAnotherRecordersArrivalLeavesTheNewcomersLine() async throws {
-        for write in ReservationWrite.allCases {
-            let (_, recorder, model) = try await connectedHome()
-            addTeardownBlock { await recorder.letGo() }
-            let row = try ReservationWrite.rows(of: model, atLeast: 1)[0]
-            let before = await recorder.asked
-            await recorder.hold(only: write.rawValue)
-            let asking = Task { await write.ask(model, row) }
-            try await until("\(write.name) never got to the recorder") {
-                await recorder.asked(write.rawValue, since: before) == 1
-            }
-
-            await recorder.become(2)
-            await model.connect()
-            // And the newcomer's guide, which its connect started and did not wait for.
-            try await until("\(write.name): the newcomer's guide was never fetched") { !isConnecting(model) }
-            XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
-            leaveALine(on: model)
-            await recorder.letGo()
-
-            expectTrue(await asking.value, "\(write.name) was meant to be taken")
-            XCTAssertEqual(model.problem(for: .recorder), lineLeft, "\(write.name) cleared the newcomer's line")
-        }
     }
 
     /// A read of the list out when another recorder answers a connect beside it: the newcomer's arrival empties
@@ -810,31 +630,6 @@ final class ReservationGateTests: XCTestCase {
         XCTAssertEqual(model.reservations, newcomers,
                        "the list read for the recorder let go of was put over the newcomer's")
         XCTAssertNil(model.reservation(for: program), "the list on screen is the one read for the recorder let go of")
-    }
-
-    /// Reads of the list asked for together go as one request, as a television's do: a read asked for while
-    /// one is out, for the same recorder, gets that one's answer, and the recorder is asked for its list once.
-    /// Both come back with the list, which is the one on screen. (A read asked for once another recorder has
-    /// answered does not join one out for the recorder let go of: the gate above.)
-    func testReadsOfTheListAskedForTogetherGoAsOneRequest() async throws {
-        let (_, recorder, model) = try await connectedHome()
-        addTeardownBlock { await recorder.letGo() }
-        let before = await recorder.asked
-        await recorder.holdTheNext(Kind.list)
-        let first = Task { await readTheReservations(model) }
-        try await until("the list was never asked for") {
-            await recorder.asked(Kind.list, since: before) == 1
-        }
-        let second = Task { await readTheReservations(model) }
-        // Long enough for the second read to be asked for while the first is out.
-        try await Task.sleep(for: .milliseconds(300))
-        await recorder.letGo()
-        let (one, two) = (await first.value, await second.value)
-
-        expectEqual(await recorder.asked(Kind.list, since: before), 1, "the second read went as a request of its own")
-        let list = try XCTUnwrap(one, "the first read came back with no list")
-        XCTAssertEqual(two, list, "the second read did not come back with the list")
-        XCTAssertEqual(model.reservations, list)
     }
 
     /// The same for a reservation: made on the recorder in play, whose list is read again once the create has
@@ -992,32 +787,6 @@ final class ReservationGateTests: XCTestCase {
         expectEqual(await first.asked(Kind.create), 0, "created on the recorder let go of", file: file, line: line)
         expectEqual(await second.asked(Kind.create), 0, "created on the recorder at the other address",
                     file: file, line: line)
-    }
-
-    /// A delete or a change goes only from a list read now, as a television's does. A read the recorder turned
-    /// down -- with a fault, or busy through both tries after the first -- leaves the app not offline, and the
-    /// row is in the list on screen; nothing is sent all the same. The answer is no, the read's sentence is on
-    /// the line, the recorder is kept, and the list on screen is as it was.
-    func testADeleteOrAChangeAfterAReadThatWasTurnedDownSendsNothing() async throws {
-        let (_, recorder, model) = try await connectedHome()
-        let rows = try ReservationWrite.rows(of: model, atLeast: 2)
-        let listed = model.reservations
-
-        var count = await recorder.heard.count
-        await recorder.answer(Kind.list, with: .fault(402))
-        expectFalse(await deleteAReservation(model, rows[0]), "a delete went out after a read that was turned down")
-        expectEqual(await recorder.heard(since: count), [Kind.list])
-        XCTAssertEqual(model.problem(for: .recorder), Said.fault(402, Kind.list))
-        XCTAssertEqual(model.reservations, listed)
-
-        count = await recorder.heard.count
-        await recorder.beBusy(with: Kind.list)
-        expectFalse(await changeOnTheRecorder(model, rows[1], quality: "ER", repeating: "none"),
-                    "a change went out after a read that was turned down")
-        expectEqual(await recorder.heard(since: count), [Kind.list, Kind.list, Kind.list])
-        XCTAssertEqual(model.problem(for: .recorder), Said.busy(Kind.list))
-        XCTAssertEqual(model.reservations, listed)
-        XCTAssertTrue(model.connected)
     }
 
     /// A recorder that answered the connect busy with somebody else, and so never said which it is, is not

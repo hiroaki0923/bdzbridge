@@ -207,7 +207,9 @@ extension WhichRecorderTests {
     /// background, which is when an address has the time to change hands. The job is stopped and nothing of
     /// it is sent; the connect that takes the newcomer up waits for it to end, since a connect does not start
     /// beside a job, and set going at once it left the app connected to nothing under a line saying the lists
-    /// would be read again. What the job came to goes with the recorder it was about.
+    /// would be read again. That line stands once the job is back in front with no recorder in hand, for as long as
+    /// the newcomer's own connect, held here at its first ask, has not taken it away. What the job came to goes with
+    /// the recorder it was about.
     func testAnotherRecorderHeardWhileAJobIsUnderWayIsTakenUpOnceItHasEnded() async throws {
         let (bench, recorder, model) = try await atHome()
         let id = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected }).id
@@ -225,7 +227,16 @@ extension WhichRecorderTests {
         // numbers it began with and not from the list that has just gone.
         XCTAssertEqual(model.job?.cancelled, true)
 
+        addTeardownBlock { await recorder.letGo() }
+        await recorder.hold(only: Ask.description)
+        let before = await recorder.asked
         await model.returnedToForeground()
+        try await until("the newcomer's own connect never began") {
+            await recorder.asked(Ask.description, since: before) == 1
+        }
+        XCTAssertEqual(model.problem(for: .recorder), Said.anotherAnswered,
+                       "a job that came back to no recorder wrote over what the line said")
+        await recorder.letGo()
         try await until("the newcomer was never taken up", within: 20) {
             model.info?.udn == NamedRecorder.udn(2) && !isConnecting(model) && !model.jobRunning
         }
