@@ -10,7 +10,7 @@ import XCTest
 /// as the app hands in its own: what they read of what the screens saved, what they open and ask, what they post and
 /// in which order against what they keep, and what the settings then say of the last overnight refresh.
 ///
-/// What each run does once it has its client and its cache is held in `NoScreenGateTests`, `QueueWithATelevisionTests`
+/// What each run does once it has its client and its cache is held in `NoScreenGateTests`, `NoScreenWithATelevisionTests`
 /// and the others, and the night's fetch of the television's guide through the helper in `GuideSourceTests`; here it
 /// is what the entry adds to it. The app's own hand-in -- the standard defaults, its folder,
 /// the real sessions, the Keychain and `Notify` -- is reached by no test.
