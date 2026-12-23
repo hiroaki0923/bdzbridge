@@ -8,7 +8,15 @@
 # which is what the Test action of the workflow for pull requests is for, over the scheme BDBridgeUnitTests. The
 # workflows themselves are set up in App Store Connect, not here.
 #
-# Like ci_post_clone.sh, it has to live in ci_scripts at the root of the repository.
+# It has to be executable, and in ci_scripts beside the Xcode project ("Writing custom build scripts" in Apple's
+# documentation of Xcode). In a ci_scripts at the root of the repository it is not found, and that fails nothing: the
+# build goes on and is green, with a line in its log, "Pre-Xcodebuild script not found at
+# ci_scripts/ci_pre_xcodebuild.sh". So after a change of its place or its name, look in the log of a build for the
+# lines this prints.
+#
+# Xcode Cloud needs no script of the app's for anything else: it signs with what it manages, counts the build number
+# up itself, and builds the project as committed, which the pre-commit hook and the iOS app's job on GitHub hold to
+# app/project.yml.
 set -eu
 
 # A Test action is two: its tests are built first (build-for-testing), and run in an environment of their own
@@ -18,19 +26,7 @@ case "${CI_XCODEBUILD_ACTION:-}" in
     *) exit 0 ;;
 esac
 
-cd "$(dirname "$0")/../app"
-
-# ci_post_clone.sh has generated the project over the committed one, so what git finds changed is where the two
-# do not agree. One group's identifier is random on every run, which is why the lines with TEMP_ are left out. Only
-# a pull request is held to it: an archive is made from the generated project either way.
-if [ "$CI_XCODEBUILD_ACTION" = build-for-testing ]; then
-    echo "--- the committed project against project.yml"
-    if ! git diff --ignore-matching-lines=TEMP_ --exit-code -- BDBridge.xcodeproj BDBridge/Info.plist; then
-        echo "app/BDBridge.xcodeproj or app/BDBridge/Info.plist no longer matches app/project.yml;" \
-             "run 'xcodegen generate' in app/ and commit them" >&2
-        exit 1
-    fi
-fi
+cd "$(dirname "$0")/.."
 
 echo "--- RecorderKit: swift test"
 (cd RecorderKit && swift test)

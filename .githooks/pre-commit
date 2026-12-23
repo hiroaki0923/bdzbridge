@@ -28,8 +28,8 @@ for manifest in $(git diff --cached --name-only --diff-filter=AM | grep '\.xcpri
   fi
 done
 
-# The Xcode project is generated from app/project.yml and committed all the same, because Xcode Cloud has to
-# find a project in the repository before any script of ours runs (see app/README.md). So the two have to
+# The Xcode project is generated from app/project.yml and committed all the same, because Xcode Cloud
+# builds the project it finds in the repository (see app/README.md). So the two have to
 # agree. Generating elsewhere and comparing does not work -- XcodeGen writes paths relative to wherever it
 # put the project -- so this regenerates in place, compares, and puts the file back when it matches.
 # One group's identifier is random on every run, which is why the comparison ignores those lines.

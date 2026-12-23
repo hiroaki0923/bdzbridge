@@ -272,8 +272,7 @@ jobs:
             echo "app=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # Not ci_scripts/ci_post_clone.sh, which is Xcode Cloud's and writes a signing file. A build for a simulator
-      # needs no team, so nothing of signing is set up here.
+      # A build for a simulator needs no team, so nothing of signing is set up here.
       - name: Choose the Xcode and install XcodeGen
         if: steps.changed.outputs.app == 'true'
         run: |

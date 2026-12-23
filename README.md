@@ -109,7 +109,7 @@ docs/     レコーダーの仕様（観察に基づく）と移植ガイド
 - `server/` — FastAPI サーバー（`bdzbridge` パッケージ）。API と PWA の配信、番組表のキャッシュ、レコーダー探索、キーワード自動予約。
 - `web/` — Vite + Svelte 5 の PWA。`/api/v1` を同一オリジンで使います。
 - `docs/` — 予約 API（`xsrs-api.md`）と番組表ファイル形式（`epg-format.md`）の仕様、レコーダーが実際に何を答えるかの実測（`upnp/service-sweep.md`）、テレビが何にどう答えるか（`bravia-api.md`）、HTTP API リファレンス（`api.md`）、移植ガイド（`porting.md`）とアプリの設計メモ（`design/`）、言語非依存の検証ベクタ（`port/`）、Android 版の検討の記録（`android-port-study.md`、`multiplatform.md`）。
-- `ci_scripts/`、`.github/`、`.githooks/` — Xcode Cloud のスクリプト、サーバー・Web・Swift パッケージ・iOS アプリ・Android のブリッジのテストと、RecorderKit とモデルを Android 向けにビルドしてテストし、Android アプリをビルドする GitHub Actions、コミット前のフック。
+- `app/ci_scripts/`、`.github/`、`.githooks/` — Xcode Cloud のスクリプト、サーバー・Web・Swift パッケージ・iOS アプリ・Android のブリッジのテストと、RecorderKit とモデルを Android 向けにビルドしてテストし、Android アプリをビルドする GitHub Actions、コミット前のフック。
 
 アプリ（`app/RecorderKit`）とサーバーの実装は同じ観察に基づいていて、`docs/port/` のベクタで突き合わせています。移植を考える人はそこから読むのが早いはずです。
 
