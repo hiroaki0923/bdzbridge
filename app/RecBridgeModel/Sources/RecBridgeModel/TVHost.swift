@@ -66,7 +66,7 @@ final class TVHost: LinkHost {
     /// The link this answers for, set once the link is made.
     @ObservationIgnored weak var link: DeviceLink?
     /// Waits for the local network permission after the television's link ran into it.
-    @ObservationIgnored private var accessWatch: Task<Void, Never>?
+    @ObservationIgnored private let permissionWait = PermissionWait()
     /// The lines this has up on the model's list: emptied as the app lets go of this host (`takeDownLines`).
     /// One begun after that is on no list, and its token is not to end or change a line of the model's that
     /// happens to carry the same number.
@@ -125,6 +125,8 @@ final class TVHost: LinkHost {
     /// would be said as rows missing. The job reads the list as it ends (`RecorderHost.jobEnded`).
     private var aJobWalksTheList: Bool { model?.recorderHost.jobIsOnTheTelevision == true }
 
+    var canAlterARecording: Bool { !isBusy && !aJobWalksTheList }
+
     /// Reads the recordings, as the recordings tab does when it opens. What cannot be read leaves what is held,
     /// and the line says why.
     func loadTitles() async {
@@ -169,6 +171,18 @@ final class TVHost: LinkHost {
         let came = await driver.delete(title) { self.titles.removeAll { $0.id == title.id } }
         if came.readAgain { await loadTitles() }
         return came.altered
+    }
+
+    /// Playback by the screens' word for it: played on the television, which may come to the television being in
+    /// standby, for the screen to ask (`AppModel.switchOnAndPlay`); and paused, played on and stopped by the keys of its
+    /// remote (`TVDriver.pauseKey`, `playOnKey`, `stopKey`), a key the television does not list being sent nothing
+    /// (`Pressed.notListed`).
+    func play(_ title: RecordedTitle, _ operation: String) async -> Pressed {
+        guard operation != "play" else { return await play(title, switchingOn: false) }
+        let name = [("pause", TVDriver.pauseKey), ("resume", TVDriver.playOnKey), ("stop", TVDriver.stopKey)]
+            .first { $0.0 == operation }?.1
+        guard let key = model?.tvRemoteKeys.first(where: { $0.name == name }) else { return .notListed }
+        return await press(key, wanting: nil)
     }
 
     /// A recording played on the television (`TVDriver.play`), or, once the reader has said yes to switching it on,
@@ -297,10 +311,10 @@ final class TVHost: LinkHost {
     /// await `AppModel.start()`.
     ///
     /// A warning the runs with no screen left of reservations not yet at the television goes here once none
-    /// of them waits to go any more (`AppModel.forgetTheWarningOnceSent`), whichever sending took them.
+    /// of them waits to go any more (`AppModel.forgetTheWarningOnceSent(of:)`), whichever sending took them.
     func tell(_ round: PendingQueue.Outcome?) async {
         await model?.loadPending()
-        model?.forgetTheWarningOnceSent()
+        model?.forgetTheWarningOnceSent(of: .tv)
         guard let said = round?.said(withATelevisionSaved: true) else { return }
         if let added = StripReport.adding(said, toUnread: report) { report = added }
     }
@@ -323,30 +337,19 @@ final class TVHost: LinkHost {
 
     /// Not from a host the app has let go of. A request still out on its link can run into the permission
     /// after that, and the app stops a host's wait once, as it lets go of it (`AppModel.dropTVLink`): one set
-    /// going later would have nothing left to stop it. A wait that has given up ends as the recorder's does
-    /// (`RecorderHost.waitForPermission`).
+    /// going later would have nothing left to stop it.
     func waitForPermission(at host: String) {
-        guard inPlay, let wait = model?.surroundings.waitForTheLinksPermission else { return }
-        accessWatch?.cancel()
-        accessWatch = Task { [weak self] in
-            let access = await wait(host)
-            guard let self, !Task.isCancelled else { return }
-            // cleared before the link connects, since connecting stops whatever wait is still set
-            self.accessWatch = nil
-            await self.link?.permissionArrived(access == .allowed, at: host)
-        }
+        guard inPlay, let model else { return }
+        permissionWait.begin(at: host, telling: link, by: model.surroundings.waitForTheLinksPermission)
     }
 
-    func stopWaitingForPermission() {
-        accessWatch?.cancel()
-        accessWatch = nil
-    }
+    func stopWaitingForPermission() { permissionWait.end() }
 }
 
 /// The television's side of the six entries written once for both hosts (`DeviceHost`). The cache is opened
 /// before one asks, as for the recorder's; a list is kept on this host, which goes with the television it was
 /// read from; and what follows a reservation and a sending again is this host's own.
-extension TVHost: DeviceHost {
+extension TVHost: ModelHost {
     static var slot: DeviceSlot { .tv }
     func openCache() async { await model?.start() }
     var reservationDriver: (any ReservationDriver)? { driver }
@@ -358,7 +361,7 @@ extension TVHost: DeviceHost {
     ///
     /// A reservation takes the place of a row that waited for the same programme on the television, so a
     /// warning the runs with no screen left of reservations not yet at the television goes here too, once
-    /// none of them waits to go (`AppModel.forgetTheWarningOnceSent`), as it goes after a sending (`tell`).
+    /// none of them waits to go (`AppModel.forgetTheWarningOnceSent(of:)`), as it goes after a sending (`tell`).
     ///
     /// A reservation kept to go by itself is heard of again in a notification, as one kept for the recorder
     /// is, so the system's dialog comes here as it does there: after the row is kept, before the result is
@@ -366,7 +369,7 @@ extension TVHost: DeviceHost {
     /// is nobody's to be told of.
     func afterAReservation(_ reserved: Reserved) async {
         await model?.loadPending()
-        model?.forgetTheWarningOnceSent()
+        model?.forgetTheWarningOnceSent(of: .tv)
         if case .waiting(let row, _) = reserved, row.problem == nil, !isDemo { await model?.askForNotifications() }
     }
 }

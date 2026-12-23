@@ -49,7 +49,7 @@ public enum DefaultsKey {
     /// reached it in time. Read and written by the overnight run and the Shortcuts action
     /// (`BackgroundWork.refreshNow(in:)`, `sendWaiting(in:)`), whether or not a notification could be heard;
     /// written by the screens once none of the reservations warned of waits to go
-    /// (`AppModel.forgetTheRecordersWarningOnceSent`); forgotten when the cache is made over to another recorder
+    /// (`AppModel.forgetTheWarningOnceSent(of:)`); forgotten when the cache is made over to another recorder
     /// (`RecorderHost.cacheMadeOver`). The key is the package's (`KeptOnce.recorderKey`).
     static let recorderTold = KeptOnce.recorderKey
 

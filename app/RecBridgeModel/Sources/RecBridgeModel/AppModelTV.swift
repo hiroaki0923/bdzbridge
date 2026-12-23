@@ -58,16 +58,14 @@ extension AppModel {
     /// nothing and comes to `Pressed.inStandby`, for the sheet to ask, and to call `switchOnAndTune` on a yes.
     @discardableResult
     public func tune(to program: GuideProgramRow) async -> Pressed {
-        guard let tvHost else { return .notDone(DeviceSlot.tv.notConnected) }
-        return await tvHost.tune(to: program, switchingOn: false)
+        await tvHost?.tune(to: program, switchingOn: false) ?? .notDone(DeviceSlot.tv.notConnected)
     }
 
     /// The television switched on and then to the station of `program`, once the reader has said yes to switching
     /// it on (`TVHost.tune`).
     @discardableResult
     public func switchOnAndTune(to program: GuideProgramRow) async -> Pressed {
-        guard let tvHost else { return .notDone(DeviceSlot.tv.notConnected) }
-        return await tvHost.tune(to: program, switchingOn: true)
+        await tvHost?.tune(to: program, switchingOn: true) ?? .notDone(DeviceSlot.tv.notConnected)
     }
 
     /// Whether the television's disk is away and a reservation is waiting for it to come back: what the
@@ -338,31 +336,6 @@ extension AppModel {
         if let left = ToldOnce.kept(forgetting: told, by: forgetting) { kept.keep(left) } else { kept.forget() }
         guard surroundings.asksAboutNotifications else { return }
         surroundings.notifications.withdrawTelevision(ToldOnce.withdrawn(forgetting: told, by: forgetting))
-    }
-
-    /// The warning the runs with no screen left of reservations not yet at the television is taken away once
-    /// a sending of the app's own, a reservation made by hand, which takes the place of a row that waited for
-    /// its programme (`TVHost.reserve`), or a delete leaves none of them waiting to go, and they are told of no
-    /// more (`ToldOnce.afterTheScreensSent`): the next run with no screen, which would take it away otherwise,
-    /// may come after their programmes have begun. Read from the phone's queue and not from the one on
-    /// screen, which is empty when the queue cannot be read; a queue that cannot be read changes nothing.
-    /// Not in the demo, whose queue is not the one the warning was about. In the queue's turn and in a task of
-    /// its own, as the recorder's is (`forgetTheRecordersWarningOnceSent`), and, as there, whether it is the demo
-    /// and the queue read are as when it is asked.
-    func forgetTheWarningOnceSent() {
-        guard !demo, let store else { return }
-        Task { [weak self] in
-            _ = await PendingQueue.betweenFlushes { @MainActor in
-                guard let self else { return }
-                let kept = KeptOnce.television(in: self.defaults)
-                guard let told = kept.read(), let waiting = try? await store.pendingReservations(),
-                      let after = told.afterTheScreensSent(waiting: waiting) else { return }
-                kept.keep(after)
-                if self.surroundings.asksAboutNotifications {
-                    self.surroundings.notifications.withdrawTelevisionNotYet()
-                }
-            }
-        }
     }
 
     /// Takes the television away: its link, its address and its registration. What the television itself

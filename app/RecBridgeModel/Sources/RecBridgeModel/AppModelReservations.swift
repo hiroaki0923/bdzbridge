@@ -346,8 +346,8 @@ extension AppModel {
     /// `RecorderDriver.madeBeforeItsDelete`), not the strip's sentence for a row sent. So a row has one delete at a
     /// time: a second one, asked for while the first waits its turn -- the row is still listed then, and the reader can
     /// confirm again -- would find the row gone and say it was made, and it comes back with nil at once instead. The
-    /// warning of reservations not yet at the television is taken away once none of its rows waits
-    /// (`forgetTheWarningOnceSent`), and so is the recorder's (`forgetTheRecordersWarningOnceSent`).
+    /// warning of reservations not yet at the device is taken away once none of its rows waits
+    /// (`forgetTheWarningOnceSent(of:)`).
     ///
     /// Nil when the row was deleted, when nothing was done while its device works or while the row has a
     /// delete under way already, and when the row has gone and nothing says it was made.
@@ -362,7 +362,7 @@ extension AppModel {
                                                 inPlay: { self.tvHost != nil },
                                                 queueWritten: { await self.loadPending() }) ?? false
         await loadPending()
-        forgetTheWarningOnceSent()
+        forgetTheWarningOnceSent(of: .tv)
         return made ? TVDriver.madeBeforeItsDelete(waiting, naming: DeviceSlot.tv.label) : nil
     }
 
@@ -399,7 +399,7 @@ extension AppModel {
     /// after a sending is kept on what was said as this began (`RecorderSaid.keep`), and what the round came to
     /// goes on the strip (`RecorderHost.tellTheStrip`). What the row came to is handed back, as the driver says
     /// it, nil where there is nothing to say of the row. A warning the runs with no screen left of reservations
-    /// not yet at the recorder goes once none of them waits to go (`forgetTheRecordersWarningOnceSent`).
+    /// not yet at the recorder goes once none of them waits to go (`forgetTheWarningOnceSent(of:)`).
     ///
     /// A row waiting for the television is its host's to send again, handed over first as a change or a
     /// delete of a television's reservation is (`change`, `cancel`): nothing below is for it. The recorder is
@@ -488,12 +488,5 @@ extension AppModel {
               let broadcasting = Codes.broadcasting(code: reservation.broadcastingType) else { return nil }
         return try? await store.program(broadcasting: broadcasting, serviceID: reservation.serviceID,
                                         eventID: eventID)
-    }
-}
-
-extension AppModel {
-    /// The host of the device in `device`'s slot: the television's while one is in play, the recorder's always.
-    func deviceHost(for device: DeviceSlot) -> (any DeviceHost)? {
-        device == .tv ? tvHost : recorderHost
     }
 }

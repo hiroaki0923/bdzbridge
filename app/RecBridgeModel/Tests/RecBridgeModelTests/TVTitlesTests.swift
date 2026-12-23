@@ -1035,7 +1035,7 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertTrue(model.startBulk(.delete, ids: [onTheRecorder.id]))
         try await until("the delete was never sent") { await home.recorder.asked("X_DeleteTitle") > 0 }
         XCTAssertTrue(model.canAlter(try tvRow(model, 2)), "a run of the recorder's rows held the television's")
-        XCTAssertFalse(model.canAlterARecording, "its own rows were not held")
+        XCTAssertFalse(model.recorderHost.canAlterARecording, "its own rows were not held")
         XCTAssertEqual(deleteAsked(try tvRow(model, 2), model)?.action?.held, false,
                        "a run of the recorder's rows held 削除する on the television's")
         XCTAssertEqual(deleteAsked(onTheRecorder, model)?.action?.held, true, "削除する was not held")
@@ -1313,7 +1313,7 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertNil(model.diskShown(row))
         XCTAssertEqual(model.channelName(for: row), model.channelNames["\(row.broadcastingType)-\(row.serviceID)"] ?? "")
         XCTAssertTrue(AppModel.deleteMessage(row).hasSuffix("\nレコーダーから削除され、元に戻せません。"))
-        XCTAssertEqual(model.canAlter(row), model.canAlterARecording)
+        XCTAssertEqual(model.canAlter(row), model.recorderHost.canAlterARecording)
 
         let before = await recorder.heard.count
         await model.pullDownTitles()
