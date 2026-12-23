@@ -35,5 +35,7 @@ fi
 echo "--- RecorderKit: swift test"
 (cd RecorderKit && swift test)
 
-echo "--- RecBridgeModel: swift test"
-(cd RecBridgeModel && swift test)
+# A worker for each core, each test in a process of its own: most of the model's tests' time is spent waiting. What
+# is printed is a line for each test as it is done, and then the whole output of each one that failed.
+echo "--- RecBridgeModel: swift test --parallel"
+(cd RecBridgeModel && swift test --parallel)

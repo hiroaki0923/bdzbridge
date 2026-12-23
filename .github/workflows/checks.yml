@@ -167,10 +167,12 @@ jobs:
         working-directory: app/RecorderKit
         run: swift test 2>&1 | tee "$RUNNER_TEMP/recorderkit.log"
 
+      # On a worker for each core, each test in a process of its own: most of their time is spent waiting. What is
+      # printed is a line for each test as it is done, and then the whole output of each one that failed.
       - name: Test RecBridgeModel
         if: steps.changed.outputs.packages == 'true'
         working-directory: app/RecBridgeModel
-        run: swift test 2>&1 | tee "$RUNNER_TEMP/recbridgemodel.log"
+        run: swift test --parallel 2>&1 | tee "$RUNNER_TEMP/recbridgemodel.log"
 
       # What the pre-commit hook shows of a failed run: the lines that say error first, then the end, since a
       # failing test's own line is in the middle of the output and the last lines say only how many failed.
