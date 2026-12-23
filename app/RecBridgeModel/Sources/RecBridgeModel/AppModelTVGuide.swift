@@ -26,9 +26,8 @@ public enum GuideSourceChoice: String, Sendable {
 
     /// Whether the saved recorder gives a guide, as the screens kept what it last said of itself
     /// (`DefaultsKey.recorderGivesAGuide`): unset, a recorder never heard, is one that gives a guide.
-    static func recorderGivesAGuide(in defaults: UserDefaults) -> Bool {
-        defaults.object(forKey: DefaultsKey.recorderGivesAGuide) == nil
-            || defaults.bool(forKey: DefaultsKey.recorderGivesAGuide)
+    static func recorderGivesAGuide(in memory: any DeviceMemory) -> Bool {
+        memory.flag(DefaultsKey.recorderGivesAGuide) ?? true
     }
 }
 
@@ -50,12 +49,7 @@ extension AppModel {
             preference: guideSourcePreference)
     }
 
-    /// Whether the recorder in play gives a guide, as far as the app knows before a connect: what the real one
-    /// said of itself when it was last taken up (`savedRecorderGivesAGuide`), true while it never has; and in the
-    /// demo the invented recorder's, which gives one.
-    var recorderGivesAGuide: Bool { demo || savedRecorderGivesAGuide }
-
-    /// What the real recorder said of its guide as an attach took it up, which its host has written down
+    /// What the recorder in play said of its guide as an attach took it up, which its host has written down
     /// (`RecorderHost.keepWhetherItGivesAGuide`). Where that has made the television the device the guide is
     /// fetched from -- the first connect to a recorder that gives no guide, in a home whose helper is registered
     /// and whose guide the recorder gave until then -- the television's guide is fetched, what is behind of it, in
@@ -66,7 +60,7 @@ extension AppModel {
     /// behind to the recorder (`guideIsStale`).
     func recorderSaid(givesAGuide: Bool) {
         let before = guideSource
-        savedRecorderGivesAGuide = givesAGuide
+        recorderGivesAGuide = givesAGuide
         guard before == .recorder, guideSource == .tv else { return }
         Task { await self.refreshGuideFromTV() }
     }

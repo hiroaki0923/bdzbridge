@@ -284,21 +284,10 @@ public final class AppModel {
     private var launched = false
     /// What watches the network underneath, kept for as long as it is to watch (`watchNetwork`).
     var networkWatch: AnyObject?
-    /// Kept for as long as the demo lasts, because it holds what the reader has done to it: a reservation
-    /// made in the demo has to still be there after a reconnect.
-    var demoRecorder: DemoRecorder?
-    /// The demo's television, made the first time the demo reaches its address (`theDemoTV`) and kept for as
-    /// long as the demo lasts, as the recorder is; what the demo registered with it, and the address it was
-    /// added at, which is the demo's in place of the one saved (`makeTVLink`). In memory only, and never in the
-    /// defaults or the Keychain: the real television's are as they were when the demo ends, and a launch with
-    /// the demo on has no television.
-    var demoTV: DemoTV?
-    var demoTVCredentials: MemoryTVCredentials?
-    var demoTVHost: String?
-    /// The device the reader last turned the remote to in the demo, in place of the one saved, as the demo's
-    /// television's address is in place of the real one's (`lastRemoteDevice`): in memory only, and gone with the
-    /// demo.
-    var demoRemoteDevice: DeviceSlot?
+    /// The demo's things while the demo lasts, nil otherwise: its devices, which hold what the reader has done to them
+    /// -- a reservation made in the demo is still there after a reconnect -- and what is kept of them. A launch in the
+    /// demo has them anew, and so no television. Set with the surroundings in play, by `turn(to:)`.
+    var theDemo: DemoInPlay?
     /// Two connects at once would mean two clients, two magic packets and two conversations with a recorder
     /// that answers 503 to the second. The network monitor can fire at any moment, so this is not academic.
     var connecting: Bool { session.connecting }
@@ -315,27 +304,34 @@ public final class AppModel {
     /// (`RecorderHost.holdsAStep`).
     var jobWaitsForTheApp: Bool { recorderHost.runs.waitsForTheApp }
     var holdsAStep: Bool { recorderHost.holdsAStep }
-    /// Where the settings and the database are kept, how requests reach the recorder, and what the model
-    /// does on the network by itself. The app's own everywhere but in the unit tests; see `Surroundings`.
-    let surroundings: Surroundings
-    var defaults: UserDefaults { surroundings.defaults }
+    /// The app's own surroundings, for the model's life; a test's in the unit tests. What is the app's and no device's
+    /// goes by these in the demo as well: the screens' choices, the watcher of the network, and what the settings say
+    /// and ask of notifications.
+    let appSurroundings: Surroundings
+    /// The surroundings in play: the app's own, or in the demo the demo's, made from them (`Surroundings.inTheDemo`).
+    /// How a device is reached, what is kept of it, what goes on the LAN and whether the system is asked about
+    /// notifications for it go by these, so that nothing asks whether it is the demo. What outlasts a turn and is of
+    /// the devices in play as it began -- a link, a registration, what was told once -- notes them then.
+    var surroundings: Surroundings
+    var defaults: UserDefaults { appSurroundings.defaults }
 
     public init(surroundings: Surroundings) {
-        self.surroundings = surroundings
         let defaults = surroundings.defaults
-        let demo = DemoData.on(in: defaults)
-        self.demo = demo
-        savedRecorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: defaults)
-        savedRecorderProduct = defaults.string(forKey: DefaultsKey.recorderProduct)
+        let apps = surroundings.withNobodyAtTheDemosTelevision
+        let demo = DemoData.on(in: defaults) ? DemoInPlay() : nil
+        let inPlay = demo.map(apps.inTheDemo) ?? apps
+        appSurroundings = apps
+        theDemo = demo
+        self.surroundings = inPlay
+        recorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: inPlay.memory)
+        savedRecorderProduct = inPlay.memory.text(DefaultsKey.recorderProduct)
         let days = GuideStore.broadcastDays()
         self.days = days
         // The address as saved, or the demo's, and nothing written while the model is made: the unit-test host
         // and a launch in the background make one too. The demo's is set here rather than in `start()`: the first
         // screen decides whether to show the tutorial by looking at whether a recorder is set, before `start()`.
-        // The demo's recorder has the one MAC, and none of the real one's. The real one's are taken as saved even
-        // where no address is.
-        let known = demo ? SavedRecorder(host: DemoRecorder.host, macs: RecorderMacs(wired: DemoRecorder.mac))
-            : SavedRecorder(in: defaults)
+        // The MACs are taken as saved even where no address is.
+        let known = SavedRecorder(in: inPlay.memory)
         recorder = DeviceLink(
             host: known.host ?? "",
             session: SessionState(mac: known.macs.wired, wirelessMac: known.macs.wireless,
@@ -366,7 +362,7 @@ public final class AppModel {
         defaultQuality = DefaultQuality.current(in: defaults)
         guideOpensAt = defaults.string(forKey: DefaultsKey.guideOpenAt) ?? ""
         day = days.first ?? Date()
-        recorder.environment = linkEnvironment()
+        recorder.environment = recorderLinkEnvironment()
         recorderHost.model = self
         recorder.owner = recorderHost
         makeTVLink()
@@ -379,20 +375,19 @@ public final class AppModel {
     public var timesAttached: Int { session.timesAttached }
 
     /// True while the app is showing the invented recorder rather than a real one. Every screen says so, and
-    /// the demo writes its guide to a database of its own, so nothing of it is left behind afterwards. A copy
-    /// of `DemoData.on(in:)` rather than a read of it: that lives in UserDefaults, where no screen sees it change.
-    public var demo: Bool
+    /// the demo writes its guide to a database of its own, so nothing of it is left behind afterwards. By what the
+    /// model holds rather than `DemoData.on(in:)`: that lives in UserDefaults, where no screen sees it change.
+    public var demo: Bool { theDemo != nil }
 
-    /// Whether the real recorder gives a guide, as it said of itself when it was last taken up, and true while it
-    /// never has: a copy of what the defaults keep (`DefaultsKey.recorderGivesAGuide`), for the reason `demo` is
-    /// one, written with it (`recorderSaid(givesAGuide:)`). The demo's invented recorder writes nothing here. What
-    /// decides where the guide comes from reads it through `recorderGivesAGuide`.
-    var savedRecorderGivesAGuide: Bool
+    /// Whether the recorder in play gives a guide, as far as the app knows before a connect: as it said of itself when
+    /// it was last taken up, and true while it never has. A copy of what is kept of it
+    /// (`DefaultsKey.recorderGivesAGuide`), which no screen sees change, written with it
+    /// (`recorderSaid(givesAGuide:)`) and read again as the demo begins and ends (`turn(to:)`).
+    var recorderGivesAGuide: Bool
 
-    /// What the real recorder said it is when it was last taken up, nil while none has been since another was chosen
-    /// or answered: a copy of what the defaults keep (`DefaultsKey.recorderProduct`), as `savedRecorderGivesAGuide`
-    /// is, written with it (`RecorderHost.keepWhatItIs`) and let go of with it (`RecorderHost.forgetWhatItIs`).
-    /// The demo's invented recorder writes nothing here, and nothing reads it in the demo.
+    /// What the recorder in play said it is when it was last taken up, nil while none has been since another was chosen
+    /// or answered: a copy of what is kept of it (`DefaultsKey.recorderProduct`), as `recorderGivesAGuide` is, written
+    /// with it (`RecorderHost.keepWhatItIs`) and let go of with it (`RecorderHost.forgetWhatItIs`).
     var savedRecorderProduct: String?
 
     /// True while something is going on that a second request would only get in the way of. Waking is not

@@ -2806,7 +2806,7 @@ final class QueueWithATelevisionTests: XCTestCase {
         expectEqual(await model.registerTV(at: DemoTV.host, pin: DemoTV.pin), .registered)
         try await untilTheTelevisionIsConnected(model)
         let link = try XCTUnwrap(model.tv)
-        await model.demoTV?.goSilent()
+        await model.theDemo?.television.goSilent()
         _ = await link.ensureUp(evenIfRecent: true)
         XCTAssertTrue(link.session.gaveUp, "set up wrong: the demo's television was meant to be given up on")
         let theDemos = try XCTUnwrap(model.store)

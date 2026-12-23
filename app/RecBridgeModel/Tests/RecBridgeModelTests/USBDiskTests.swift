@@ -653,9 +653,7 @@ final class USBDiskTests: XCTestCase {
 
     /// The demo's recorder, which the reader meets, has the USB disk the tests' does not.
     func testTheDemosRecorderHasAUSBDisk() async throws {
-        let model = try aBench().model(recorder: DemoRecorder())
-
-        let disk = try await RecorderClient(host: DemoRecorder.host, transport: model.theDemoRecorder())
+        let disk = try await RecorderClient(host: DemoRecorder.host, transport: DemoInPlay().recorder)
             .disk(RecorderDisk.usbID)
 
         XCTAssertEqual(disk?.takesRecordings, true)

@@ -4,9 +4,10 @@ import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
-/// What the demo keeps to itself and what goes on through it: the real recorder's address, on a phone updated in the
-/// middle of the demo of an earlier version as well; the notifications, which nothing in the demo asks about; and the
-/// watcher of the network, which is the app's.
+/// The demo's surroundings and the app's. What is kept of the real recorder stays through the demo, and comes back
+/// from the demo of an earlier version, which wrote its own over it; nothing in the demo asks about notifications or
+/// touches the LAN, what was still out at the real television as it began among it; and what is the app's -- the
+/// settings' notifications, the watcher of the network -- goes on through it.
 @MainActor
 final class DemoSurroundingsTests: XCTestCase {
     private static let realMac = "f8:4e:17:00:00:01"
@@ -133,6 +134,29 @@ final class DemoSurroundingsTests: XCTestCase {
         }
     }
 
+    /// What the real recorder said it is, and that it gives no guide, come back with it as the demo ends, before it has
+    /// answered again: here it never does, and what the demo's recorder said of itself is not taken for its own.
+    func testWhatTheRealRecorderSaidOfItselfComesBackWithItBeforeItAnswers() async throws {
+        let bench = try aBench()
+        try await bench.cacheAGuide()
+        bench.defaults.set("BDZ-FBT0000", forKey: DefaultsKey.recorderProduct)
+        bench.defaults.set(false, forKey: DefaultsKey.recorderGivesAGuide)
+        let model = bench.model(recorder: SilentRecorder())
+        await model.start()
+        try await untilGivenUp(model)
+        XCTAssertTrue(model.remoteOpensTheRecordings, "set up wrong: this recorder is offered 録画リスト")
+
+        await model.enterDemo()
+        try await untilConnected(model, "the demo did not start")
+        XCTAssertFalse(model.remoteOpensTheRecordings, "the real recorder's name was read in the demo")
+        XCTAssertTrue(model.recorderGivesAGuide)
+
+        await model.leaveDemo()
+        XCTAssertFalse(model.connected)
+        XCTAssertTrue(model.remoteOpensTheRecordings, "what the real recorder is did not come back with it")
+        XCTAssertFalse(model.recorderGivesAGuide, "the demo's recorder was taken for the real one")
+    }
+
     // MARK: - notifications
 
     /// A reservation kept to go to the recorder by itself is heard of again in a notification, so the system's dialog
@@ -190,6 +214,33 @@ final class DemoSurroundingsTests: XCTestCase {
         XCTAssertEqual(bench.notifications.all, ["askIfNeeded"], "the settings' button asked nothing in the demo")
     }
 
+    // MARK: - the LAN
+
+    /// Silence in the demo -- its television's -- is a device's that does not answer, and nothing more: the local
+    /// network permission is not looked at for it, though the system would say the app is kept off, and the surroundings
+    /// in play put nothing on the LAN and look at no interface, though the app's do.
+    func testSilenceInTheDemoTouchesNothingOnTheLAN() async throws {
+        let bench = try aBench()
+        bench.reachesTheLAN = true
+        bench.linksAreKeptOff = true
+        bench.joinWiFi()
+        let model = bench.modelWithNoRecorder()
+        await model.start()
+        await model.enterDemo()
+        try await untilIdle(model)
+        expectEqual(await model.registerTV(at: DemoTV.host, pin: nil), .pinNeeded)
+        expectEqual(await model.registerTV(at: DemoTV.host, pin: DemoTV.pin), .registered)
+        await model.theDemo?.television.goSilent()
+        await model.tv?.connect()
+
+        XCTAssertEqual(model.tv?.session.gaveUp, true, "set up wrong: the demo's television was meant to be silent")
+        XCTAssertFalse(model.lanBlocked, "the permission was said to be in the way in the demo")
+        XCTAssertEqual(bench.linksPermissionLooks, [], "the permission was looked at in the demo")
+        XCTAssertFalse(model.surroundings.reachesTheLAN)
+        XCTAssertEqual(model.surroundings.lanInterfaces().count, 0)
+        XCTAssertEqual(bench.interfacesRead, 0, "the Wi-Fi's interfaces were read in the demo")
+    }
+
     // MARK: - what is still out as the demo begins
 
     /// A connect to the real television still out as the demo begins, its link let go of: what it does once its ask
@@ -214,6 +265,29 @@ final class DemoSurroundingsTests: XCTestCase {
         XCTAssertEqual(bench.linksPermissionLooks, looks, "the permission was looked at in the demo")
         XCTAssertEqual(bench.televisionTransportsMade, ways, "a way to the LAN was taken in the demo")
         XCTAssertNil(model.tv)
+    }
+
+    /// A registration with the real television still out as the demo begins goes through after it: it is said not to have
+    /// been done, and the television is kept nowhere -- not as the demo's, which has none, nor anew as the real one,
+    /// whose address, MAC and what was told of it are as they were.
+    func testARegistrationThatGoesThroughOnceTheDemoHasBegunIsKeptNowhere() async throws {
+        let (_, door, model, bench) = try await atHomeWithATelevisionBehindADoor()
+        await door.hold(only: "actRegister")
+        let registering = Task { await model.registerTV(at: Bench.tvHost, pin: nil) }
+        try await until("the registration was never out") { await door.isHolding }
+        KeptIn(bench.defaults, DefaultsKey.tvTold).value = ToldOnce(stop: .disk)
+        await model.enterDemo()
+        try await untilIdle(model)
+        let before = kept(bench)
+
+        await door.letGo()
+        let came = try await within(10, "the registration never came back") { await registering.value }
+
+        XCTAssertEqual(came, .failed(TVDriver.notConnected), "set up wrong, or a registration of the other side's was kept")
+        XCTAssertNil(model.tv, "the real television is in play in the demo")
+        XCTAssertNil(model.theDemo.flatMap { SavedTelevision(in: $0.memory) }, "it was kept as the demo's")
+        try await afterTheQueuesTurn()
+        XCTAssertEqual(kept(bench), before, "what is kept of the real television changed")
     }
 
     // MARK: - the watcher of the network

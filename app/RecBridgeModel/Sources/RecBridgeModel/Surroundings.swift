@@ -11,17 +11,20 @@ import RecorderKit
 /// an invented recorder for a transport -- the demo's, or one that never answers -- a network that
 /// changes when the test says so, and a Wi-Fi of invented addresses for a search to go through.
 ///
+/// The demo has its own, made from the app's (`inTheDemo`), which are the ones in play for as long as it lasts
+/// (`AppModel.surroundings`).
+///
 /// It is also how the model reaches what only the platform has -- the Keychain, notifications, a background
 /// task, VoiceOver, a watcher of the network, UIKit's drawing -- so that the model itself names none of them:
 /// the app's are in `SurroundingsApp.swift`. The runs with no screen, which have no model, are handed what they
 /// reach apart (`NoScreenSurroundings`); the screens still read the shared defaults for themselves.
 public struct Surroundings {
-    /// Where the address, the MAC and the screens' choices are kept, and whether the demo is on.
+    /// Where the screens' choices are kept, and whether the demo is on, in the demo as out of it. What is kept of the
+    /// devices is read and written through `memory`.
     var defaults: UserDefaults
     /// The folder the guide databases go in, the real recorder's and the demo's.
     var folder: () throws -> URL
-    /// How requests reach the recorder at an address. Not the demo's: that recorder is the model's own, kept
-    /// for as long as the demo lasts, since it remembers what is done to it.
+    /// How requests reach the recorder at an address.
     var transport: (_ host: String) -> any HTTPTransport
     /// Which network this device is on, as far as whether to try the recorder again goes
     /// (`AppModel.networkChanged`).
@@ -80,17 +83,16 @@ public struct Surroundings {
     /// address, and their hosts' wait for the permission when the look says the system keeps the app off
     /// (`AppModel.linkEnvironment`, `RecorderHost.waitForPermission`, and the television's): `LocalNetwork.access`
     /// and `LocalNetwork.waitForAccess` in the app, apart from the look and the wait of an address given for a
-    /// television above. Not in the way and allowed at once unless a test says otherwise. Never looked at in the
-    /// demo.
+    /// television above. Not in the way and allowed at once unless a test says otherwise.
     public var linkIsBlocked: @Sendable (_ host: String) async -> Bool = { _ in false }
     public var waitForTheLinksPermission: @Sendable (_ host: String) async -> LocalNetwork.Access = { _ in .allowed }
     /// The interfaces a search for a recorder and a television looks round (`AppModel.scanForDevices`): the
     /// Wi-Fi's in the app. None unless a test puts its phone on one, and a search then says there is no Wi-Fi
-    /// and asks nobody. Never read in the demo, whose search asks the demo's own devices.
+    /// and asks nobody.
     public var lanInterfaces: () -> [LocalNetwork.Interface] = { [] }
     /// What one search sends its requests through, to every address of the subnet, both kinds: made anew for
     /// each look, as the app's session is, a session that keeps no cookies and follows no redirect, as every
-    /// session that asks a television does. Nobody answers unless a test says otherwise. Never made in the demo.
+    /// session that asks a television does. Nobody answers unless a test says otherwise.
     public var scanTransport: () -> any HTTPTransport = { NoRecorderAnywhere() }
     /// How a search lets time go by between one single request and the next, after a look through the subnet
     /// that was turned away (`AppModel.scanForDevices`): for as long as the search says, a second, in the
@@ -133,6 +135,11 @@ public struct Surroundings {
     public var clientName = Surroundings.defaultClientName
     /// The name of a device the app gives none of its own: the app's alone.
     public static let defaultClientName = "RecBridge"
+    /// What a search looks through in place of the addresses round `lanInterfaces`: the demo's two devices'
+    /// (`inTheDemo`). Nil in the app.
+    var searchedAddresses: [String]?
+    /// What is kept of the devices in place of the defaults: the demo's (`inTheDemo`). Nil in the app.
+    var demosMemory: DemoMemory?
 }
 
 extension Surroundings {
@@ -147,6 +154,23 @@ extension Surroundings {
         self.networkSignature = networkSignature
         self.reachesTheLAN = reachesTheLAN
         self.asksAboutNotifications = asksAboutNotifications
+    }
+
+    /// What is kept of the devices: the app's defaults, or the demo's own in its surroundings.
+    var memory: any DeviceMemory { demosMemory ?? defaults }
+
+    /// What the runs with no screen told once of `device`, for the screens to take away.
+    func toldOnce(of device: DeviceSlot) -> KeptOnce {
+        device == .tv ? .television(in: memory.told) : .recorder(in: memory.told)
+    }
+
+    /// What the system does about notifications, or nil where it is asked nothing (`asksAboutNotifications`).
+    var notificationsAsked: Notifications? { asksAboutNotifications ? notifications : nil }
+
+    /// The addresses a search looks through: round each interface, unless it is given others (`searchedAddresses`), the
+    /// interfaces then not read.
+    func addressesToSearch() -> [String] {
+        searchedAddresses ?? lanInterfaces().flatMap { LocalNetwork.hosts(around: $0) }
     }
 }
 
