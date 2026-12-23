@@ -695,6 +695,3 @@ private actor Held {
         waiting = nil
     }
 }
-
-/// Thrown to end a test whose request never came to be held, once the failure is recorded.
-private struct NothingHeld: Error {}

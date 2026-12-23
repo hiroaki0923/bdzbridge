@@ -132,6 +132,3 @@ final class Answered: @unchecked Sendable {
 
     func count(_ action: String) -> Int { lock.withLock { actions.filter { $0 == action }.count } }
 }
-
-/// Thrown to end a test whose request never came to be held, once the failure is recorded.
-private struct NothingHeld: Error {}

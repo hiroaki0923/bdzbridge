@@ -59,4 +59,11 @@ final class CodesVectorTests: XCTestCase {
         XCTAssertEqual(Upnp.pvrControlURL, controlURLs.string("pvr"))
         XCTAssertEqual(Upnp.contentDirectoryControlURL, controlURLs.string("cds"))
     }
+
+    func testTheShortNamesAreAWordAndOnlyTheGroundWaveDiffers() {
+        XCTAssertEqual(Codes.broadcastingShortLabel["td"], "地デジ")
+        for type in ["bs", "cs", "bs4k"] {
+            XCTAssertEqual(Codes.broadcastingShortLabel[type], Codes.broadcastingLabel[type], type)
+        }
+    }
 }
