@@ -110,7 +110,7 @@ final class NoScreenEntryTests: XCTestCase {
         let fetched = try XCTUnwrap(RecorderTime.parse(written))
         // Written to the second.
         XCTAssertTrue(fetched >= began.addingTimeInterval(-1) && fetched <= Date(), "\(written)")
-        XCTAssertEqual(model.lastOvernightRefresh, Format.when(fetched))
+        await expectSaidByTheClock({ Format.when(fetched) }) { model.lastOvernightRefresh }
     }
 
     /// What a night tells once is posted before it is kept, and kept where the next night reads it, as the

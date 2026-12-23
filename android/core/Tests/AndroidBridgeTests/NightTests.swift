@@ -222,7 +222,7 @@ final class NightTests: XCTestCase {
         }
         let refreshed = try XCTUnwrap(app.model.counts["td"]?.refreshed)
         XCTAssertEqual(shown.guide.last?.label, "最終更新")
-        XCTAssertEqual(shown.guide.last?.value, Format.when(stored: refreshed))
+        await expectSaidByTheClock({ Format.when(stored: refreshed) }) { await settings.read().guide.last?.value }
 
         defaults.set(RecorderTime.format(Date(timeIntervalSince1970: 1_700_000_000)),
                      forKey: DefaultsKey.lastBackgroundRefresh)
