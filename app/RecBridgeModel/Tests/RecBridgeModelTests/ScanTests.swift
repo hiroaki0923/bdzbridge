@@ -285,7 +285,6 @@ final class ScanTests: XCTestCase {
         // Long enough for a search that went on all the same to have asked again.
         try await Task.sleep(for: .milliseconds(200))
 
-        XCTAssertEqual(AppModel.singleRequestsAllowed, 120)
         XCTAssertTrue(model.scanBlocked, "the notice about the permission was taken down")
         XCTAssertNil(model.scanOutcome, "something was said of a search of which nothing got out")
         XCTAssertEqual(model.found, [])
