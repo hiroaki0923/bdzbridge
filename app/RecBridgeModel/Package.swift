@@ -21,7 +21,7 @@ let package = Package(
             "RecBridgeModel",
             .product(name: "RecorderKit", package: "RecorderKit"),
             .product(name: "RecorderKitTesting", package: "RecorderKit"),
-            // Bench.swift imports it where SQLite3 cannot be imported.
+            // CacheOutOfReach.swift imports it where SQLite3 cannot be imported.
             .product(name: "CSQLite", package: "RecorderKit", condition: .when(platforms: [.android])),
         ]),
     ]

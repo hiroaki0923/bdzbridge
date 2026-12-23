@@ -8,7 +8,8 @@ import RecorderKitTesting
 /// holds, whether the recorder is lost, and what it was asked. The app's tests ask both through the screens'
 /// entries (`ReservationGateTests`), where the list handed back is seen only as the host keeps it; here, the ends
 /// those do not tell apart, or do not reach. What waits for the USB slot before a change is held there
-/// (`USBDiskChoiceTests`). On a link of each test's own to a recorder that plays its answers (`PlayingRecorder`).
+/// (`USBDiskChoiceTests`, `SlotWaitTests`). On a link of each test's own to a recorder that plays its answers
+/// (`PlayingRecorder`).
 @MainActor
 final class RecorderReservationWritesTests: XCTestCase {
     private enum Write: String, CaseIterable {

@@ -7,7 +7,7 @@ import XCTest
 /// The strip at the top of every screen, line by line, and the buttons it shares with the screen with no recorder to
 /// talk to (`AppModel.Strip.says`, `offer`, `AppModel.Offer`): what each line says, which button it has and what that
 /// is called, when a button is held, and what a press and a close do. Which line is shown, and in what order, is held
-/// by `QueueWithATelevisionTests` and `HostGateTests`; the screen's own words by `EmptyScreenTests`.
+/// by `QueueWithATelevisionTests` and `HostRuleTests`; the screen's own words by `EmptyScreenTests`.
 @MainActor
 final class StripTests: XCTestCase {
     private static let every: [AppModel.Offer] = [.close, .leaveDemo, .reconnect, .search, .registerTV, .reconnectTV]

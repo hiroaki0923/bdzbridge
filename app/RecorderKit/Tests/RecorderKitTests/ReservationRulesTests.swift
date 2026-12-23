@@ -226,4 +226,19 @@ final class ReservationRulesTests: XCTestCase {
         XCTAssertNil(ReservationRequest(changing: held, quality: "なし", repeating: "none"))
         XCTAssertNil(ReservationRequest(changing: held, quality: "DR", repeating: "なし"))
     }
+
+    func testTheModesTheRecorderRecordsInAreThoseItHasCodesFor() {
+        XCTAssertEqual(RecorderDriver.recordsIn.first, "DR")
+        XCTAssertEqual(Set(RecorderDriver.recordsIn), Set(Codes.quality.keys))
+        XCTAssertEqual(RecorderDriver.recordsIn.map { Codes.quality[$0] ?? 0 },
+                       RecorderDriver.recordsIn.map { Codes.quality[$0] ?? 0 }.sorted(),
+                       "from the best picture to the longest")
+    }
+
+    func testAPickerOffersEveryModeByItsLabel() {
+        XCTAssertEqual(RecorderDriver.recordingModes.map(\.code),
+                       ["DR", "XR", "XSR", "SR", "LSR", "LR", "ER", "EER"])
+        XCTAssertEqual(RecorderDriver.recordingModes.map(\.label),
+                       ["DR(高画質)", "XR", "XSR", "SR(標準)", "LSR", "LR", "ER", "EER(長時間)"])
+    }
 }

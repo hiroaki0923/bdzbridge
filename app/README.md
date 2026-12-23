@@ -334,7 +334,7 @@ a recording's sheet closing once its recording is no longer listed -- are reache
 The recorder's work over many recordings, its guide and its two runs with no screen went the same way, and with
 the guide the last of the app's funnel went (`AppModel.run`): gates first -- `RunGateTests` for the bulk delete,
 the bulk protect and the scan for duplicates, `NoScreenGateTests` for the overnight run and the Shortcuts
-action, the guide's in `FunnelGateTests`, and `BenchRecorderTests` for the bench's own recorder, so that no gate
+action, the guide's in `GuideRefreshGateTests`, and `BenchRecorderTests` for the bench's own recorder, so that no gate
 passes because the fake said something other than it was told -- then the moves with no test's body changed,
 then the rules a commit at a time. The bench's recorder lets the request of a kind that it has held longest go
 by itself (`letTheFirstGo(of:)`), so that a test can stand between two requests of one kind, and can hold a copy
@@ -344,11 +344,11 @@ be read (`MetaOutOfReach`). A test that holds a file of the guide lets it go in 
 fetching the guide is the process's, and one left held would keep every later test's refresh waiting.
 
 What the driver decides with no app around it is tried in RecorderKit: a run's asking and one recording's
-requests, and the guide's step with its doors (`RecorderRecordingsTests`); the refresh, its turn, which types it
-fetches and what cancelling it leaves (`GuideRefreshTests`, `GuideStalenessTests`); a guide's writes against a
-cache made over to another recorder (`GuideStoreTests`); that nobody joins a check that has ended
-(`LinkPartsTests`); a round acting on a row only as it read it, for either device
-(`ReasonWrittenMeanwhileTests`), and what a round that stops counts as held behind its stop
+requests (`RecorderRunDriverTests`), and the guide's step with its doors (`RecorderGuideDriverTests`); the
+refresh, its turn, which types it fetches and what cancelling it leaves (`GuideRefreshTests`,
+`GuideStalenessTests`); a guide's writes against a cache made over to another recorder (`GuideStoreTests`); that
+nobody joins a check that has ended (`LinkPartsTests`); a round acting on a row only as it read it, for either
+device (`ReasonWrittenMeanwhileTests`), and what a round that stops counts as held behind its stop
 (`HeldBehindAStopTests`); the one attempt a run with no screen makes at the recorder, the packet's place in each
 run, the sentences of a round and the rule of what is told once in the recorder's words (`NoScreenReachTests`);
 and what a night and an action hand over of it, and keep back once the cache is another recorder's
@@ -384,25 +384,26 @@ devices answer with; and the yes and the no at the question before a reservation
 another from recording -- the yes the consent to what the question named and silent on the strip for a
 reservation asked for just now, the no taking that row off and leaving one that waited before. How a
 reservation or a sending to a television goes step by step, and what each way it can stop leaves and says,
-is tried in RecorderKit (`TVDriverTests`). And the runs with no screen, on the app's side: the Shortcuts
-action's answer for each pair of what the two devices came to; the screens and the action at once making a
-television's reservation once; what a run tells, read from the queue as the run left it; all of it forgotten
-on a registration again and on the television taken away, but for what a run that waited for the queue's turn
-across one registration or two finds, and another device answering kept across 外す for the registration after,
-which forgets it, and no registration asked for in what is told once after a round refused for a cookie that had
-changed under it, registered again or renewed, whose refusal the action's answer still says and after which the
-stop told before is carried on; what a run that learnt nothing carried on, and what a run with no round found,
-before a registration forgotten with it, and what such a run found late with no stop told before to carry on kept
-under the registration its round began under; a registration the phone could not keep said so, with nothing
-forgotten; the warning of rows not yet there forgotten once a sending of the app's own or a reservation made by
-hand leaves none of them waiting, a forgetting asked for real before the demo began made of the real queue, and one
-asked in the demo not made though the demo has ended by its turn; 外す and the delete of a television's row waiting
-for the action's sending, and a row that sending made said as made and not as deleted -- with the app's link unable
-to read the list too, and with the row still waiting after its create's answer was lost -- but not one dropped as
-over, nor one gone with the television; a recorder's row deleted the same way, waiting for that sending and said
-made when the sending made it; and the identifiers of the television's two notifications. What such a run asks of a
-television, in what order, and what it tells once, and which of its notices a registration again or 外す takes away
-and what they keep, is tried in RecorderKit (`TVNoScreenTests`).
+is tried in RecorderKit (`TVDriverTests`). And the runs with no screen, on the app's side
+(`NoScreenWithATelevisionTests`): the Shortcuts action's answer for each pair of what the two devices came to;
+the screens and the action at once making a television's reservation once; what a run tells, read from the queue
+as the run left it; all of it forgotten on a registration again and on the television taken away, but for what a
+run that waited for the queue's turn across one registration or two finds, and another device answering kept
+across 外す for the registration after, which forgets it, and no registration asked for in what is told once after
+a round refused for a cookie that had changed under it, registered again or renewed, whose refusal the action's
+answer still says and after which the stop told before is carried on; what a run that learnt nothing carried on,
+and what a run with no round found, before a registration forgotten with it, and what such a run found late with
+no stop told before to carry on kept under the registration its round began under; a registration the phone
+could not keep said so, with nothing forgotten; the warning of rows not yet there forgotten once a sending of
+the app's own or a reservation made by hand leaves none of them waiting, a forgetting asked for real before the
+demo began made of the real queue, and one asked in the demo not made though the demo has ended by its turn; 外す
+and the delete of a television's row waiting for the action's sending, and a row that sending made said as made
+and not as deleted -- with the app's link unable to read the list too, and with the row still waiting after its
+create's answer was lost -- but not one dropped as over, nor one gone with the television; a recorder's row
+deleted the same way, waiting for that sending and said made when the sending made it; and the identifiers of
+the television's two notifications. What such a run asks of a television, in what order, and what it tells once,
+and which of its notices a registration again or 外す takes away and what they keep, is tried in RecorderKit
+(`TVNoScreenTests`).
 
 `SessionRuleTests` holds the rules about being connected, one test to a rule, so that the model can be taken
 apart without any of them changing: only silence is given up on, not a recorder that answers busy; a recorder
@@ -504,13 +505,14 @@ reads no interface, makes no session and takes no way to a television, lists the
 television to be added, with no notice and no pause, and choosing the recorder keeps the demo. And a television
 found can be tapped only while none is saved, the saved one listed in use.
 
-`TVLinkTests` holds an address typed for a television while the system keeps the app off the local network: where
-nothing answers and the look says the app is kept off, the sheet's notice goes up in place of the address not
-answering, and the model waits; once the permission comes the address is asked again by itself, and what the
-television hears after that is what a registration sends and nothing else. Closing the sheet during the wait takes
-the notice down, and a permission that comes after it has the address asked nothing more. With the permission
-given, an address that answers is asked nothing of the permission, and a silent one is said at once, after one look
-that does not say the app is kept off and no wait; and in the demo nothing is looked at or waited for.
+`LocalNetworkPermissionWaitTests` holds an address typed for a television while the system keeps the app off the
+local network: where nothing answers and the look says the app is kept off, the sheet's notice goes up in place
+of the address not answering, and the model waits; once the permission comes the address is asked again by
+itself, and what the television hears after that is what a registration sends and nothing else. Closing the
+sheet during the wait takes the notice down, and a permission that comes after it has the address asked nothing
+more. With the permission given, an address that answers is asked nothing of the permission, and a silent one is
+said at once, after one look that does not say the app is kept off and no wait; and in the demo nothing is
+looked at or waited for.
 
 `DemoTelevisionTests` holds the demo's television beside a real one saved before the demo -- its address and
 MAC, a registration it knows, and a record of what the runs with no screen told of it, with rows -- whose
@@ -1781,7 +1783,8 @@ tab and in the search after the device, last on a condition's line, on the sheet
 name of the disk known, or 「USBHDD」 once none is (`AppModel.diskShown`, over `RecorderDisk.shown`). A
 television's row never names one. In a home with no USB disk no picker is drawn and no disk is named, and every
 request carries the internal disk as it always has. `USBDiskChoiceTests` holds the model's side of all of this
-on the bench, with the slot's answer given through its recorder; the sentences, the reason a waiting row is
+on the bench, with the slot's answer given through its recorder (the wait for the slot beside a connect, a check
+and a let-go is `SlotWaitTests`); the sentences, the reason a waiting row is
 given, and the wait for the slot, the screens' and the round's, are RecorderKit's to hold (`RecorderDiskTests`,
 `PendingQueueTests`).
 

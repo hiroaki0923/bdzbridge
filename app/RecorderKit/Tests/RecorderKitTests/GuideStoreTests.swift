@@ -1411,4 +1411,13 @@ final class GuideStoreTests: XCTestCase {
         XCTAssertGreaterThan(Date().timeIntervalSince(started), 0.2, "it did not wait for the other's write")
         XCTAssertEqual(try queueColumns(other.db).filter { $0 == "target" }.count, 1)
     }
+
+    func testATimeIsCountedFromFourInTheMorning() {
+        XCTAssertEqual(GuideStore.dayStartHour, 4)
+        XCTAssertEqual(GuideStore.minuteOfTheBroadcastDay("04:00"), 0)
+        XCTAssertEqual(GuideStore.minuteOfTheBroadcastDay("19:00"), 15 * 60)
+        XCTAssertEqual(GuideStore.minuteOfTheBroadcastDay("01:30"), 21.5 * 60, "after midnight is the day's end")
+        XCTAssertNil(GuideStore.minuteOfTheBroadcastDay("25:00"))
+        XCTAssertNil(GuideStore.minuteOfTheBroadcastDay("now"))
+    }
 }

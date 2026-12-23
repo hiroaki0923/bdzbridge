@@ -17,7 +17,7 @@ import XCTest
 /// said which it is, after a check that heard it busy, or once it was let go of; silence is said once, on the
 /// line; and the free space read after a run that deleted something is a step of it. When that is read, and that
 /// the recordings of a run leave the line of what went wrong as it was, are held in the package
-/// (`RecorderRecordingsTests`). A test asks only what a screen asks and reads only what a screen reads, with the
+/// (`RecorderRunDriverTests`). A test asks only what a screen asks and reads only what a screen reads, with the
 /// bench's own words for the rest (`Said`, `Ask`, `makeSure`).
 ///
 /// The last section is not about a run but about what the screens go by for their buttons while one is under
