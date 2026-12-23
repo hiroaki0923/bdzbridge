@@ -111,18 +111,13 @@ final class URLSessionTransportTests: XCTestCase {
     /// What a search's tally makes of an address where nobody answers, through the real session: a request
     /// there times out when its own time is up, and is cancelled when the search ends it first, as a search's
     /// deadline does to one that has outlived its time (`Discovery.probe`). Either is a request that was out,
-    /// so a look made of such addresses was not turned away (`ScanTally.Counts.mostTurnedAway`). On a Mac
-    /// 127.0.0.2 is the loopback network's and nobody's: what is sent there never leaves this machine and is never
-    /// answered. Elsewhere every address of 127/8 is the machine's own, and one where nothing listens refuses at
-    /// once, so the silence is a socket that listens and takes no connection up.
+    /// so a look made of such addresses was not turned away (`ScanTally.Counts.mostTurnedAway`). The silence is a
+    /// socket on this machine that listens and takes no connection up: an address of the loopback network's that is
+    /// nobody's is silent on some machines and refuses at once on others.
     func testASilentAddressCountsAsARequestThatWasOut() async throws {
-        #if canImport(Darwin)
-        let silent = try XCTUnwrap(URL(string: "http://127.0.0.2:9/description.xml"))
-        #else
         let mute = try Listening()
         defer { mute.stop() }
         let silent = mute.url("/description.xml")
-        #endif
 
         let timingOut = ScanTally(URLSessionTransport())
         _ = try? await timingOut.send(HTTPRequest(url: silent, timeout: 0.5))

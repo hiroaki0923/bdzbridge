@@ -431,6 +431,32 @@ final class LocalNetworkAccessTests: XCTestCase {
 
     // MARK: - the wait and the look, on this machine's loopback
 
+    /// Skips a test that needs an address where nothing answers, on a Mac where 127.0.0.2 does. On most it
+    /// is nobody's and silent; on Xcode Cloud's a connection there was seen to come to an end at once. Asked with a socket of the test's own, and not through what is tested: a third of a second in which
+    /// the handshake comes to nothing is the silence.
+    private func needASilentAddress() throws {
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = UInt16(9).bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.2")
+        let handle = socket(AF_INET, SOCK_STREAM, 0)
+        try XCTSkipIf(handle < 0, "no socket to ask with")
+        defer { close(handle) }
+        _ = fcntl(handle, F_SETFL, O_NONBLOCK)
+        let begun = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(handle, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        var silent = begun != 0 && errno == EINPROGRESS
+        if silent {
+            var waiting = pollfd(fd: handle, events: Int16(POLLOUT), revents: 0)
+            silent = poll(&waiting, 1, 300) == 0
+        }
+        try XCTSkipUnless(silent, "127.0.0.2 is not silent on this machine")
+    }
+
     /// The wait's own connection, towards an address where nothing answers: 127.0.0.2 is the loopback
     /// network's and nobody's, so what is sent there never leaves this machine and is never answered. The
     /// connection has a satisfied path from the start and is on its way for as long as its handshake is given,
@@ -438,7 +464,8 @@ final class LocalNetworkAccessTests: XCTestCase {
     /// having run out, and not before. Stopped by the test if it is not over long after that. The connection is
     /// given a minute to come to something rather than the wait's own seconds, which a machine that stands still
     /// around the handshake's end could see run out first: it is the handshake that is to end it.
-    func testTheWaitDoesNotAnswerBeforeItsConnectionHasComeToAnything() async {
+    func testTheWaitDoesNotAnswerBeforeItsConnectionHasComeToAnything() async throws {
+        try needASilentAddress()
         let began = ContinuousClock.now
         let waiting = Task {
             await LocalNetwork.waitForAccess(connecting: { WaitConnection(host: "127.0.0.2") },
@@ -466,7 +493,8 @@ final class LocalNetworkAccessTests: XCTestCase {
     /// The one look, towards the same address, given the time it is given when nothing else is said: the
     /// connection's satisfied path is not taken for an answer, and its handshake runs out within that time, so
     /// that the look answers -- the local network reached, as it must for a device asleep -- and not nothing.
-    func testALookAtASilentAddressAnswersOnceItsHandshakeHasRunOut() async {
+    func testALookAtASilentAddressAnswersOnceItsHandshakeHasRunOut() async throws {
+        try needASilentAddress()
         let began = ContinuousClock.now
         let looking = Task { await LocalNetwork.access(probing: "127.0.0.2") }
 
