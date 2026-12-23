@@ -277,13 +277,13 @@ final class TVHost: LinkHost {
     func cacheForAttempt() async { await model?.openCache() }
 
     func keepAddress(_ host: String) {
-        guard let model, inPlay, !model.demo else { return }
-        model.defaults.set(host, forKey: DefaultsKey.tvHost)
+        guard let model, inPlay else { return }
+        model.surroundings.memory.keep(host, as: DefaultsKey.tvHost)
     }
 
     func keepMAC(_ text: String) {
-        guard let model, inPlay, !model.demo, let mac = WakeOnLan.normalise(text) else { return }
-        model.defaults.set(mac, forKey: DefaultsKey.tvMac)
+        guard let model, inPlay, let mac = WakeOnLan.normalise(text) else { return }
+        model.surroundings.memory.keep(mac, as: DefaultsKey.tvMac)
     }
 
     /// What waits for the television is sent by its driver, and what that came to is kept (`tell`). With no
@@ -365,11 +365,10 @@ extension TVHost: ModelHost {
     ///
     /// A reservation kept to go by itself is heard of again in a notification, as one kept for the recorder
     /// is, so the system's dialog comes here as it does there: after the row is kept, before the result is
-    /// said. Not for one held with a reason, which waits for the reader, nor in the demo, whose television
-    /// is nobody's to be told of.
+    /// said (`AppModel.askForNotifications(of:)`).
     func afterAReservation(_ reserved: Reserved) async {
         await model?.loadPending()
         model?.forgetTheWarningOnceSent(of: .tv)
-        if case .waiting(let row, _) = reserved, row.problem == nil, !isDemo { await model?.askForNotifications() }
+        await model?.askForNotifications(of: reserved)
     }
 }

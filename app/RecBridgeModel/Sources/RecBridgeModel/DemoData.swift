@@ -30,20 +30,41 @@ public enum DemoData {
         defaults.object(forKey: DefaultsKey.demoBanner) == nil || defaults.bool(forKey: DefaultsKey.demoBanner)
     }
 
-    /// Remembers the real recorder, if there is one, and turns the demo on.
-    static func turnOn(realHost: String, realMac: String?, in defaults: UserDefaults) {
-        defaults.set(realHost, forKey: DefaultsKey.hostBeforeDemo)
-        defaults.set(realMac ?? "", forKey: DefaultsKey.macBeforeDemo)
+    /// Turns the demo on. What is kept of the real recorder and television stays where it is: nothing of the demo's
+    /// is written there.
+    static func turnOn(in defaults: UserDefaults) {
         defaults.set(true, forKey: DefaultsKey.demoData)
     }
 
-    /// Turns the demo off and hands back the recorder that was there before it, if any.
-    static func turnOff(in defaults: UserDefaults) -> (host: String, mac: String?) {
-        let host = defaults.string(forKey: DefaultsKey.hostBeforeDemo) ?? ""
-        let mac = defaults.string(forKey: DefaultsKey.macBeforeDemo) ?? ""
-        defaults.removeObject(forKey: DefaultsKey.hostBeforeDemo)
-        defaults.removeObject(forKey: DefaultsKey.macBeforeDemo)
+    /// Turns the demo off, and puts back what an earlier version set aside as it began
+    /// (`putBackWhatAnEarlierVersionSetAside`). What is saved of the real recorder is then as it was before the demo.
+    static func turnOff(in defaults: UserDefaults) {
         defaults.set(false, forKey: DefaultsKey.demoData)
-        return (host, mac.isEmpty ? nil : mac)
+        putBackWhatAnEarlierVersionSetAside(in: defaults)
+    }
+
+    /// The versions up to 0.6 wrote the demo's address over the real recorder's, and some of them its MAC, and set the
+    /// real ones aside as the demo began, empty for none: on a phone updated in the middle of the demo they are still
+    /// set aside as it ends. Each goes back where it is saved and is set aside no more. With no MAC set aside, or
+    /// something that is not one, the wired MAC saved may be the demo's, and goes with where it was read. Where
+    /// nothing was set aside, what is saved is the real recorder's, and is left.
+    private static func putBackWhatAnEarlierVersionSetAside(in defaults: UserDefaults) {
+        if let host = defaults.string(forKey: DefaultsKey.hostBeforeDemo) {
+            if host.isEmpty {
+                defaults.removeObject(forKey: DefaultsKey.recorderHost)
+            } else {
+                defaults.set(host, forKey: DefaultsKey.recorderHost)
+            }
+            defaults.removeObject(forKey: DefaultsKey.hostBeforeDemo)
+        }
+        if let mac = defaults.string(forKey: DefaultsKey.macBeforeDemo) {
+            if let mac = WakeOnLan.normalise(mac) {
+                defaults.set(mac, forKey: DefaultsKey.recorderMac)
+            } else {
+                defaults.removeObject(forKey: DefaultsKey.recorderMac)
+                defaults.removeObject(forKey: DefaultsKey.recorderMacHost)
+            }
+            defaults.removeObject(forKey: DefaultsKey.macBeforeDemo)
+        }
     }
 }

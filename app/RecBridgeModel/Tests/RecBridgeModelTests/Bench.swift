@@ -90,10 +90,24 @@ final class Bench {
     /// Whether the links' own look at the permission, after a device was silent at its address, says the system
     /// keeps the app off (`Surroundings.linkIsBlocked`): not, unless a test says so.
     var linksAreKeptOff = false
+    /// The addresses those looks were aimed at, in order.
+    private(set) var linksPermissionLooks: [String] = []
     /// The addresses the hosts' waits for the permission were aimed at, in order, and the waits still under way:
     /// each lasts until the test ends it (`theLinksPermissionComes`), as those above do.
     private(set) var linksPermissionWaits: [String] = []
     private var linksWaitingForPermission: [CheckedContinuation<LocalNetwork.Access, Never>] = []
+    /// Whether a model made here asks the system about notifications (`Surroundings.asksAboutNotifications`), and what
+    /// it has asked of them, by name and in order: nothing, unless a test turns it on before making the model.
+    var asksAboutNotifications = false
+    let notifications = NotificationsAsked()
+    /// Whether a model made here is on the LAN as the app's is (`Surroundings.reachesTheLAN`): not, unless a test turns
+    /// it on before making the model, for the watcher of the network alone. No recorder may be saved then, whose
+    /// magic packet would go on the network the test is run on.
+    var reachesTheLAN = false
+    /// How many watchers of the network a model made here has begun (`Surroundings.watchTheNetwork`), and the report
+    /// of the last of them, for as long as the model keeps that watcher.
+    private(set) var watchersBegun = 0
+    private weak var watcher: Watcher?
     private let suite: String
 
     /// An address reserved for documentation (RFC 5737). The model never sends anything to it: its requests
@@ -243,6 +257,11 @@ final class Bench {
         linksWaitingForPermission = []
     }
 
+    private func lookAtTheLinksPermission(at host: String) -> Bool {
+        linksPermissionLooks.append(host)
+        return linksAreKeptOff
+    }
+
     private func waitForTheLinksPermission(at host: String) async -> LocalNetwork.Access {
         linksPermissionWaits.append(host)
         return await withCheckedContinuation { linksWaitingForPermission.append($0) }
@@ -309,8 +328,8 @@ final class Bench {
             },
             // Weak: the looks after a network report can outlast the test that made them.
             networkSignature: { [weak self] in self?.network ?? "" },
-            reachesTheLAN: false,
-            asksAboutNotifications: false,
+            reachesTheLAN: reachesTheLAN,
+            asksAboutNotifications: asksAboutNotifications,
             busyRetryDelay: 0...0,
             recorderPowerOnLimit: recorderPowerOnLimit,
             storeBusyTimeoutMilliseconds: storeBusyTimeoutMilliseconds,
@@ -330,7 +349,7 @@ final class Bench {
                 return await self.lookAtThePermission(at: host)
             },
             waitForLocalNetwork: { [weak self] in await self?.waitForThePermission(at: $0) ?? .unavailable },
-            linkIsBlocked: { [weak self] _ in await self?.linksAreKeptOff ?? false },
+            linkIsBlocked: { [weak self] in await self?.lookAtTheLinksPermission(at: $0) ?? false },
             waitForTheLinksPermission: { [weak self] in
                 await self?.waitForTheLinksPermission(at: $0) ?? .unavailable
             },
@@ -346,6 +365,13 @@ final class Bench {
             scanProbeTimeout: scanProbeTimeout,
             scanLog: { [weak self] in self?.scanLog.append($0) })
         surroundings.clientName = clientName
+        surroundings.notifications = notifications.asked
+        surroundings.watchTheNetwork = { [weak self] reported in
+            let watcher = Watcher(reported)
+            self?.watchersBegun += 1
+            self?.watcher = watcher
+            return watcher
+        }
         return AppModel(surroundings: surroundings)
     }
 
@@ -365,6 +391,27 @@ final class Bench {
         defaults.set(host, forKey: DefaultsKey.recorderMacHost)
     }
 
+    /// Leaves the defaults as a version of the app that kept the demo's address where the real recorder's is saved
+    /// left them with the demo on: the flag, and the real recorder's address and MAC, empty for none, set aside. The
+    /// demo's address where the real one was is for the test to put there: `model(recorders:saved:)` saves one.
+    func inTheDemoOfAnEarlierVersion(realHost: String, realMac: String?) {
+        defaults.set(realHost, forKey: DefaultsKey.hostBeforeDemo)
+        defaults.set(realMac ?? "", forKey: DefaultsKey.macBeforeDemo)
+        defaults.set(true, forKey: DefaultsKey.demoData)
+    }
+
+    /// Has the watcher of the network report a change, as the system does. Whether there was one to report by.
+    func reportTheNetwork() -> Bool {
+        watcher?.reported()
+        return watcher != nil
+    }
+
+    /// A watcher of the network as a model keeps one: gone once the model lets go of it.
+    private final class Watcher {
+        let reported: @Sendable () -> Void
+        init(_ reported: @escaping @Sendable () -> Void) { self.reported = reported }
+    }
+
     func throwAway() {
         // A search still held at a pause would wait for good, and so would a wait for the permission or a look.
         letEverySingleRequestGo()
@@ -373,6 +420,26 @@ final class Bench {
         theLinksPermissionComes(.unavailable)
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: folder)
+    }
+}
+
+/// What a model asked of the system about notifications, by name and in order, in place of the system (`asked`).
+final class NotificationsAsked: @unchecked Sendable {
+    private let lock = NSLock()
+    private var names: [String] = []
+
+    /// Everything asked but where the reader stands on them, which is said to be refused.
+    var all: [String] { lock.withLock { names } }
+    /// How often the system's dialog was asked for.
+    var dialogs: Int { all.filter { $0 == "askIfNeeded" }.count }
+
+    private func note(_ name: String) { lock.withLock { names.append(name) } }
+
+    var asked: Notifications {
+        Notifications(permission: { .denied }, allowQuietly: { self.note("allowQuietly") },
+                      askIfNeeded: { self.note("askIfNeeded") }, recorder: { _, _ in self.note("recorder") },
+                      withdrawTelevision: { _ in self.note("withdrawTelevision") },
+                      withdrawTelevisionNotYet: { self.note("withdrawTelevisionNotYet") })
     }
 }
 

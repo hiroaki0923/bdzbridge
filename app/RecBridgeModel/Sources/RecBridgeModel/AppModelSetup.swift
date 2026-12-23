@@ -16,16 +16,12 @@ extension AppModel {
         // and so is a registration of it under way: its client id is not to be the demo's.
         dropTVLink()
         tvClientID = nil
-        DemoData.turnOn(realHost: host, realMac: mac, in: defaults)
-        demo = true
+        DemoData.turnOn(in: defaults)
+        turn(to: DemoInPlay())
         await openStore()
-        host = DemoRecorder.host
-        // The invented recorder's MAC, and no wireless one, which it has none of, nor the one the reader typed for
-        // the real one, as at a launch in the demo: in the session alone, the demo being on
-        // (`RecorderHost.remember(mac:)`).
-        recorderHost.remember(mac: DemoRecorder.mac)
-        recorderHost.forgetWirelessMAC()
-        recorderHost.forgetTypedMAC()
+        // Not before the demo's cache is open: the first connect of a launch, still to come, goes by whether an address
+        // is set, and would take this one's place over the cache of before.
+        takeUpTheRecorderKept()
         await connect()
     }
 
@@ -35,49 +31,48 @@ extension AppModel {
         guard demo, canChangeRecorder else { return }
         // A look still going in the demo would list the invented devices outside it.
         stopScanning()
-        host = endDemo()
+        endDemo()
         await openStore()
         if !host.isEmpty { await connect() }
     }
 
-    /// Turns the demo off, deletes its guide and puts back the MACs from before it, and hands back the address
-    /// from before it for the caller to go back to or not: leaving the demo does, choosing a recorder from
-    /// inside it does not (see `adopt`). The demo's own MAC is nobody's, so it goes either way.
+    /// Turns the demo off, deletes its guide and turns the model back to the real devices: the recorder, taken
+    /// up at its address for the caller to connect to or not -- leaving the demo does, choosing a recorder from
+    /// inside it does not (see `adopt`) -- and the television, when one is saved, its link made and connected.
     ///
-    /// The wired MAC comes back from what the demo was turned on with (`DemoData.turnOff`) rather than from the
-    /// defaults, where an earlier version wrote the demo's own, and is written down again; with none from before,
-    /// the wired MAC is forgotten alone. The wireless MAC, which the demo leaves in the defaults, is taken up from
-    /// there either way: a recorder may be known by it alone (`RecorderHost.takeUpTheMACsKept`).
-    ///
-    /// The demo's television goes first, whole: its link, which would otherwise stand where the real one's is
-    /// made below, then the television, what it was registered with and a registration of it under way. What
-    /// waited for it goes with the demo's guide, and the device the remote was last turned to in the demo with
-    /// the demo.
-    private func endDemo() -> String {
+    /// The demo's television is let go of first: its link would otherwise stand where the real one's is made, and a
+    /// registration of it under way goes with it. What waited for it goes with the demo's guide, and the demo's devices
+    /// with all that was kept of them.
+    private func endDemo() {
         dropTVLink()
-        demoTV = nil
-        demoTVCredentials = nil
-        demoTVHost = nil
-        demoRemoteDevice = nil
         tvClientID = nil
-        let before = DemoData.turnOff(in: defaults)
-        demo = false
-        demoRecorder = nil
-        if let folder = try? surroundings.folder() { Storage.removeDemoGuide(in: folder) }
-        recorderHost.takeUpTheMACsKept(wired: before.mac)
+        DemoData.turnOff(in: defaults)
+        turn(to: nil)
+        takeUpTheRecorderKept()
+        if let folder = try? appSurroundings.folder() { Storage.removeDemoGuide(in: folder) }
         // The real television, when one is saved, comes back with the real recorder.
         makeTVLink()
         if let tv { Task { await tv.connect() } }
-        return before.host
     }
 
-    /// The invented recorder, made the first time the demo needs it and kept for as long as the demo lasts,
-    /// because it holds what the reader has done to it: the link's requests and the demo's search both reach
-    /// this one. It has a USB disk, so that the screens of a home with one can be seen in the demo.
-    func theDemoRecorder() -> DemoRecorder {
-        let recorder = demoRecorder ?? DemoRecorder(delay: DemoRecorder.answerDelay, usbDisk: true)
-        demoRecorder = recorder
-        return recorder
+    /// Turns the model to the demo's devices, or with nil back to the real ones: the surroundings in play, what the
+    /// recorder's link reaches, that link outlasting the demo, and what is known of the recorder before a connect, as it
+    /// is kept there. All in one turn, before anything is awaited, so that nothing asked from here on goes by the other
+    /// side's way. The television's link is let go of before it, and made again after it.
+    private func turn(to demo: DemoInPlay?) {
+        theDemo = demo
+        surroundings = demo.map(appSurroundings.inTheDemo) ?? appSurroundings
+        recorder.environment = recorderLinkEnvironment()
+        recorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: surroundings.memory)
+        savedRecorderProduct = surroundings.memory.text(DefaultsKey.recorderProduct)
+    }
+
+    /// Takes the recorder up from what is kept of the devices in play, as a launch does (`SavedRecorder`): its address
+    /// and the MACs it is woken at, in place of the last one's.
+    private func takeUpTheRecorderKept() {
+        let saved = SavedRecorder(in: surroundings.memory)
+        host = saved.host ?? ""
+        recorderHost.takeUp(saved.macs)
     }
 
     /// Takes the recorder at this address, whichever way the reader chose it: from what a scan found, or by
@@ -111,7 +106,8 @@ extension AppModel {
         // The demo's own recorder, chosen from its search, ends nothing and forgets nothing.
         if demo, !RecorderAddress.same(chosen, DemoRecorder.host) {
             // What the recorder from before the demo said it is stays only for that recorder chosen again.
-            if !RecorderAddress.same(chosen, endDemo()) { recorderHost.forgetWhatItIs() }
+            endDemo()
+            if !RecorderAddress.same(chosen, host) { recorderHost.forgetWhatItIs() }
             host = chosen
             await openStore()
         } else if !demo {
@@ -161,7 +157,7 @@ extension AppModel {
     /// and when it is given up. Here is what the screens show of it, by the steps it tells (`show`).
     ///
     /// In the demo it asks the demo's invented devices alone, at their own addresses, and reads neither the
-    /// Wi-Fi nor the scan's transport (`searchAddresses`, `searchTransport`): nothing goes on the LAN, and the
+    /// Wi-Fi nor the app's transport for a scan (`Surroundings.inTheDemo`): nothing goes on the LAN, and the
     /// system's question is never raised there. A real device is found once the demo has ended.
     public func scanForDevices() {
         scanTask?.cancel()
@@ -200,9 +196,10 @@ extension AppModel {
         scanning = nil
         found = []
         foundTelevisions = []
-        // The interfaces, the transport and the pause are the surroundings' (`Surroundings`), the device's own
+        // The addresses, the transport and the pause are the surroundings' (`Surroundings`), the device's own
         // in the app: a test presses the button on a Wi-Fi it has invented. The demo's own in the demo.
-        let phone = SearchEnvironment(addresses: { self.searchAddresses() }, transport: { self.searchTransport() },
+        let surroundings = surroundings
+        let phone = SearchEnvironment(addresses: surroundings.addressesToSearch, transport: surroundings.scanTransport,
                                       timeout: surroundings.scanProbeTimeout, pause: surroundings.scanPause,
                                       note: surroundings.scanLog)
         await DeviceSearch.press(in: phone, appIsActive: appIsActive) { step in
@@ -236,20 +233,6 @@ extension AppModel {
         scanTask = nil
     }
 
-    /// What a scan looks round: the addresses of the Wi-Fi, or in the demo the demo's own devices' addresses,
-    /// with the interfaces never read.
-    private func searchAddresses() -> [String] {
-        guard !demo else { return [DemoRecorder.host, DemoTV.host] }
-        return surroundings.lanInterfaces().flatMap { LocalNetwork.hosts(around: $0) }
-    }
-
-    /// What a scan sends its requests through: the surroundings' session, made anew for each look, or in the
-    /// demo the demo's devices, with the session never made.
-    private func searchTransport() -> any HTTPTransport {
-        guard demo else { return surroundings.scanTransport() }
-        return DemoDevices(recorder: theDemoRecorder(), television: televisionTransport(DemoTV.host))
-    }
-
     /// Puts what a scan found at the end of its list, unless its address is there already.
     private func list(_ sighting: Sighting) {
         switch sighting {
@@ -263,10 +246,8 @@ extension AppModel {
     }
 
     /// Whether a recorder a scan found is the one the app is set to. By its UDN as well as its address, so
-    /// that it is marked once the router has moved it and before the app has followed. In the demo, the
-    /// invented recorder its search finds.
+    /// that it is marked once the router has moved it and before the app has followed.
     public func inUse(_ recorder: RecorderDescription) -> Bool {
-        if demo { return recorder.host == DemoRecorder.host }
         if recorder.host == host { return true }
         guard let info, !info.udn.isEmpty else { return false }
         return recorder.udn == info.udn

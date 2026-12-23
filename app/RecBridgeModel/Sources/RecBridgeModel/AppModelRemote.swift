@@ -35,11 +35,11 @@ extension AppModel {
 
     /// Whether the recorder's remote offers 録画リスト, the way to the recorder's recordings list through its home
     /// screen (`RecorderDriver.opensTheRecordingsFromItsHome`): by what the recorder in play said it is, and while
-    /// none is described -- before a connect, and through silence -- by what the real one said when it was last
-    /// taken up (`savedRecorderProduct`), so that the button, and the width of its row, does not come and go with
-    /// the connection. In the demo by the invented recorder's description alone, which says only its make.
+    /// none is described -- before a connect, and through silence -- by what it said when it was last taken up
+    /// (`savedRecorderProduct`), so that the button, and the width of its row, does not come and go with the
+    /// connection. The demo's recorder says only its make, and is offered none.
     public var remoteOpensTheRecordings: Bool {
-        RecorderDriver.opensTheRecordingsFromItsHome(info?.product ?? (demo ? nil : savedRecorderProduct))
+        RecorderDriver.opensTheRecordingsFromItsHome(info?.product ?? savedRecorderProduct)
     }
 
     /// The recorder's recordings list opened on it, for the remote's 録画リスト (`RecorderHost.openTheRecordings`).
@@ -71,19 +71,15 @@ extension AppModel {
     }
 
     /// The device the reader last turned the remote to, which a remote opens on while it is still among
-    /// `remoteDevices`; nil for none. Kept on the phone (`DefaultsKey.remoteDevice`), and in the demo in memory
-    /// alone (`demoRemoteDevice`), the saved one neither read nor written there, as the demo's television's address
-    /// stands in for the real one's (`savedTelevision`).
+    /// `remoteDevices`; nil for none. Kept on the phone (`DefaultsKey.remoteDevice`), and in the demo with what else is
+    /// kept of the demo's devices.
     var lastRemoteDevice: DeviceSlot? {
-        get {
-            guard !demo else { return demoRemoteDevice }
-            return defaults.string(forKey: DefaultsKey.remoteDevice).map(DeviceSlot.init(rawValue:))
-        }
+        get { surroundings.memory.text(DefaultsKey.remoteDevice).map(DeviceSlot.init(rawValue:)) }
         set {
-            if demo {
-                demoRemoteDevice = newValue
+            if let newValue {
+                surroundings.memory.keep(newValue.rawValue, as: DefaultsKey.remoteDevice)
             } else {
-                defaults.set(newValue?.rawValue, forKey: DefaultsKey.remoteDevice)
+                surroundings.memory.forget(DefaultsKey.remoteDevice)
             }
         }
     }

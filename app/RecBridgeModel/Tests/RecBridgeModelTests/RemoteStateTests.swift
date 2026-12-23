@@ -138,7 +138,7 @@ final class RemoteStateTests: XCTestCase {
 
         await model.leaveDemo()
         try await untilIdle(model)
-        XCTAssertNil(model.demoRemoteDevice, "the demo's choice outlived it")
+        XCTAssertNil(model.theDemo, "the demo's choice outlived it")
         XCTAssertEqual(model.remoteDevices, [.recorder, .tv])
         XCTAssertEqual(RemoteState(model: model).device, .tv, "the choice saved was not opened on after the demo")
     }

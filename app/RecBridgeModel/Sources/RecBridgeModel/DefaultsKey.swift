@@ -12,7 +12,7 @@ public enum DefaultsKey {
     // MARK: - the recorder
 
     /// Its address. Written whenever it changes and again whenever the recorder answers there, and read by
-    /// the overnight run, which has no screen to ask.
+    /// the overnight run, which has no screen to ask. Never the demo's: what is saved of the real one stays through it.
     public static let recorderHost = "recorderHost"
     /// Its wired MAC, for waking it. Neither written nor taken away in the demo, through which what is kept of the
     /// real recorder's MACs stays as it was. See `RecorderHost.remember(mac:)`.
@@ -113,7 +113,8 @@ public enum DefaultsKey {
     static let demoData = "demoData"
     /// See `DemoData.banner(in:)`.
     static let demoBanner = "demoBanner"
-    /// Where the real recorder's address and MAC are kept while the demo has the screen.
+    /// Where the versions up to 0.6 set the real recorder's address and MAC aside while the demo had the screen: read
+    /// as the demo ends, on a phone updated in the middle of it, and never written (`DemoData.turnOff(in:)`).
     static let hostBeforeDemo = "hostBeforeDemo"
     static let macBeforeDemo = "macBeforeDemo"
 }

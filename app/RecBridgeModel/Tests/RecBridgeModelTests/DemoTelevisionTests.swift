@@ -66,7 +66,7 @@ final class DemoTelevisionTests: XCTestCase {
         XCTAssertEqual(model.tv?.host, DemoTV.host)
         XCTAssertEqual(model.tv?.session.connected, true, "the demo's television was not connected")
         XCTAssertEqual(model.tvDriver?.facts.model, DemoTV.model)
-        XCTAssertNotNil(model.demoTVCredentials?.load(), "the demo's registration was kept nowhere")
+        XCTAssertNotNil(model.theDemo?.credentials.load(), "the demo's registration was kept nowhere")
         XCTAssertFalse(model.canAddAFoundTelevision, "a found television could be tapped with the demo's added")
         XCTAssertTrue(model.inUse(TVSighting(host: DemoTV.host, model: DemoTV.model)))
         XCTAssertEqual(model.destinations, [.recorder, .tv])
@@ -174,8 +174,8 @@ final class DemoTelevisionTests: XCTestCase {
 
         XCTAssertTrue(model.demo)
         XCTAssertNil(model.tv)
-        XCTAssertNil(model.demoTVHost)
-        XCTAssertNil(model.demoTVCredentials?.load(), "the demo's registration stayed")
+        XCTAssertNil(model.theDemo.flatMap { SavedTelevision(in: $0.memory) })
+        XCTAssertNil(model.theDemo?.credentials.load(), "the demo's registration stayed")
         expectEqual(await model.waitingForTheTelevision(), 0, "what waited for it stayed")
         await expectNothingReal(home, since: then, keeping: before)
     }
@@ -197,7 +197,7 @@ final class DemoTelevisionTests: XCTestCase {
         let then = try await intoTheDemo(home)
         XCTAssertNil(model.tvClientID, "the real registration's client id was taken into the demo")
         try await register(model)
-        XCTAssertNotEqual(model.demoTVCredentials?.load()?.clientID, "BDBridge:real")
+        XCTAssertNotEqual(model.theDemo?.credentials.load()?.clientID, "BDBridge:real")
         try await XCTUnwrap(model.store).queue(try waiting(try await programmesNotReserved(model, 1)[0]))
         model.scanForDevices()
         try await until("the demo's search never ended") { model.scanOutcome != nil }
@@ -210,9 +210,7 @@ final class DemoTelevisionTests: XCTestCase {
 
         XCTAssertFalse(model.demo)
         XCTAssertEqual(model.tv?.host, Bench.tvHost, "the real television's link was not made again")
-        XCTAssertNil(model.demoTV)
-        XCTAssertNil(model.demoTVCredentials)
-        XCTAssertNil(model.demoTVHost)
+        XCTAssertNil(model.theDemo, "the demo's television, its registration or its address outlived it")
         XCTAssertNil(model.tvClientID)
         XCTAssertEqual(model.foundTelevisions, [], "the demo's television was listed after it")
         XCTAssertNil(model.scanOutcome)
@@ -250,7 +248,7 @@ final class DemoTelevisionTests: XCTestCase {
     /// left.
     func testALaunchWithTheDemoOnHasNoTelevisionAndNothingWaitsForOne() async throws {
         let bench = try aBench()
-        DemoData.turnOn(realHost: "", realMac: nil, in: bench.defaults)
+        DemoData.turnOn(in: bench.defaults)
         let demoGuide = try GuideStore(path: Storage.guidePath(demo: true, in: bench.folder))
         let later = Date().addingTimeInterval(86_400)
         var forTheTelevision = PendingReservation(

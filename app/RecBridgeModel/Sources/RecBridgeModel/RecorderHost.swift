@@ -184,7 +184,9 @@ final class RecorderHost: RecorderLinkHost {
     private var facts: RecorderFacts? { recorderDriver?.facts }
     /// The recorder's address on the LAN, as the link has it.
     private var host: String { link.host }
-    private var demo: Bool { model?.demo ?? false }
+    /// What is kept of the recorder in play: the defaults, which the runs with no screen read, or the demo's own, so
+    /// that what is kept of the real one stays through the demo, whatever is typed in it or reported by its recorder.
+    private var memory: (any DeviceMemory)? { model?.surroundings.memory }
     private var client: RecorderClient? { link.client as? RecorderClient }
     private var unreachable: Bool { session.unreachable }
 
@@ -228,14 +230,10 @@ final class RecorderHost: RecorderLinkHost {
 
     /// Keeps the wired MAC for waking the recorder, as the recorder reported it. Anything that is not one is ignored
     /// rather than stored. Returns whether it was kept. One the reader types is kept apart (`remember(typedMac:)`).
-    ///
-    /// In the demo the session alone changes, as with the other MACs here: what the phone keeps for waking the
-    /// real recorder stays as it was through the demo, whatever is typed in it or reported by the invented
-    /// recorder, and the session takes it up again as the demo ends (`AppModel.endDemo`).
     @discardableResult
     func remember(mac text: String) -> Bool {
         guard session.remember(mac: text), let normalised = session.mac else { return false }
-        if !demo { model?.defaults.set(normalised, forKey: DefaultsKey.recorderMac) }
+        memory?.keep(normalised, as: DefaultsKey.recorderMac)
         return true
     }
 
@@ -244,62 +242,42 @@ final class RecorderHost: RecorderLinkHost {
     /// recorder reports at the next connect replaces neither it nor anything for it, so that it is typed once, and
     /// typing it forgets nothing the recorder reported, which is woken at beside it. It goes when the field is
     /// emptied (`forgetMac`) or another recorder answers (`forgetTypedMAC`). Text that is not a MAC is not kept, so
-    /// a half-typed one never replaces it. Returns whether it was kept. In the demo the session's alone
-    /// (`remember(mac:)`).
+    /// a half-typed one never replaces it. Returns whether it was kept.
     @discardableResult
     func remember(typedMac text: String) -> Bool {
         guard session.remember(typedMac: text), let normalised = session.typedMac else { return false }
-        if !demo { model?.defaults.set(normalised, forKey: DefaultsKey.recorderTypedMac) }
+        memory?.keep(normalised, as: DefaultsKey.recorderTypedMac)
         return true
     }
 
-    /// Forgets the MACs, the one typed among them, and where the wired one was read. In the demo the session's
-    /// alone (`remember(mac:)`).
+    /// Forgets the MACs, the one typed among them, and where the wired one was read.
     func forgetMac() {
         session.forgetMac()
-        guard !demo, let defaults = model?.defaults else { return }
-        defaults.removeObject(forKey: DefaultsKey.recorderMac)
-        defaults.removeObject(forKey: DefaultsKey.recorderMacHost)
-        defaults.removeObject(forKey: DefaultsKey.recorderWirelessMac)
-        defaults.removeObject(forKey: DefaultsKey.recorderTypedMac)
+        for key in [DefaultsKey.recorderMac, DefaultsKey.recorderMacHost, DefaultsKey.recorderWirelessMac,
+                    DefaultsKey.recorderTypedMac] {
+            memory?.forget(key)
+        }
     }
 
-    /// Forgets the MAC the reader typed alone: another recorder answered, and it was typed for the last one. In the
-    /// demo the session's alone (`remember(mac:)`).
+    /// Forgets the MAC the reader typed alone: another recorder answered, and it was typed for the last one.
     func forgetTypedMAC() {
         session.forgetTypedMac()
-        guard !demo else { return }
-        model?.defaults.removeObject(forKey: DefaultsKey.recorderTypedMac)
+        memory?.forget(DefaultsKey.recorderTypedMac)
     }
 
     /// Forgets the wireless MAC alone: another recorder answered, and the one kept was read beside the last one's.
-    /// In the demo the session's alone (`remember(mac:)`).
     func forgetWirelessMAC() {
         session.forgetWirelessMac()
-        guard !demo else { return }
-        model?.defaults.removeObject(forKey: DefaultsKey.recorderWirelessMac)
+        memory?.forget(DefaultsKey.recorderWirelessMac)
     }
 
-    /// The real recorder's MACs, taken up by the session again as the demo ends, with the demo off. The wired one is
-    /// `wired`, the one from before the demo, and written down again; with none from before -- or none that is a MAC
-    /// -- the wired MAC goes, the demo's from the session and, from the defaults, one an earlier version wrote there
-    /// in the demo, with where it was read. The wireless one and the one typed are taken up from the defaults, which
-    /// the demo left alone, and stay with no wired MAC: a recorder may be known by them alone. One typed in the demo
-    /// goes with it.
-    func takeUpTheMACsKept(wired: String?) {
-        let keptTheWired = wired.map { remember(mac: $0) } ?? false
-        if !keptTheWired {
-            session.forgetWiredMac()
-            model?.defaults.removeObject(forKey: DefaultsKey.recorderMac)
-            model?.defaults.removeObject(forKey: DefaultsKey.recorderMacHost)
-        }
-        if let kept = model?.defaults.string(forKey: DefaultsKey.recorderWirelessMac) {
-            session.remember(wirelessMac: kept)
-        }
-        session.forgetTypedMac()
-        if let typed = model?.defaults.string(forKey: DefaultsKey.recorderTypedMac) {
-            session.remember(typedMac: typed)
-        }
+    /// The MACs the session wakes the recorder at from here on, in place of those it had: the demo's recorder's as the
+    /// demo begins, and the real one's as they are saved as it ends. In the session alone: what is saved is left.
+    func takeUp(_ macs: RecorderMacs) {
+        session.forgetMac()
+        if let wired = macs.wired { session.remember(mac: wired) }
+        if let wireless = macs.wireless { session.remember(wirelessMac: wireless) }
+        if let typed = macs.typed { session.remember(typedMac: typed) }
     }
 
     /// The recordings and the keyword conditions, read from a recorder that has taken the place of another
@@ -346,7 +324,7 @@ final class RecorderHost: RecorderLinkHost {
     /// before it has put its line up count as the connect's did, for what is held while a connect is under way
     /// (`canStartARun`, `AppModel.canChangeRecorder`, `AppModel.guideOnItsWay`).
     var refreshesTheGuideAfterAConnect: Bool { guideAfterAConnect != nil }
-    var isDemo: Bool { demo }
+    var isDemo: Bool { model?.demo ?? false }
     var cache: GuideStore? { model?.store }
 
     /// The cache first: the queue is sent from it and the guide fetched into it, and a connect made on coming to
@@ -357,60 +335,55 @@ final class RecorderHost: RecorderLinkHost {
     }
 
     /// The overnight run reads the address from here and has no screen to ask, so an address that works is
-    /// written down however it arrived.
+    /// written down however it arrived; an empty one is none, and none is saved.
     func keepAddress(_ host: String) {
-        model?.defaults.set(host, forKey: DefaultsKey.recorderHost)
+        guard !host.isEmpty else { memory?.forget(DefaultsKey.recorderHost); return }
+        memory?.keep(host, as: DefaultsKey.recorderHost)
     }
 
-    /// With the address it was read at, which lets the recorder be recognised by it elsewhere. Not the demo's.
+    /// With the address it was read at, which lets the recorder be recognised by it elsewhere.
     func keepMAC(_ text: String) {
-        guard let defaults = model?.defaults else { return }
-        if remember(mac: text), !demo { defaults.set(host, forKey: DefaultsKey.recorderMacHost) }
+        guard let memory else { return }
+        if remember(mac: text) { memory.keep(host, as: DefaultsKey.recorderMacHost) }
     }
 
     /// The wireless MAC, kept in the place of the one kept, for the next launch and the runs with no screen as
     /// well. An answer of none leaves the one kept, taken for this recorder's: another recorder's went as it
     /// answered, before this is asked, when it was recognised as another, by the session or by the cache's owner
     /// (`RecorderDriver.settle`). A recorder first heard over a cache of no owner cannot be told from the last, and
-    /// the last one's wireless MAC stays until this one reports its own. Not the demo's: the invented recorder has
-    /// none, and what is kept of the real one stays through the demo, to be taken up again as it ends.
+    /// the last one's wireless MAC stays until this one reports its own.
     func keepWirelessMAC(_ text: String) {
-        guard !demo, session.remember(wirelessMac: text), let mac = session.wirelessMac else { return }
-        model?.defaults.set(mac, forKey: DefaultsKey.recorderWirelessMac)
+        guard session.remember(wirelessMac: text), let mac = session.wirelessMac else { return }
+        memory?.keep(mac, as: DefaultsKey.recorderWirelessMac)
     }
 
     /// Written down either way, for the overnight run and the next launch to read, and told to the model, for
-    /// which device the guide is fetched from (`AppModel.recorderSaid(givesAGuide:)`). Not the demo's, whose
-    /// invented recorder is nobody's: what is kept of the real one stays as it was through the demo.
+    /// which device the guide is fetched from (`AppModel.recorderSaid(givesAGuide:)`).
     func keepWhetherItGivesAGuide(_ givesAGuide: Bool) {
-        guard let model, !demo else { return }
-        model.defaults.set(givesAGuide, forKey: DefaultsKey.recorderGivesAGuide)
-        model.recorderSaid(givesAGuide: givesAGuide)
+        memory?.keep(givesAGuide, as: DefaultsKey.recorderGivesAGuide)
+        model?.recorderSaid(givesAGuide: givesAGuide)
     }
 
     /// Written down for the next launch, and told to the model, for what the remote offers before a connect and
-    /// through silence (`AppModel.remoteOpensTheRecordings`). Not the demo's, as above.
+    /// through silence (`AppModel.remoteOpensTheRecordings`).
     func keepWhatItIs(_ product: String) {
-        guard let model, !demo else { return }
-        model.defaults.set(product, forKey: DefaultsKey.recorderProduct)
-        model.savedRecorderProduct = product
+        memory?.keep(product, as: DefaultsKey.recorderProduct)
+        model?.savedRecorderProduct = product
     }
 
     /// Forgets what the recorder said it is, from the phone and the model's copy: the reader has chosen another
     /// recorder (`AppModel.adopt`), or another has answered where it was and has not been taken up
     /// (`anotherAnsweredTheCheck`, `cacheCouldNotBeMadeOver`), so that the next is offered nothing by this one's
-    /// name before it has said what it is. Not in the demo, whose recorder wrote nothing here, and while which what
-    /// is kept of the real one stays.
+    /// name before it has said what it is.
     func forgetWhatItIs() {
-        guard let model, !demo else { return }
-        model.defaults.removeObject(forKey: DefaultsKey.recorderProduct)
-        model.savedRecorderProduct = nil
+        memory?.forget(DefaultsKey.recorderProduct)
+        model?.savedRecorderProduct = nil
     }
 
-    var macReadAt: String? { model?.defaults.string(forKey: DefaultsKey.recorderMacHost) }
+    var macReadAt: String? { memory?.text(DefaultsKey.recorderMacHost) }
 
     func macWasReadAt(_ host: String) {
-        model?.defaults.set(host, forKey: DefaultsKey.recorderMacHost)
+        memory?.keep(host, as: DefaultsKey.recorderMacHost)
     }
 
     /// Another recorder's lists go in the turn its description arrives, and the strip says so: nobody chose it,
@@ -439,22 +412,21 @@ final class RecorderHost: RecorderLinkHost {
     /// which ends only once its request on the wire does.
     func cacheMadeOver() async {
         guard let model else { return }
-        let defaults = model.defaults, surroundings = model.surroundings
+        let defaults = model.defaults
         defaults.removeObject(forKey: DefaultsKey.warnedLowSpace)
         defaults.removeObject(forKey: DefaultsKey.warnedLowSpaceOnUSB)
         defaults.removeObject(forKey: DefaultsKey.lastBackgroundRefresh)
-        let kept = KeptOnce.recorder(in: defaults), withdraws = surroundings.asksAboutNotifications
-        let notifications = surroundings.notifications
+        let kept = model.surroundings.toldOnce(of: .recorder), notifications = model.surroundings.notificationsAsked
         kept.forget()
         Task {
             _ = await PendingQueue.betweenFlushes {
                 kept.forget()
-                if withdraws { await notifications.recorder(nil, true) }
+                await notifications?.recorder(nil, true)
             }
         }
         await model.reloadFromCache()
         await model.loadPending()
-        if surroundings.asksAboutNotifications { await notifications.recorder(nil, true) }
+        await notifications?.recorder(nil, true)
     }
 
     /// It lets go of the client as well -- left in hand, a programme reserved from the guide still on screen
@@ -489,7 +461,7 @@ final class RecorderHost: RecorderLinkHost {
     }
 
     /// Provisional permission for notifications, now that there is a recorder for them to be about: no dialog,
-    /// so nothing lands on the local network question just answered (`Notify`). Not for the demo. Then the
+    /// so nothing lands on the local network question just answered (`Notify`). Then the
     /// reservations before the guide, which marks what is already set to record from that list: the driver's
     /// read, kept on what was said as it began (`DeviceHost.readReservationsNow`), which opens nothing. Inside the
     /// connect, so nothing here may await `start()`. Then whether the guide is behind, by what the cache holds
@@ -498,11 +470,10 @@ final class RecorderHost: RecorderLinkHost {
     /// the device this home's guide is fetched from (`AppModel.guideIsStale`).
     func reached() async {
         guard let model else { return }
-        let surroundings = model.surroundings
         timesReached += 1
-        if !demo, surroundings.asksAboutNotifications {
+        if let notifications = model.surroundings.notificationsAsked {
             Task {
-                await surroundings.notifications.allowQuietly()
+                await notifications.allowQuietly()
                 await model.readNotifications()
             }
         }
@@ -881,11 +852,10 @@ extension RecorderHost: ModelHost {
     /// A reservation kept for the recorder is heard of again in a notification once it is sent, so the system's
     /// dialog comes here, as it comes in the television's host: after the row is kept, before the result is
     /// said, and once the reservation's line is down. The dialog waits on the reader, who may leave the app
-    /// instead of answering, and neither the reservation nor the app's work waits with it. As there, not for one
-    /// held with a reason, which waits for the reader, nor in the demo, whose recorder is nobody's to be told of.
+    /// instead of answering, and neither the reservation nor the app's work waits with it.
     func afterAReservation(_ reserved: Reserved) async {
         model?.forgetTheWarningOnceSent(of: .recorder)
-        if case .waiting(let row, _) = reserved, row.problem == nil, !demo { await model?.askForNotifications() }
+        await model?.askForNotifications(of: reserved)
     }
 
     /// What a row sent again came to goes on the strip (`tellTheStrip`), and a warning the runs with no screen

@@ -12,10 +12,9 @@ import RecorderKit
 /// link is let go of.
 ///
 /// In the demo the real television is let go of, or it would answer beside the invented recorder, and the
-/// demo's own is the one in play once the reader adds it (`theDemoTV`): reached in memory, registered in
-/// memory, and never through the surroundings' way to the LAN or their Keychain (`televisionTransport`,
-/// `televisionCredentials`). What is saved of the real one, and what the runs with no screen told of it, are
-/// left as they are.
+/// demo's own is the one in play once the reader adds it: reached, registered and kept in memory, all by the demo's
+/// surroundings (`Surroundings.inTheDemo`). What is saved of the real one, and what the runs with no screen told of
+/// it, are left as they are.
 extension AppModel {
     public var tvDriver: TVDriver? { tv?.driver as? TVDriver }
 
@@ -84,7 +83,7 @@ extension AppModel {
     func makeTVLink() {
         guard tv == nil, let saved = savedTelevision else { return }
         let owner = TVHost(model: self)
-        let driver = TVDriver(credentials: televisionCredentials(), nickname: Self.tvNickname,
+        let driver = TVDriver(credentials: surroundings.tvCredentials, nickname: Self.tvNickname,
                               inFront: { [weak self] in self.map { !$0.inBackground } ?? false },
                               titlesWait: surroundings.tvTitlesWait)
         let link = DeviceLink(host: saved.host, session: SessionState(device: saved.mac),
@@ -115,71 +114,9 @@ extension AppModel {
         tvHelper = nil
     }
 
-    /// The LAN as the television's link sees it: requests by the television's transport (`televisionTransport`),
-    /// the permission asked about as the recorder's link asks, and a television that moved looked for as the
-    /// recorder's link looks for a recorder -- never in the demo or in the background, and only on a Wi-Fi whose
-    /// subnet the address saved belongs to -- through one session for the whole look that keeps no cookies and
-    /// follows no redirect, as every request to a television does. It is never woken.
-    ///
-    /// A link made in the demo is the demo's for good: let go of as the demo ends with a request of its own
-    /// still to come back, what it does next looks at nothing on the LAN either.
-    func tvLinkEnvironment() -> LinkEnvironment {
-        let demosOwn = demo
-        return LinkEnvironment(
-            transport: { [weak self] host in self?.televisionTransport(host) ?? NoTelevision() },
-            networkSignature: { [weak self] in self?.surroundings.networkSignature() ?? "" },
-            sendPacket: { _, _ in },
-            lanIsBlocked: { [weak self] host in
-                guard let self, !demosOwn, !self.demo else { return false }
-                return await self.surroundings.linkIsBlocked(host)
-            },
-            hostsNear: { [weak self] host in
-                guard let self, !demosOwn, !self.demo, !self.inBackground, self.surroundings.reachesTheLAN else {
-                    return []
-                }
-                return LocalNetwork.hostsToScan(near: host)
-            },
-            findRecorder: { _, _ in nil },
-            findTelevision: { mac, hosts in
-                await TVDiscovery.find(mac: mac, among: hosts, transport: URLSessionTransport.withoutCookies())
-            },
-            pauseBetweenLooks: surroundings.pauseBetweenLooks)
-    }
-
-    /// How requests reach a television at `host`: the surroundings' way outside the demo; in it, the demo's
-    /// television at its own address and nothing anywhere else. The demo's address is the demo's whichever way:
-    /// once the demo has ended, a client made for it -- by a link of the demo's let go of with a request still
-    /// to make -- reaches nothing, and never the LAN.
-    func televisionTransport(_ host: String) -> any HTTPTransport {
-        if RecorderAddress.same(host, DemoTV.host) { return demo ? theDemoTV() : NoTelevision() }
-        return demo ? NoTelevision() : surroundings.tvTransport(host)
-    }
-
-    /// Where the registration with the television in play is kept: the surroundings' -- the Keychain, in the app
-    /// -- outside the demo, and the demo's own in memory in it, made the first time it is asked for.
-    func televisionCredentials() -> any TVCredentialStore {
-        guard demo else { return surroundings.tvCredentials }
-        let credentials = demoTVCredentials ?? MemoryTVCredentials()
-        demoTVCredentials = credentials
-        return credentials
-    }
-
-    /// The demo's television, made the first time the demo reaches its address and kept for as long as the demo
-    /// lasts, because it holds what the reader has done to it: its registration and its reservations. The
-    /// demo's search and the demo's link both reach this one.
-    func theDemoTV() -> DemoTV {
-        let television = demoTV ?? DemoLineUp.television()
-        demoTV = television
-        return television
-    }
-
     /// The television in play, its address and the MAC saved with it: the one saved, or in the demo the demo's once
-    /// it is added, with the invented MAC its television gives. Nil for none. What is saved of the real one is not
-    /// read in the demo.
-    private var savedTelevision: SavedTelevision? {
-        guard demo else { return SavedTelevision(in: defaults) }
-        return demoTVHost.map { SavedTelevision(host: $0, mac: DemoTV.mac) }
-    }
+    /// it is added. Nil for none.
+    private var savedTelevision: SavedTelevision? { SavedTelevision(in: surroundings.memory) }
 
     // MARK: - adding one
 
@@ -208,7 +145,8 @@ extension AppModel {
     /// off, the sheet says so (`tvAddressTurnedAway`) in place of the address not answering, the permission is
     /// waited for as the links wait, and once it comes the address is asked again and that answer is the one
     /// handed back: the sheet goes on from it by itself, to the PIN on the panel of a television that is on.
-    /// Never in the demo, where only the demo's television answers, at its own address.
+    /// Never in the demo, where only the demo's television answers, at its own address, and whose surroundings look at
+    /// nothing: the look goes by what is in play once the address has said nothing.
     ///
     /// Closing the sheet ends the wait (`stopFindingTV`): what is handed back then is that nothing answered,
     /// and the address is not asked again, so nothing goes on to the registration -- no number is put on a panel
@@ -216,10 +154,10 @@ extension AppModel {
     public func findTV(at host: String) async -> TVFound {
         tvFindRun += 1
         let run = tvFindRun
-        let client = ScalarClient(host: host, transport: televisionTransport(host),
-                                  credentials: televisionCredentials())
+        let client = ScalarClient(host: host, transport: surroundings.tvTransport(host),
+                                  credentials: surroundings.tvCredentials)
         let found = await client.presence()
-        guard found == .nothing, !demo, await surroundings.localNetworkAccess(host) == .blocked,
+        guard found == .nothing, await surroundings.localNetworkAccess(host) == .blocked,
               run == tvFindRun else { return found }
         tvAddressTurnedAway = true
         let access = await surroundings.waitForLocalNetwork(host)
@@ -235,7 +173,8 @@ extension AppModel {
     /// the television saved. In the demo, the demo's television. The screen that shows it says what it does in
     /// `TVCapabilitiesWords`.
     public func tvCapabilities(at host: String) async -> TVCapabilitiesReport {
-        let client = ScalarClient(host: host, transport: televisionTransport(host), credentials: televisionCredentials())
+        let client = ScalarClient(host: host, transport: surroundings.tvTransport(host),
+                                  credentials: surroundings.tvCredentials)
         let capabilities = await client.capabilities(knownAs: savedTelevision?.mac)
         return TVCapabilitiesReport(about: capabilities.about, summary: capabilities.summary,
                                     text: capabilities.report(app: surroundings.appVersion()))
@@ -259,15 +198,15 @@ extension AppModel {
     /// refused before anything is asked of it, and what is saved and what waits for the one saved stay as they
     /// were. Another television takes its place only after テレビを外す, which asks about what waits for it.
     ///
-    /// In the demo it is the demo's television's, kept in memory (`demoTVHost`, `televisionCredentials`), and
-    /// nothing saved of the real one is written. A registration that went through after the demo began or ended
-    /// under it is kept nowhere: it is the other side's.
+    /// In the demo it is the demo's television's, kept in memory, and nothing saved of the real one is written. It goes
+    /// by the surroundings in play as it was asked. One that went through after the demo began or ended under it is
+    /// kept nowhere: it is the other side's.
     public func registerTV(at host: String, pin: String?) async -> TVRegistered {
-        let inDemo = demo
-        let credentials = televisionCredentials()
+        let asked = theDemo, surroundings = surroundings
+        let credentials = surroundings.tvCredentials
         let clientID = TVDriver.clientID(saved: credentials.load(), pending: tvClientID)
         tvClientID = clientID
-        let client = ScalarClient(host: host, transport: televisionTransport(host), credentials: credentials)
+        let client = ScalarClient(host: host, transport: surroundings.tvTransport(host), credentials: credentials)
         switch await client.enrol(clientID: clientID, nickname: Self.tvNickname, pin: pin,
                                   expecting: savedTelevision?.mac) {
         case .pinNeeded:
@@ -275,20 +214,14 @@ extension AppModel {
         case .failed(let why):
             return .failed(why)
         case .registered(let mac):
-            guard demo == inDemo else { return .failed(TVDriver.notConnected) }
+            guard theDemo === asked else { return .failed(TVDriver.notConnected) }
             tvClientID = nil
             dropTVLink()
-            if demo {
-                demoTVHost = host
-            } else {
-                defaults.set(host, forKey: DefaultsKey.tvHost)
-                if let mac {
-                    defaults.set(mac, forKey: DefaultsKey.tvMac)
-                } else {
-                    defaults.removeObject(forKey: DefaultsKey.tvMac)
-                }
-            }
-            forgetWhatWasTold(by: .registration)
+            let memory = surroundings.memory
+            memory.keep(host, as: DefaultsKey.tvHost)
+            if let mac { memory.keep(mac, as: DefaultsKey.tvMac) } else { memory.forget(DefaultsKey.tvMac) }
+            let kept = surroundings.toldOnce(of: .tv), notifications = surroundings.notificationsAsked
+            Self.forgetWhatWasTold(by: .registration, in: kept, withdrawingBy: notifications)
             // Once more in the queue's turn, not waited for, as the runs with no screen tell and keep it: a run
             // telling now is over first, and what it kept and posted of the registration before goes after it.
             // A run waiting for the turn now whose round sends with this registration, or with a cookie the
@@ -297,14 +230,13 @@ extension AppModel {
             // forgetting at once. One that carries a stop told before on carries on the registration it was told
             // under, and what it keeps goes. So does what a run with no round found before the registration, unless
             // it learnt nothing and a run whose round began under this one or later told first: what is kept stays
-            // under that run's.
-            if !demo {
-                let registration = credentials.load()?.cookieReceived
-                Task { [weak self] in
-                    _ = await PendingQueue.betweenFlushes { @MainActor in
-                        self?.forgetWhatWasTold(by: .registration,
-                                                unlessKeptUnder: [registration, credentials.load()?.cookieReceived])
-                    }
+            // under that run's. Nothing goes once the demo has begun or ended since.
+            let registration = credentials.load()?.cookieReceived
+            Task { [weak self] in
+                _ = await PendingQueue.betweenFlushes { @MainActor in
+                    guard let self, self.theDemo === asked else { return }
+                    Self.forgetWhatWasTold(by: .registration, in: kept, withdrawingBy: notifications,
+                                           unlessKeptUnder: [registration, credentials.load()?.cookieReceived])
                 }
             }
             makeTVLink()
@@ -316,11 +248,12 @@ extension AppModel {
     /// What the runs with no screen told of the television (`ToldOnce`) is not held against the one in play
     /// from now on: a registration, or a television taken away, is a change, and the next run tells what it
     /// finds afresh. The notices of theirs that go with it, and what of it is kept on, are the package's to
-    /// say (`ToldOnce.withdrawn`, `ToldOnce.kept`); the notices are taken away where the app asks the system
-    /// about notifications at all.
+    /// say (`ToldOnce.withdrawn`, `ToldOnce.kept`); the notices are taken away where the system is asked about
+    /// notifications at all.
     ///
-    /// Not in the demo: what was told is of the real television, which the demo's registering or taking away
-    /// changes nothing of.
+    /// `kept` and `notifications` are of the surroundings in play as the change was made (`Surroundings.toldOnce(of:)`,
+    /// `notificationsAsked`): of the demo's television nothing was told, and its registering or taking away changes
+    /// nothing of what was told of the real one.
     ///
     /// Made in the queue's turn by `takeTheTelevisionAway`, and by `registerTV` once more in it after its call at
     /// once: it cannot take the turn itself, as `takeTheTelevisionAway` holds it already as it calls, and the turn
@@ -328,14 +261,13 @@ extension AppModel {
     /// registration's own cookie (`TVCredentials.cookieReceived`) and the one in the store as the turn comes,
     /// which a later registration or a renewal has given since. A run whose round began under either kept it,
     /// after the registration, when it learnt something or had no stop told before to carry on.
-    private func forgetWhatWasTold(by forgetting: ToldOnce.Forgetting, unlessKeptUnder registrations: [Date?] = []) {
-        guard !demo else { return }
-        let kept = KeptOnce.television(in: defaults)
+    private static func forgetWhatWasTold(by forgetting: ToldOnce.Forgetting, in kept: KeptOnce,
+                                          withdrawingBy notifications: Notifications?,
+                                          unlessKeptUnder registrations: [Date?] = []) {
         let told = kept.read()
         if let under = told?.registration, registrations.contains(under) { return }
         if let left = ToldOnce.kept(forgetting: told, by: forgetting) { kept.keep(left) } else { kept.forget() }
-        guard surroundings.asksAboutNotifications else { return }
-        surroundings.notifications.withdrawTelevision(ToldOnce.withdrawn(forgetting: told, by: forgetting))
+        notifications?.withdrawTelevision(ToldOnce.withdrawn(forgetting: told, by: forgetting))
     }
 
     /// Takes the television away: its link, its address and its registration. What the television itself
@@ -343,16 +275,13 @@ extension AppModel {
     /// runs with no screen told of it goes too, but for what the package keeps for the registration that adds
     /// it again (`forgetWhatWasTold`). In the demo, the demo's, in memory, and nothing of the real one's.
     func removeTV() {
-        if !demo { forgetHelper() }
+        if tvHelper != nil { forgetHelper() }
         dropTVLink()
-        televisionCredentials().remove()
-        if demo {
-            demoTVHost = nil
-        } else {
-            defaults.removeObject(forKey: DefaultsKey.tvHost)
-            defaults.removeObject(forKey: DefaultsKey.tvMac)
-        }
-        forgetWhatWasTold(by: .removal)
+        surroundings.tvCredentials.remove()
+        surroundings.memory.forget(DefaultsKey.tvHost)
+        surroundings.memory.forget(DefaultsKey.tvMac)
+        Self.forgetWhatWasTold(by: .removal, in: surroundings.toldOnce(of: .tv),
+                               withdrawingBy: surroundings.notificationsAsked)
         tvClientID = nil
     }
 
