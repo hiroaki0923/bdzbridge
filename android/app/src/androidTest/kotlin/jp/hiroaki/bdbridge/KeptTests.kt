@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
  * The sealer of the kept files over the device's Keystore (Kept.kt): what it seals opens to what was sealed, is not on
  * file as it was given, differs each time for the same text, and opens to nothing once changed, or when it was never
  * sealed. The Swift side's rules over it -- nothing written unsealed, nothing read that does not open -- are tried on
- * the Mac (core's AndroidBridgeTests).
+ * the Mac (core's SettingsWindowTests).
  */
 @RunWith(AndroidJUnit4::class)
 class KeptTests {
