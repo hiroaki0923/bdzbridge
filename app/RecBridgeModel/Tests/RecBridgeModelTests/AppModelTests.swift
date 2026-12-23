@@ -193,28 +193,35 @@ final class AppModelTests: XCTestCase {
     func testBusyClearsOnceOverlappingWorkHasFinished() async throws {
         let bench = try aBench()
         try await bench.cacheAGuide()
-        // The demo's own pace, for the moment in which two pieces of work overlap.
-        let model = bench.model(recorder: DemoRecorder(delay: DemoRecorder.answerDelay))
+        // Held, for the moments in which pieces of work overlap.
+        let recorder = NamedRecorder(1)
+        addTeardownBlock { await recorder.letGo() }
+        let model = bench.model(recorder: recorder)
         await model.start()
         try await until("the first connect never finished") { model.connected && !isConnecting(model) }
 
         // The reservations tab loading when the recordings tab is opened for the first time, in that order: the
         // recordings begin while the reservations are still on their way, and the reservations, asked for
         // first, are answered first.
+        await recorder.hold(only: "X_GetRecordScheduleList")
         let reservationsTab = Task { await model.loadReservations() }
         try await until("the reservations never began loading") { model.busy == "予約一覧を取得中" }
         let recordingsTab = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recordings never began loading") { model.busy == "録画一覧を取得中" }
+        await recorder.letGo()
         await reservationsTab.value
         await recordingsTab.value
         XCTAssertNil(model.busy, "the line of the work that finished first stayed on screen")
 
-        // Anything else at once, 再接続 among it, in whatever order it comes.
+        // Anything else at once, 再接続 among it, in whatever order it comes, nothing answered before all is asked.
+        await recorder.hold()
         async let reconnect: Void = model.connect()
         async let reservations: Void = model.loadReservations()
         async let recordings: Void = model.recorderHost.loadTitles(force: true)
         async let rules: Void = model.loadRecorderRules()
         async let reservationsAgain: Void = model.loadReservations()
+        try await afterTheQueuesTurn()
+        await recorder.letGo()
         _ = await (reconnect, reservations, recordings, rules, reservationsAgain)
 
         XCTAssertNil(model.busy, "a line stayed on screen after everything had finished")
@@ -267,9 +274,12 @@ final class AppModelTests: XCTestCase {
         await model.returnedToForeground()
         await lookAtTheNetwork(model)
         model.networkReported()
-        // Long enough for the first look after the report, which reads the same decision as every look after it
-        // (`LinkRules.onNetworkChange`); that a list asked for meanwhile asks nothing is SessionRuleTests'.
-        try await Task.sleep(for: .milliseconds(100))
+        let reported = bench.networkReads
+        // The first look after the report, which reads the same decision as every look after it
+        // (`LinkRules.onNetworkChange`), and turns enough for what it set going to have asked; that a list asked for
+        // meanwhile asks nothing is SessionRuleTests'.
+        try await until("the network was never looked at after the report") { bench.networkReads > reported }
+        try await afterTheQueuesTurn()
         expectEqual(await recorder.asked, asked, "the app asked again on the network it had given up on")
         XCTAssertTrue(model.gaveUp)
 
@@ -301,8 +311,9 @@ final class AppModelTests: XCTestCase {
 
         await recorder.setReachable(true)
         model.networkReported()
-        // The address arrives after the report, between its first look and its second.
-        try await Task.sleep(for: .milliseconds(400))
+        let reported = bench.networkReads
+        // The address arrives after the report, between its first look and its second, a second later.
+        try await until("the network was never looked at after the report") { bench.networkReads > reported }
         bench.network = "home"
         try await until("the app stayed given up at home", within: 15) { model.connected && !model.gaveUp }
     }

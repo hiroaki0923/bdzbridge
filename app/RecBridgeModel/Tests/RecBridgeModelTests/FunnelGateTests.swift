@@ -1,5 +1,5 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
@@ -493,8 +493,10 @@ final class FunnelGateTests: FunnelGateBench {
         }
         XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
         XCTAssertGreaterThan(model.timesForgotten, forgotten, "the lists were meant to go as the newcomer arrived")
-        // Time enough for a read sent beside the one out to have reached the recorder.
-        try await Task.sleep(for: .milliseconds(300))
+        // Turns enough for a read sent beside the one out to have reached the recorder, or to wait for the wire there.
+        try await afterTheQueuesTurn()
+        XCTAssertEqual(model.recorder.session.clients.waiting(at: Bench.host), 0,
+                       "a read beside the last recorder's waits for the wire")
         expectEqual(await recorder.asked(Kind.recordings, since: before), 1,
                     "the newcomer's recordings were asked for while the last recorder's read was out")
         XCTAssertTrue(model.connecting, "the newcomer's connect did not wait for the read out")
@@ -755,11 +757,11 @@ final class FunnelGateTests: FunnelGateBench {
                 _ = await row.ask(model, subjects)
                 back.came = true
             }
-            let deadline = Date().addingTimeInterval(2)
-            while !back.came, model.busy != row.line, Date() < deadline {
-                try await Task.sleep(for: .milliseconds(20))
+            try await until("\(row.name) neither came back nor put its line up") {
+                back.came || model.busy == row.line
             }
-            XCTAssertNotEqual(model.busy, row.line, "\(row.name) waited for the connect, rather than turned away")
+            XCTAssertTrue(back.came, "\(row.name) waited for the connect, rather than turned away")
+            XCTAssertNotEqual(model.busy, row.line, row.name)
             XCTAssertTrue(model.needsPower, "\(row.name) took the offer to turn the recorder on away, at its door")
             XCTAssertEqual(model.problem(for: .recorder), lineLeft, "\(row.name) wrote over the line at its door")
             await recorder.letGo()
@@ -817,11 +819,11 @@ final class FunnelGateTests: FunnelGateBench {
                 back.came = true
                 return answer
             }
-            let deadline = Date().addingTimeInterval(2)
-            while !back.came, model.busy != row.line, Date() < deadline {
-                try await Task.sleep(for: .milliseconds(20))
+            try await until("\(row.name) neither came back nor put its line up") {
+                back.came || model.busy == row.line
             }
-            XCTAssertNotEqual(model.busy, row.line, "\(row.name) waited for the connect, rather than turned away")
+            XCTAssertTrue(back.came, "\(row.name) waited for the connect, rather than turned away")
+            XCTAssertNotEqual(model.busy, row.line, row.name)
             XCTAssertEqual(model.problem(for: .recorder), lineLeft, "\(row.name) wrote over the line at its door")
             await recorder.letGo()
             let answer = await asking.value
@@ -1010,8 +1012,10 @@ final class FunnelGateTests: FunnelGateBench {
             return await recorder.asked(Kind.conditions, since: before) > 1
         }
         XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
-        // Time enough for a read sent beside the one out to have reached the recorder.
-        try await Task.sleep(for: .milliseconds(300))
+        // Turns enough for a read sent beside the one out to have reached the recorder, or to wait for the wire there.
+        try await afterTheQueuesTurn()
+        XCTAssertEqual(model.recorder.session.clients.waiting(at: Bench.host), 0,
+                       "a read beside the last recorder's waits for the wire")
         expectEqual(await recorder.asked(Kind.conditions, since: before), 1,
                     "the newcomer's conditions were asked for while the last recorder's read was out")
         // The read out comes back with none, to be told from the newcomer's list.
@@ -1397,8 +1401,11 @@ final class FunnelGateTests: FunnelGateBench {
                     if model.conditionReads == 2 { return true }
                     return await recorder.asked(Kind.conditions, since: before) > 1
                 }
-                // Time enough for a read sent beside the one out to have reached the recorder.
-                try await Task.sleep(for: .milliseconds(300))
+                // Turns enough for a read sent beside the one out to have reached the recorder, or to wait for the
+                // wire there.
+                try await afterTheQueuesTurn()
+                XCTAssertEqual(model.recorder.session.clients.waiting(at: Bench.host), 0,
+                               "a read beside the last recorder's waits for the wire")
                 expectEqual(await recorder.asked(Kind.conditions, since: before), 1,
                             "the newcomer's conditions were asked for while the list after the add was out")
                 XCTAssertTrue(model.connecting, "the newcomer's connect did not wait for the list after the add")

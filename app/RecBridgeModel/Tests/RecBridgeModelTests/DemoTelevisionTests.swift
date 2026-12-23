@@ -303,9 +303,9 @@ final class DemoTelevisionTests: XCTestCase {
 
         let (released, release) = AsyncStream<Void>.makeStream()
         let holding = Task { await PendingQueue.betweenFlushes { for await _ in released { break }; return true } }
-        try await Task.sleep(for: .milliseconds(300))
+        try await untilInLineForTheTurn(1, "the turn was never held")
         let away = Task { await model.takeTheTelevisionAway(counted: 0) }
-        try await Task.sleep(for: .milliseconds(300))
+        try await untilInLineForTheTurn(2, "外す did not wait for the queue's turn behind the one that holds it")
         XCTAssertEqual(model.tv?.host, DemoTV.host, "外す did not wait for the queue's turn")
         let leaving = Task { await model.leaveDemo() }
         try await until("the demo never ended") { !model.demo }

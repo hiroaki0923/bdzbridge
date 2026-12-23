@@ -180,7 +180,7 @@ final class SettingsWindowTests: WindowTestCase {
         XCTAssertEqual(noneRead.text, "", "a television none was added was read")
 
         await devices.search()
-        let found = await until(devices.read, tries: 800) { !$0.televisions.isEmpty && !$0.searching }
+        let found = await until(devices.read, within: 20) { !$0.televisions.isEmpty && !$0.searching }
         let television = try XCTUnwrap(found.televisions.first)
         XCTAssertEqual(television.host, DemoTV.host)
         XCTAssertEqual(television.name, DemoTV.model)
@@ -400,7 +400,7 @@ final class SettingsWindowTests: WindowTestCase {
         XCTAssertFalse(stale)
         // In the cache once the window's saves are done, each after the one before it: the list read again is
         // read from there.
-        _ = await until({ (try? await app.model.channelsToArrange(broadcasting: "td"))?.map(\.id) ?? [] }, tries: 800) {
+        _ = await until({ (try? await app.model.channelsToArrange(broadcasting: "td"))?.map(\.id) ?? [] }, within: 20) {
             $0 == moved.stations.map(\.id)
         }
         let again = await app.channels()
@@ -440,7 +440,7 @@ final class SettingsWindowTests: WindowTestCase {
         XCTAssertEqual([none.hostSet, none.macSet], [0, 0])
 
         await settings.enterDemo()
-        let entered = await until(settings.read, tries: 800) { shown in
+        let entered = await until(settings.read, within: 20) { shown in
             shown.typedHost == "192.0.2.63" && shown.typedMac == "f8:4e:17:00:00:00"
         }
         XCTAssertEqual([entered.hostSet, entered.macSet], [1, 1])
@@ -451,9 +451,9 @@ final class SettingsWindowTests: WindowTestCase {
         XCTAssertEqual([started.typedHost, started.typedMac], ["192.0.2.63", "f8:4e:17:00:00:00"])
         XCTAssertEqual([started.hostSet, started.macSet], [1, 1])
 
-        _ = await until(settings.read, tries: 800) { $0.canChoose }
+        _ = await until(settings.read, within: 20) { $0.canChoose }
         await settings.leaveDemo()
-        let left = await until(settings.read, tries: 800) { shown in
+        let left = await until(settings.read, within: 20) { shown in
             !shown.demo && shown.typedHost.isEmpty && shown.typedMac.isEmpty
         }
         XCTAssertEqual([left.hostSet, left.macSet], [2, 2])

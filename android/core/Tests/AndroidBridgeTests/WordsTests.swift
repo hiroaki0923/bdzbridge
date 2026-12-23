@@ -243,7 +243,7 @@ final class WordsTests: WindowTestCase {
         let app = await demo()
         let devices = await app.devices()
         await devices.search()
-        let found = await until(devices.read, tries: 800) { !$0.recorders.isEmpty && !$0.searching }
+        let found = await until(devices.read, within: 20) { !$0.recorders.isEmpty && !$0.searching }
         XCTAssertEqual(found.recorders.map(\.details), app.model.found.map(SettingsWords.foundRecorderDetails))
     }
 }

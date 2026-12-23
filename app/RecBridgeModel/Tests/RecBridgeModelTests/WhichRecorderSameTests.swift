@@ -107,7 +107,8 @@ extension WhichRecorderTests {
         XCTAssertTrue(model.titlesLoaded)
         XCTAssertNil(model.problem(for: .recorder))
         XCTAssertEqual(model.mac, Self.firstsMAC)
-        try await Task.sleep(for: .milliseconds(100))
+        // Turns enough for a connect set going by the check to have attached.
+        try await afterTheQueuesTurn()
         XCTAssertEqual(model.timesAttached, attached + 1, "a connect was set going after the check")
         expectEqual(await recorder.asked("X_GetTitleList", since: before), 0)
     }

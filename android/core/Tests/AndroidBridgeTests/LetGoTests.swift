@@ -25,7 +25,7 @@ final class LetGoTests: WindowTestCase {
     @MainActor
     private func endTheDemo(_ app: RecBridgeApp) async {
         let devices = await app.devices()
-        _ = await until(devices.read, tries: 800) { $0.canChoose }
+        _ = await until(devices.read, within: 20) { $0.canChoose }
         await devices.leaveDemo()
         _ = await until(devices.read) { !$0.demo }
     }
@@ -34,7 +34,7 @@ final class LetGoTests: WindowTestCase {
     @MainActor
     private func takeTheTelevisionAway(_ app: RecBridgeApp) async {
         let settings = await app.settings()
-        _ = await until(settings.read, tries: 800) { $0.television.added && !$0.television.removeHeld }
+        _ = await until(settings.read, within: 20) { $0.television.added && !$0.television.removeHeld }
         await settings.removeTV()
         _ = await until(settings.read) { $0.television.asksToRemove }
         await settings.confirmRemovingTV()
@@ -49,7 +49,7 @@ final class LetGoTests: WindowTestCase {
         let search = await app.search()
         await search.shown(true)
         await search.type(title)
-        let found = await until(search.read, tries: 800) { shown in
+        let found = await until(search.read, within: 20) { shown in
             shown.programmes.contains { $0.row.title == title && $0.row.mark == mark }
         }
         let hit = try XCTUnwrap(found.programmes.first { $0.row.title == title && $0.row.mark == mark })
@@ -74,7 +74,7 @@ final class LetGoTests: WindowTestCase {
         let list = await app.reservations()
         await list.load()
         await list.loadTV()
-        _ = await until({ await self.rows(list) }, tries: 800) { rows in
+        _ = await until({ await self.rows(list) }, within: 20) { rows in
             keys.allSatisfy { key in rows.contains { $0.id == key && !$0.deleteHeld } }
         }
         return list
@@ -85,7 +85,7 @@ final class LetGoTests: WindowTestCase {
     private func recordingsAsking(_ app: RecBridgeApp) async throws -> RecordingsWindow {
         let recordings = await app.recordings()
         await recordings.load()
-        let listed = await until(recordings.read, tries: 800) { shown in
+        let listed = await until(recordings.read, within: 20) { shown in
             shown.rows.contains { $0.title == Self.aRecording && $0.swipe == .delete && !$0.held }
         }
         let row = try XCTUnwrap(listed.rows.first { $0.title == Self.aRecording })
@@ -105,19 +105,19 @@ final class LetGoTests: WindowTestCase {
         let reservationOpening = await list.open(Self.recordersRow)
         let reservation = try XCTUnwrap(reservationOpening)
         defer { Task { await reservation.closed() } }
-        let opened = await until(reservation.read, tries: 800) { !$0.buttonsHeld }
+        let opened = await until(reservation.read, within: 20) { !$0.buttonsHeld }
         XCTAssertFalse(opened.onTelevision)
 
         let recordings = await app.recordings()
         await recordings.load()
-        let listed = await until(recordings.read, tries: 800) { shown in
+        let listed = await until(recordings.read, within: 20) { shown in
             shown.rows.contains { $0.title == Self.aRecording }
         }
         let row = try XCTUnwrap(listed.rows.first { $0.title == Self.aRecording })
         let recordingOpening = await recordings.open(row.id)
         let recording = try XCTUnwrap(recordingOpening)
         defer { Task { await recording.closed() } }
-        _ = await until(recording.read, tries: 800) { !$0.deleteHeld }
+        _ = await until(recording.read, within: 20) { !$0.deleteHeld }
         await recording.delete()
         let asking = await until(recording.read) { $0.asked != nil }
         XCTAssertEqual(asking.asked?.title, "この録画を削除しますか？")
@@ -159,7 +159,7 @@ final class LetGoTests: WindowTestCase {
         let conditions = await app.conditions()
         defer { Task { await conditions.closed() } }
         await conditions.load()
-        let rules = await until(conditions.read, tries: 800) { !$0.rows.isEmpty && !$0.deleteHeld }
+        let rules = await until(conditions.read, within: 20) { !$0.rows.isEmpty && !$0.deleteHeld }
         let rule = try XCTUnwrap(rules.rows.first)
         await conditions.delete(rule.id)
         let condition = await until(conditions.read) { $0.asked != nil }
@@ -181,7 +181,7 @@ final class LetGoTests: WindowTestCase {
         let app = await demo()
         let sheet = try await foundProgrammeSheet("みほんスポーツ中継「サンプルリーグ」", marked: "予約", app)
         defer { Task { await sheet.closed() } }
-        _ = await until(sheet.read, tries: 800) { $0.recorders?.deleteHeld == false && !$0.held }
+        _ = await until(sheet.read, within: 20) { $0.recorders?.deleteHeld == false && !$0.held }
         await sheet.delete("recorder")
         let asking = await until(sheet.read) { $0.asked != nil }
         XCTAssertEqual(asking.asked?.title, "この予約を削除しますか？")
@@ -207,14 +207,14 @@ final class LetGoTests: WindowTestCase {
         let onInternal = try XCTUnwrap(internalOpening)
         defer { Task { await onInternal.closed() } }
         for window in [onUSB, onInternal] {
-            let offered = await until(window.read, tries: 800) { shown in
+            let offered = await until(window.read, within: 20) { shown in
                 shown.offer == .recorder && !shown.reserveHeld && !shown.checking && !shown.conflictsLine.isEmpty
             }
             XCTAssertEqual(offered.disks.map(\.code), ["HDD", "USBHDD"])
         }
 
         await onUSB.chooseDisk("USBHDD")
-        _ = await until(onUSB.read, tries: 800) { $0.disk == "USBHDD" && !$0.reserveHeld && !$0.checking }
+        _ = await until(onUSB.read, within: 20) { $0.disk == "USBHDD" && !$0.reserveHeld && !$0.checking }
         await onUSB.reserve()
         let naming = await until(onUSB.read) { $0.asked != nil }
         XCTAssertEqual(naming.asked?.title, "この番組を録画予約しますか？")
@@ -245,7 +245,7 @@ final class LetGoTests: WindowTestCase {
         let opening = await app.guide().open(programme.id)
         let sheet = try XCTUnwrap(opening)
         defer { Task { await sheet.closed() } }
-        let asked = await until(sheet.read, tries: 800) { !$0.checking && !$0.conflictsLine.isEmpty }
+        let asked = await until(sheet.read, within: 20) { !$0.checking && !$0.conflictsLine.isEmpty }
         XCTAssertEqual(asked.conflictsLine, "時間が重なる予約はありません")
 
         await endTheDemo(app)
@@ -255,7 +255,7 @@ final class LetGoTests: WindowTestCase {
         let devices = await app.devices()
         _ = await until(devices.read) { $0.canChoose }
         await devices.enterDemo()
-        let again = await until(sheet.read, tries: 800) { !$0.checking && !$0.conflictsLine.isEmpty }
+        let again = await until(sheet.read, within: 20) { !$0.checking && !$0.conflictsLine.isEmpty }
         XCTAssertEqual(again.conflictsLine, "時間が重なる予約はありません")
     }
 
@@ -269,7 +269,7 @@ final class LetGoTests: WindowTestCase {
         let opening = await list.open(Self.televisionsRow)
         let reservation = try XCTUnwrap(opening)
         defer { Task { await reservation.closed() } }
-        let opened = await until(reservation.read, tries: 800) { !$0.buttonsHeld }
+        let opened = await until(reservation.read, within: 20) { !$0.buttonsHeld }
         XCTAssertTrue(opened.onTelevision)
         XCTAssertFalse(opened.done)
 
@@ -279,7 +279,7 @@ final class LetGoTests: WindowTestCase {
 
         let programme = try await foundProgrammeSheet("みほんBS特集　港の一年", marked: "予約", app)
         defer { Task { await programme.closed() } }
-        _ = await until(programme.read, tries: 800) { $0.televisions?.deleteHeld == false && !$0.held }
+        _ = await until(programme.read, within: 20) { $0.televisions?.deleteHeld == false && !$0.held }
         await programme.delete("tv")
         let asking = await until(programme.read) { $0.asked != nil }
         XCTAssertEqual(asking.asked?.title, "この予約を削除しますか？")
@@ -305,18 +305,18 @@ final class LetGoTests: WindowTestCase {
         let recordersOpening = await list.open(Self.recordersRow)
         let recorders = try XCTUnwrap(recordersOpening)
         defer { Task { await recorders.closed() } }
-        _ = await until(recorders.read, tries: 800) { !$0.buttonsHeld }
+        _ = await until(recorders.read, within: 20) { !$0.buttonsHeld }
         let televisionsOpening = await list.open(Self.televisionsRow)
         let televisions = try XCTUnwrap(televisionsOpening)
         defer { Task { await televisions.closed() } }
-        _ = await until(televisions.read, tries: 800) { !$0.buttonsHeld }
+        _ = await until(televisions.read, within: 20) { !$0.buttonsHeld }
 
         await list.delete(Self.recordersRow)
         _ = await until(list.read) { $0.asked != nil }
         let recordings = try await recordingsAsking(app)
         let programme = try await foundProgrammeSheet("みほんスポーツ中継「サンプルリーグ」", marked: "予約", app)
         defer { Task { await programme.closed() } }
-        _ = await until(programme.read, tries: 800) { $0.recorders?.deleteHeld == false && !$0.held }
+        _ = await until(programme.read, within: 20) { $0.recorders?.deleteHeld == false && !$0.held }
         await programme.delete("recorder")
         _ = await until(programme.read) { $0.asked != nil }
 

@@ -103,9 +103,9 @@ final class TVDiscoveryTests: XCTestCase {
         look.cancel()
 
         let found = await look.value
-        // A probe's request goes from a task of its own, which the look does not wait for: given the time, it would
-        // have been heard by now.
-        try await Task.sleep(for: .milliseconds(200))
+        // A probe's request goes from a task of its own, which the look does not wait for: given these turns, it
+        // would have been heard by now.
+        await aThousandTurns()
 
         XCTAssertNil(found)
         expectEqual(await transport.requests.count, 0, "a probe begun after the look was over sent its request")

@@ -84,7 +84,15 @@ final class SearchWindowTests: WindowTestCase {
         _ = await until(search.read) { $0.shows == .nothingFound || $0.shows == .waiting }
         await search.shown(false)
         await search.type(coming.title)
-        try await Task.sleep(for: .milliseconds(600))
+        // Another search, on screen, that the same words are typed in after: once it shows what they find, this one,
+        // were it to search, would have as well.
+        let onScreen = await app.search()
+        await onScreen.shown(true)
+        await onScreen.chooseScope("guide")
+        await onScreen.type(coming.title)
+        _ = await until(onScreen.read) { $0.shows == .results }
+        await onScreen.shown(false)
+        await aThousandTurns()
         let away = await search.read()
         XCTAssertEqual(away.shows, .waiting)
         await search.shown(true)

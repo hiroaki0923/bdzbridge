@@ -1173,7 +1173,7 @@ final class ClientQueueTests: XCTestCase {
 
     /// A bounded number of turns, for what was set going to get as far as its first wait.
     private func yield() async {
-        for _ in 0..<1_000 { await Task.yield() }
+        await aThousandTurns()
     }
 
     /// Returns once `done` holds, waited for as `eventually` waits, and a failure saying `what` when it has not

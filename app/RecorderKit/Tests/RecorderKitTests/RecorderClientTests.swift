@@ -161,18 +161,25 @@ final class RecorderClientTests: XCTestCase {
     /// meet a request of its own and make it busy in turn.
     func testTheTriesAfterA503KeepTheirPlaceInTheQueue() async throws {
         let item = try reservationItem()
+        let busy = Latch()
         let transport = StubTransport { request, index in
             let body = String(decoding: request.body ?? Data(), as: UTF8.self)
-            if body.contains("X_GetRecordScheduleList"), index == 0 { return HTTPResponse(statusCode: 503) }
+            if body.contains("X_GetRecordScheduleList"), index == 0 {
+                await busy.wait()
+                return HTTPResponse(statusCode: 503)
+            }
             return body.contains("X_GetRecordScheduleList")
                 ? Stub.soap("X_GetRecordScheduleList", result: "<xsrs>\(item)</xsrs>", totalMatches: 1)
                 : Stub.soap("X_DeleteTitle")
         }
-        let client = RecorderClient(host: Stub.host, transport: transport, busyRetryDelay: 0.05...0.05)
+        let client = RecorderClient(host: Stub.host, transport: transport, busyRetryDelay: 0...0)
 
         async let list = client.reservations()
-        try await Task.sleep(for: .milliseconds(10))
+        await busy.whenWaiting()
         async let delete: Void = client.deleteTitle(id: "0x1")
+        // In line behind the list before the first of its tries is answered.
+        expectTrue(await eventually { await client.requestsInLine == 2 }, "the delete was never queued behind the list")
+        await busy.open()
         _ = try await (list, delete)
 
         let actions = await transport.bodies.map { $0.contains("X_DeleteTitle") ? "delete" : "list" }

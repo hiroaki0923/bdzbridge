@@ -109,14 +109,14 @@ final class RemoteWindowTests: WindowTestCase {
         _ = await until(window.read) { $0.note.isEmpty && !$0.subdued }
 
         await window.press("power")
-        let standby = await until(window.read, tries: 400) { $0.note == RemoteState.recorderInStandby.asABody }
+        let standby = await until(window.read) { $0.note == RemoteState.recorderInStandby.asABody }
         XCTAssertFalse(standby.subdued, "the keys of a recorder in standby were not enabled")
         XCTAssertEqual(standby.longestStandbyNote, RemoteState.longestStandbyNote.asABody)
         XCTAssertTrue(standby.failure.isEmpty)
         XCTAssertFalse(standby.holdsKeys, "the keys were held for a recorder in standby")
 
         await window.press("home")
-        let asking = await until(window.read, tries: 400) { $0.asked != nil }
+        let asking = await until(window.read) { $0.asked != nil }
         XCTAssertEqual(asking.asked?.title, "レコーダーの電源を入れますか？")
         XCTAssertEqual(asking.asked?.message, "電源が入ってから、押したボタンを送ります。")
         XCTAssertEqual(asking.asked?.action, "電源を入れる")
@@ -128,7 +128,7 @@ final class RemoteWindowTests: WindowTestCase {
         XCTAssertEqual(declined.note, RemoteState.recorderInStandby.asABody, "キャンセル switched the recorder on")
         XCTAssertFalse(declined.subdued)
         await window.press("home")
-        _ = await until(window.read, tries: 400) { $0.asked != nil }
+        _ = await until(window.read) { $0.asked != nil }
 
         await window.confirmSwitchOn()
         await window.askClosed()
@@ -136,13 +136,14 @@ final class RemoteWindowTests: WindowTestCase {
         XCTAssertNil(switching.asked)
         XCTAssertTrue(switching.holdsKeys, "a close after 電源を入れる undid it")
         XCTAssertTrue(switching.subdued, "the keys held were not subdued")
-        let on = await until(window.read, tries: 2400) { !$0.holdsKeys }
+        let on = await until(window.read, within: 60) { !$0.holdsKeys }
         XCTAssertTrue(on.failure.isEmpty, on.failure)
         XCTAssertTrue(on.note.isEmpty, on.note)
         XCTAssertFalse(on.subdued)
 
         await window.press("home")
-        try await Task.sleep(for: .milliseconds(500))
+        // Nothing says that the press has come back: time for its few requests at the demo's pace.
+        try await polls(5, every: .milliseconds(100))
         let pressed = await window.read()
         XCTAssertNil(pressed.asked, "the recorder was not on after 電源を入れる")
         XCTAssertTrue(pressed.failure.isEmpty, pressed.failure)
@@ -164,13 +165,13 @@ final class RemoteWindowTests: WindowTestCase {
 
         let window = remote(app, poll: .milliseconds(100))
         defer { Task { await window.closed() } }
-        let both = await until(window.read, tries: 800) { $0.devices.count == 2 }
+        let both = await until(window.read, within: 20) { $0.devices.count == 2 }
         XCTAssertEqual(both.devices.map(\.code), ["recorder", "tv"])
         XCTAssertEqual(both.devices.map(\.label), [DeviceSlot.recorder.label, DeviceSlot.tv.label])
         XCTAssertEqual(both.device, "recorder")
 
         await window.choose("tv")
-        let television = await until(window.read, tries: 800) { shown in
+        let television = await until(window.read, within: 20) { shown in
             shown.device == "tv" && shown.blocks.flatMap(\.keys).contains { $0.id == "volumeUp" }
         }
         let ids = television.blocks.flatMap(\.keys).map(\.id)
@@ -181,10 +182,10 @@ final class RemoteWindowTests: WindowTestCase {
         XCTAssertNotNil(television.power)
 
         await window.press("power")
-        let standby = await until(window.read, tries: 400) { $0.note == RemoteState.televisionInStandby.asABody }
+        let standby = await until(window.read) { $0.note == RemoteState.televisionInStandby.asABody }
         XCTAssertTrue(standby.subdued, "the keys of a television in standby were enabled")
         await window.press("volumeUp")
-        try await Task.sleep(for: .milliseconds(300))
+        try await polls(3, every: .milliseconds(100))
         let pressed = await window.read()
         XCTAssertTrue(pressed.failure.isEmpty && pressed.subdued, "a key of a television in standby came to something")
 
@@ -192,7 +193,7 @@ final class RemoteWindowTests: WindowTestCase {
         let powerKey = try XCTUnwrap(app.model.tvRemoteKeys.first { $0.name == TVDriver.powerKey })
         let switchedOn = await app.model.press(powerKey)
         XCTAssertEqual(switchedOn, .pressed)
-        let back = await until(window.read, tries: 400) { !$0.subdued && $0.note.isEmpty }
+        let back = await until(window.read) { !$0.subdued && $0.note.isEmpty }
         XCTAssertTrue(back.failure.isEmpty, back.failure)
 
         let next = remote(app)
@@ -203,7 +204,7 @@ final class RemoteWindowTests: WindowTestCase {
         await window.closed()
         let switchedOff = await app.model.press(powerKey)
         XCTAssertEqual(switchedOff, .pressed)
-        try await Task.sleep(for: .milliseconds(600))
+        try await polls(6, every: .milliseconds(100))
         let closed = await window.read()
         XCTAssertFalse(closed.subdued, "the television's power was read once the remote had closed")
     }
@@ -225,7 +226,8 @@ final class RemoteWindowTests: WindowTestCase {
         await first.closed()
         let told = listener.count
         await first.turnTo("numbers")
-        try await Task.sleep(for: .milliseconds(300))
+        // Turns enough for a listener still told to have been told.
+        await aThousandTurns()
         XCTAssertEqual(listener.count, told, "a remote closed told its listener")
         await second.closed()
     }

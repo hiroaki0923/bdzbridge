@@ -88,8 +88,8 @@ final class SendWaitingTests: XCTestCase {
             await recorder.asked("description.xml", since: before) >= 2
         }
         try await until("neither sent the reservation") { await recorder.asked("X_CreateRecordSchedule") > 0 }
-        // Long enough for the other to have sent it too, were it not waiting its turn.
-        try await Task.sleep(for: .milliseconds(300))
+        try await untilInLineForTheTurn(2, "the other did not wait for the queue's turn behind the one sending")
+        expectEqual(await recorder.asked("X_CreateRecordSchedule"), 1, "the other did not wait its turn")
         await recorder.letGo()
         _ = await (screens, action)
 

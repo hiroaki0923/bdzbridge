@@ -19,6 +19,25 @@ public func eventually(within limit: Duration = .seconds(10), isolation: isolate
     return true
 }
 
+/// Gives what is under way a thousand turns, each this task's own given up and then a task begun elsewhere waited for:
+/// some hundredths of a second, many times what a request takes to reach a device made up in a test. For what would have
+/// come within some turns, had it been let, and has no sign to say that it does not come: a request sent beside another,
+/// a delete that did not wait. Counted and not timed, so that a machine that stands still takes no turn away from it.
+public func aThousandTurns(isolation: isolated (any Actor)? = #isolation) async {
+    for _ in 0..<1_000 {
+        await Task.yield()
+        await Task.detached {}.value
+    }
+}
+
+/// Lets `count` polls go by, each as long as what polls waits between two (`poll`), and what the last of them set going
+/// reach its device: for a look that expects no more reads. Slept one at a time and not as one time, so that a machine
+/// that stands still uses up one of them at most, what polls having its turns in the rest.
+public func polls(_ count: Int, every poll: Duration, isolation: isolated (any Actor)? = #isolation) async throws {
+    for _ in 0..<count { try await Task.sleep(for: poll) }
+    await aThousandTurns()
+}
+
 /// Waits for something done in a task of its own to come about, looking every 20 milliseconds, and fails the
 /// test, saying `what`, and throws `StillWaiting` if it has not within `seconds`: ten unless a test says
 /// otherwise, which a machine that stands still for seconds does not use up.

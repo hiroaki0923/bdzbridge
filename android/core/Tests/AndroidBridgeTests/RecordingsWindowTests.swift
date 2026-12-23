@@ -185,7 +185,7 @@ final class RecordingsWindowTests: WindowTestCase {
         XCTAssertNil(before.asked)
 
         await duplicates.scan()
-        let found = await until(duplicates.read, tries: 800) { $0.hasSets && !$0.scanAgainHeld }
+        let found = await until(duplicates.read, within: 20) { $0.hasSets && !$0.scanAgainHeld }
         let set = try XCTUnwrap(found.sets.first)
         XCTAssertTrue(set.details.hasPrefix("\(set.copies.count) 本 · "), set.details)
         XCTAssertTrue(set.copies.contains { $0.keeping && $0.mark == "残す" }, "no copy of the set is kept")
@@ -217,7 +217,7 @@ final class RecordingsWindowTests: WindowTestCase {
         let still = await duplicates.read()
         XCTAssertNotNil(still.asked)
         await duplicates.act(asking.asked?.key ?? "")
-        _ = await until(app.job().read, tries: 800) { $0.hasJob && $0.finished }
+        _ = await until(app.job().read, within: 20) { $0.hasJob && $0.finished }
         let after = await until(recordings.read) { shown in !shown.rows.contains { $0.id.hasSuffix(going.id) } }
         XCTAssertFalse(after.rows.isEmpty)
         let closed = await duplicates.read()

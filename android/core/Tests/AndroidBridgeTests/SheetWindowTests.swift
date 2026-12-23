@@ -208,9 +208,9 @@ final class SheetWindowTests: WindowTestCase {
         await addTheDemosTelevision(app)
         let recordings = await app.recordings()
         await recordings.load()
-        _ = await until({ app.model.tvRemoteKeys.count }, tries: 800) { $0 > 0 }
+        _ = await until({ app.model.tvRemoteKeys.count }, within: 20) { $0 > 0 }
         await recordings.loadTV()
-        _ = await until({ app.model.allTitles.filter { $0.device == .tv }.count }, tries: 800) { $0 > 0 }
+        _ = await until({ app.model.allTitles.filter { $0.device == .tv }.count }, within: 20) { $0 > 0 }
         return (app, recordings)
     }
 
@@ -260,12 +260,12 @@ final class SheetWindowTests: WindowTestCase {
 
         await sheet.play("play")
         XCTAssertTrue(sheet.sheet.requestOut, "再生 sent nothing")
-        let played = await until(sheet.read, tries: 400) { !$0.requestOut }
+        let played = await until(sheet.read) { !$0.requestOut }
         XCTAssertNil(played.asked, "something was asked or said of a play: \(played.asked?.title ?? "")")
         XCTAssertEqual(played.viewing, "視聴済み", "the recording was not played")
         await sheet.play("pause")
         XCTAssertTrue(sheet.sheet.requestOut, "一時停止 / 再開 sent nothing")
-        let paused = await until(sheet.read, tries: 400) { !$0.requestOut }
+        let paused = await until(sheet.read) { !$0.requestOut }
         XCTAssertNil(paused.asked, paused.asked?.message ?? "")
 
         let recorders = titleSheet(try XCTUnwrap(app.model.titles.first { !$0.recording }), app)
@@ -288,7 +288,7 @@ final class SheetWindowTests: WindowTestCase {
         try await turnTheTelevisionOver(app)
         let sheet = titleSheet(row, app)
         defer { Task { await sheet.closed() } }
-        let standby = await until(sheet.read, tries: 400) { $0.pauseAndStopHeld && !$0.playbackHeld }
+        let standby = await until(sheet.read) { $0.pauseAndStopHeld && !$0.playbackHeld }
         XCTAssertTrue(standby.offersPlayback && standby.offersPause && standby.offersStop)
         XCTAssertFalse(standby.playHeld, "再生 was held on a television in standby")
         await sheet.play("pause")
@@ -296,7 +296,7 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertFalse(sheet.sheet.requestOut, "a key was sent to a television in standby")
 
         await sheet.play("play")
-        let question = await until(sheet.read, tries: 400) { $0.asked != nil && !$0.requestOut }
+        let question = await until(sheet.read) { $0.asked != nil && !$0.requestOut }
         XCTAssertEqual(question.asked?.title, TitleSheetState.switchOnQuestion)
         XCTAssertEqual(question.asked?.message, "")
         XCTAssertEqual([question.asked?.action, question.asked?.closing],
@@ -316,12 +316,12 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertFalse(sheet.sheet.requestOut, "a yes to a question put away was taken")
 
         await sheet.play("play")
-        let again = await until(sheet.read, tries: 400) { $0.asked != nil && !$0.requestOut }
+        let again = await until(sheet.read) { $0.asked != nil && !$0.requestOut }
         await sheet.act(again.asked?.key ?? "")
         XCTAssertTrue(sheet.sheet.requestOut, "電源を入れる sent nothing")
         let answered = await sheet.read()
         XCTAssertNil(answered.asked, "the question stayed up after 電源を入れる")
-        let played = await until(sheet.read, tries: 1200) { !$0.requestOut }
+        let played = await until(sheet.read, within: 30) { !$0.requestOut }
         XCTAssertNil(played.asked, "something was said of the play: \(played.asked?.message ?? "")")
         XCTAssertEqual(played.viewing, "視聴済み", "the recording was not played")
         XCTAssertFalse(played.pauseAndStopHeld, "the pause and the stop stayed held on a television switched on")
@@ -336,15 +336,15 @@ final class SheetWindowTests: WindowTestCase {
     func testTheTelevisionsPowerIsFollowedUntilTheSheetCloses() async throws {
         let (app, _) = try await withTheDemosTelevision()
         let sheet = titleSheet(try aTelevisionsRecording(app), app)
-        _ = await until(sheet.read, tries: 400) { $0.offersPause && !$0.pauseAndStopHeld }
+        _ = await until(sheet.read) { $0.offersPause && !$0.pauseAndStopHeld }
         try await turnTheTelevisionOver(app)
-        _ = await until(sheet.read, tries: 400) { $0.pauseAndStopHeld }
+        _ = await until(sheet.read) { $0.pauseAndStopHeld }
         try await turnTheTelevisionOver(app)
-        _ = await until(sheet.read, tries: 400) { !$0.pauseAndStopHeld }
+        _ = await until(sheet.read) { !$0.pauseAndStopHeld }
 
         await sheet.closed()
         try await turnTheTelevisionOver(app)
-        try await Task.sleep(for: .milliseconds(600))
+        try await polls(6, every: .milliseconds(100))
         let closed = await sheet.read()
         XCTAssertFalse(closed.pauseAndStopHeld, "the television's power was read once the sheet had closed")
     }
@@ -387,7 +387,7 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertNil(sheet.sheet.ask, "a press with no television asked or said something")
 
         await addTheDemosTelevision(app)
-        let offered = await until(sheet.read, tries: 400) { $0.offersWatching && !$0.watchHeld }
+        let offered = await until(sheet.read) { $0.offersWatching && !$0.watchHeld }
         XCTAssertEqual(offered.watchLabel, ProgramSheetState.watchLabel)
         XCTAssertNil(offered.asked, "something was asked or said as the television was added")
 
@@ -410,12 +410,12 @@ final class SheetWindowTests: WindowTestCase {
         let app = await demoWithItsTelevision()
         let sheet = programmeSheet(try await aProgramme(app, begun: 600), app)
         defer { Task { await sheet.closed() } }
-        _ = await until(sheet.read, tries: 400) { $0.offersWatching && !$0.watchHeld }
+        _ = await until(sheet.read) { $0.offersWatching && !$0.watchHeld }
 
         await sheet.watch()
         XCTAssertEqual(sheet.sheet.requestLine, TVDriver.tuningLine, "テレビで見る sent nothing")
         XCTAssertTrue(sheet.sheet.holdsTheSheet, "the sheet was not held while the request was out")
-        let switched = await until(sheet.read, tries: 400) { $0.requestLine.isEmpty }
+        let switched = await until(sheet.read) { $0.requestLine.isEmpty }
         XCTAssertNil(switched.asked, "something was asked or said: \(switched.asked?.title ?? "")")
         XCTAssertFalse(switched.done, "the sheet closed")
         XCTAssertFalse(switched.held)
@@ -429,7 +429,7 @@ final class SheetWindowTests: WindowTestCase {
         let line = try XCTUnwrap(sheet.sheet.requestLine, "予約する sent nothing")
         await sheet.watch()
         XCTAssertEqual(sheet.sheet.requestLine, line, "a press while the recorder's request was out was taken")
-        _ = await until(sheet.read, tries: 400) { $0.done || $0.asked != nil }
+        _ = await until(sheet.read) { $0.done || $0.asked != nil }
     }
 
     /// With the television in standby, テレビで見る asks whether to switch it on, in the model's words, with 電源を入れる
@@ -443,10 +443,10 @@ final class SheetWindowTests: WindowTestCase {
         try await turnTheTelevisionOver(app)
         let sheet = programmeSheet(try await aProgramme(app, begun: 600), app)
         defer { Task { await sheet.closed() } }
-        _ = await until(sheet.read, tries: 400) { $0.offersWatching && !$0.watchHeld }
+        _ = await until(sheet.read) { $0.offersWatching && !$0.watchHeld }
 
         await sheet.watch()
-        let question = await until(sheet.read, tries: 400) { $0.asked != nil && $0.requestLine.isEmpty }
+        let question = await until(sheet.read) { $0.asked != nil && $0.requestLine.isEmpty }
         XCTAssertEqual(question.asked?.title, ProgramSheetState.switchOnQuestion)
         XCTAssertEqual(question.asked?.message, "")
         XCTAssertEqual([question.asked?.action, question.asked?.closing],
@@ -467,14 +467,14 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertNil(sheet.sheet.requestLine, "a yes to a question put away was taken")
 
         await sheet.watch()
-        let again = await until(sheet.read, tries: 400) { $0.asked != nil && $0.requestLine.isEmpty }
+        let again = await until(sheet.read) { $0.asked != nil && $0.requestLine.isEmpty }
         await sheet.act(again.asked?.key ?? "")
         XCTAssertEqual(sheet.sheet.requestLine, TVDriver.switchingOnLine, "電源を入れる sent nothing")
         await sheet.watch()
         XCTAssertEqual(sheet.sheet.requestLine, TVDriver.switchingOnLine, "a press while the yes was out was taken")
         let answered = await sheet.read()
         XCTAssertNil(answered.asked, "the question stayed up after 電源を入れる")
-        let switched = await until(sheet.read, tries: 1200) { $0.requestLine.isEmpty }
+        let switched = await until(sheet.read, within: 30) { $0.requestLine.isEmpty }
         XCTAssertNil(switched.asked, "something was said of the switch: \(switched.asked?.message ?? "")")
         let switchedOn = await app.model.power(of: .tv)
         XCTAssertEqual(switchedOn, .on)
@@ -488,7 +488,7 @@ final class SheetWindowTests: WindowTestCase {
     @MainActor
     func testTheSheetIsMadeAgainAsItsProgrammeBeginsAndEnds() async throws {
         let app = await demoWithItsTelevision()
-        let sheet = programmeSheet(try await aProgramme(app, begun: -3, lasting: 4), app)
+        let sheet = programmeSheet(try await aProgramme(app, begun: -6, lasting: 4), app)
         defer { Task { await sheet.closed() } }
         let listener = Counting()
         sheet.observe(listener)
@@ -497,19 +497,27 @@ final class SheetWindowTests: WindowTestCase {
         let ahead = await until(sheet.read) { _ in listener.count > 0 }
         _ = await until(sheet.read) { !$0.watchHeld && !$0.checking && !$0.conflictsLine.isEmpty }
         XCTAssertFalse(ahead.offersWatching, "offered before it began")
-        let begun = await until(sheet.read, tries: 400) { $0.offersWatching }
+        let begun = await until(sheet.read) { $0.offersWatching }
         XCTAssertEqual(begun.offer, .recorder, "録画予約 went as the programme began")
-        let over = await until(sheet.read, tries: 400) { !$0.offersWatching }
+        let over = await until(sheet.read) { !$0.offersWatching }
         XCTAssertNil(over.offer, "録画予約 was still offered once the programme was over")
         await sheet.watch()
         XCTAssertNil(sheet.sheet.requestLine, "a press for a programme over sent something")
 
         // `past` reads nothing Observation follows but the moments counted, so a change to it is a moment counted.
-        let closing = programmeSheet(try await aProgramme(app, begun: -0.3, lasting: 0.3), app)
-        let told = Counting()
+        // Another sheet of the programme, left open, is told of both moments, by when the closed one would have been.
+        let program = try await aProgramme(app, begun: -2, lasting: 0.3)
+        let closing = programmeSheet(program, app), open = programmeSheet(program, app)
+        defer { Task { await open.closed() } }
+        let told = Counting(), begins = Counting(), ends = Counting()
         withObservationTracking({ _ = closing.sheet.past }, onChange: { told.changed() })
+        withObservationTracking({ _ = open.sheet.past }, onChange: { begins.changed() })
         await closing.closed()
-        try await Task.sleep(for: .milliseconds(900))
+        XCTAssertLessThan(Date(), program.start, "set up wrong: the programme began before its sheet was closed")
+        _ = await until({ begins.count }) { $0 > 0 }
+        withObservationTracking({ _ = open.sheet.past }, onChange: { ends.changed() })
+        _ = await until({ ends.count }) { $0 > 0 }
+        await aThousandTurns()
         XCTAssertTrue(closing.sheet.past)
         XCTAssertEqual(told.count, 0, "the programme's moments were followed once its sheet had closed")
     }
@@ -548,7 +556,7 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertNil(sheet.sheet.ask, "a press with no television asked something")
 
         await addTheDemosTelevision(app)
-        let offered = await until(sheet.read, tries: 400) { $0.offersAViewingReservation && !$0.watchHeld }
+        let offered = await until(sheet.read) { $0.offersAViewingReservation && !$0.watchHeld }
         XCTAssertFalse(offered.offersWatching, "テレビで見る was offered beside it")
         XCTAssertFalse(offered.hasViewing)
         XCTAssertNil(offered.viewingWaiting)
@@ -586,7 +594,7 @@ final class SheetWindowTests: WindowTestCase {
         let opening = await guide.open(program.id)
         let sheet = try XCTUnwrap(opening)
         defer { Task { await sheet.closed() } }
-        _ = await until(sheet.read, tries: 400) { $0.offersAViewingReservation && !$0.watchHeld }
+        _ = await until(sheet.read) { $0.offersAViewingReservation && !$0.watchHeld }
 
         await sheet.reserveToWatch()
         let question = await until(sheet.read) { $0.asked != nil }
@@ -620,18 +628,18 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertTrue(sheet.sheet.holdsTheSheet, "the sheet was not held while the request was out")
         await sheet.reserveToWatch()
         XCTAssertNil(sheet.sheet.ask, "a press while the request was out asked again")
-        let made = await until(sheet.read, tries: 400) { $0.done || $0.asked != nil }
+        let made = await until(sheet.read) { $0.done || $0.asked != nil }
         XCTAssertTrue(made.done, "the viewing reservation was not made: "
                       + "\(made.asked?.title ?? "") \(made.asked?.message ?? "")")
         XCTAssertNil(made.asked, "something was said of it: \(made.asked?.message ?? "")")
         let viewing = try XCTUnwrap(app.model.viewing(for: program), "the television holds no viewing reservation")
 
-        _ = await until(guide.read, tries: 400) { shown in
+        _ = await until(guide.read) { shown in
             shown.programmes.contains { $0.id == program.id && $0.mark == GuideMark.viewing }
         }
         let list = await app.reservations()
         await list.load()
-        let listed = await until({ await self.rows(list) }, tries: 400) { $0.contains { $0.id == viewing.listKey } }
+        let listed = await until({ await self.rows(list) }) { $0.contains { $0.id == viewing.listKey } }
         let row = try XCTUnwrap(listed.first { $0.id == viewing.listKey })
         XCTAssertTrue(row.viewing, "the list's row was not marked as a viewing reservation")
         XCTAssertFalse(row.details.contains(ReservationsState.viewingMark),
@@ -646,7 +654,7 @@ final class SheetWindowTests: WindowTestCase {
         let reopening = await guide.open(program.id)
         let held = try XCTUnwrap(reopening)
         defer { Task { await held.closed() } }
-        let shown = await until(held.read, tries: 400) { $0.hasViewing && !$0.viewingDeleteHeld }
+        let shown = await until(held.read) { $0.hasViewing && !$0.viewingDeleteHeld }
         XCTAssertFalse(shown.offersAViewingReservation, "offered beside the one held")
         XCTAssertNil(shown.viewingWaiting)
         XCTAssertFalse(shown.offersWatching)
@@ -671,16 +679,16 @@ final class SheetWindowTests: WindowTestCase {
         let deleting = await until(held.read) { $0.asked != nil }
         await held.act(deleting.asked?.key ?? "")
         XCTAssertEqual(held.sheet.requestLine, TVDriver.deletingLine, "削除する sent nothing")
-        let deleted = await until(held.read, tries: 400) { $0.done || $0.asked != nil }
+        let deleted = await until(held.read) { $0.done || $0.asked != nil }
         XCTAssertTrue(deleted.done, "the viewing reservation was not deleted: \(deleted.asked?.message ?? "")")
         XCTAssertNil(app.model.viewing(for: program))
-        _ = await until(guide.read, tries: 400) { shown in
+        _ = await until(guide.read) { shown in
             shown.programmes.contains { $0.id == program.id && $0.mark.isEmpty }
         }
         let third = await guide.open(program.id)
         let offeredAgain = try XCTUnwrap(third)
         defer { Task { await offeredAgain.closed() } }
-        _ = await until(offeredAgain.read, tries: 400) { $0.offersAViewingReservation && !$0.hasViewing }
+        _ = await until(offeredAgain.read) { $0.offersAViewingReservation && !$0.hasViewing }
     }
 
     /// Neither 視聴予約する nor 視聴予約を削除 is taken under another question of the sheet's, which stays up, nor while a
@@ -691,7 +699,7 @@ final class SheetWindowTests: WindowTestCase {
         let first = try await aProgrammeAhead(app)
         let offering = programmeSheet(first, app)
         defer { Task { await offering.closed() } }
-        _ = await until(offering.read, tries: 400) { $0.offersAViewingReservation && !$0.watchHeld }
+        _ = await until(offering.read) { $0.offersAViewingReservation && !$0.watchHeld }
         await offering.reserve()
         let reserving = await until(offering.read) { $0.asked != nil }
         await offering.reserveToWatch()
@@ -702,7 +710,7 @@ final class SheetWindowTests: WindowTestCase {
         await offering.reserveToWatch()
         XCTAssertNil(offering.sheet.ask, "視聴予約する was taken while the recorder's request was out")
         XCTAssertEqual(offering.sheet.requestLine, line)
-        _ = await until(offering.read, tries: 400) { $0.done || $0.asked != nil }
+        _ = await until(offering.read) { $0.done || $0.asked != nil }
 
         let second = try await aProgrammeAhead(app)
         XCTAssertNotEqual(second.id, first.id)
@@ -710,7 +718,7 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertEqual(made, .made(saying: nil))
         let holding = programmeSheet(second, app)
         defer { Task { await holding.closed() } }
-        _ = await until(holding.read, tries: 400) { $0.hasViewing && !$0.viewingDeleteHeld }
+        _ = await until(holding.read) { $0.hasViewing && !$0.viewingDeleteHeld }
         await holding.reserve()
         let asked = await until(holding.read) { $0.asked != nil }
         await holding.deleteViewing()
@@ -721,7 +729,7 @@ final class SheetWindowTests: WindowTestCase {
         await holding.deleteViewing()
         XCTAssertNil(holding.sheet.ask, "視聴予約を削除 was taken while the recorder's request was out")
         XCTAssertEqual(holding.sheet.requestLine, out)
-        _ = await until(holding.read, tries: 400) { $0.done || $0.asked != nil }
+        _ = await until(holding.read) { $0.done || $0.asked != nil }
         XCTAssertNotNil(app.model.viewing(for: second), "the viewing reservation went")
     }
 
@@ -738,12 +746,12 @@ final class SheetWindowTests: WindowTestCase {
         let viewing = try XCTUnwrap(app.model.viewing(for: program))
         let list = await app.reservations()
         await list.load()
-        _ = await until({ await self.rows(list) }, tries: 400) { $0.contains { $0.id == viewing.listKey } }
+        _ = await until({ await self.rows(list) }) { $0.contains { $0.id == viewing.listKey } }
 
         let opening = await list.open(viewing.listKey)
         let sheet = try XCTUnwrap(opening)
         defer { Task { await sheet.closed() } }
-        let opened = await until(sheet.read, tries: 400) { $0.isViewing && !$0.buttonsHeld }
+        let opened = await until(sheet.read) { $0.isViewing && !$0.buttonsHeld }
         XCTAssertEqual(opened.sheetTitle, SheetWords.viewingName)
         XCTAssertEqual(opened.deleteLabel, SheetWords.deleteViewingLabel)
         XCTAssertEqual(opened.title, viewing.title)
@@ -767,8 +775,8 @@ final class SheetWindowTests: WindowTestCase {
                        [SheetWords.confirmDeleteLabel, SheetWords.cancelLabel])
         XCTAssertEqual(question.asked?.destructive, true)
         await sheet.confirmDelete(question.asked?.key ?? "")
-        _ = await until(sheet.read, tries: 400) { $0.done }
-        let gone = await until({ await self.rows(list) }, tries: 400) { !$0.contains { $0.id == viewing.listKey } }
+        _ = await until(sheet.read) { $0.done }
+        let gone = await until({ await self.rows(list) }) { !$0.contains { $0.id == viewing.listKey } }
         XCTAssertFalse(gone.contains { $0.viewing })
         XCTAssertNil(app.model.viewing(for: program))
 
@@ -800,13 +808,13 @@ final class SheetWindowTests: WindowTestCase {
         try await store.queue(watching)
         await app.model.loadPending()
         let guide = app.guide()
-        _ = await until(guide.read, tries: 400) { shown in
+        _ = await until(guide.read) { shown in
             shown.programmes.contains { $0.id == program.id && $0.mark == GuideMark.viewingWaiting }
         }
 
         let sheet = programmeSheet(program, app)
         defer { Task { await sheet.closed() } }
-        let unsent = await until(sheet.read, tries: 400) { $0.viewingWaiting?.deleteHeld == false }
+        let unsent = await until(sheet.read) { $0.viewingWaiting?.deleteHeld == false }
         XCTAssertEqual(unsent.viewingWaiting?.heading, ProgramSheetState.viewingWaitingLine)
         XCTAssertEqual(unsent.viewingWaiting?.problem, "")
         XCTAssertEqual(unsent.viewingWaiting?.notYet, PendingQueue.notYetAt(.tv))
@@ -822,7 +830,7 @@ final class SheetWindowTests: WindowTestCase {
                                            problem: "断られた理由", target: .tv)
         try await store.queue(recording)
         await app.model.loadPending()
-        let refused = await until(sheet.read, tries: 400) {
+        let refused = await until(sheet.read) {
             $0.viewingWaiting?.problem == "断られた理由。" && $0.waitingForTheTelevision != nil
         }
         XCTAssertEqual(refused.viewingWaiting?.sendAgainHeld, false)
@@ -836,7 +844,7 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertTrue(question.asked?.message.hasPrefix("\(Format.dateTime.string(from: program.start)) ") == true,
                       question.asked?.message ?? "")
         await sheet.act(question.asked?.key ?? "")
-        _ = await until(sheet.read, tries: 400) { $0.done }
+        _ = await until(sheet.read) { $0.done }
         XCTAssertNil(app.model.viewingWaiting(for: program), "the viewing reservation still waits")
         XCTAssertEqual(app.model.pending(for: program, on: .tv)?.id, recording.id, "the recording's row went with it")
 
@@ -845,10 +853,10 @@ final class SheetWindowTests: WindowTestCase {
         await app.model.loadPending()
         let again = programmeSheet(program, app)
         defer { Task { await again.closed() } }
-        _ = await until(again.read, tries: 400) { $0.viewingWaiting?.sendAgainHeld == false }
+        _ = await until(again.read) { $0.viewingWaiting?.sendAgainHeld == false }
         await again.sendAgain("viewing")
         XCTAssertEqual(again.sheet.requestLine, TVDriver.sendingLine, "もう一度送る sent nothing")
-        let sent = await until(again.read, tries: 400) { $0.done || $0.asked != nil }
+        let sent = await until(again.read) { $0.done || $0.asked != nil }
         XCTAssertTrue(sent.done, "the viewing reservation was not made: \(sent.asked?.message ?? "")")
         XCTAssertNotNil(app.model.viewing(for: program))
         XCTAssertNil(app.model.viewingWaiting(for: program))

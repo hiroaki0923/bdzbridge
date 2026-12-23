@@ -100,7 +100,7 @@ final class WakingTests: XCTestCase {
         let waiting = Task {
             await Waking.waitForAnswer(from: client, limit: 60, interval: .milliseconds(10), resend: {})
         }
-        try await Task.sleep(for: .milliseconds(50))
+        expectTrue(await eventually { await transport.requests.count > 1 }, "the wait never went on asking")
 
         let cancelledAt = Date()
         waiting.cancel()

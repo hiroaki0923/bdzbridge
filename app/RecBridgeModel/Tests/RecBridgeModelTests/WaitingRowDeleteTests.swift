@@ -56,7 +56,7 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
         try await until("the run never read the MAC") {
             await television.calls.filter { $0 == readsTheMAC }.count > macReads
         }
-        try await untilInLineForTheTurn(2, "the run never asked for the queue's turn behind the screens' sending")
+        try await untilInLineForTheTurn(2, "the run did not wait for the queue's turn behind the screens' sending")
         await door.letGo()
         try await within(10, "the screens' sending never ended") { await screens.value }
         try await within(10, "the run never came to tell what it tells once") { await held.untilCome() }
@@ -94,6 +94,7 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
                 await televisionsRun(client: client, store: theirs).sending
             }
             try await until("the action never reached the create") { await door.isHolding }
+            try await untilInLineForTheTurn(1, "set up wrong: another than the action's sending was in line")
             return action
         }
 
@@ -106,7 +107,7 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
             returned.yes = true
             return taken
         }
-        try await Task.sleep(for: .milliseconds(300))
+        try await untilInLineForTheTurn(2, "外す did not wait for the queue's turn behind the sending under way")
         XCTAssertFalse(returned.yes, "外す did not wait for the sending under way")
         await door.letGo()
 
@@ -126,7 +127,7 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
             returned.yes = true
             return instead
         }
-        try await Task.sleep(for: .milliseconds(300))
+        try await untilInLineForTheTurn(2, "the delete did not wait for the queue's turn behind the sending under way")
         XCTAssertFalse(returned.yes, "the delete did not wait for the sending under way")
         await door.letGo()
         let instead = await deleting.value
@@ -161,6 +162,7 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
             await televisionsRun(client: client, store: theirs)
         }
         try await until("the action never reached the create") { await door.isHolding }
+        try await untilInLineForTheTurn(1, "set up wrong: another than the action's sending was in line")
 
         let returned = Returned()
         let deleting = Task {
@@ -168,7 +170,7 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
             returned.yes = true
             return instead
         }
-        try await Task.sleep(for: .milliseconds(300))
+        try await untilInLineForTheTurn(2, "the delete did not wait for the queue's turn behind the television's sending")
         XCTAssertFalse(returned.yes, "the recorder's row did not wait for the television's sending")
         expectEqual(try await home.store.pendingReservations().map(\.request.eventID), [4401, 4321])
         await door.letGo()
@@ -199,14 +201,14 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
             await televisionsRun(client: client, store: theirs)
         }
         try await until("the action never reached the create") { await door.isHolding }
+        try await untilInLineForTheTurn(1, "set up wrong: another than the action's sending was in line")
         let asked = await recorder.asked
 
         let reserving = Task { await model.reserve(program, on: .recorder, quality: "DR", repeating: "none") }
         try await until("the reservation was never kept") {
             (try? await home.store.pendingReservations())?.contains { $0.target == .recorder } == true
         }
-        // Long enough for the reservation's round to be waiting for the queue's turn.
-        try await Task.sleep(for: .milliseconds(300))
+        try await untilInLineForTheTurn(2, "the reservation's round did not wait for the queue's turn")
         await recorder.become(2)
         await model.connect()
         XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
@@ -329,6 +331,7 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
             await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: theirs, macs: .none)
         }
         try await until("the action never reached the create") { await recorder.asked(Self.create, since: asked) == 1 }
+        try await untilInLineForTheTurn(1, "set up wrong: another than the action's sending was in line")
 
         let returned = Returned()
         let deleting = Task {
@@ -336,7 +339,7 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
             returned.yes = true
             return instead
         }
-        try await Task.sleep(for: .milliseconds(300))
+        try await untilInLineForTheTurn(2, "the delete did not wait for the queue's turn behind the sending under way")
         XCTAssertFalse(returned.yes, "the delete did not wait for the sending under way")
         await recorder.letGo()
         let instead = await deleting.value
@@ -556,17 +559,18 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
             await televisionsRun(client: client, store: theirs)
         }
         try await until("the action never reached the create") { await door.isHolding }
+        try await untilInLineForTheTurn(1, "set up wrong: another than the action's sending was in line")
         let first = Task { await model.deleteWaiting(held) }
-        // Long enough for the first delete to be waiting its turn before the second is asked for.
-        try await Task.sleep(for: .milliseconds(300))
-        let second = Task { await model.deleteWaiting(held) }
-        try await Task.sleep(for: .milliseconds(300))
+        try await untilInLineForTheTurn(2, "the first delete did not wait for the queue's turn behind the sending")
+        // Back at once, with the sending and the first delete still out.
+        let secondSaid = try await within(10, "the second delete waited behind the first") {
+            await model.deleteWaiting(held)
+        }
         await door.letGo()
         _ = await action.value
 
         let firstSaid = await first.value
         XCTAssertNil(firstSaid, "a reservation deleted unsent was said to be made")
-        let secondSaid = await second.value
         XCTAssertNil(secondSaid, "a reservation the delete before it took away was said to be made")
         expectEqual(await television.schedules.map(\.eventId), [4401])
         expectEqual(try await store.pendingReservations(), [])

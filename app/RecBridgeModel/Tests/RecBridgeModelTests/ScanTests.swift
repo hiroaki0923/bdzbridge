@@ -99,7 +99,7 @@ final class ScanTests: XCTestCase {
         XCTAssertEqual(bench.scanPauses, [], "a pause was made before it was said")
         leave(model)
         comeBack(model)
-        try await Task.sleep(for: .milliseconds(300))
+        try await afterTheQueuesTurn()
         expectEqual(await subnet.asked, requests, "the search was made again for the app's phase changing")
         XCTAssertEqual(model.scanOutcome, .nothing)
     }
@@ -127,8 +127,8 @@ final class ScanTests: XCTestCase {
         await subnet.letGo()
         try await until("the search never asked everybody") { await subnet.asked >= requests }
         try await until("what was found was not said at once") { model.scanOutcome != nil }
-        // Long enough for a single request, or another look, to have been made.
-        try await Task.sleep(for: .milliseconds(200))
+        // Turns enough for a single request, or another look, to have been made.
+        try await afterTheQueuesTurn()
 
         XCTAssertEqual(model.scanOutcome, .found(recorders: 1, televisions: 0))
         XCTAssertFalse(model.scanBlocked, "the notice about the permission is up")
@@ -282,8 +282,8 @@ final class ScanTests: XCTestCase {
         model.scanForDevices()
         try await until("the notice about the permission never went up") { model.scanBlocked }
         try await until("the search never ended") { model.scanning == nil }
-        // Long enough for a search that went on all the same to have asked again.
-        try await Task.sleep(for: .milliseconds(200))
+        // Turns enough for a search that went on all the same to have asked again.
+        try await afterTheQueuesTurn()
 
         XCTAssertTrue(model.scanBlocked, "the notice about the permission was taken down")
         XCTAssertNil(model.scanOutcome, "something was said of a search of which nothing got out")
@@ -381,8 +381,8 @@ final class ScanTests: XCTestCase {
         }
         try await until("the search never asked everybody") { await subnet.asked >= self.requests }
         try await until("what the look found was not said at once") { model.scanOutcome != nil }
-        // Long enough for a single request, or another look, to have been made.
-        try await Task.sleep(for: .milliseconds(200))
+        // Turns enough for a single request, or another look, to have been made.
+        try await afterTheQueuesTurn()
 
         XCTAssertEqual(model.scanOutcome, said, file: file, line: line)
         XCTAssertFalse(model.scanBlocked, "the notice about the permission is up", file: file, line: line)
@@ -898,8 +898,8 @@ final class ScanTests: XCTestCase {
         try await until("the address let through was never asked at port 80") {
             await certificate.asked == 1
         }
-        // Long enough for its failure to be counted before anything else comes back.
-        try await Task.sleep(for: .milliseconds(100))
+        // Turns enough for its failure to be counted before anything else comes back.
+        try await afterTheQueuesTurn()
         await subnet.letGo()
         try await until("the notice about the permission never went up") { model.scanBlocked }
         bench.letSingleRequestsGo(2)
@@ -989,7 +989,7 @@ final class ScanTests: XCTestCase {
         XCTAssertEqual(model.foundTelevisions, [TVSighting(host: Bench.tvHost, model: DemoTV.model)],
                        "choosing a recorder took the television's row away")
         await furthest.letGo()
-        try await Task.sleep(for: .milliseconds(200))
+        try await afterTheQueuesTurn()
         XCTAssertEqual(model.found, [], "the look that was stopped listed what answered after it")
     }
 

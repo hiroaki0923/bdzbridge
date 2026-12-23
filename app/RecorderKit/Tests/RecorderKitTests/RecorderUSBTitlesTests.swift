@@ -352,7 +352,7 @@ final class RecorderUSBTitlesTests: XCTestCase {
         await recorder.answer(usb: .answer(Self.usbList))
         let folded = Task { await driver.titles { _, disk in kept.append(disk) } }
         let afresh = Task { await driver.titles(afresh: true) { _, disk in kept.append(disk) } }
-        for _ in 0..<1_000 { await Task.yield() }
+        await aThousandTurns()
         await recorder.letGo()
         let reads = await [first.value, folded.value, afresh.value]
 

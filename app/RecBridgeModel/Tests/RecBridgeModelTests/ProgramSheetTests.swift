@@ -936,7 +936,7 @@ final class ProgramSheetTests: XCTestCase {
     /// neither, nor 録画予約. The following ends by itself after the end.
     func testWhatIsOfferedByTheClockIsOfferedAfreshAsTheProgrammeBeginsAndEnds() async throws {
         let (_, _, model) = try await atHomeWithTheTelevision()
-        let sheet = ProgramSheetState(program: try await onTheAir(model, begun: -2, lasting: 2), model: model)
+        let sheet = ProgramSheetState(program: try await onTheAir(model, begun: -3, lasting: 3), model: model)
         await sheet.opened()
         XCTAssertTrue(sheet.offersAViewingReservation, "視聴予約する was not offered before the programme began")
         XCTAssertFalse(sheet.offersWatching, "テレビで見る was offered before the programme began")
@@ -965,7 +965,7 @@ final class ProgramSheetTests: XCTestCase {
     /// opened -- is counted as the following begins: a screen drawn before the start is told.
     func testAStartPassedWhileTheSheetOpenedIsCountedAsTheFollowingBegins() async throws {
         let (_, _, model) = try await atHomeWithTheTelevision()
-        let program = try await onTheAir(model, begun: -0.3)
+        let program = try await onTheAir(model, begun: -2)
         let sheet = ProgramSheetState(program: program, model: model)
         let begins = watching { _ = sheet.offersWatching }
         try await until("the programme did not begin") { program.start <= Date() }
@@ -984,7 +984,7 @@ final class ProgramSheetTests: XCTestCase {
         let sheet = ProgramSheetState(program: try await onTheAir(model, begun: -3600), model: model)
         let told = watching { _ = sheet.past }
         let following = Following(sheet)
-        try await Task.sleep(for: .milliseconds(50))
+        try await afterTheQueuesTurn()
         XCTAssertFalse(following.ended, "the following ended before the programme began")
 
         following.task.cancel()
