@@ -28,10 +28,18 @@ esac
 
 cd "$(dirname "$0")/.."
 
+# Both are run whatever the first came to, so that one build tells of both.
+failed=""
+
 echo "--- RecorderKit: swift test"
-(cd RecorderKit && swift test)
+(cd RecorderKit && swift test) || failed="$failed RecorderKit"
 
 # A worker for each core, each test in a process of its own: most of the model's tests' time is spent waiting. What
 # is printed is a line for each test as it is done, and then the whole output of each one that failed.
 echo "--- RecBridgeModel: swift test --parallel"
-(cd RecBridgeModel && swift test --parallel)
+(cd RecBridgeModel && swift test --parallel) || failed="$failed RecBridgeModel"
+
+if [ -n "$failed" ]; then
+    echo "--- failed:$failed"
+    exit 1
+fi
