@@ -291,8 +291,10 @@ refused or meets silence; how a reservation is found again before it is changed 
 the queue of waiting reservations and in what words -- so that the same can be shown afterwards with the
 test's body unchanged. That includes behaviour nobody would choose, and a test says so where it holds some.
 They ask only what a screen asks and read only what a screen reads, and the sentences they compare with are
-written out once, in `Bench` (`Said`): one of them is stored on the rows of the phone's queue and counted by
-being equal to it, so a letter changed there is a row no longer counted. A reservation made, kept or changed
+written out once for them, in `Bench` (`Said`), as RecorderKit's tests write out the driver's
+(`RecorderDriverTests`): one of them is stored on the rows of the phone's queue and counted by being equal to it,
+so a letter changed there is a row no longer counted. A gate goes once RecorderKit's own tests hold every rule of
+the package's in it and another of the model's tests holds the rest. A reservation made, kept or changed
 on the recorder is asked for through `Bench` as well, by what it does (`reserveOnTheRecorder`, `keptJustNow`,
 `changeOnTheRecorder`) and through the entries the screens use, so that when the recorder's operations move
 only those bodies change. The recorder's reservation operations have all moved into its driver so -- making

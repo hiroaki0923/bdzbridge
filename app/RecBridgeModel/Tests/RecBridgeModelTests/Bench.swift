@@ -1543,9 +1543,6 @@ enum Said {
     /// Said of a reservation kept on the phone because the recorder was not there.
     static let keptForTheRecorder = "レコーダーに送れなかったため、予約をこの端末に保存しました。"
         + "次にレコーダーにつながったときに送ります。予約タブで削除できます。"
-    /// The same of a row sent again, which was on the phone before it was sent.
-    static let stillKeptForTheRecorder = "レコーダーに送れなかったため、予約はこの端末に残しています。"
-        + "次にレコーダーにつながったときに送ります。予約タブで削除できます。"
     static let gone = "この予約はレコーダーの予約一覧に見つかりませんでした。一覧を更新しました。"
     static let couldNotBeConfirmed = "予約できたか確かめられませんでした。予約タブで確かめてください。"
     static let foundThere = "レコーダーにはこの番組の予約がすでにありました。"
@@ -1594,8 +1591,6 @@ enum Said {
     static func madeBeforeItsDelete(_ title: String, on device: String = "レコーダー") -> String {
         "「\(title)」は、削除する前に\(device)に予約されていました。取り消すときは、\(device)の予約を削除してください。"
     }
-    // As a home with a recorder alone reads it. No test has a named device go silent yet, so no form names one.
-    static let interrupted = "途中でレコーダーの応答がなくなったため、残りは次につながったときに送ります"
     private static func naming(_ title: String, _ others: Int) -> String {
         others == 0 ? "「\(title)」" : "「\(title)」ほか \(others) 件"
     }
