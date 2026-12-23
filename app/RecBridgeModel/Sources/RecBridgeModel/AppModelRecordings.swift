@@ -11,19 +11,7 @@ import RecorderKit
 extension AppModel {
     // MARK: - recordings
 
-    public enum TitleSort: String, CaseIterable, Sendable {
-        case newest, oldest, largest
-
-        public var label: String {
-            switch self {
-            case .newest: "新しい順"
-            case .oldest: "古い順"
-            case .largest: "大きい順"
-            }
-        }
-    }
-
-    public func loadTitles(force: Bool = false) async { await recorderHost.loadTitles(force: force) }
+    public func loadTitles() async { await recorderHost.loadTitles() }
 
     /// What pulling the recorder's recordings down asks for (`RecorderHost.refreshTitles`).
     func refreshTitles() async { await recorderHost.refreshTitles() }
@@ -69,12 +57,12 @@ extension AppModel {
     /// What an empty list goes by: whether the television's list may still be coming, the last read having said so,
     /// while its rows are among what is shown. So with no read under way as well: a wait a failed read ended leaves
     /// a disk that holds something, and the list is not to say that there is nothing.
-    public var tvTitlesStillComing: Bool { tvHost?.titlesAccount == .mayStillBeComing && tvRowsAreShown }
+    var tvTitlesStillComing: Bool { tvHost?.titlesAccount == .mayStillBeComing && tvRowsAreShown }
 
     /// Whether the television has anything for the tab to show with no recorder connected: its rows, or that they
     /// are short of its disk. Otherwise the tab says what it says of a recorder that is not there, as it does with no
     /// television, rows held of that recorder or not, and a wait alone does not take that way of connecting away.
-    public var tvHasSomethingToShow: Bool { tvHost?.titles.isEmpty == false || tvTitlesNote != nil }
+    var tvHasSomethingToShow: Bool { tvHost?.titles.isEmpty == false || tvTitlesNote != nil }
 
     /// The recordings of both devices, the recorder's first and in no order of the list's: put together each time
     /// they are read, and kept apart where they are held, since a read of either replaces its own list whole.
@@ -128,11 +116,11 @@ extension AppModel {
     }
 
     /// Which device's disk `shownFreeBytes` is of, which says how its GB are counted (`Gigabytes`).
-    public var shownFreeDevice: DeviceSlot { shownDestination == TVDriver.recordsTo ? .tv : .recorder }
+    var shownFreeDevice: DeviceSlot { shownDestination == TVDriver.recordsTo ? .tv : .recorder }
 
     /// The free space the title bar shows: the USB disk's or the television's when the list is narrowed to it,
     /// otherwise the internal disk's, as it always was.
-    public var shownFreeBytes: Int? {
+    var shownFreeBytes: Int? {
         switch shownDestination {
         case RecorderDisk.usbID: usbDisk?.freeBytes
         case TVDriver.recordsTo: tvDriver?.facts.storage?.freeBytes
@@ -141,7 +129,7 @@ extension AppModel {
     }
 
     /// One of `titleDestinations` as the screens name it.
-    public func titleDestinationLabel(_ destination: String) -> String {
+    func titleDestinationLabel(_ destination: String) -> String {
         destination == TVDriver.recordsTo ? DeviceSlot.tv.label : diskLabel(destination)
     }
 
@@ -178,13 +166,13 @@ extension AppModel {
         Dictionary(titlesOnTheShownDisk.compactMap { $0.genre?.level1 }.map { ($0, 1) }, uniquingKeysWith: +)
     }
 
-    public func members(of group: TitleGroup) -> [RecordedTitle] {
+    func members(of group: TitleGroup) -> [RecordedTitle] {
         shownTitles.filter { $0.seriesKey == group.key }
     }
 
     /// The row of the list that is `title`, or nil once it has left: by `RecordedTitle.listKey`, since a list read
     /// again from another disk can hold another recording under the same number.
-    public func row(like title: RecordedTitle) -> RecordedTitle? {
+    func row(like title: RecordedTitle) -> RecordedTitle? {
         allTitles.first { $0.listKey == title.listKey }
     }
 
@@ -214,7 +202,7 @@ extension AppModel {
 
     /// Asked as a recording's sheet opens (`RecorderHost.detail`). A television's row says it itself, and nothing
     /// is asked.
-    public func detail(of title: RecordedTitle) async -> (summary: String, details: [String])? {
+    func detail(of title: RecordedTitle) async -> (summary: String, details: [String])? {
         guard title.device == .recorder else { return (title.summary ?? "", [title.details].compactMap { $0 }) }
         return await recorderHost.detail(of: title)
     }
@@ -222,13 +210,13 @@ extension AppModel {
     /// Why a recording cannot be changed now, for the screens to hold its buttons and say so: the rule of the driver
     /// of the device that holds it (`RecorderDriver.whyNot(altering:usb:)`, with the USB disk known;
     /// `TVDriver.whyNot(altering:)`). Nil for a recording of the internal disk.
-    public func whyNot(altering title: RecordedTitle) -> String? {
+    func whyNot(altering title: RecordedTitle) -> String? {
         title.device == .tv ? TVDriver.whyNot(altering: title) : RecorderDriver.whyNot(altering: title, usb: usbDisk)
     }
 
     /// Why a recording cannot be deleted now, by the rule the delete's own door asks
     /// (`RecorderDriver.whyNot(deleting:usb:)`, `TVDriver.whyNot(deleting:)`).
-    public func whyNot(deleting title: RecordedTitle) -> String? {
+    func whyNot(deleting title: RecordedTitle) -> String? {
         title.device == .tv ? TVDriver.whyNot(deleting: title) : RecorderDriver.whyNot(deleting: title, usb: usbDisk)
     }
 
@@ -240,20 +228,20 @@ extension AppModel {
 
     /// Why a recording cannot be played now, by the rule the play's own door asks, of the device that holds it
     /// (`RecorderDriver.whyNot(playing:usb:)`, `TVDriver.whyNot(playing:)`).
-    public func whyNot(playing title: RecordedTitle) -> String? {
+    func whyNot(playing title: RecordedTitle) -> String? {
         title.device == .tv ? TVDriver.whyNot(playing: title) : RecorderDriver.whyNot(playing: title, usb: usbDisk)
     }
 
     /// A write: the device stops deleting this one (`RecorderHost.setProtected`, `TVHost.setProtected`), handed to
     /// the host of the device that holds it, before anything else is done.
     @discardableResult
-    public func setProtected(_ title: RecordedTitle, _ on: Bool) async -> Altered {
+    func setProtected(_ title: RecordedTitle, _ on: Bool) async -> Altered {
         await deviceHost(for: title.device)?.setProtected(title, on) ?? .notDone(title.device.notConnected)
     }
 
     /// A write, and not one that can be undone (`RecorderHost.delete`, `TVHost.delete`), handed over the same way.
     @discardableResult
-    public func delete(_ title: RecordedTitle) async -> Altered {
+    func delete(_ title: RecordedTitle) async -> Altered {
         await deviceHost(for: title.device)?.delete(title) ?? .notDone(title.device.notConnected)
     }
 
@@ -262,21 +250,21 @@ extension AppModel {
     /// `TVHost.play`): a recorder's recording plays on the television the recorder is wired to, a television's on the
     /// television, which may come to its being in standby, for the screen to ask (`switchOnAndPlay`).
     @discardableResult
-    public func play(_ title: RecordedTitle, _ operation: String) async -> Pressed {
+    func play(_ title: RecordedTitle, _ operation: String) async -> Pressed {
         await deviceHost(for: title.device)?.play(title, operation) ?? .notDone(title.device.notConnected)
     }
 
     /// The television switched on and the recording played on it, once the reader has said yes to switching it on
     /// (`TVHost.play`). Only a television's recording is played so; a recorder's is played as by `play`.
     @discardableResult
-    public func switchOnAndPlay(_ title: RecordedTitle) async -> Pressed {
+    func switchOnAndPlay(_ title: RecordedTitle) async -> Pressed {
         guard title.device == .tv else { return await play(title, "play") }
         return await tvHost?.play(title, switchingOn: true) ?? .notDone(DeviceSlot.tv.notConnected)
     }
 
     /// Turns the recorder on (`RecorderHost.powerOn`).
     @discardableResult
-    public func powerOn() async -> Altered { await recorderHost.powerOn() }
+    func powerOn() async -> Altered { await recorderHost.powerOn() }
 }
 
 extension AppModel {

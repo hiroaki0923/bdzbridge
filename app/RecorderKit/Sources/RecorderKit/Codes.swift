@@ -117,9 +117,6 @@ public enum Codes {
     /// know, which it takes for ALL -- covers both kinds of wave.
     public static let ordinaryScopes = ["TRD", "BSD", "CSD"]
 
-    /// The order to offer these in. The vectors pin the codes; this is only how they are listed.
-    public static let broadcastingOrder = ["td", "bs", "cs", "bs4k", "cs4k"]
-
     /// The weekly repeat that matches a date. The recorder takes a weekday code, and the server refuses one
     /// that is not the programme's own weekday, so this is the only weekly option worth offering.
     public static func weekdayRepeat(for date: Date, timeZone: TimeZone = RecorderTime.timeZone) -> String {

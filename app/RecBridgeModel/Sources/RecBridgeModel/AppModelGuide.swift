@@ -56,7 +56,7 @@ extension AppModel {
     /// reservations and the lists first, and then starts the refresh (`RecorderHost.refreshTheGuideAfterTheConnect`),
     /// which is about to be counted for the turns before it is. An empty guide says so then, rather than that
     /// there is nothing for the day.
-    public var guideOnItsWay: Bool {
+    var guideOnItsWay: Bool {
         guideDownloads > 0 || (tvHelper?.isFetching ?? false) || (connecting && connected && guideIsStale)
             || (recorderHost.refreshesTheGuideAfterAConnect && guideIsStale)
     }
@@ -79,7 +79,7 @@ extension AppModel {
 
     /// When the guide was last fetched, as the settings say it (最終更新): by the terrestrial type's mark, nil while
     /// it has none.
-    public var lastGuideRefresh: String? {
+    var lastGuideRefresh: String? {
         counts["td"]?.refreshed.map { Format.when(stored: $0) }
     }
 
@@ -126,7 +126,7 @@ extension AppModel {
     /// Reads what the screens show of the guide from the cache. What could not be read is said on the phone's
     /// own line, whoever asked for the read -- a refresh of the recorder's among them: the reader of the database
     /// is the app -- and a read that went through takes that line down.
-    public func reloadFromCache() async {
+    func reloadFromCache() async {
         guard let store else { return }
         guideReads += 1
         defer { guideReads -= 1 }
@@ -154,7 +154,7 @@ extension AppModel {
             programs = try await store.day(day, broadcasting: broadcasting)
             phoneProblem = nil
         } catch {
-            phoneProblem = "番組表を読み込めませんでした: \(error)"
+            phoneProblem = GuideWords.cacheNotRead(error)
         }
     }
 
@@ -180,7 +180,7 @@ extension AppModel {
     /// Programmes still to come with every word of this in their title, description or details, across every
     /// broadcasting type: the ones named for it first. The search runs against the cache, so it works away
     /// from home too. At most 300, which is more than anyone reads down; `more` says when any were left out.
-    public func search(_ query: String) async -> GuideSearchResults {
+    func search(_ query: String) async -> GuideSearchResults {
         await start()
         guard let store else { return GuideSearchResults() }
         return (try? await store.search(query, since: Date(), limit: 300)) ?? GuideSearchResults()
@@ -201,7 +201,7 @@ extension AppModel {
 
     /// Whether the broadcasting type on screen has channels and the reader has hidden every one of them. The
     /// guide is empty then for a reason that has nothing to do with the recorder, and says so.
-    public var everyChannelHidden: Bool {
+    var everyChannelHidden: Bool {
         channels.isEmpty && (counts[broadcasting]?.channels ?? 0) > 0
     }
 
@@ -231,12 +231,7 @@ extension AppModel {
            let channel = channels.first(where: { $0.serviceID == serviceID }) {
             return channel.name
         }
-        return Codes.broadcastingShortLabel[broadcasting] ?? Codes.broadcastingLabel[broadcasting] ?? "番組表"
-    }
-
-    /// What the button that turns the guide between the list and the grid is called: what a press of it does, from
-    /// the one on screen.
-    public static func guideModeLabel(grid: Bool) -> String {
-        grid ? "リスト表示にする" : "表形式で表示"
+        return Codes.broadcastingShortLabel[broadcasting] ?? Codes.broadcastingLabel[broadcasting]
+            ?? GuideWords.headingFallback
     }
 }

@@ -4,7 +4,7 @@ import RecorderKit
 /// The settings' words, for the screen to lay out: its title, the headings of the devices and of the guide, the mode a
 /// new reservation starts at, the search, the stations shown, the guide kept on the phone, the demo and the app. The
 /// recorder's part says its own (`RecorderSettingsState`), the television's part its own (`TVSettingsState`), and
-/// 番組表を更新 is the press's (`AppModel.refreshGuideLabel`). The tutorial says the search's button, its progress, the
+/// 番組表を更新 is the press's (`GuideWords.refreshGuideLabel`). The tutorial says the search's button, its progress, the
 /// causes it lists, the recorders and the televisions it found and the demo's button in the same words.
 public enum SettingsWords {
     public static let title = "設定"
@@ -82,7 +82,7 @@ public enum SettingsWords {
 
     public static let guideSourceLabel = "番組表の取得元"
     public static let lastRefreshLabel = "最終更新"
-    public static let lastOvernightRefreshLabel = "最終自動更新"
+    static let lastOvernightRefreshLabel = "最終自動更新"
 
     /// Each device the guide can be fetched from, as 番組表の取得元 names it.
     public static func guideSourceName(_ choice: GuideSourceChoice) -> String {

@@ -36,7 +36,7 @@ public enum GuideSourceChoice: String, Sendable {
 /// (`TVHelperGuide`); what the last fetch said is kept here.
 extension AppModel {
     /// The reader's choice where both devices could give the guide: unset is the recorder.
-    public var guideSourcePreference: GuideSourceChoice { .preference(in: defaults) }
+    var guideSourcePreference: GuideSourceChoice { .preference(in: defaults) }
 
     /// Where the guide is fetched from now: the television where a helper is registered and either there is no
     /// recorder, or the recorder gives no guide, or the reader chose it; the recorder otherwise, the helper
@@ -44,7 +44,7 @@ extension AppModel {
     /// recorder after a connect (`guideIsStale`) or overnight, not the helper as the app starts or comes to the
     /// front (`refreshGuideFromTVIfBehind`) or overnight, the night reading the same rule from what the screens
     /// saved (`BackgroundWork.guideSource(in:)`).
-    public var guideSource: GuideSourceChoice {
+    var guideSource: GuideSourceChoice {
         .of(recorderSaved: !host.isEmpty, recorderGivesAGuide: recorderGivesAGuide, helperRegistered: helperRegistered,
             preference: guideSourcePreference)
     }
@@ -68,10 +68,10 @@ extension AppModel {
     /// The device the guide is fetched from now, as a sentence about the guide names it: by the name 番組表の取得元
     /// has for it (`SettingsWords.guideSourceName`). The recorder in a home with no helper registered, and in
     /// the demo, which has no helper.
-    public var guideDeviceName: String { SettingsWords.guideSourceName(guideSource) }
+    var guideDeviceName: String { SettingsWords.guideSourceName(guideSource) }
 
     /// Whether the app holds a registration with the helper.
-    public var helperRegistered: Bool { tvHelper?.isRegistered ?? false }
+    var helperRegistered: Bool { tvHelper?.isRegistered ?? false }
 
     /// Whether the reader has a choice to make: both a recorder that gives a guide and a registered helper. Beside
     /// a recorder that gives none there is no choice, and the choice saved is left as it was.
@@ -80,7 +80,7 @@ extension AppModel {
     /// 番組表の取得元 as one line with no choice to make, where the television gives the guide (テレビ): with no
     /// recorder, or beside one that gives no guide. Nil where there is a choice, and where the recorder gives it
     /// with none, when nothing is said of where it comes from.
-    public var guideSourceAlone: String? {
+    var guideSourceAlone: String? {
         !guideSourceIsChoosable && guideSource == .tv ? SettingsWords.guideSourceName(.tv) : nil
     }
 
@@ -99,7 +99,7 @@ extension AppModel {
     /// television's fetched at once (`adoptGuideSource`): in a household with no recorder, in one whose recorder
     /// gives no guide, and in one with a recorder whose reader chose テレビ before, the helper registered again.
     /// Where the recorder still gives it, nothing is fetched, and the reader chooses in the settings.
-    public func registerHelper(code: String) async -> String? {
+    func registerHelper(code: String) async -> String? {
         guard let tvHelper else { return TVDriver.notConnected }
         if let why = await tvHelper.register(code: code, label: surroundings.clientName) { return why }
         helperProblem = nil
@@ -110,7 +110,7 @@ extension AppModel {
     /// Forgets the registration. What the cache holds of the television's guide stays until the recorder's
     /// replaces it, which is at the next connect to the recorder: every type the television gave is behind to
     /// it (`GuideRefresh.staleTypes`).
-    public func forgetHelper() {
+    func forgetHelper() {
         tvHelper?.forgetRegistration()
         helperProblem = nil
     }
@@ -143,11 +143,6 @@ extension AppModel {
     }
 
     // MARK: - 番組表を更新
-
-    /// The press's button, and the title of the alert that says what it had to say, on the guide's tab and in
-    /// Settings alike (`GuideRefreshPress`).
-    public static let refreshGuideLabel = "番組表を更新"
-    static let refreshFailedTitle = "番組表を取得できませんでした"
 
     /// The press of 番組表を更新, on the guide's tab and in Settings, by whichever device the guide is fetched
     /// from: every type, and what there is to say of it, or nil.

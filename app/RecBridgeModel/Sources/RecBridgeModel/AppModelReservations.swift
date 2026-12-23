@@ -44,7 +44,7 @@ extension AppModel {
     var reservationsStaleSince: Date? { recorderHost.staleSince }
 
     /// Since when a device's list on screen is old (`DeviceHost.staleSince`); nil with no television in play.
-    public func staleSince(for device: DeviceSlot) -> Date? {
+    func staleSince(for device: DeviceSlot) -> Date? {
         deviceHost(for: device)?.staleSince
     }
 
@@ -66,32 +66,6 @@ extension AppModel {
         await television
     }
 
-    public enum ReservationSort: String, CaseIterable, Sendable {
-        case time, genre, channel
-
-        public var label: String {
-            switch self {
-            case .time: "日時"
-            case .genre: "ジャンル"
-            case .channel: "局"
-            }
-        }
-    }
-
-    /// The recorder keeps its own automatic recordings alongside the ones an app put in, and so does Sony's
-    /// app: two lists rather than one.
-    public enum ReservationKind: String, CaseIterable, Sendable {
-        case all, mine, automatic
-
-        public var label: String {
-            switch self {
-            case .all: ListWords.allLabel
-            case .mine: "通常の予約"
-            case .automatic: "おまかせ"
-            }
-        }
-    }
-
     public struct ReservationSection: Identifiable, Sendable {
         public var title: String
         public var items: [Reservation]
@@ -102,12 +76,12 @@ extension AppModel {
     /// list's: put together each time they are read, and kept apart where they are held, since a read of
     /// either replaces its own list whole. For the screens that look through every row: the search, and
     /// whether there is anything to show at all.
-    public var allReservations: [Reservation] { reservations + (tvHost?.reservations ?? []) }
+    var allReservations: [Reservation] { reservations + (tvHost?.reservations ?? []) }
 
     /// What the list shows. A television's reservation has no creator, so it is among 通常の予約 and never
     /// among おまかせ. A viewing reservation (視聴予約) is shown with everything, and under neither of the two: each
     /// names a kind of recording.
-    public var shownReservations: [Reservation] {
+    var shownReservations: [Reservation] {
         switch reservationKind {
         case .all: allReservations
         case .mine: allReservations.filter { !$0.createdByRecorder && $0.kind == .recording }
@@ -131,7 +105,7 @@ extension AppModel {
             return sections(byStart) { Format.day.string(from: $0.start) }
         case .genre:
             return sections(byStart.sorted { key($0) < key($1) }) {
-                $0.genreCode.flatMap { Codes.genreLabel[$0 / 16] } ?? "ジャンルなし"
+                $0.genreCode.flatMap { Codes.genreLabel[$0 / 16] } ?? ReservationsState.noGenreHeading
             }
         case .channel:
             return sections(byStart.sorted { ($0.serviceID, $0.start) < ($1.serviceID, $1.start) }) {
@@ -174,7 +148,7 @@ extension AppModel {
     /// Every reservation that follows this programme, one for each device that holds one, the recorder's
     /// first: for whatever has to say on which device a programme is set to record. Recordings alone: a viewing
     /// reservation records nothing, and takes no device out of 予約先 (`destinations(for:)`).
-    public func reservations(for program: GuideProgramRow) -> [Reservation] {
+    func reservations(for program: GuideProgramRow) -> [Reservation] {
         guard let key = ByProgram.key(program) else { return [] }
         return [reservationsByProgram[key], tvHost?.reservationsByProgram[key]].compactMap { $0 }
     }
@@ -185,7 +159,7 @@ extension AppModel {
     /// are not by themselves what it is complaining about. Only among the reservations of the device that
     /// holds this one: what another device records at the same hour is in nobody's way. Recordings alone, of a
     /// recording: a viewing reservation records nothing, and is in no recording's way, nor one in its own.
-    public func overlapping(_ reservation: Reservation) -> [Reservation] {
+    func overlapping(_ reservation: Reservation) -> [Reservation] {
         guard reservation.kind == .recording else { return [] }
         return (reservation.device == .tv ? tvHost?.reservations ?? [] : reservations)
             .filter { $0.id != reservation.id && $0.kind == .recording }
@@ -217,7 +191,7 @@ extension AppModel {
     /// Where a reservation can be made: the recorder alone until a television is saved -- in the demo, until
     /// the demo's is added (`makeTVLink`); both with both; and the television alone where a television is
     /// saved and no recorder is.
-    public var destinations: [DeviceSlot] {
+    var destinations: [DeviceSlot] {
         tv == nil ? [.recorder] : host.isEmpty ? [.tv] : [.recorder, .tv]
     }
 
@@ -228,7 +202,7 @@ extension AppModel {
     /// television as it is the recorder, and a screen that offers what is listed here offers nothing
     /// `reserve` turns away at the television's door. The recorder is listed whatever the programme's
     /// time; that a programme which is over is offered nowhere is the sheet's own check, as it was.
-    public func destinations(for program: GuideProgramRow) -> [DeviceSlot] {
+    func destinations(for program: GuideProgramRow) -> [DeviceSlot] {
         let holding = reservations(for: program).map(\.device)
         return destinations.filter { device in
             !holding.contains(device) && pending(for: program, on: device) == nil
@@ -271,7 +245,7 @@ extension AppModel {
     /// recorder with the very payload a reservation of `program` would send to `disk`, the disk the sheet shows
     /// (`RecorderDriver.conflicts`). Nil when it was not asked or its answer could not be had; what there was to
     /// say of that is on the recorder's line.
-    public func conflicts(for program: GuideProgramRow, quality: String, repeating: String,
+    func conflicts(for program: GuideProgramRow, quality: String, repeating: String,
                           disk: String = RecorderDisk.internalID) async -> [Reservation]? {
         await start()
         return await recorderDriver?.conflicts(for: program, quality: quality, repeating: repeating, disk: disk)
@@ -352,7 +326,7 @@ extension AppModel {
     /// Nil when the row was deleted, when nothing was done while its device works or while the row has a
     /// delete under way already, and when the row has gone and nothing says it was made.
     @discardableResult
-    public func deleteWaiting(_ waiting: PendingReservation) async -> String? {
+    func deleteWaiting(_ waiting: PendingReservation) async -> String? {
         guard !isBusy(for: waiting.target) else { return nil }
         guard deletingWaiting.insert(waiting.id).inserted else { return nil }
         defer { deletingWaiting.remove(waiting.id) }
@@ -373,7 +347,7 @@ extension AppModel {
     /// names by then. After a reservation the reader has just asked for (`askedForJustNow`) nothing of it
     /// goes on the strip: the row never waited, and is said as the reservation it is. A row that was
     /// waiting before is said there as any row sent again is (`sendAgain`).
-    public func consent(to held: PendingReservation, askedForJustNow: Bool) async -> Reserved? {
+    func consent(to held: PendingReservation, askedForJustNow: Bool) async -> Reserved? {
         await tvHost?.resend(held, neverWaited: askedForJustNow)
     }
 
@@ -386,7 +360,7 @@ extension AppModel {
     ///
     /// Not held back by the television's work, as the tab's delete of a waiting row is (`deleteWaiting`):
     /// the row carries its reason, and no sending makes such a row without the consent declined here.
-    public func decline(_ held: PendingReservation, askedForJustNow: Bool) async {
+    func decline(_ held: PendingReservation, askedForJustNow: Bool) async {
         guard askedForJustNow else { return }
         await removePending(held)
     }
@@ -412,7 +386,7 @@ extension AppModel {
 
     /// 「もう一度送る」 as a screen asks for it: the row is sent again (`resend`), and what it came to is
     /// handed back for that screen to say what the strip does not, whichever device the row waits for.
-    public func sendAgain(_ waiting: PendingReservation) async -> Reserved? {
+    func sendAgain(_ waiting: PendingReservation) async -> Reserved? {
         await resend(waiting)
     }
 
@@ -450,7 +424,7 @@ extension AppModel {
     /// of meanwhile leaves the list of the one after it alone. What it came to is the driver's result: done, with
     /// nothing to add; or not done, with its reason. With no driver, or a row the driver turns away as no
     /// recorder's, which no screen holds, it is not done, the app not being connected.
-    public func change(_ reservation: Reservation, quality: String, repeating: String,
+    func change(_ reservation: Reservation, quality: String, repeating: String,
                        disk: String? = nil) async -> Altered {
         await deviceHost(for: reservation.device)?
             .change(reservation, .changing(quality: quality, repeating: repeating, disk: disk))
@@ -469,7 +443,7 @@ extension AppModel {
     /// meanwhile does not touch the list of the one after it, which may hold another row under the same number.
     /// What it came to is the driver's result, the reason with it; with no driver, that the app is not connected.
     @discardableResult
-    public func cancel(_ reservation: Reservation) async -> Altered {
+    func cancel(_ reservation: Reservation) async -> Altered {
         await deviceHost(for: reservation.device)?.cancel(reservation) ?? .notDone(reservation.device.notConnected)
     }
 
@@ -479,11 +453,11 @@ extension AppModel {
         channelNames["\(reservation.broadcastingType)-\(reservation.serviceID)"]
             ?? reservation.tvRow?.channelName.flatMap { $0.isEmpty ? nil : $0 }
             ?? Codes.broadcastingLabel[Codes.broadcasting(code: reservation.broadcastingType) ?? ""]
-            ?? "不明な局"
+            ?? ReservationsState.unknownChannelName
     }
 
     /// The programme a reservation follows, when it is still in the cached guide.
-    public func program(for reservation: Reservation) async -> GuideProgramRow? {
+    func program(for reservation: Reservation) async -> GuideProgramRow? {
         guard let store, let eventID = reservation.eventID,
               let broadcasting = Codes.broadcasting(code: reservation.broadcastingType) else { return nil }
         return try? await store.program(broadcasting: broadcasting, serviceID: reservation.serviceID,

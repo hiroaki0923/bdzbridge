@@ -44,10 +44,10 @@ public enum SheetWords {
     /// The questions before a recording reservation, a recording and a waiting row are deleted, and the title of the
     /// report of what went wrong: the sheets, the reservations' and the recordings' lists and a programme's page say
     /// them alike, and the keyword conditions' list and form say エラー too (`RecorderRulesState.failureTitle`).
-    public static let deleteReservationQuestion = "この予約を削除しますか？"
-    public static let deleteRecordingQuestion = "この録画を削除しますか？"
-    public static let deletePendingQuestion = "送信待ちの予約を削除しますか？"
-    public static let failureTitle = "エラー"
+    static let deleteReservationQuestion = "この予約を削除しますか？"
+    static let deleteRecordingQuestion = "この録画を削除しますか？"
+    static let deletePendingQuestion = "送信待ちの予約を削除しますか？"
+    static let failureTitle = "エラー"
 
     /// The question before `reservation` is deleted: a viewing reservation's own, or a recording reservation's.
     static func deleteQuestion(of reservation: Reservation) -> String {

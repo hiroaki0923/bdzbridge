@@ -666,7 +666,7 @@ final class RunGateTests: XCTestCase {
         XCTAssertTrue(model.connected, "a recorder that answered busy was let go of")
 
         await recorder.comeFree()
-        await model.loadTitles(force: true)
+        await model.recorderHost.loadTitles(force: true)
         XCTAssertGreaterThan(model.storage?.free ?? 0, room, "the room the deleted recording took is not shown")
     }
 
@@ -1568,7 +1568,7 @@ final class RunGateTests: XCTestCase {
         try await waiting(.protecting(true), [subject.id])
         before = await recorder.asked
         await recorder.holdTheNext(Ask.recordings)
-        let reading = Task { await model.loadTitles(force: true) }
+        let reading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recordings were never asked for again") {
             await recorder.asked(Ask.recordings, since: before) == 1
         }
@@ -1596,7 +1596,7 @@ final class RunGateTests: XCTestCase {
         XCTAssertFalse(protecting.protected, "the recording was meant to be unprotected")
         let before = await recorder.asked
         await recorder.holdTheNext(Ask.recordings)
-        let reading = Task { await model.loadTitles(force: true) }
+        let reading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recordings were never asked for again") {
             await recorder.asked(Ask.recordings, since: before) == 1
         }

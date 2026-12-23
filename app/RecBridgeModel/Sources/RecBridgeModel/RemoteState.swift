@@ -537,7 +537,7 @@ public final class RemoteState {
         ? televisionInStandby : recorderInStandby
 
     /// What the note says of a television that listed no keys at its last attach, which has no buttons.
-    public static let noKeys = "このテレビからは、ボタンの一覧を読めませんでした。"
+    static let noKeys = "このテレビからは、ボタンの一覧を読めませんでした。"
 
     /// The question before the recorder is switched on for a key, and its button that does it.
     static let askTitle = "レコーダーの電源を入れますか？"
@@ -546,10 +546,10 @@ public final class RemoteState {
 
     /// Said when the recorder had not said it was on by the end of the wait after 電源を入れる, or after the power's
     /// button that switched it on.
-    public static let didNotComeOn = "レコーダーの電源が入りませんでした。"
+    static let didNotComeOn = "レコーダーの電源が入りませんでした。"
 
     /// Said when the television's list holds no key of the button pressed, and nothing was sent (`Pressed.notListed`).
-    public static let notListed = "このテレビには、そのボタンがありません。"
+    static let notListed = "このテレビには、そのボタンがありません。"
 }
 
 /// Each state is one opening of the remote, so the object itself is what tells one from another: what a screen that

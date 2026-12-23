@@ -15,12 +15,12 @@ extension AppModel {
     }
 
     /// Registers a condition on the recorder itself (`RecorderHost.addRecorderRule`).
-    public func addRecorderRule(_ request: RecorderRuleRequest) async -> Altered {
+    func addRecorderRule(_ request: RecorderRuleRequest) async -> Altered {
         await recorderHost.addRecorderRule(request)
     }
 
     /// Delete only, never edit (`RecorderHost.removeRecorderRule`).
-    public func removeRecorderRule(_ rule: RecorderRule) async -> Altered {
+    func removeRecorderRule(_ rule: RecorderRule) async -> Altered {
         await recorderHost.removeRecorderRule(rule)
     }
 }

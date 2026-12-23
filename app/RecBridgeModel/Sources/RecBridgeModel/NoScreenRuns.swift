@@ -402,14 +402,16 @@ public enum BackgroundWork {
 
 extension BackgroundWork.Telling {
     /// What a night tells through the notifications handed in, and what it keeps where the screens read it: what
-    /// has been told once (`KeptOnce`), once its notice has been posted, and the time the settings show
-    /// (`AppModel.lastOvernightRefresh`).
+    /// has been told once (`KeptOnce`), once its notice has been posted, which disk was warned about
+    /// (`LowSpaceWarning`), and the time the settings show (`AppModel.lastOvernightRefresh`).
     static func through(_ surroundings: NoScreenSurroundings) -> Self {
         let notifications = surroundings.notifications
         return Self(heldBack: notifications.queueHeldBack,
                     flushed: notifications.queueFlushed,
-                    freeSpace: notifications.lowSpace,
-                    usbSpace: notifications.usbLowSpace,
+                    freeSpace: { free, total, naming in
+                        await surroundings.lowSpaceWarning.ownDisk(freeBytes: free, totalBytes: total, naming: naming)
+                    },
+                    usbSpace: { await surroundings.lowSpaceWarning.usbDisk($0) },
                     kept: { notYet, withdraws, told in
                         await notifications.recorder(notYet, withdraws)
                         KeptOnce.recorder(in: surroundings.defaults).keep(told)
@@ -473,6 +475,9 @@ public struct NoScreenSurroundings: @unchecked Sendable {
     func television(at host: String) -> ScalarClient {
         ScalarClient(host: host, transport: tvTransport(host), credentials: tvCredentials)
     }
+
+    /// The warning of the recorder's disks, its marks kept where the rest a run has told is.
+    var lowSpaceWarning: LowSpaceWarning { LowSpaceWarning(defaults: defaults, notifications: notifications) }
 
     /// The cache, opened directly: the one the screens open (`Storage.guidePath(demo:in:)`), or nil when the
     /// folder or the database cannot be opened.

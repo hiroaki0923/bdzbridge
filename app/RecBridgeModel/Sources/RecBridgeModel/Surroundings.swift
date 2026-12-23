@@ -6,10 +6,10 @@ import RecorderKit
 /// screen of its own accord, and what a search for a recorder and a television looks round, asks through and
 /// pauses by.
 ///
-/// The app has one of these, `app`, and passes no other. It is here for the unit tests (`BDBridgeTests`),
-/// which make models of their own: settings in a suite they throw away, a database in a folder of their own,
-/// an invented recorder for a transport -- the demo's, or one that never answers -- a network that
-/// changes when the test says so, and a Wi-Fi of invented addresses for a search to go through.
+/// The app has one of these, `app`, and passes no other. It is here for the model's tests (`RecBridgeModelTests`), which
+/// make models of their own: settings in a suite they throw away, a database in a folder of their own, an invented
+/// recorder for a transport -- the demo's, or one that never answers -- a network that changes when the test says so, and
+/// a Wi-Fi of invented addresses for a search to go through.
 ///
 /// The demo has its own, made from the app's (`inTheDemo`), which are the ones in play for as long as it lasts
 /// (`AppModel.surroundings`).
@@ -134,7 +134,7 @@ public struct Surroundings {
     /// iPad.
     public var clientName = Surroundings.defaultClientName
     /// The name of a device the app gives none of its own: the app's alone.
-    public static let defaultClientName = "RecBridge"
+    static let defaultClientName = "RecBridge"
     /// What a search looks through in place of the addresses round `lanInterfaces`: the demo's two devices'
     /// (`inTheDemo`). Nil in the app.
     var searchedAddresses: [String]?
@@ -194,11 +194,11 @@ public struct Notifications: Sendable {
     var queueFlushed: @Sendable (PendingQueue.Outcome) async -> Void
     /// That the recorder's queue was held back, another recorder having answered (`Notify.queueHeldBack`).
     var queueHeldBack: @Sendable () async -> Void
-    /// The internal disk's free space as a night read it, with its label while a USB disk beside it takes
-    /// recordings (`Notify.lowSpace(freeBytes:totalBytes:naming:)`).
-    var lowSpace: @Sendable (_ freeBytes: Int, _ totalBytes: Int, _ naming: String?) async -> Void
-    /// The USB disk's, when it takes recordings (`Notify.lowSpace(on:)`).
-    var usbLowSpace: @Sendable (RecorderDisk) async -> Void
+    /// Whether a notification posted now would reach the reader at all, quietly included (`Notify.mayPost`). No, for a
+    /// platform that posts none: a warning given once is not to be used up where nobody hears it.
+    var mayPost: @Sendable () async -> Bool
+    /// The warning of a disk running out of room, in its words (`LowSpaceWarning`, `Notify.lowSpace`).
+    var lowSpace: @Sendable (_ disk: LowSpaceWarning.Disk, _ body: String) async -> Void
     /// What a run with no screen tells of the television (`Notify.television`).
     var television: @Sendable (NoScreenNotices) async -> Void
 
@@ -210,9 +210,9 @@ public struct Notifications: Sendable {
                 withdrawTelevisionNotYet: @escaping @Sendable () -> Void = {},
                 queueFlushed: @escaping @Sendable (PendingQueue.Outcome) async -> Void = { _ in },
                 queueHeldBack: @escaping @Sendable () async -> Void = {},
-                lowSpace: @escaping @Sendable (_ freeBytes: Int, _ totalBytes: Int, _ naming: String?) async -> Void
-                    = { _, _, _ in },
-                usbLowSpace: @escaping @Sendable (RecorderDisk) async -> Void = { _ in },
+                mayPost: @escaping @Sendable () async -> Bool = { false },
+                lowSpace: @escaping @Sendable (_ disk: LowSpaceWarning.Disk, _ body: String) async -> Void
+                    = { _, _ in },
                 television: @escaping @Sendable (NoScreenNotices) async -> Void = { _ in }) {
         self.permission = permission
         self.allowQuietly = allowQuietly
@@ -222,8 +222,8 @@ public struct Notifications: Sendable {
         self.withdrawTelevisionNotYet = withdrawTelevisionNotYet
         self.queueFlushed = queueFlushed
         self.queueHeldBack = queueHeldBack
+        self.mayPost = mayPost
         self.lowSpace = lowSpace
-        self.usbLowSpace = usbLowSpace
         self.television = television
     }
 }

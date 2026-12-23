@@ -96,7 +96,7 @@ extension AppModel {
     ///
     /// The televisions the scan found stay listed (`foundTelevisions`): one the tutorial found before a
     /// recorder was chosen there is still to be registered from the settings.
-    public func adopt(host chosen: String) async {
+    func adopt(host chosen: String) async {
         guard canChangeRecorder else { return }
         // The reader has chosen, so the rest of the subnet no longer matters -- and a scan left running would
         // put the list back when it finished.
@@ -142,7 +142,7 @@ extension AppModel {
                                    busyTimeoutMilliseconds: surroundings.storeBusyTimeoutMilliseconds)
         } catch {
             store = nil
-            phoneProblem = Self.cacheNotOpened(error)
+            phoneProblem = GuideWords.cacheNotOpened(error)
         }
         if let store {
             if demo { try? await DemoLineUp.seed(store, logo: surroundings.demoLogo) }
@@ -165,7 +165,7 @@ extension AppModel {
     }
 
     /// Ends a scan wherever it has got to: a look, and the single requests after one that was turned away.
-    public func stopScanning() {
+    func stopScanning() {
         if scanTask != nil { surroundings.scanLog("stopped") }
         scanTask?.cancel()
         scanTask = nil

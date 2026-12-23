@@ -10,7 +10,7 @@ extension AppModel {
     /// saved, or the demo's -- by the rule the tutorial and the empty screens go by (`welcomes`, `noRecorderSays`),
     /// and the television once one is added. Whether either answers now is not asked: a remote opened for one that
     /// does not answer says so when a key is pressed.
-    public var remoteDevices: [DeviceSlot] {
+    var remoteDevices: [DeviceSlot] {
         var devices: [DeviceSlot] = []
         if !host.isEmpty { devices.append(.recorder) }
         if tv != nil { devices.append(.tv) }
@@ -29,7 +29,7 @@ extension AppModel {
 
     /// The recorder switched on and then `key` pressed, once the reader has said yes to switching it on
     /// (`RecorderHost.switchOnAndPress`).
-    public func switchOnAndPress(_ key: RecorderRemoteKey) async -> Pressed {
+    func switchOnAndPress(_ key: RecorderRemoteKey) async -> Pressed {
         await recorderHost.switchOnAndPress(key)
     }
 
@@ -38,18 +38,18 @@ extension AppModel {
     /// none is described -- before a connect, and through silence -- by what it said when it was last taken up
     /// (`savedRecorderProduct`), so that the button, and the width of its row, does not come and go with the
     /// connection. The demo's recorder says only its make, and is offered none.
-    public var remoteOpensTheRecordings: Bool {
+    var remoteOpensTheRecordings: Bool {
         RecorderDriver.opensTheRecordingsFromItsHome(info?.product ?? savedRecorderProduct)
     }
 
     /// The recorder's recordings list opened on it, for the remote's 録画リスト (`RecorderHost.openTheRecordings`).
-    public func openTheRecordingsOnTheRecorder() async -> Pressed {
+    func openTheRecordingsOnTheRecorder() async -> Pressed {
         await recorderHost.openTheRecordings()
     }
 
     /// The recorder switched on and then its recordings list opened, once the reader has said yes to switching it on
     /// (`RecorderHost.switchOnAndOpenTheRecordings`).
-    public func switchOnAndOpenTheRecordingsOnTheRecorder() async -> Pressed {
+    func switchOnAndOpenTheRecordingsOnTheRecorder() async -> Pressed {
         await recorderHost.switchOnAndOpenTheRecordings()
     }
 

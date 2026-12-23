@@ -61,7 +61,7 @@ enum Notify {
     }
 
     /// Whether a notification posted now would reach the reader at all, quietly included.
-    private static func mayPost() async -> Bool {
+    static func mayPost() async -> Bool {
         switch await status() {
         case .authorized, .provisional, .ephemeral: true
         default: false
@@ -171,67 +171,19 @@ enum Notify {
     /// What the notification of a queue held back says (`queueHeldBack`): the sentence the driver keeps for it.
     static let anotherRecorderAnswered = RecorderDriver.anotherAnsweredWithNoScreen
 
-    /// The line the low-space warning is given at, which the settings name as well.
-    static let lowSpaceGB: Double = 50
-
-    /// Warned once per fall below the line, not every night: `warnedLowSpace` holds whether it has been said.
-    /// It counts as said only when it could be heard, or allowing notifications afterwards would bring nothing
-    /// until the disk had been cleared above the line and filled below it again.
-    ///
-    /// What is to be done is the recorder's rule (`RecorderDisk.internalSpace`): the line, and once per fall.
-    /// Here the mark is read and written and the notice posted. A disk of no size does not come here: the
-    /// overnight run reads the free space as the screens do (`RecorderDriver.storage(of:)`), which takes such
-    /// an answer for a recorder that will not say, and tells nothing of it; `totalBytes` is handed on and
-    /// not looked at.
-    ///
-    /// `naming` is the internal disk's label, handed in only while a USB disk beside it takes recordings, so that
-    /// each of the two notices says which disk it is about. With none it says what it always has.
-    static func lowSpace(freeBytes: Int, totalBytes: Int, naming disk: String? = nil,
-                         warnBelowGB: Double = lowSpaceGB) async {
-        let key = DefaultsKey.warnedLowSpace
-        switch RecorderDisk.internalSpace(freeBytes: freeBytes, totalBytes: totalBytes,
-                                          warned: UserDefaults.standard.bool(forKey: key), warnBelowGB: warnBelowGB) {
-        case .nothing:
-            return
-        case .roomAgain:
-            UserDefaults.standard.set(false, forKey: key)
-        case .warn(let freeGB, _):
-            guard await mayPost() else { return }
-            UserDefaults.standard.set(true, forKey: key)
-            await post(id: "low-space", title: "レコーダーの残り容量",
-                       body: RecorderDisk.lowSpaceBody(freeGB: freeGB, naming: disk))
-        }
+    /// The warning of one of the recorder's disks running out of room, whose words and whether it is given are the
+    /// model's (`LowSpaceWarning`): each disk's under an identifier of its own, so that neither notice takes the other's
+    /// place, and the same from one version to the next, so that a notice still shown from an earlier one is replaced
+    /// rather than joined.
+    static func lowSpace(of disk: LowSpaceWarning.Disk, body: String) async {
+        await post(id: lowSpaceID(of: disk), title: "レコーダーの残り容量", body: body)
     }
 
-    /// The same for the disk in the recorder's USB slot, under an identifier of its own so that neither notice
-    /// takes the other's place, and with a mark of its own that says which disk was warned about: another disk
-    /// put in the slot, already low, is warned about as well. Said only when it could be heard, as above.
-    static func lowSpace(on disk: RecorderDisk, warnBelowGB: Double = lowSpaceGB) async {
-        let key = DefaultsKey.warnedLowSpaceOnUSB
-        switch usbSpace(disk, marked: UserDefaults.standard.string(forKey: key), warnBelowGB: warnBelowGB) {
-        case .nothing:
-            return
-        case .roomAgain:
-            UserDefaults.standard.removeObject(forKey: key)
-        case .warn(let freeGB, let mark):
-            guard await mayPost() else { return }
-            UserDefaults.standard.set(mark, forKey: key)
-            await post(id: usbLowSpaceID, title: "レコーダーの残り容量",
-                       body: RecorderDisk.lowSpaceBody(freeGB: freeGB,
-                                                       naming: RecorderDisk.label(disk.destination, named: disk.name)))
+    static func lowSpaceID(of disk: LowSpaceWarning.Disk) -> String {
+        switch disk {
+        case .own: "low-space"
+        case .usb: "low-space-usb"
         }
-    }
-
-    /// The USB disk's notice's identifier. Not the internal disk's, "low-space", or each would take the other's
-    /// place in the notification centre; and the same from one version to the next, so that a notice still shown
-    /// from an earlier one is replaced rather than joined.
-    static let usbLowSpaceID = "low-space-usb"
-
-    /// What is to be done about the USB disk's space against `marked`, the disk last warned about: the
-    /// recorder's rule (`RecorderDisk.usbSpace`), at the line the app warns at unless told another.
-    static func usbSpace(_ disk: RecorderDisk, marked: String?,
-                         warnBelowGB: Double = lowSpaceGB) -> RecorderDisk.SpaceNotice {
-        RecorderDisk.usbSpace(disk, marked: marked, warnBelowGB: warnBelowGB)
     }
 }
 
@@ -246,7 +198,7 @@ extension Notifications {
         withdrawTelevisionNotYet: { Notify.withdrawTelevisionNotYet() },
         queueFlushed: { await Notify.queueFlushed($0) },
         queueHeldBack: { await Notify.queueHeldBack() },
-        lowSpace: { await Notify.lowSpace(freeBytes: $0, totalBytes: $1, naming: $2) },
-        usbLowSpace: { await Notify.lowSpace(on: $0) },
+        mayPost: { await Notify.mayPost() },
+        lowSpace: { await Notify.lowSpace(of: $0, body: $1) },
         television: { await Notify.television($0) })
 }

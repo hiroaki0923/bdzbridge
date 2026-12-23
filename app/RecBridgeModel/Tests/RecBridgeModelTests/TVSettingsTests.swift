@@ -295,7 +295,7 @@ final class TVSettingsTests: XCTestCase {
         XCTAssertFalse(settings.holdsRemoving, "still held once the television's work was over")
 
         await recorder.hold(only: "X_GetTitleList")
-        let titles = Task { await model.loadTitles(force: true) }
+        let titles = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
         XCTAssertFalse(model.isBusy(for: .tv), "set up wrong: the television was at work")
         XCTAssertFalse(settings.holdsRemoving, "held by the recorder's work")

@@ -16,7 +16,7 @@ public enum DefaultsKey {
     public static let recorderHost = "recorderHost"
     /// Its wired MAC, for waking it. Neither written nor taken away in the demo, through which what is kept of the
     /// real recorder's MACs stays as it was. See `RecorderHost.remember(mac:)`.
-    public static let recorderMac = "recorderMac"
+    static let recorderMac = "recorderMac"
     /// The address the recorder was at when it reported the MAC. See `RecorderDriver.findElsewhere`.
     static let recorderMacHost = "recorderMacHost"
     /// Its wireless MAC, which it is woken at as well, being on Wi-Fi for all the app can tell (issue #185). Read
@@ -59,7 +59,7 @@ public enum DefaultsKey {
     /// (`KeychainTVCredentials`), not here.
     public static let tvHost = "tvHost"
     /// The MAC it wakes on, which is what tells it from any other. Kept to recognise it, never to wake it.
-    public static let tvMac = "tvMac"
+    static let tvMac = "tvMac"
     /// What the runs with no screen have told of it (`ToldOnce`), as JSON; forgotten when a television is
     /// registered or taken away. The recorder's is kept apart from it (`recorderTold`). The key is the package's
     /// (`KeptOnce.televisionKey`).
@@ -90,8 +90,8 @@ public enum DefaultsKey {
     public static let startTab = "startTab"
     /// The time of day the guide opens at instead of now, as `HH:mm`. See `GuideStore.minuteOfTheBroadcastDay`.
     public static let guideOpenAt = "guideOpenAt"
-    public static let searchFor = "searchFor"
-    public static let searchScope = "searchScope"
+    static let searchFor = "searchFor"
+    static let searchScope = "searchScope"
 
     // MARK: - the overnight run
 
@@ -101,11 +101,11 @@ public enum DefaultsKey {
     /// still its recorder's, or the television's, through the helper (`BackgroundWork.refreshNow(in:)`). This
     /// and the two marks below go with the cache when it is made over to another recorder.
     public static let lastBackgroundRefresh = "lastBackgroundRefresh"
-    /// Whether the low-space warning has been given since the disk last had room. See `Notify.lowSpace`.
-    public static let warnedLowSpace = "warnedLowSpace"
+    /// Whether the low-space warning has been given since the disk last had room. See `LowSpaceWarning`.
+    static let warnedLowSpace = "warnedLowSpace"
     /// The same for the disk in the recorder's USB slot, as which disk was warned about (`RecorderDisk.identity`),
-    /// so that another disk in the slot has not been. See `Notify.lowSpace(on:)`.
-    public static let warnedLowSpaceOnUSB = "warnedLowSpaceOnUSB"
+    /// so that another disk in the slot has not been. See `LowSpaceWarning`.
+    static let warnedLowSpaceOnUSB = "warnedLowSpaceOnUSB"
 
     // MARK: - the demo
 

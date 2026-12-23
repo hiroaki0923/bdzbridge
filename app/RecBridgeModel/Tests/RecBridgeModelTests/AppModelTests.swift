@@ -203,7 +203,7 @@ final class AppModelTests: XCTestCase {
         // first, are answered first.
         let reservationsTab = Task { await model.loadReservations() }
         try await until("the reservations never began loading") { model.busy == "予約一覧を取得中" }
-        let recordingsTab = Task { await model.loadTitles(force: true) }
+        let recordingsTab = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recordings never began loading") { model.busy == "録画一覧を取得中" }
         await reservationsTab.value
         await recordingsTab.value
@@ -212,7 +212,7 @@ final class AppModelTests: XCTestCase {
         // Anything else at once, 再接続 among it, in whatever order it comes.
         async let reconnect: Void = model.connect()
         async let reservations: Void = model.loadReservations()
-        async let recordings: Void = model.loadTitles(force: true)
+        async let recordings: Void = model.recorderHost.loadTitles(force: true)
         async let rules: Void = model.loadRecorderRules()
         async let reservationsAgain: Void = model.loadReservations()
         _ = await (reconnect, reservations, recordings, rules, reservationsAgain)
@@ -323,7 +323,7 @@ final class AppModelTests: XCTestCase {
         bench.network = ""
         await recorder.setReachable(false, holding: true)
         let asked = await recorder.asked
-        let loading = Task { await model.loadTitles(force: true) }
+        let loading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recordings were never asked for") { await recorder.asked > asked }
         model.networkReported()
         bench.network = "home"
@@ -347,7 +347,7 @@ final class AppModelTests: XCTestCase {
         let model = bench.model(recorders: [Bench.host: recorder])
         await model.start()
         try await untilConnected(model)
-        await model.loadTitles(force: true)
+        await model.recorderHost.loadTitles(force: true)
 
         let names = await recorder.namesHeard
         XCTAssertFalse(names.isEmpty)

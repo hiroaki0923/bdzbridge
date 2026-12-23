@@ -29,7 +29,7 @@ public final class GuideRefreshPress {
 
     /// What a refresh that failed had to say, as the screen's one report: 番組表を取得できませんでした, what was said, OK.
     public var asked: AppModel.Asked<String>? {
-        failure.map { AppModel.Asked($0, key: "failed-\($0)", title: AppModel.refreshFailedTitle, message: $0.asABody,
+        failure.map { AppModel.Asked($0, key: "failed-\($0)", title: GuideWords.refreshFailedTitle, message: $0.asABody,
                                      action: nil) }
     }
 

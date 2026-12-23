@@ -2,6 +2,21 @@ import Foundation
 import Observation
 import RecorderKit
 
+extension AppModel {
+    /// The orders the recordings' list is put in.
+    public enum TitleSort: String, CaseIterable, Sendable {
+        case newest, oldest, largest
+
+        public var label: String {
+            switch self {
+            case .newest: "新しい順"
+            case .oldest: "古い順"
+            case .largest: "大きい順"
+            }
+        }
+    }
+}
+
 /// The recordings' screen as the reader works it: which of its three views is on, what it says under its title, the
 /// delete a row's swipe asks for and its question, a protected row's 保護解除, and what the one alert says. The
 /// screen lays it out and hands this what is swiped and pressed; the list, its filters and its sort are the

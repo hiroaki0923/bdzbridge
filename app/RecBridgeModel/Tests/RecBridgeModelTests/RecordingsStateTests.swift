@@ -114,7 +114,7 @@ final class RecordingsStateTests: XCTestCase {
         state.delete(title)
 
         await recorder.hold(only: "X_GetTitleList")
-        let reading = Task { await model.loadTitles(force: true) }
+        let reading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
         XCTAssertEqual(state.asked?.action, .init(label: "削除する", destructive: true, held: true))
         await recorder.letGo()

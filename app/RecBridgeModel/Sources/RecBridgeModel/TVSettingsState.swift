@@ -30,7 +30,7 @@ public final class TVSettingsState {
     public static let heading = "テレビ"
     public static let factsHeading = RecorderSettingsState.factsHeading
     public static let linkHeading = RecorderSettingsState.linkHeading
-    public static let productLabel = RecorderSettingsState.productLabel
+    static let productLabel = RecorderSettingsState.productLabel
     public static let hostLabel = RecorderSettingsState.hostLabel
     public static let standingLabel = RecorderSettingsState.standingLabel
     public static let capabilitiesLabel = "対応状況を調べる"
@@ -49,7 +49,7 @@ public final class TVSettingsState {
 
     /// With no television, the way to add one by its address, and what its row says.
     public static let addLabel = "アドレスを入力して追加"
-    public static let noTelevision = "未設定"
+    static let noTelevision = "未設定"
 
     /// What is said under the part with no television: in the demo, that the invented one can be added and goes with
     /// the demo.
@@ -176,6 +176,11 @@ public final class TVSettingsState {
     }
 
     // MARK: - what is said under it
+
+    /// Said in the television's footer when it was not taken away because what waits for it could not be deleted
+    /// (`AppModel.whyTheTelevisionStays`).
+    static let rowsNotTakenAway = "送信待ちの予約を削除できなかったため、テレビを外していません。"
+        + "少し待ってから、もう一度お試しください。"
 
     /// Why 外す left the television in place, above what went wrong with the television: both when both stand.
     public var footer: String? {

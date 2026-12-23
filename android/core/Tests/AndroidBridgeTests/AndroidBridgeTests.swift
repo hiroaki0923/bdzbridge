@@ -1174,7 +1174,7 @@ extension AndroidBridgeTests {
                        [SettingsWords.title, SettingsWords.devicesHeading, SettingsWords.defaultQualityLabel,
                         SettingsWords.defaultQualityFooter, SettingsWords.searchLabel,
                         SettingsWords.foundRecordersHeading, SettingsWords.guideHeading, SettingsWords.channelsLabel,
-                        SettingsWords.guideSourceLabel, AppModel.refreshGuideLabel,
+                        SettingsWords.guideSourceLabel, GuideWords.refreshGuideLabel,
                         SettingsWords.enterDemoLabel, SettingsWords.leaveDemoLabel, SettingsWords.appHeading,
                         Disclaimer.title, SettingsWords.versionLabel])
     }
@@ -2604,7 +2604,7 @@ extension AndroidBridgeTests {
         let guide = app.guide()
         let list = await until(guide.read) { $0.shows == .programmes }
         XCTAssertFalse(list.grid, "the list, until the reader turns it")
-        XCTAssertEqual(list.modeLabel, AppModel.guideModeLabel(grid: false))
+        XCTAssertEqual(list.modeLabel, GuideWords.modeLabel(grid: false))
         XCTAssertTrue(list.layout.columns.isEmpty)
         let station = try XCTUnwrap(list.stations.last)
         await guide.chooseStation(station.serviceID)
@@ -2613,7 +2613,7 @@ extension AndroidBridgeTests {
         await guide.showAs(grid: true)
         let shown = await until(guide.read) { $0.grid && !$0.layout.columns.isEmpty }
         XCTAssertEqual(shown.shows, .programmes)
-        XCTAssertEqual(shown.modeLabel, AppModel.guideModeLabel(grid: true))
+        XCTAssertEqual(shown.modeLabel, GuideWords.modeLabel(grid: true))
         XCTAssertEqual(shown.heading, app.model.guideHeading(grid: true))
         XCTAssertEqual(shown.heading, "地デジ", "the grid shows every station")
         XCTAssertTrue(shown.programmes.isEmpty, "the list's rows are not made for the grid")

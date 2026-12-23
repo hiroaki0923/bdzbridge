@@ -13,9 +13,12 @@ import RecorderKit
 /// (`RecorderHost`, with the bulk job in `RecorderHostRuns`), as the television's is `TVHost`'s. What the model
 /// does is in extensions beside it, one file to a concern: `AppModelSession` (the app's side of the connection:
 /// what the link reaches, coming and going from the foreground), `AppModelSetup` (the demo, the address, the
-/// scan), `AppModelGuide`, `AppModelReservations` (with the queue; the six entries of either device's
-/// reservations are `DeviceHost`'s), `AppModelRecorderRules`, `AppModelRecordings`, `AppModelRemote` and
-/// `AppModelTV`. Most of what the screens read of the recorder is the host's, under the names it had here.
+/// scan), `AppModelGuide`, `AppModelTVGuide` (which device the guide is fetched from, and fetching it from the
+/// television), `AppModelReservations` (with the queue; the six entries of either device's reservations are
+/// `DeviceHost`'s), `AppModelRecorderRules`, `AppModelRecordings`, `AppModelRemote`, `AppModelTV`,
+/// `AppModelAsked` (the one question or report a state has up), `AppModelEmptyScreens` (what a screen with nothing
+/// to list says), `AppModelStrip` (the strip's line and its button) and `AppModelScreens` (rules the screens draw
+/// by). Most of what the screens read of the recorder is the host's, under the names it had here.
 ///
 /// An extension in another file cannot reach what is private, so much of the state below is internal and
 /// settable. That is for the extensions, not for the screens: nothing outside the `AppModel` files should
@@ -42,7 +45,7 @@ public final class AppModel {
     public var helperProblem: String?
     /// Bumped each time the television's link is let go of (`dropTVLink`): what is open over one of that
     /// television's rows lets go of it (`timesLetGo(of:)`), as for a recorder by `timesForgotten`.
-    public var tvTimesForgotten = 0
+    var tvTimesForgotten = 0
     /// The television's lines among `activities`: what the television does is no reason to hold the recorder's
     /// rules or buttons back (`isBusy`), nor the recorder's the television's.
     var televisionLines: Set<Activities.Token> = []
@@ -51,7 +54,7 @@ public final class AppModel {
     /// Set while an address given for a television said nothing because the system keeps the app off the local
     /// network: the sheet that adds it says so, with the way to the Settings app, and goes on by itself once the
     /// permission comes (`findTV`).
-    public var tvAddressTurnedAway = false
+    var tvAddressTurnedAway = false
     /// Counts what is asked at an address given for a television (`findTV`), so that one the sheet's closing
     /// ended (`stopFindingTV`) does not go on when the permission comes after it.
     var tvFindRun = 0
@@ -101,7 +104,7 @@ public final class AppModel {
     }
     public var serviceFilter: Int?
     /// The guide's form, the list or the grid, kept across launches as the type is.
-    public var guideMode = GuideMode.list {
+    var guideMode = GuideMode.list {
         didSet { defaults.set(guideMode.rawValue, forKey: DefaultsKey.guideMode) }
     }
     /// The grid's scale, in points a minute: held to its bounds as it is read, and kept by `keep(gridScale:)` alone.
@@ -123,46 +126,46 @@ public final class AppModel {
     ///
     /// What happened is the model's to say, not a screen's, since some of it has more to it than the session
     /// keeps: `forgetMac()` here also takes the MAC out of the defaults the overnight run reads, outside the demo.
-    public var session: SessionState { recorder.session }
+    var session: SessionState { recorder.session }
 
     public var info: RecorderDescription? { session.info }
     /// Empty, and `storage` nil, when the recorder would not say. Both are only shown, and another model of
     /// the series need not give them: see `RecorderDriver.attach`.
-    public var firmware: String { recorderFacts?.firmware ?? "" }
-    public var storage: (free: Int, total: Int)? { recorderFacts?.storage }
+    var firmware: String { recorderFacts?.firmware ?? "" }
+    var storage: (free: Int, total: Int)? { recorderFacts?.storage }
     /// The disk in the recorder's USB slot as last known, a registered one; nil in a home with no USB disk, which
     /// is then shown nothing of one (`RecorderDriver.usbDisk`). Shown as it was read while the slot, right after a
     /// waking, answers none and is to be read again (`RecorderFacts.usbDisk`).
-    public var usbDisk: RecorderDisk? { recorderFacts?.usbDisk }
+    var usbDisk: RecorderDisk? { recorderFacts?.usbDisk }
     /// What a new reservation or condition can be made to, for the pickers (`RecorderDisk.choices`): nothing in a
     /// home with no USB disk, which is then drawn no picker. A disk kept through an answer of none is offered as
     /// one answered is, as the settings show it: the recorder answers it seconds after a wake, and a picker that
     /// waited for the read again would turn up under the reader half a minute later.
-    public var diskChoices: [RecorderDisk] { RecorderDisk.choices(with: usbDisk) }
+    var diskChoices: [RecorderDisk] { RecorderDisk.choices(with: usbDisk) }
 
     /// What a reservation can be moved between on its sheet, the internal disk always among them once it is off
     /// it; nothing for a television's, nor in a home with no USB disk (`RecorderDisk.choices(keeping:on:with:)`).
-    public func diskChoices(for reservation: Reservation) -> [RecorderDisk] {
+    func diskChoices(for reservation: Reservation) -> [RecorderDisk] {
         RecorderDisk.choices(keeping: reservation.destination, on: reservation.device, with: usbDisk)
     }
 
     /// One of the recorder's disks as the screens name it: the internal disk as the recorder writes it, the slot
     /// by the name of the disk known there, or by its id once none is. For a disk picked, which a row's rule
     /// (`diskShown`) would leave unnamed when it is the internal one.
-    public func diskLabel(_ destination: String) -> String {
+    func diskLabel(_ destination: String) -> String {
         RecorderDisk.label(destination, named: usbDisk?.destination == destination ? usbDisk?.name : nil)
     }
 
     /// The disk a picker shows for what the reader picked: that while it is offered, otherwise the internal
     /// disk. What is sent is what was picked, not this, so that a disk gone meanwhile is refused (`reserve`).
-    public func diskOffered(_ picked: String?) -> String {
+    func diskOffered(_ picked: String?) -> String {
         picked.flatMap { id in diskChoices.contains { $0.destination == id } ? id : nil } ?? RecorderDisk.internalID
     }
 
     /// Whether a disk the reader picked could not be had when it was last sent: no longer offered, or the slot
     /// answered no disk while it was waited for (`RecorderDriver.withholds`). A sheet goes back to the internal
     /// disk then.
-    public func diskCannotBeHad(_ picked: String) -> Bool {
+    func diskCannotBeHad(_ picked: String) -> Bool {
         !RecorderDisk.offers(picked, with: usbDisk) || diskNotHad == picked
     }
 
@@ -170,11 +173,11 @@ public final class AppModel {
     /// condition, a clash check -- was not sent because the slot answered no disk it could record to while it was
     /// waited for; nil when that request went, or failed for anything else. The driver decides it, and its
     /// facts hold it (`RecorderFacts.diskNotHad`).
-    public var diskNotHad: String? { recorderFacts?.diskNotHad }
+    var diskNotHad: String? { recorderFacts?.diskNotHad }
 
     /// Set while the USB slot is waited for before something that names it is sent, which a sheet says as it says
     /// a waking (`WakingSection`).
-    public var settlingTheSlot: Bool { recorderFacts?.settlingTheSlot == true }
+    var settlingTheSlot: Bool { recorderFacts?.settlingTheSlot == true }
 
     var recorderDriver: RecorderDriver? { recorder.driver as? RecorderDriver }
     /// What the recorder said of itself beside the session, as its driver keeps it.
@@ -223,10 +226,10 @@ public final class AppModel {
     /// is undecided -- of one turned away in the background, "If, later on, the app performs a local network
     /// operation while in the foreground, the system presents the alert to the user as if this were the first
     /// local network operation" (TN3179). Whether a question left unanswered comes back so has not been seen.
-    public var scanHoldsTheButton: Bool { scanning != nil && !scanBlocked }
+    var scanHoldsTheButton: Bool { scanning != nil && !scanBlocked }
     /// Set when the recorder said nothing because local network privacy stopped the app asking. The app
     /// is then waiting for the permission rather than for the recorder; see `waitForPermission(at:)`.
-    public var connectBlocked: Bool { session.connectBlocked }
+    var connectBlocked: Bool { session.connectBlocked }
     /// Either of the two, or the television's connect waiting for the permission as the recorder's does:
     /// something the reader wants is waiting on the local network permission. Settings and the first screen
     /// show their notice by it, having no strip.
@@ -242,24 +245,24 @@ public final class AppModel {
     public var busy: String? { activities.current }
     /// What the app is doing with the recorder alone, the television's lines left out (`televisionLines`): for
     /// the screens that speak of the recorder while they wait. Nil when nothing is.
-    public var recorderBusy: String? { activities.current(besides: televisionLines) }
+    var recorderBusy: String? { activities.current(besides: televisionLines) }
     /// Set while the app is only waiting for the recorder to come back from a magic packet, or looking for it
     /// at another address after that (`RecorderDriver.findElsewhere`). Nothing is being written or read, so
     /// the screens leave alive what they can: a reservation made meanwhile goes to the queue.
-    public var waking: Bool { session.waking }
+    var waking: Bool { session.waking }
     /// Set once the recorder has been given every chance and did not answer. Nothing is asked of it again
     /// until the network this device is on changes or the reader asks: the answer would be the same, and
     /// each ask costs a timeout, one after another in a client that serialises its requests.
     var gaveUp: Bool { session.gaveUp }
     /// Set when the recorder answered that it is in network standby, so the caller can offer to wake it.
-    public var needsPower: Bool { recorderFacts?.needsPower == true }
+    var needsPower: Bool { recorderFacts?.needsPower == true }
     /// Set when the recorder answered nothing at all rather than answering with an error.
     var unreachable: Bool { session.unreachable }
     /// What stands between the reader and a guide, for the places that say it where the guide would be. With no
     /// cache, the phone's own line in front of the recorder's, since a guide that cannot be shown for want of the
     /// cache is not explained by what the recorder said; with the cache open, the recorder's in front, and the
     /// phone's when the recorder's is empty: the cache is not what is missing.
-    public var whyNothingToShow: String? {
+    var whyNothingToShow: String? {
         store == nil ? (phoneProblem ?? recorderHost.problem) : (recorderHost.problem ?? phoneProblem)
     }
     /// What went wrong with the phone's own cache: it could not be opened, or could not be read. A line of the
@@ -268,7 +271,7 @@ public final class AppModel {
     public var phoneProblem: String?
     /// The wired MAC a magic packet is sent to, which the recorder reports whenever it is reached. One the reader
     /// types is kept apart (`SessionState.typedMac`), and a packet goes to every one (`SessionState.macsToWake`).
-    public var mac: String? { session.mac }
+    var mac: String? { session.mac }
     /// Where notification permission stands, for the settings to say. Nil until it has been read. The app
     /// changes it itself -- provisionally after the first connect, with the dialog when a reservation is
     /// queued -- and the reader can change it in the Settings app, so it is read again after each.
@@ -368,11 +371,11 @@ public final class AppModel {
         makeTVLink()
     }
 
-    public var connected: Bool { session.connected }
+    var connected: Bool { session.connected }
 
     /// Bumped each time a connect reaches the recorder (`RecorderDriver.attach`), which is before it goes on to
     /// read the reservations and the guide. A count rather than a flag: see `WelcomeView`.
-    public var timesAttached: Int { session.timesAttached }
+    var timesAttached: Int { session.timesAttached }
 
     /// True while the app is showing the invented recorder rather than a real one. Every screen says so, and
     /// the demo writes its guide to a database of its own, so nothing of it is left behind afterwards. By what the
@@ -392,7 +395,7 @@ public final class AppModel {
 
     /// True while something is going on that a second request would only get in the way of. Waking is not
     /// one of them, on purpose -- see `waking`.
-    public var working: Bool { isBusy && !waking }
+    var working: Bool { isBusy && !waking }
 
     /// Whether the recorder in play may be changed now: into the demo or out of it, or to another address.
     /// Not while anything is under way with the one in play: a connect or a load carries on with the client
@@ -411,7 +414,7 @@ public final class AppModel {
     /// True while there is no point asking the recorder anything: either nothing has been set up, or the
     /// last ask got silence. Every list guards on it, so that going out of range costs one timeout rather
     /// than one per screen.
-    public var offline: Bool { client == nil || unreachable }
+    var offline: Bool { client == nil || unreachable }
 
     /// What says when the recorder's lists are to be read again: each time it changes, a connection made or the
     /// recorder no longer marked silent. Not `connected` alone, which turns true partway through a connect, while the
@@ -477,13 +480,8 @@ public final class AppModel {
             // screen by now, and a search made meanwhile waits for this rather than missing the cast.
             if let store { Task { _ = try? await store.updateSearchText() } }
         } catch {
-            phoneProblem = Self.cacheNotOpened(error)
+            phoneProblem = GuideWords.cacheNotOpened(error)
         }
-    }
-
-    /// What the phone's line says of a cache that could not be opened, at launch or as the demo begins or ends.
-    static func cacheNotOpened(_ error: any Error) -> String {
-        "番組表の保存領域を開けませんでした: \(error)"
     }
 
     /// The database of whichever recorder is in play, the demo's or a real one's.
@@ -512,8 +510,8 @@ public final class AppModel {
     // MARK: - the recorder's own keyword conditions (おまかせ・まる録)
 
     public var recorderRules: [RecorderRule] { recorderHost.said.recorderRules }
-    public var recorderRulesLoaded: Bool { recorderHost.said.recorderRulesLoaded }
-    public var recorderRulesFailure: String? { recorderHost.said.recorderRulesFailure }
+    var recorderRulesLoaded: Bool { recorderHost.said.recorderRulesLoaded }
+    var recorderRulesFailure: String? { recorderHost.said.recorderRulesFailure }
 
     /// Reservations made while the recorder could not be reached, waiting for it to answer.
     public var pending: [PendingReservation] = [] {
@@ -539,7 +537,7 @@ public final class AppModel {
 
     /// Set when another recorder has answered where the last one had been and nobody chose it
     /// (`RecorderHost.anotherTookOver`). The strip's close button and leaving the app clear it.
-    public var anotherTookOver: Bool {
+    var anotherTookOver: Bool {
         get { recorderHost.anotherTookOver }
         set { recorderHost.anotherTookOver = newValue }
     }
@@ -552,11 +550,11 @@ public final class AppModel {
     public var job: BulkJob? { recorderHost.job }
     public var duplicates: [DuplicateSet] { recorderHost.said.duplicates }
     /// The duplicates view ticks and unticks copies here.
-    public var duplicatePicks: Set<String> {
+    var duplicatePicks: Set<String> {
         get { recorderHost.said.duplicatePicks }
         set { recorderHost.said.duplicatePicks = newValue }
     }
-    public var unreadDuplicates: Int { recorderHost.said.unreadDuplicates }
+    var unreadDuplicates: Int { recorderHost.said.unreadDuplicates }
     var summaries: [String: String] { recorderHost.said.summaries }
     var fixedBlurbs: Set<Duplicates.Blurb> { recorderHost.said.fixedBlurbs }
 

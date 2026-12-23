@@ -209,7 +209,7 @@ final class FunnelGateTests: XCTestCase {
         await reconnect(model)
         leaveALine(on: model)
         await recorder.goQuiet(on: Kind.freeSpace)
-        await model.loadTitles(force: true)
+        await model.recorderHost.loadTitles(force: true)
         XCTAssertTrue(model.titlesLoaded)
         XCTAssertFalse(model.titles.isEmpty)
         XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer, "silence on the free space was not said")
@@ -1936,7 +1936,7 @@ final class FunnelGateTests: XCTestCase {
         try await aClient(of: recorder).deleteTitle(id: subjects.title.id)
         await recorder.hold(only: Kind.recordings)
         before = await recorder.asked
-        let reading = Task { await model.loadTitles(force: true) }
+        let reading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recordings were never asked for") {
             await recorder.asked(Kind.recordings, since: before) == 1
         }
@@ -1958,7 +1958,7 @@ final class FunnelGateTests: XCTestCase {
 
         // Read again once the recorder says which it is: the free space with them.
         await recorder.comeFree()
-        await model.loadTitles(force: true)
+        await model.recorderHost.loadTitles(force: true)
         XCTAssertGreaterThan(model.storage?.free ?? 0, room, "the room the deleted recordings took is not shown")
     }
 
@@ -1989,7 +1989,7 @@ final class FunnelGateTests: XCTestCase {
                 await recorder.holdTheNext(queued ? Kind.recordings : row.kind)
                 var reading: Task<Void, Never>?
                 if queued {
-                    reading = Task { await model.loadTitles(force: true) }
+                    reading = Task { await model.recorderHost.loadTitles(force: true) }
                     try await until("the recordings were never asked for, \(how)") {
                         await recorder.asked(Kind.recordings, since: before) == 1
                     }
@@ -2637,7 +2637,7 @@ private struct Funnelled {
     static let reservations = Funnelled(name: "the reservations", kind: Kind.reservations, line: "予約一覧を取得中",
                                         reads: true, ask: { model, _ in await model.loadReservations(); return nil })
     static let recordings = Funnelled(name: "the recordings", kind: Kind.recordings, line: "録画一覧を取得中",
-                                      reads: true, ask: { model, _ in await model.loadTitles(force: true); return nil })
+                                      reads: true, ask: { model, _ in await model.recorderHost.loadTitles(force: true); return nil })
     static let conditions = Funnelled(name: "the conditions", kind: Kind.conditions,
                                       line: "おまかせ・まる録の設定を取得中", reads: true,
                                       ask: { model, _ in await model.loadRecorderRules(); return nil })

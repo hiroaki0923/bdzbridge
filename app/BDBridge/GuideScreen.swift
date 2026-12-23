@@ -129,7 +129,7 @@ struct GuideScreen: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
-                    .accessibilityLabel(AppModel.refreshGuideLabel)
+                    .accessibilityLabel(GuideWords.refreshGuideLabel)
                     .disabled(guide.refresh.held)
                 }
             }

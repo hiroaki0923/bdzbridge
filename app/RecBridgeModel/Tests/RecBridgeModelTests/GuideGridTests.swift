@@ -232,8 +232,8 @@ final class GuideGridTests: XCTestCase {
 
     /// The switch says what a press does from the mode on screen, and the zoom buttons what they do to the guide.
     func testWhatTheGuidesButtonsAreCalled() {
-        XCTAssertEqual(AppModel.guideModeLabel(grid: false), "表形式で表示")
-        XCTAssertEqual(AppModel.guideModeLabel(grid: true), "リスト表示にする")
+        XCTAssertEqual(GuideWords.modeLabel(grid: false), "表形式で表示")
+        XCTAssertEqual(GuideWords.modeLabel(grid: true), "リスト表示にする")
         XCTAssertEqual(GuideGridScale.growLabel, "表示を拡大")
         XCTAssertEqual(GuideGridScale.shrinkLabel, "表示を縮小")
     }

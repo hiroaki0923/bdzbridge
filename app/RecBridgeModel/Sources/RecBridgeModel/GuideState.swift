@@ -38,7 +38,7 @@ public final class GuideState {
     }
 
     /// What the button that turns the guide between the two says: what a press of it does.
-    public var switchLabel: String { AppModel.guideModeLabel(grid: grid) }
+    public var switchLabel: String { GuideWords.modeLabel(grid: grid) }
 
     // MARK: - the type
 

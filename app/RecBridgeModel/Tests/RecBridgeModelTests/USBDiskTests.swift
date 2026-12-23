@@ -45,7 +45,7 @@ final class USBDiskTests: XCTestCase {
                                                "X_GetRecordScheduleList"], what)
 
             let before = await recorder.asked
-            await model.loadTitles(force: true)
+            await model.recorderHost.loadTitles(force: true)
             let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected }, what)
             expectTrue(await deleteARecording(model, title), model.problem(for: .recorder) ?? "no reason given")
             expectEqual(await recorder.asked("X_GetMediaInfo", since: before), 0,
@@ -526,7 +526,7 @@ final class USBDiskTests: XCTestCase {
         await reconnect(model)
 
         await recorder.beBusy(with: "X_GetTitleList", after: 1)
-        await model.loadTitles(force: true)
+        await model.recorderHost.loadTitles(force: true)
 
         XCTAssertEqual(model.titles.count, 22, "the last disk's rows stood on a read that found another in the slot")
     }

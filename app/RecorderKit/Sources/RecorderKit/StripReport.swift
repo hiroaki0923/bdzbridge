@@ -1,6 +1,6 @@
 import Foundation
 
-/// The report the strip at the foot of the screens holds of what the sendings to the devices came to, until the
+/// The report the strip at the top of the screens holds of what the sendings to the devices came to, until the
 /// reader closes it: how a sending's sentences are added to what is there unread, and how the count of
 /// reservations held for another recorder, which a recorder's report begins with, is replaced at each sending.
 public enum StripReport {

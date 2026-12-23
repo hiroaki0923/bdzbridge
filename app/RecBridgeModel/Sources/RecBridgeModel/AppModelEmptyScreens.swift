@@ -48,8 +48,8 @@ extension AppModel {
 
     /// The words of each case but the blocked one, whose title is the local network's and the rest the platform's.
     public static let notAdded = ScreenSays("レコーダーが追加されていません", "同じ Wi-Fi 上のレコーダーを探して追加してください")
-    public static let wakingDetail = "レコーダーが起きるまで数秒かかります"
-    public static func notReached(why: String?, phones: Bool) -> ScreenSays {
+    static let wakingDetail = "レコーダーが起きるまで数秒かかります"
+    static func notReached(why: String?, phones: Bool) -> ScreenSays {
         ScreenSays(phones ? "エラー" : "レコーダーに接続できません",
                    why ?? "レコーダーの電源と、同じネットワークに接続されているかを確かめてください")
     }
@@ -98,7 +98,7 @@ extension AppModel {
 
     /// Under the title of a television that shows the helper channels and no programmes: what the helper sees,
     /// and how the reader tells a television that keeps its programmes from other apps from one that has none yet.
-    public static let tvShowsNoProgrammes =
+    static let tvShowsNoProgrammes =
         "ヘルパーは、テレビの局を読み取れましたが、番組を読み取れませんでした。テレビ本体の番組表に番組が出ているなら、"
             + "このテレビでは、ほかのアプリから番組を読み取れません"
 

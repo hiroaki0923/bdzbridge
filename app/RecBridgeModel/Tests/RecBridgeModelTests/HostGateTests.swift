@@ -438,7 +438,7 @@ final class HostGateTests: XCTestCase {
             expectFalse(await model.takeTheTelevisionAway(counted: nil),
                         "taken away over a queue it could not delete from", line: line)
             XCTAssertTrue(model.tvHost === host, "the television was let go of", line: line)
-            XCTAssertEqual(model.whyTheTelevisionStays, AppModel.rowsNotTakenAway, "nothing says why it stays",
+            XCTAssertEqual(model.whyTheTelevisionStays, TVSettingsState.rowsNotTakenAway, "nothing says why it stays",
                            line: line)
             XCTAssertEqual(host.problem, lineLeft, "why the television stays was written on its line", line: line)
         }

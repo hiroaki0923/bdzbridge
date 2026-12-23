@@ -25,7 +25,7 @@ public final class DuplicatesState {
     }
 
     /// Sets with every copy ticked. Nothing is deleted while there are any: see `Duplicates.emptied`.
-    public var emptied: [DuplicateSet] {
+    var emptied: [DuplicateSet] {
         Duplicates.emptied(model.duplicates, picked: model.duplicatePicks)
     }
 
