@@ -4,11 +4,12 @@ import XCTest
 import RecorderKitTesting
 
 /// A link at work on the local network: the packet before the first ask, the wait for the local network
-/// permission instead of a waking, the waking that gets no answer, and the search for a recorder the router has
-/// moved. The app's own tests run with nothing on the LAN, where none of this happens; here the link is handed a
-/// world of the test's own, which puts down what it was asked to do and answers as the test says. Also one rule
-/// whose moment the app's tests cannot reach: silence met after another network sets the looks going again. And
-/// one of a link's own life: let go of, it goes, though its driver is kept.
+/// permission instead of a waking, the waking that gets no answer, an attach that meets silence after the waking
+/// was answered, and the search for a recorder the router has moved. The app's own tests run with nothing on the
+/// LAN, where none of this happens; here the link is handed a world of the test's own, which puts down what it was
+/// asked to do and answers as the test says. Also one rule whose moment the app's tests cannot reach: silence met
+/// after another network sets the looks going again. And one of a link's own life: let go of, it goes, though its
+/// driver is kept.
 @MainActor
 final class DeviceLinkTests: XCTestCase {
     /// The recorder's MAC and the UDN that ends with it: Sony's OUI and the rest zeroed, as everywhere in this
@@ -29,6 +30,10 @@ final class DeviceLinkTests: XCTestCase {
         private let wireless: String?
         private var silent: Bool
         private var busy = false
+        /// How many more asks of who it is it says nothing to before it answers them, once it answers only those
+        /// (`answerOnlyWhoItIs`).
+        private var silentToWhoItIs = 0
+        private var answersOnlyWhoItIs = false
         private weak var world: LinkWorld?
 
         init(at host: String, udn: String, givesAGuide: Bool = true, wireless: String? = nil, silent: Bool = false,
@@ -46,11 +51,24 @@ final class DeviceLinkTests: XCTestCase {
         func goSilent(_ value: Bool = true) { silent = value }
         /// Busy with somebody else's request, which it says to every ask, the client's tries again included.
         func goBusy() { busy = true }
+        /// Says nothing to the next `asks` asks of who it is, and answers those after them, and nothing else: a
+        /// recorder asleep that answers the waking and falls silent again in the attach after it.
+        func answerOnlyWhoItIs(after asks: Int) {
+            silent = false
+            silentToWhoItIs = asks
+            answersOnlyWhoItIs = true
+        }
 
         func send(_ request: HTTPRequest) async throws -> HTTPResponse {
             let asked = request.url.lastPathComponent
             await world?.put("ask \(asked) at \(host)")
             if silent { throw TransportError.transport("The request timed out.") }
+            if answersOnlyWhoItIs {
+                guard asked == "description.xml", silentToWhoItIs == 0 else {
+                    if asked == "description.xml" { silentToWhoItIs -= 1 }
+                    throw TransportError.transport("The request timed out.")
+                }
+            }
             if busy { return HTTPResponse(statusCode: 503) }
             if let wireless, request.headers["SOAPACTION"]?.contains("#X_GetPrivateIp") == true {
                 let settings = "<network><macAddress>f8:4e:17:00:00:01</macAddress>"
@@ -370,6 +388,34 @@ final class DeviceLinkTests: XCTestCase {
         world.problem = "left by the request before"
         await link.connect()
         XCTAssertEqual(world.problem, Self.noAnswer)
+    }
+
+    /// The same when the waking is answered and the recorder falls silent again in the attach after it: neither
+    /// the waking, as it begins, nor the attach that met silence writes over what was sent and may have arrived.
+    /// The recorder is given up on, and not connected. Any other line is written over by the attach's silence.
+    func testAnAttachThatMeetsSilenceAfterTheWakingLeavesWhatSomethingSentSaid() async {
+        let world = LinkWorld()
+        let recorder = place(silent: true, in: world)
+        let link = makeLink(mac: Self.mac, world)
+
+        for said in [RecorderDriver.mayHaveArrived, RecorderDriver.heldAfterSilence, "left by the request before"] {
+            // Silent to the connect's first ask, answering the waking's, and silent again inside the attach.
+            await recorder.answerOnlyWhoItIs(after: 1)
+            world.problem = said
+            world.events = []
+            await link.connect()
+
+            XCTAssertGreaterThan(world.count("ask description.xml"), 1, "not woken: \(said)")
+            XCTAssertGreaterThan(world.events.filter { $0.hasPrefix("ask") && !$0.hasPrefix("ask description.xml") }
+                .count, 0, "the attach after the waking asked nothing past the description: \(said)")
+            XCTAssertFalse(link.session.connected, "the recorder was meant to fall silent in the attach: \(said)")
+            XCTAssertTrue(link.session.gaveUp, said)
+            if said == "left by the request before" {
+                XCTAssertEqual(world.problem, link.driver.noAnswerLine, "the attach's silence was not said")
+            } else {
+                XCTAssertEqual(world.problem, said, "the waking or the attach wrote over what was sent")
+            }
+        }
     }
 
     /// The wireless MAC alone is enough to wake by, as it is to send the first packet by: a recorder on Wi-Fi whose

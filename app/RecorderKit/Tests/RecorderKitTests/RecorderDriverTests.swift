@@ -4,8 +4,8 @@ import XCTest
 import RecorderKitTesting
 
 /// What the recorder's driver does with the reservations asked of it after its attach, on a link of its own in
-/// a world that puts down what it was asked (`LinkWorld`). The steps themselves are held by the app's tests, which
-/// ask them through the screens' entries; here, what needs no screen: the rule both drivers keep at their doors,
+/// a world that puts down what it was asked (`LinkWorld`). The steps themselves are held by
+/// `RecorderReservationWritesTests` and `RecorderReservingTests`; here, the rule both drivers keep at their doors,
 /// that a row of another device is refused with nothing read, sent or said, as `TVDriverTests` holds it for the
 /// television's; the rule the change's door keeps of a reservation being recorded or over; and the letters of what
 /// the driver says.

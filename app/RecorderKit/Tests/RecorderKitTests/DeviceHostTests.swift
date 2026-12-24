@@ -192,6 +192,9 @@ final class DeviceHostTests: XCTestCase {
         XCTAssertEqual(driver.events, [])
     }
 
+    /// Nothing is old with no rows, nor while the device can be asked, nor while a connect to a device that
+    /// answered last time is out; the list is old from when it was read while a connect to one that has not
+    /// answered is out, and once nothing can be asked of the device, with its link gone as well.
     func testWhatIsShownIsOldOnlyWhileTheDeviceCannotBeAsked() {
         let read = Date(timeIntervalSince1970: 1_800_000_000)
         host.reservationsRead = read
@@ -200,6 +203,18 @@ final class DeviceHostTests: XCTestCase {
         XCTAssertNil(host.staleSince, "the list is read as a screen appears while the device can be asked")
         driver.canBeAsked = false
         XCTAssertEqual(host.staleSince, read)
+
+        let session = SessionState()
+        host.deviceSession = session
+        session.beginConnecting()
+        XCTAssertEqual(host.staleSince, read, "a connect to a device that has not answered made the list new")
+        session.described(RecorderDescription(host: Stub.host, port: 64220, friendlyName: "サンプルレコーダー",
+                                              product: "BDZ", model: "BDZ-SAMPLE", udn: DeviceLinkTests.udn,
+                                              epgCapable: true, location: "", via: "test"))
+        XCTAssertNil(host.staleSince, "a connect to a device that answered last time made its list old")
+        session.endConnecting()
+        XCTAssertEqual(host.staleSince, read, "the list was new once the connect was over")
+
         host.reservationDriver = nil
         XCTAssertEqual(host.staleSince, read, "with its link gone as well")
     }
