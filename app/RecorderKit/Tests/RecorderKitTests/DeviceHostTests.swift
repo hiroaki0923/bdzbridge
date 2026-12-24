@@ -100,6 +100,13 @@ final class DeviceHostTests: XCTestCase {
                     genreCode: nil)
     }
 
+    /// A row waiting for the television, of `program`.
+    private func waiting() throws -> PendingReservation {
+        PendingReservation(request: try XCTUnwrap(ReservationRequest(program: program, quality: "DR",
+                                                                      repeating: "none")),
+                           serviceName: "サンプル総合", queuedAt: Date(), target: .tv)
+    }
+
     private var program: GuideProgramRow {
         GuideProgramRow(broadcasting: "td", serviceID: 0x400, serviceName: "サンプル総合", eventID: 0x311f,
                         start: Date(timeIntervalSince1970: 1_800_000_000),
@@ -108,15 +115,16 @@ final class DeviceHostTests: XCTestCase {
                         referenceServiceID: nil, referenceEventID: nil)
     }
 
-    func testTheCacheIsOpenedBeforeEachEntryAsksTheDevice() async {
+    func testTheCacheIsOpenedBeforeEachEntryAsksTheDevice() async throws {
         let terms = ReservationTerms.changing(quality: "DR", repeating: "1", disk: nil)
         _ = await host.readReservations()
         await host.refreshReservations()
         _ = await host.cancel(reservation("a"))
         _ = await host.change(reservation("a"), terms)
         _ = await host.reserve(program, .reserving(quality: "DR", repeating: "1", disk: "HDD"))
-        XCTAssertEqual(host.events.filter { $0 == "open the cache" }.count, 5)
-        XCTAssertEqual(driver.events, ["read", "refresh", "cancel a", "update a DR", "reserve \(0x311f)"])
+        await host.resend(try waiting())
+        XCTAssertEqual(host.events.filter { $0 == "open the cache" }.count, 6)
+        XCTAssertEqual(driver.events, ["read", "refresh", "cancel a", "update a DR", "reserve \(0x311f)", "resend"])
 
         host.events = []
         _ = await host.readReservationsNow()
@@ -171,16 +179,14 @@ final class DeviceHostTests: XCTestCase {
     }
 
     func testARowSentAgainIsToldAsASendingUnlessItNeverWaited() async throws {
-        let row = PendingReservation(request: try XCTUnwrap(ReservationRequest(program: program, quality: "DR",
-                                                                                repeating: "none")),
-                                     serviceName: "サンプル総合", queuedAt: Date(), target: .tv)
+        let row = try waiting()
         await host.resend(row)
         XCTAssertEqual(host.events.last, "tell the round")
         await host.resend(row, neverWaited: true)
         XCTAssertEqual(host.events.last, "tell nothing", "a reservation asked for a moment ago is said by its result")
     }
 
-    func testWithNoDriverNothingIsSentAndTheDeviceIsNotConnected() async {
+    func testWithNoDriverNothingIsSentAndTheDeviceIsNotConnected() async throws {
         host.reservationDriver = nil
         let cancelled = await host.cancel(reservation("a"))
         XCTAssertEqual(cancelled, .notDone(DeviceSlot.tv.notConnected))
@@ -189,6 +195,10 @@ final class DeviceHostTests: XCTestCase {
         let reserved = await host.reserve(program, .reserving(quality: "DR", repeating: "1", disk: "HDD"))
         XCTAssertEqual(reserved, .notDone(DeviceSlot.tv.notConnected))
         XCTAssertFalse(host.events.contains { $0.hasPrefix("after") }, "nothing follows a reservation not sent")
+        host.events = []
+        let resent = await host.resend(try waiting())
+        XCTAssertNil(resent, "a row sent again with no driver was answered")
+        XCTAssertEqual(host.events, ["open the cache"], "a row not sent again was told as a sending")
         XCTAssertEqual(driver.events, [])
     }
 

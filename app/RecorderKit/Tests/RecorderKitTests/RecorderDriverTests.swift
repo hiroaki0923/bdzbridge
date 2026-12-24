@@ -5,10 +5,10 @@ import RecorderKitTesting
 
 /// What the recorder's driver does with the reservations asked of it after its attach, on a link of its own in
 /// a world that puts down what it was asked (`LinkWorld`). The steps themselves are held by
-/// `RecorderReservationWritesTests` and `RecorderReservingTests`; here, the rule both drivers keep at their doors,
-/// that a row of another device is refused with nothing read, sent or said, as `TVDriverTests` holds it for the
-/// television's; the rule the change's door keeps of a reservation being recorded or over; and the letters of what
-/// the driver says.
+/// `RecorderReservationWritesTests`, `RecorderReservingTests` and, for what waits, `RecorderWhatWaitsTests`; here,
+/// the rule both drivers keep at their doors, that a row of another device is refused with nothing read, sent or
+/// said, as `TVDriverTests` holds it for the television's; the rule the change's door keeps of a reservation being
+/// recorded or over; how the rows held for another recorder are counted; and the letters of what the driver says.
 @MainActor
 final class RecorderDriverTests: XCTestCase {
     /// A line an earlier failure left on the screen.
@@ -356,6 +356,22 @@ final class RecorderDriverTests: XCTestCase {
              "レコーダーが応答しないため送っていません。次にレコーダーにつながったときに送ります"),
         ]
         for (said, letters) in sentences { XCTAssertEqual(said, letters) }
+    }
+
+    /// What the strip says first after a sending while rows wait held for another recorder, letter for letter: how
+    /// many, counted by what each row is held for (`PendingReservation.Hold.forAnotherRecorder`), in whatever
+    /// words it was held, so that neither a row held after silence nor a refusal in the very letters of the
+    /// sentence nor a row with no reason counts. Nothing while none is held so.
+    func testWhatIsHeldForAnotherRecorderIsCountedByTheHold() {
+        let rows = [pending("朝の番組", eventID: 1, problem: RecorderDriver.heldForAnotherRecorder,
+                            hold: .forAnotherRecorder),
+                    pending("昼の番組", eventID: 2, problem: "前の言い方の、別のレコーダー", hold: .forAnotherRecorder),
+                    pending("夕方の番組", eventID: 3, problem: RecorderDriver.heldAfterSilence, hold: .afterSilence),
+                    pending("夜の番組", eventID: 4, problem: RecorderDriver.heldForAnotherRecorder),
+                    pending("深夜の番組", eventID: 5)]
+        XCTAssertEqual(RecorderDriver.heldBack(in: rows),
+                       "別のレコーダーに切り替わったため、送信待ちの予約 2 件は送らずに残しています。予約タブから送り直せます")
+        XCTAssertNil(RecorderDriver.heldBack(in: Array(rows.dropFirst(2))))
     }
 
     /// A recorder at the bench's address, on a link of the test's own connected to it a moment ago, and the world

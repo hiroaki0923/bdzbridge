@@ -482,4 +482,54 @@ final class PendingQueueTests: XCTestCase {
                         sent ? [] : [RecorderDriver.heldAfterSilence], name)
         }
     }
+
+    /// The recorder's round opens with one read of its list, and a row a reservation there answers for leaves the
+    /// queue unsent, as there. Not a row whose listed reservation falls short of it -- recorded once, where the row
+    /// asks for every day -- nor one whose programme only the recorder's own reservation holds: those two are sent.
+    /// Silence at that read stops the round with nothing sent, and every row waits as it did.
+    func testTheRecordersRoundLooksForWhatWaitsInItsListAndStopsAtItsSilence() async throws {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        var daily = pending("毎日の番組", eventID: 1, start: now.addingTimeInterval(3600))
+        daily.request.repeatCode = "d"
+        let theirs = pending("レコーダーが録る番組", eventID: 2, start: now.addingTimeInterval(7200))
+        let there = pending("予約済みの番組", eventID: 3, start: now.addingTimeInterval(10_800))
+        var once = daily.request
+        once.repeatCode = "1"
+        let open = "<xsrs xmlns=\"\(Upnp.xsrsMetadataNamespace)\">"
+        let items = [("0x9001", once, "2200"), ("0x9002", theirs.request, "1100"), ("0x9003", there.request, "2200")]
+            .map { id, request, creator in
+                XsrsElements.update(id: id, request).replacingOccurrences(of: open, with: "")
+                    .replacingOccurrences(of: "</item></xsrs>",
+                                          with: "<reservationCreatorID>\(creator)</reservationCreatorID></item>")
+            }
+        let list = Stub.soap("X_GetRecordScheduleList", result: open + items.joined() + "</xsrs>", totalMatches: 3)
+
+        for silent in [false, true] {
+            let store = try temporaryStore()
+            for row in [daily, theirs, there] { try await store.queue(row) }
+            let transport = StubTransport { request, _ in
+                guard request.headers["SOAPACTION"]?.contains("#X_GetRecordScheduleList") == true else {
+                    return Self.created
+                }
+                if silent { throw TransportError.transport("The request timed out.") }
+                return list
+            }
+            let outcome = await PendingQueue.flush(client: RecorderClient(host: "192.0.2.1", transport: transport),
+                                                   store: store, now: now)
+
+            if silent {
+                expectEqual(await actions(transport), ["X_GetRecordScheduleList"], "something was sent after silence")
+                XCTAssertEqual(outcome.stopped, .silent(afterSending: false))
+                XCTAssertEqual(outcome.sent + outcome.alreadyThere, [])
+                expectEqual(try await store.pendingReservations(), [daily, theirs, there],
+                            "a row did not wait as it did")
+            } else {
+                expectEqual(await actions(transport),
+                            ["X_GetRecordScheduleList", "X_CreateRecordSchedule", "X_CreateRecordSchedule"])
+                XCTAssertEqual(outcome.sent, [daily, theirs], "a row the list does not answer for was not sent")
+                XCTAssertEqual(outcome.alreadyThere, [there], "a row the list answers for was not taken out as there")
+                expectEqual(try await store.pendingReservations(), [])
+            }
+        }
+    }
 }
