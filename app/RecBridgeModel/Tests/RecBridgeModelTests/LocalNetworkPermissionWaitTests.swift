@@ -14,9 +14,10 @@ final class LocalNetworkPermissionWaitTests: HostRuleBench {
 
     /// A recorder silent at its address on a phone the system keeps off the local network: a connect waits for
     /// the permission in place of saying that the recorder did not answer (`connectBlocked`), and the model's wait
-    /// is begun once. A delete pressed meanwhile is not sent: it says that the local network is not allowed, and
-    /// the line, which the link took down as it began to wait, stays empty. The wait ends with a connect that went
-    /// through, and with the recorder let go of: when the permission comes after either, nothing is connected to.
+    /// is begun once. A delete pressed meanwhile is not sent, and the keyword conditions, none read yet, are not
+    /// asked for: each says that the local network is not allowed, and the line, which the link took down as it
+    /// began to wait, stays empty. The wait ends with a connect that went through, and with the recorder let go
+    /// of: when the permission comes after either, nothing is connected to.
     ///
     /// The bench's wait, like the one at an address given for a television, lasts until the test ends it, as a
     /// real one ends when its task is: that a wait was ended is seen in what its end does not set going.
@@ -41,6 +42,8 @@ final class LocalNetworkPermissionWaitTests: HostRuleBench {
         let heard = await recorder.heard.count
 
         expectEqual(await model.cancel(row), .notDone(LocalNetwork.accessNotAllowed))
+        await model.loadRecorderRules()
+        XCTAssertEqual(model.recorderRulesFailure, LocalNetwork.accessNotAllowed, "the conditions' screen's reason")
 
         expectEqual(await recorder.heard(since: heard), [], "the delete was sent while the permission was waited for")
         XCTAssertNil(model.problem(for: .recorder), "a line stands while the permission is waited for")
