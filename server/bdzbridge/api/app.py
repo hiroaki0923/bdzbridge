@@ -6,10 +6,12 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..config import Settings
+from ..recorder.xsrs import XsrsError
 from ..services import epg as epg_service
 from ..services import session
 from ..state import Bridge
@@ -17,6 +19,11 @@ from ..store import Store
 from .routers import guide, jobs, recorder, reservations, rules, titles
 
 log = logging.getLogger("bdzbridge")
+
+
+async def _recorder_error(request: Request, e: XsrsError) -> JSONResponse:
+    """A recorder's error that no route reads as something else: a bad gateway, in the words the web app shows."""
+    return JSONResponse({"detail": e.explanation}, status_code=502)
 
 
 def create_app(settings: Settings | None = None, bridge: Bridge | None = None) -> FastAPI:
@@ -46,6 +53,7 @@ def create_app(settings: Settings | None = None, bridge: Bridge | None = None) -
                 await b.close()
 
     app = FastAPI(title="bdzbridge", version="0.1.0", lifespan=lifespan)
+    app.add_exception_handler(XsrsError, _recorder_error)
     for r in (recorder, guide, reservations, rules, titles, jobs):
         app.include_router(r.router)
 

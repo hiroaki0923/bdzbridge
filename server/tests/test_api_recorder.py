@@ -18,6 +18,7 @@ from tests.conftest import (
     H,
     autorec_client,
     make_services,
+    raising,
     usb_disk,
 )
 
@@ -412,3 +413,10 @@ def test_a_refresh_the_recorder_does_not_answer_even_after_a_wake_says_so(client
     client.bridge.store.set_meta("recorder_mac", "f8:4e:17:00:00:00")
     r = client.post("/api/v1/epg/refresh", headers=H)
     assert (r.status_code, r.json()["detail"]) == (503, "the recorder does not answer, even after Wake-on-LAN")
+
+
+def test_a_recorders_error_at_power_on_is_a_bad_gateway(client):
+    error = XsrsError("X_PowerControl", 500, "501")
+    client.bridge.recorder.xsrs.power_on = raising(error)
+    r = client.post("/api/v1/recorder/power", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)

@@ -416,3 +416,26 @@ def test_a_finished_duplicate_scan_answers_its_sets_alike_wherever_the_job_is_re
         "series": "ドラマa", "last_played": None, "resume_sec": None, "watch_state": "unwatched"}
     assert next(j for j in client.get("/api/v1/jobs", headers=H).json() if j["id"] == job_id) == r
     assert client.post(f"/api/v1/jobs/{job_id}/cancel", headers=H).json() == r
+
+
+def test_a_recorders_error_at_a_read_is_a_bad_gateway_too(client):
+    x = client.bridge.recorder.xsrs
+    error = XsrsError("X_GetPlayStatus", 503, None)
+    x.play_status = raising(error)
+    r = client.get("/api/v1/recorder/playback", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)
+    error = XsrsError("X_GetTitleList", 500, "501")
+    x.list_titles_all = raising(error)
+    for path in ("/api/v1/titles", "/api/v1/titles/groups"):
+        r = client.get(path, headers=H)
+        assert (path, r.status_code, r.json()["detail"]) == (path, 502, error.explanation)
+
+
+def test_a_write_whose_read_of_the_list_fails_is_a_bad_gateway_too(client):
+    error = XsrsError("X_GetTitleList", 500, "501")
+    client.bridge.recorder.xsrs.list_titles_all = raising(error)
+    for method, path, body in (("PATCH", f"/api/v1/titles/{ON_HDD}", {"protected": True}),
+                               ("DELETE", f"/api/v1/titles/{ON_HDD}", None),
+                               ("POST", f"/api/v1/titles/{ON_HDD}/play", None)):
+        r = client.request(method, path, headers=H, json=body)
+        assert (method, r.status_code, r.json()["detail"]) == (method, 502, error.explanation)

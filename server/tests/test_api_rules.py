@@ -310,3 +310,12 @@ def test_rules_of_an_earlier_version_gain_the_disk(tmp_path):
                      " INSERT INTO rules (query, quality, created) VALUES ('残す', 'DR', '2026-01-01T00:00:00');")
     db.close()
     assert Store(path).rules()[0]["destination"] == "HDD"
+
+
+def test_a_recorders_error_at_the_reservations_a_run_reads_is_a_bad_gateway(client):
+    c = autorec_client(client)
+    c.post("/api/v1/rules", headers=H, json={"query": "sample"})
+    error = XsrsError("X_GetRecordScheduleList", 500, "501")
+    c.bridge.recorder.xsrs.list_reservations = raising(error)
+    r = c.post("/api/v1/rules/run", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)

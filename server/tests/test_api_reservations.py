@@ -180,3 +180,10 @@ def test_a_reservation_the_recorder_does_not_hold_is_a_404_and_any_other_error_a
         fx.delete_reservation = raising(error)
         r = client.delete("/api/v1/reservations/0x1", headers=H)
         assert (code, r.status_code, r.json()["detail"]) == (code, status, error.explanation)
+
+
+def test_a_recorders_error_at_the_list_is_a_bad_gateway_too(client):
+    error = XsrsError("X_GetRecordScheduleList", 500, "501")
+    client.bridge.recorder.xsrs.list_reservations = raising(error)
+    r = client.get("/api/v1/reservations", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)
