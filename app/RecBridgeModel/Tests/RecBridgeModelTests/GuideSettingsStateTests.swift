@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
@@ -18,7 +19,7 @@ final class GuideSettingsStateTests: XCTestCase {
         let guide = GuideSettingsState(model: model)
         XCTAssertEqual(guide.facts.map(\.label), ["地上デジタル", "BS", "CS", "最終更新"])
         XCTAssertEqual(guide.facts.first?.value, SettingsWords.countsLine(model.counts["td"]))
-        XCTAssertEqual(guide.facts.last?.value, model.lastGuideRefresh)
+        await expectSaidByTheClock({ model.lastGuideRefresh ?? "nothing" }) { guide.facts.last?.value }
 
         bench.defaults.set(RecorderTime.format(Date(timeIntervalSince1970: 1_700_000_000)),
                            forKey: DefaultsKey.lastBackgroundRefresh)

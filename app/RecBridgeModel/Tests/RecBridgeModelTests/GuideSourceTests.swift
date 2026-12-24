@@ -1061,11 +1061,11 @@ final class GuideSourceTests: XCTestCase {
         XCTAssertTrue(fetched >= began.addingTimeInterval(-1) && fetched <= Date(), "\(written)")
         let underTheTelevision = model(in: home)
         XCTAssertEqual(underTheTelevision.guideSource, .tv)
-        expectTheOvernightRefresh(of: underTheTelevision, says: fetched, "the television's night")
+        await expectTheOvernightRefresh(of: underTheTelevision, says: fetched, "the television's night")
         defaults.set(GuideSourceChoice.recorder.rawValue, forKey: DefaultsKey.guideSource)
-        expectTheOvernightRefresh(of: model(in: home), says: fetched, "the recorder chosen back")
+        await expectTheOvernightRefresh(of: model(in: home), says: fetched, "the recorder chosen back")
         defaults.removeObject(forKey: DefaultsKey.recorderHost)
-        expectTheOvernightRefresh(of: model(in: home), says: fetched, "a television alone")
+        await expectTheOvernightRefresh(of: model(in: home), says: fetched, "a television alone")
     }
 
     // MARK: - who answers at the television's address
@@ -1210,19 +1210,15 @@ final class GuideSourceTests: XCTestCase {
                       file: file, line: line)
         let model = model(in: home)
         XCTAssertEqual(model.guideSource, .tv, which, file: file, line: line)
-        expectTheOvernightRefresh(of: model, says: fetched, which, file: file, line: line)
+        await expectTheOvernightRefresh(of: model, says: fetched, which, file: file, line: line)
     }
 
-    /// 最終自動更新 says `time`, which a night wrote a moment ago. The model says it against the clock (`Format.when`),
-    /// so it is read between two sayings of the test's own and may equal either: a second that turns between the
-    /// reads is no failure.
+    /// 最終自動更新 says `time`, which a night wrote a moment ago.
     private func expectTheOvernightRefresh(of model: AppModel, says time: Date, _ message: String,
-                                           file: StaticString = #filePath, line: UInt = #line) {
-        let before = Format.when(time)
-        let said = model.lastOvernightRefresh
-        let after = Format.when(time)
-        XCTAssertTrue(said == before || said == after, "\(message): 最終自動更新 says \(said ?? "nothing"), not \(after)",
-                      file: file, line: line)
+                                           file: StaticString = #filePath, line: UInt = #line) async {
+        await expectSaidByTheClock({ Format.when(time) }, message, file: file, line: line) {
+            model.lastOvernightRefresh
+        }
     }
 
     /// Notes `started` once the refresh a connect starts on finding the recorder's guide behind is started, as

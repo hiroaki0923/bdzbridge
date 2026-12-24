@@ -1,5 +1,6 @@
 import Foundation
 import RecorderKit
+import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
@@ -172,7 +173,7 @@ final class SettingsWordsTests: XCTestCase {
         XCTAssertEqual(SettingsWords.countsLine(counts), SettingsWords.countsLine(channels: counts.channels,
                                                                                     programs: counts.programs))
         let refreshed = try XCTUnwrap(counts.refreshed, "the demo's guide has no refresh noted")
-        XCTAssertEqual(model.lastGuideRefresh, Format.when(stored: refreshed))
+        await expectSaidByTheClock({ Format.when(stored: refreshed) }) { model.lastGuideRefresh }
     }
 
     /// レコーダーとテレビを探す is held while a scan holds it and while the recorder works; the progress is not said

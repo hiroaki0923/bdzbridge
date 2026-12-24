@@ -28,8 +28,8 @@ for manifest in $(git diff --cached --name-only --diff-filter=AM | grep '\.xcpri
   fi
 done
 
-# The Xcode project is generated from app/project.yml and committed all the same, because Xcode Cloud has to
-# find a project in the repository before any script of ours runs (see app/README.md). So the two have to
+# The Xcode project is generated from app/project.yml and committed all the same, because Xcode Cloud
+# builds the project it finds in the repository (see app/README.md). So the two have to
 # agree. Generating elsewhere and comparing does not work -- XcodeGen writes paths relative to wherever it
 # put the project -- so this regenerates in place, compares, and puts the file back when it matches.
 # One group's identifier is random on every run, which is why the comparison ignores those lines.
@@ -47,6 +47,10 @@ fi
 # moves. Drop this block if it makes commits too slow; `swift test` in app/RecorderKit and in app/RecBridgeModel
 # is the same check by hand.
 #
+# The model's run on four workers, each test in a process of its own: most of their time is spent waiting, and four
+# take about a third of the time of one. Four and not a worker for each core, so as to leave the Mac to whoever is
+# working on it. RecorderKit's are over sooner than that would save, and some of them measure a time.
+#
 # Its output is kept, and what matters in it is shown when it fails. It used to be thrown away for a fixed line
 # saying the vectors no longer matched, which sent the reader to run it all again to find out what had failed,
 # and was wrong whenever it was anything else. The end alone is not enough either: XCTest reports the suites
@@ -55,7 +59,10 @@ fi
 # then the end.
 if git diff --cached --name-only | grep -qE '^(app/|docs/port/)' && command -v swift >/dev/null 2>&1; then
   for package in RecorderKit RecBridgeModel; do
-    if ! output=$(cd "app/$package" && swift test 2>&1); then
+    workers=
+    if [ "$package" = RecBridgeModel ]; then workers="--parallel --num-workers 4"; fi
+    # shellcheck disable=SC2086 # two words, or none
+    if ! output=$(cd "app/$package" && swift test $workers 2>&1); then
       echo "pre-commit: $package's tests fail ('cd app/$package && swift test' for all of it):" >&2
       echo "$output" | grep 'error:' | head -n 20 >&2
       echo "  ..." >&2
