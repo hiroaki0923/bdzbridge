@@ -352,6 +352,7 @@ final class RecorderDriverTests: XCTestCase {
             (RecorderDriver.anotherAnsweredWithNoScreen,
              "これまでとは別のレコーダーが応答したため、送信待ちの予約はそのまま残しています。アプリを開いて確かめてください。"),
             (RecorderDriver.cutShortWithNoScreen, "途中でレコーダーの応答がなくなりました。送信待ちの予約はそのまま残しています。"),
+            (RecorderDriver.notReachedWithNoScreen, "レコーダーに接続できませんでした。送信待ちの予約はそのまま残しています。"),
             (RecorderDriver.notAnsweringWithNoScreen,
              "レコーダーが応答しないため送っていません。次にレコーダーにつながったときに送ります"),
         ]

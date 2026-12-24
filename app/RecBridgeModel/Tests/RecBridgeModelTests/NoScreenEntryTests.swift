@@ -10,10 +10,12 @@ import XCTest
 /// as the app hands in its own: what they read of what the screens saved, what they open and ask, what they post and
 /// in which order against what they keep, and what the settings then say of the last overnight refresh.
 ///
-/// What each run does once it has its client and its cache is held in `NoScreenGateTests`, `NoScreenWithATelevisionTests`
-/// and the others, and the night's fetch of the television's guide through the helper in `GuideSourceTests`; here it
-/// is what the entry adds to it. The app's own hand-in -- the standard defaults, its folder,
-/// the real sessions, the Keychain and `Notify` -- is reached by no test.
+/// What the recorder's part of each run does once it has its client and its cache is held in RecorderKit
+/// (`RecorderNightTests`, `RecorderToldOnceTests`, `NoScreenReachTests`) and what the model decides beside it in
+/// `NoScreenGateTests`; the television's part in `NoScreenWithATelevisionTests` and the others, and the night's
+/// fetch of the television's guide through the helper in `GuideSourceTests`; here it is what the entry adds to it.
+/// The app's own hand-in -- the standard defaults, its folder, the real sessions, the Keychain and `Notify` -- is
+/// reached by no test.
 ///
 /// The entries send their packet themselves, not through the model, by the way of sending one they are handed
 /// (`NoScreenSurroundings.sendPacket`): here one that puts nothing on the network this is run on (`handedIn`).
@@ -80,7 +82,8 @@ final class NoScreenEntryTests: XCTestCase {
     /// With a recorder saved, the overnight run goes through as the driver has it go, through what was handed
     /// in: the cache in the folder handed in, the recorder asked through the way handed in for it -- who it is,
     /// what waits sent, its slot and its free space read, and every type of the guide asked for. What became of
-    /// the queue is posted, then that nothing is told once of it, then the warning of a disk with little room; and the time a guide was
+    /// the queue is posted, then that nothing is told once of it, then the warnings of the two disks with little
+    /// room, the recorder's own and the USB disk in its slot, each naming its disk; and the time a guide was
     /// fetched is written where the settings read it, which then say it (`AppModel.lastOvernightRefresh`). With
     /// no television saved, the television's part opens nothing and asks nobody.
     func testWithARecorderSavedTheNightGoesThroughAndWritesTheTimeTheSettingsShow() async throws {
@@ -91,6 +94,7 @@ final class NoScreenEntryTests: XCTestCase {
         await recorder.answer(Ask.freeSpace,
                               with: .text("<recordDestinationInfo totalCapacity=\"2000000000000\" "
                                           + "availableCapacity=\"30000000000\" />", in: "RecordDestinationInfo"))
+        await recorder.answer(Ask.slot, with: .result(USBSlot.answer(remain: "12345")))
         let (surroundings, reached, posted) = handedIn(bench, recorder: recorder)
         let count = await recorder.heard.count
         let began = Date()
@@ -100,10 +104,16 @@ final class NoScreenEntryTests: XCTestCase {
         expectEqual(await recorder.heard(since: count), [Ask.description, Ask.reservations, Ask.create, Ask.slot,
                                                          Ask.freeSpace, Ask.portOfTheGuide] + Ask.guide)
         XCTAssertEqual(reached.all, ["folder", "recorder \(Bench.host)"])
-        XCTAssertEqual(posted.names, ["queueFlushed", "recorder", "lowSpace"])
+        XCTAssertEqual(posted.names, ["queueFlushed", "recorder", "lowSpace", "lowSpace"])
         guard case .queueFlushed(let round) = posted.all.first?.post else { return XCTFail("\(posted.all)") }
         XCTAssertEqual(round.sent.map(\.id), [morning.id])
         XCTAssertEqual(posted.all.dropFirst().first?.post, .recorder(notYet: nil, withdraws: false))
+        XCTAssertEqual(posted.all.dropFirst(2).map(\.post), [
+            .lowSpace(.own, RecorderDisk.lowSpaceBody(freeGB: 30,
+                                                      naming: RecorderDisk.label(RecorderDisk.internalID, named: nil))),
+            .lowSpace(.usb, RecorderDisk.lowSpaceBody(freeGB: Gigabytes.of(megabytes: 12_345, on: .recorder),
+                                                      naming: "録画用ディスク")),
+        ])
         expectEqual(try await store.pendingReservations(), [], "what was sent still waits")
         let written = try XCTUnwrap(bench.defaults.string(forKey: DefaultsKey.lastBackgroundRefresh),
                                     "the time a guide was fetched was not written")
