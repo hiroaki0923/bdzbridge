@@ -9,9 +9,9 @@ import XCTest
 /// where what is tried is the model's part: one way through each entry, with what is on screen while it is out
 /// and what the model holds once it has gone through; the recordings marked unread after a write's silence; the
 /// offer to turn the recorder on; a recording's details on no line; why the keyword conditions' screen has no
-/// list; what the screens are left with when another recorder connects beside a read or a condition's add, or
-/// after a check that heard the recorder busy; and a waiting reservation sent again beside a check that meets
-/// silence. The guide's refresh, which has its own tests beside them, is in `GuideRefreshGateTests`.
+/// list; and what the screens are left with when another recorder connects beside a read or a condition's add,
+/// or after a check that heard the recorder busy. The guide's refresh, which has its own tests beside them, is in
+/// `GuideRefreshGateTests`.
 ///
 /// The steps themselves -- what each operation asks of the recorder and in what order, what a refusal, silence
 /// and not being connected each leave and say, what a check, a reconnect or another recorder beside one does to
@@ -136,15 +136,12 @@ final class FunnelGateTests: FunnelGateBench {
     // MARK: - beside a check, a connect, another recorder
 
     /// A protect and a delete asked for while the recorder is being made sure of, turned away by a check that
-    /// meets silence, leave the recordings as read: nothing was sent. A waiting reservation the reader asks to be
-    /// sent again meanwhile waits for that answer too, rather than send a probe or a request of its own: nothing
-    /// is sent, what is said is the check's -- the recorder could not be reached -- and not that something may
-    /// have arrived, and the row still waits. Its line goes up as the asking gets to the check, its reason comes
-    /// off once the check has answered, and the row is taken away before the reconnect, which would send it.
-    /// What a write, a read and the clash check ask and say beside such a check, silent or busy, is held in the
-    /// package (`RecorderRecordingsTests`, `RecorderReservationWritesTests`, `RecorderReservingTests`).
+    /// meets silence, leave the recordings as read: nothing was sent. What a write, a read, the clash check and a
+    /// waiting reservation sent again ask and say beside such a check, silent or busy, is held in the package
+    /// (`RecorderRecordingsTests`, `RecorderReservationWritesTests`, `RecorderReservingTests`,
+    /// `RecorderWhatWaitsTests`).
     func testWhatTheCheckFoundDecidesWhetherAWriteIsSent() async throws {
-        let (bench, recorder, model, subjects) = try await settled(guide: true)
+        let (_, recorder, model, subjects) = try await settled()
         for row in [Funnelled.protect, .delete] {
             let (_, done) = try await duringACheck(by: model, of: recorder, endingIn: .silence, row.name,
                                                    waitingFor: { model.busy == row.line }) {
@@ -155,28 +152,6 @@ final class FunnelGateTests: FunnelGateBench {
             await reconnect(model)
             await model.loadTitles()
         }
-
-        let program = try await programmesNotReserved(model, 1)[0]
-        let request = try XCTUnwrap(ReservationRequest(program: program, quality: "DR", repeating: "none"))
-        try await GuideStore(path: bench.guidePath)
-            .queue(PendingReservation(request: request, serviceName: program.serviceName, problem: "前に断られた理由"))
-        await model.loadPending()
-        let waiting = try XCTUnwrap(model.pending(for: program))
-        leaveALine(on: model)
-        let count = await recorder.heard.count
-        let again = try await duringACheck(by: model, of: recorder, endingIn: .silence, "sending it again",
-                                           waitingFor: { model.busy == RecorderDriver.sendingLine }) {
-            await model.resend(waiting)
-        }
-        XCTAssertFalse(again.there)
-        expectEqual(await recorder.heard(since: count), [Kind.description],
-                    "what waits was sent, or a probe of its own, beside a check that met silence")
-        XCTAssertNil(model.flushReport)
-        XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer)
-        XCTAssertTrue(model.gaveUp)
-        XCTAssertNotNil(model.pending(for: program), "the reservation no longer waits")
-        await model.removePending(waiting)
-        await reconnect(model)
     }
 
     /// A connect answered by another recorder while a read of the recordings is out, whose arrival empties the

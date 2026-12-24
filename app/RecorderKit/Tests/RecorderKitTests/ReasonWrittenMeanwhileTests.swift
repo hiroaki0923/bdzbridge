@@ -1,12 +1,12 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 import XCTest
 
 /// A reason written on a waiting row while its create is out -- another recorder's arrival, holding every row for
-/// the one before -- stands, whatever the create is answered with. And a round acts on a row only as it read it:
-/// one given a reason, or gone, while the round was out is not sent in that round, nor taken out of the queue
-/// as found on the device.
+/// the one before -- stands, whatever the create is answered with, a refusal or silence. And a round acts on a
+/// row only as it read it: one given a reason, or gone, while the round was out is not sent in that round, nor
+/// taken out of the queue as found on the device, and nor is one the round could not read again.
 final class ReasonWrittenMeanwhileTests: XCTestCase {
     /// One row waits for a device of the test's own, which turns its create down with a reason of its own: a row
     /// with no reason, and one sent with the reader's consent to the reason it carries, as a row held after
@@ -41,6 +41,57 @@ final class ReasonWrittenMeanwhileTests: XCTestCase {
             expectEqual(try await store.pendingReservations().map(\.hold),
                         [meanwhile ? .forAnotherRecorder : nil], name)
         }
+    }
+
+    /// One row waits for a device of the test's own, which says nothing to its create, as the recorder falls
+    /// silent with the request out: the round stops there, and the row is held for the reader with the sentence
+    /// that says it may have arrived (`QueueTarget.heldAfterSilence`), as one whose create met silence. The same
+    /// row held for another recorder while its create is out, as that recorder's arrival writes it: the silence's
+    /// sentence is not written over that, which stands, its hold with it.
+    func testSilenceAtACreateDoesNotWriteOverAReasonWrittenWhileTheCreateWasOut() async throws {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        for meanwhile in [false, true] {
+            let name = meanwhile ? "held meanwhile" : "nothing written meanwhile"
+            let store = try temporaryStore()
+            let row = pending("応答のない番組", eventID: 1, start: now.addingTimeInterval(3600))
+            try await store.queue(row)
+            let device = FallsSilentAtTheCreate(store, holdingItMeanwhile: meanwhile)
+
+            let outcome = await PendingQueue.flush(client: device, store: store, now: now)
+
+            expectEqual(await device.creates, 1, name)
+            XCTAssertEqual(outcome.stopped, .silent(afterSending: true), name)
+            let waits = try await store.pendingReservations()
+            XCTAssertEqual(waits.map(\.problem),
+                           [meanwhile ? RecorderDriver.heldForAnotherRecorder : RecorderDriver.heldAfterSilence], name)
+            XCTAssertEqual(waits.map(\.hold), [meanwhile ? .forAnotherRecorder : .afterSilence], name)
+        }
+    }
+
+    /// Two rows wait for a device of the test's own, which makes whatever it is sent, and the queue is put out of
+    /// the round's reach while the first is being made -- its table renamed by another connection, as a cache
+    /// made over or a disk in trouble would leave it -- so that the round cannot read the second again: the
+    /// second is not sent, the queue saying nothing of it, and once the queue is back it waits.
+    func testARowTheRoundCannotReadAgainIsNotSent() async throws {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let path = temporaryPath()
+        let store = try GuideStore(path: path)
+        let rows = ["朝の番組", "昼の番組"].enumerated().map { index, title in
+            pending(title, eventID: index + 1, start: now.addingTimeInterval(Double(index + 1) * 3600))
+        }
+        for row in rows { try await store.queue(row) }
+        let device = WritesMeanwhile<Recorders>(.whileTheFirstRowIsBeingMade) {
+            try Sqlite(path: path).run("ALTER TABLE pending_reservations RENAME TO out_of_reach")
+        }
+
+        let outcome = await PendingQueue.flush(client: device, store: store, now: now)
+
+        let unreadable = (try? await store.pendingReservations()) == nil
+        try Sqlite(path: path).run("ALTER TABLE out_of_reach RENAME TO pending_reservations")
+        XCTAssertTrue(unreadable, "set up wrong: the queue could still be read")
+        expectEqual(await device.sent, [rows[0].request.title], "a row was sent that the queue said nothing of")
+        XCTAssertEqual(outcome.sent, [rows[0]])
+        expectTrue(try await store.pendingReservations().contains(rows[1]), "the row not sent does not wait")
     }
 
     /// Three rows wait for a device of the test's own, which makes whatever it is sent, and the queue is
@@ -305,6 +356,37 @@ private actor WritesMeanwhile<Slot: Named>: QueueTarget {
         } catch {
             XCTFail("the queue could not be written meanwhile: \(error)")
         }
+    }
+}
+
+/// A device of the test's own that says nothing to every create, as the recorder does when it falls silent with
+/// the request out, having first written on the waiting row, when told to, that it is held for another recorder
+/// -- as that recorder's arrival writes it while the create is out. It holds a row whose create met silence for
+/// the reader with the recorder's sentence, as the recorder does (`QueueTarget.heldAfterSilence`).
+private actor FallsSilentAtTheCreate: ReservationTarget {
+    static let slot = DeviceSlot.recorder
+    static var heldAfterSilence: String? { RecorderDriver.heldAfterSilence }
+
+    private let store: GuideStore
+    private let holding: Bool
+    private(set) var creates = 0
+
+    init(_ store: GuideStore, holdingItMeanwhile holding: Bool) {
+        self.store = store
+        self.holding = holding
+    }
+
+    func probe(timeout: TimeInterval) async throws {}
+
+    func create(_ request: ReservationRequest) async throws {
+        creates += 1
+        if holding {
+            for row in try await store.pendingReservations() {
+                try await store.setPendingProblem(row.id, RecorderDriver.heldForAnotherRecorder,
+                                                  holding: .forAnotherRecorder)
+            }
+        }
+        throw RecorderError.transport("The request timed out.")
     }
 }
 

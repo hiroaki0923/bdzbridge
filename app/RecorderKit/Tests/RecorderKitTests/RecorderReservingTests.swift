@@ -6,10 +6,11 @@ import RecorderKitTesting
 /// A programme reserved on the recorder, and the question of what its reservation would clash with, asked of the
 /// driver itself (`RecorderDriver.reserve`, `conflicts`): what each hands back, the line on screen while a
 /// reservation is out, what the line of what went wrong holds, whether the recorder is lost, what is kept on the
-/// phone, and what the recorder was asked: alone, where nothing may be written, beside a check, a connect or
-/// another recorder's arrival. What a round for one row is read as, case by case, is held in `OneRowTests`; what
-/// waits for the USB slot first, in `RecorderDriverAcrossAConnectTests` and the app's tests. On a link of each
-/// test's own to a recorder that plays its answers (`PlayingRecorder`), with a cache to keep what waits in.
+/// phone and what is said where the phone cannot keep it, and what the recorder was asked: alone, where nothing may
+/// be written, beside a check, a connect or another recorder's arrival. What a round for one row is read as, case by
+/// case, is held in `OneRowTests`; what waits for the USB slot first, in `RecorderDriverAcrossAConnectTests` and the
+/// app's tests. On a link of each test's own to a recorder that plays its answers (`PlayingRecorder`), with a cache
+/// to keep what waits in.
 @MainActor
 final class RecorderReservingTests: XCTestCase {
     private static let list = "X_GetRecordScheduleList"
@@ -194,6 +195,65 @@ final class RecorderReservingTests: XCTestCase {
         XCTAssertEqual(world.events.filter { $0.hasPrefix("ask") && !$0.hasPrefix("ask description.xml") }, [],
                        "something was sent")
         expectEqual(await holding.made.count, 0)
+    }
+
+    // MARK: - a reservation the phone cannot keep
+
+    /// A reservation the recorder cannot be sent now -- never connected to -- is kept on the phone, and one the
+    /// phone cannot keep has been made nowhere: with no cache, and with one another connection holds a write on for
+    /// longer than the cache waits, it is not done, saying why -- that there is no cache, or how the write failed --
+    /// nothing waits, nothing is asked of the recorder, and the line is left as it was. Whether one was kept is said
+    /// by its write alone: with the queue behind a view that fails every read of a row, a reservation written is
+    /// kept unsent all the same, and waits once the queue is put back.
+    func testAReservationThatCannotBeKeptOnThePhoneIsNotDone() async throws {
+        var scene = try linked()
+        scene.world.problem = Self.left
+        scene.world.cache = nil
+        let without = await reserve(scene.driver).reserved
+        XCTAssertEqual(without, .notDone(PendingQueue.noCache))
+        expectEqual(await scene.recorder.actions, [], "the recorder was asked for a reservation not kept")
+        XCTAssertEqual(scene.world.problem, Self.left)
+
+        // The lock is held on purpose and the wait for it cut short: what is tested is giving up.
+        scene = try linked()
+        scene.world.problem = Self.left
+        var path = temporaryPath()
+        let impatient = try GuideStore(path: path, busyTimeoutMilliseconds: 200)
+        scene.world.cache = impatient
+        let writer = try Sqlite(path: path)
+        try writer.execute("BEGIN IMMEDIATE")
+        let locked = await reserve(scene.driver).reserved
+        // How a write of the queue fails behind that lock, written the same way.
+        var failed: (any Error)?
+        do { try await impatient.queue(pending("ロックの間の書き込み", eventID: 1)) } catch { failed = error }
+        try writer.execute("ROLLBACK")
+        let how = try XCTUnwrap(failed, "set up wrong: the queue could be written behind the lock")
+        XCTAssertEqual(locked, .notDone(PendingQueue.couldNotBeKept(how)))
+        expectEqual(try await impatient.pendingReservations(), [], "a reservation not kept waits")
+        expectEqual(await scene.recorder.actions, [], "the recorder was asked for a reservation not kept")
+        XCTAssertEqual(scene.world.problem, Self.left)
+
+        scene = try linked()
+        path = temporaryPath()
+        let store = try GuideStore(path: path)
+        scene.world.cache = store
+        let behind = try Sqlite(path: path)
+        let columns = try behind.query("PRAGMA table_info(pending_reservations)") { $0.string("name") }
+        try behind.run("ALTER TABLE pending_reservations RENAME TO behind_a_view")
+        // A whole number too large to be one, worked out for each row a read of the view comes upon: an error.
+        try behind.run("CREATE VIEW pending_reservations AS "
+                       + "SELECT *, abs(-9223372036854775807 - 1) AS overflow FROM behind_a_view")
+        try behind.run("CREATE TRIGGER written_through INSTEAD OF INSERT ON pending_reservations BEGIN "
+                       + "INSERT OR REPLACE INTO behind_a_view (\(columns.joined(separator: ", "))) "
+                       + "VALUES (\(columns.map { "NEW.\($0)" }.joined(separator: ", "))); END")
+        let kept = await reserve(scene.driver).reserved
+        let unreadable = (try? await store.pendingReservations()) == nil
+        try behind.run("DROP VIEW pending_reservations")
+        try behind.run("ALTER TABLE behind_a_view RENAME TO pending_reservations")
+        XCTAssertTrue(unreadable, "set up wrong: the queue could be read back")
+        let waiting = try await store.pendingReservations()
+        XCTAssertEqual(waiting.map(\.request.eventID), [Self.programme.eventID], "not kept")
+        XCTAssertEqual(kept, waiting.first.map { .waiting($0, saying: RecorderDriver.keptUnsent) })
     }
 
     // MARK: - a reservation across a let-go
