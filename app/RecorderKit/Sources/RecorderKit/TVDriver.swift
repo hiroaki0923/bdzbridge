@@ -959,10 +959,10 @@ public final class TVDriver: LinkDriver {
 
     /// What a screen asks before a reservation held for what it would stop is made all the same: the reason
     /// on the row without its last sentence, which tells of a button the screen that asks does not have.
-    /// Nil for a row held for anything else. The consent is still to the reason as it stands on the row,
-    /// whole: this is only how it is put to the reader.
+    /// Nil for a row held for anything else (`PendingReservation.Hold`), whatever its words. The consent is
+    /// still to the reason as it stands on the row, whole: this is only how it is put to the reader.
     public nonisolated static func asks(of held: PendingReservation) -> String? {
-        guard let reason = held.problem, Self.holdsForWhatItWouldStop(reason) else { return nil }
+        guard held.hold == .forWhatItWouldStop, let reason = held.problem else { return nil }
         let tail = Self.sendAgainToMakeIt
         return reason.hasSuffix(tail) ? String(reason.dropLast(tail.count)) : reason
     }
@@ -1151,12 +1151,12 @@ public final class TVDriver: LinkDriver {
             return (nil, nil, nil)
         }
         var consent: String?
-        if let reason = row.problem, Self.holdsForWhatItWouldStop(reason) {
+        if row.hold == .forWhatItWouldStop, let reason = row.problem {
             guard reason == waiting.problem else { return (nil, nil, .wouldStop(row)) }
             // The sentence the reader pressed on, not the one just read: what a consent is to.
             consent = waiting.problem
         } else if row.problem != nil, (try? await store.setPendingProblem(row.id, nil)) != nil {
-            row.problem = nil
+            (row.problem, row.hold) = (nil, nil)
         }
         if !canBeAsked(on: link) {
             await link.connect()
@@ -1168,7 +1168,7 @@ public final class TVDriver: LinkDriver {
         if consent != nil, let round = sent.round,
            round.stopped != nil || round.deferred.contains(where: { $0.id == row.id }),
            (try? await store.setPendingProblem(row.id, nil)) != nil {
-            row.problem = nil
+            (row.problem, row.hold) = (nil, nil)
         }
         return (sent.round, sent.list, again(await came(row, sent, from: store)))
     }
@@ -1309,10 +1309,10 @@ extension TVDriver: OneRowDriver {
         row.kind == .viewing ? Self.watchingBegun : Self.programmeIsOver
     }
 
-    /// The reason for what the row would stop from recording is told apart, so that whoever asked need not read a
-    /// sentence to know it is a question for the reader and no refusal.
+    /// A row held for what it would stop from recording is told apart by its hold, so that whoever asked need not
+    /// read a sentence to know it is a question for the reader and no refusal.
     func held(_ row: PendingReservation, for reason: String) -> Reserved {
-        Self.holdsForWhatItWouldStop(reason) ? .wouldStop(row) : .waiting(row, saying: reason)
+        row.hold == .forWhatItWouldStop ? .wouldStop(row) : .waiting(row, saying: reason)
     }
 
     /// Whatever stopped the round, the row waits with no reason written on it, and goes by itself: after silence at

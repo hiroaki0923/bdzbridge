@@ -292,8 +292,8 @@ the queue of waiting reservations and in what words -- so that the same can be s
 test's body unchanged. That includes behaviour nobody would choose, and a test says so where it holds some.
 They ask only what a screen asks and read only what a screen reads, and the sentences they compare with are
 written out once for them, in `Bench` (`Said`), as RecorderKit's tests write out the driver's
-(`RecorderDriverTests`): one of them is stored on the rows of the phone's queue and counted by being equal to it,
-so a letter changed there is a row no longer counted. A gate goes once RecorderKit's own tests hold every rule of
+(`RecorderDriverTests`): two of them are stored on the rows of the phone's queue, beside the hold each says
+(`PendingReservation.Hold`), by which the rows are counted. A gate goes once RecorderKit's own tests hold every rule of
 the package's in it and another of the model's tests holds the rest. A reservation made, kept or changed
 on the recorder is asked for through `Bench` as well, by what it does (`reserveOnTheRecorder`, `keptJustNow`,
 `changeOnTheRecorder`) and through the entries the screens use, so that when the recorder's operations move
@@ -1883,8 +1883,9 @@ over -- the create and what its failures say being the ones a device with a crea
 (`QueueTarget.sentByCreating`, `ReservationTarget`) -- with the USB slot waited for before a row to it while a
 disk is kept with the cache, and a reason written when it does not answer (above). A row whose create met silence
 may have been made all the same, and is held for the reader with a reason that says so
-(`RecorderDriver.heldAfterSilence`, stored on the row and matched by its letters, so a rewording keeps the old
-ones recognised): it goes again only when the reader sends it again, and then only on a list known to be whole --
+(`RecorderDriver.heldAfterSilence`, stored on the row with the hold it says, `PendingReservation.Hold`, by which
+the row is known; a rewording brings the rows kept in the old words to the new as the cache opens): it goes again
+only when the reader sends it again, and then only on a list known to be whole --
 fewer than the 200 one read lists, and no more said to be there -- that does not hold it. Otherwise nothing is
 sent, it keeps its reason, and the answer says whether the list was too long or could not be read.
 That recorder, and not whichever answers at the address: the app knows a recorder by what it

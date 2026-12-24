@@ -249,10 +249,11 @@ final class NoScreenReachTests: XCTestCase {
     /// and such a row it says what it said.
     func testARoundWithNewsEndsBySayingHowManyReservationsAreStillHeldAfterSilenceAtAnEarlierCreate() {
         let one = [pending("朝の番組", eventID: 1)], busy = [pending("昼の番組", eventID: 2)]
-        let before = [pending("夜の番組", eventID: 3, problem: RecorderDriver.heldAfterSilence)]
-        let another = [pending("深夜の番組", eventID: 4, problem: RecorderDriver.heldAfterSilence)]
+        let before = [pending("夜の番組", eventID: 3, problem: RecorderDriver.heldAfterSilence, hold: .afterSilence)]
+        let another = [pending("深夜の番組", eventID: 4, problem: RecorderDriver.heldAfterSilence, hold: .afterSilence)]
         let refused = [pending("夕方の番組", eventID: 5, problem: "前に断られた理由")]
-        let forAnother = [pending("早朝の番組", eventID: 6, problem: RecorderDriver.heldForAnotherRecorder)]
+        let forAnother = [pending("早朝の番組", eventID: 6, problem: RecorderDriver.heldForAnotherRecorder,
+                                  hold: .forAnotherRecorder)]
         let (held, atACreate, atARead) = (Self.held, Self.atACreate, Self.atARead)
         func still(_ count: Int) -> String { "レコーダーに届いたか確かめていない予約が \(count) 件あります。予約一覧で確かめてください" }
         let clause = "途中でレコーダーの応答がなくなったため、残りは次につながったときに送ります"

@@ -173,7 +173,9 @@ extension ScalarClient: QueueTarget {
         }
         if !named.isEmpty {
             let reason = TVDriver.wouldStop(naming: named)
-            guard consented, waiting.problem == reason else { return Self.settled(.refused(reason: reason), round) }
+            guard consented, waiting.problem == reason else {
+                return Self.settled(.refused(reason: reason, holding: .forWhatItWouldStop), round)
+            }
         }
 
         var saidThere = false

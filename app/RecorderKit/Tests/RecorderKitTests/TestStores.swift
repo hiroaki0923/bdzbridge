@@ -40,10 +40,10 @@ struct KeepsNoToken: TVHelperTokenStore {
 /// a whole second, as the cache keeps the moment, so that one read back is equal to the one that went in.
 func pending(_ title: String = "サンプル番組", eventID: Int? = 0x311f,
              start: Date = Date(timeIntervalSince1970: 1_790_000_000), problem: String? = nil,
-             target: DeviceSlot = .recorder) -> PendingReservation {
+             hold: PendingReservation.Hold? = nil, target: DeviceSlot = .recorder) -> PendingReservation {
     PendingReservation(request: ReservationRequest(title: title, start: start, durationSec: 3600, repeatCode: "1",
                                                    broadcastingType: 2, serviceID: 0x428, qualityCode: 240,
                                                    eventID: eventID),
                        serviceName: "サンプルテレビ", queuedAt: Date(timeIntervalSince1970: 1_789_000_000),
-                       problem: problem, target: target)
+                       problem: problem, hold: hold, target: target)
 }

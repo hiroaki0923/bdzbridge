@@ -502,17 +502,18 @@ public final class RecorderDriver: LinkDriver {
     public static let sendingLine = "送信待ちの予約を送信中"
 
     /// Written on each reservation that was waiting when another recorder took the place of the one it was
-    /// made for, which holds it as a refusal does (`PendingQueue.flush`). How to send it again is said by the
-    /// row's swipe, the programme's sheet and the reservations screen's footer. Stored on the phone's rows and
-    /// counted by these letters (`heldBack`): never to be reworded.
+    /// made for, which holds it as a refusal does (`PendingQueue.flush`), with the hold it says
+    /// (`PendingReservation.Hold.forAnotherRecorder`), by which such a row is known. How to send it again is said
+    /// by the row's swipe, the programme's sheet and the reservations screen's footer. Stored on the phone's
+    /// rows: reworded, the rows kept in the words before are given these as the cache opens.
     public nonisolated static let heldForAnotherRecorder = "別のレコーダーに切り替わったため、送らずに残しています。"
         + "「もう一度送る」を選ぶと、いまのレコーダーに送ります。"
 
     /// What the strip says first after a sending, for as long as any row waits held for another recorder:
-    /// how many, counted from the rows by the sentence written on them (`heldForAnotherRecorder`), since the
-    /// attach that held them need not have got as far as a sending. Nil when none is.
+    /// how many, counted from the rows by what they are held for (`PendingReservation.Hold.forAnotherRecorder`),
+    /// since the attach that held them need not have got as far as a sending. Nil when none is.
     public nonisolated static func heldBack(in pending: [PendingReservation]) -> String? {
-        let held = pending.filter { $0.problem == heldForAnotherRecorder }.count
+        let held = pending.filter { $0.hold == .forAnotherRecorder }.count
         return held == 0 ? nil
             : "別のレコーダーに切り替わったため、送信待ちの予約 \(held) 件は送らずに残しています。予約タブから送り直せます"
     }
@@ -521,17 +522,11 @@ public final class RecorderDriver: LinkDriver {
     /// which holds it as a refusal does, and said on the line as that silence. It may have been made: whether
     /// it was is for the reader to see in the recorder's list, and the row goes again only when they send it
     /// again -- and then only once a list known to be whole has not shown it (`RecorderClient.send`). It does
-    /// not go by itself on a look, as a television's row does: one list of at most 200 rows can miss it. Stored
-    /// on the phone's rows: a rewording keeps every wording a build has written recognised, in
-    /// `heldAfterSilence(matches:)`.
+    /// not go by itself on a look, as a television's row does: one list of at most 200 rows can miss it. Written
+    /// with the hold it says (`PendingReservation.Hold.afterSilence`), by which such a row is known. Stored on
+    /// the phone's rows: reworded, the rows kept in the words before are given these as the cache opens.
     public nonisolated static let heldAfterSilence = "予約の登録中にレコーダーの応答がなくなりました。届いている場合もあるため、"
         + "自動では送り直しません。予約一覧で確かめ、届いていなければ「もう一度送る」を選んでください。"
-
-    /// Whether `reason`, as a waiting row carries it, is the one written after silence at its create, in any
-    /// wording a build has written it in: the one above, so far.
-    public nonisolated static func heldAfterSilence(matches reason: String) -> Bool {
-        reason == heldAfterSilence
-    }
 
     /// Sends what waits in the phone's queue for the recorder, by the rules in `PendingQueue` -- the same ones
     /// the overnight run uses. What the round came to, nil when none ran, and the list read after it, nil when
@@ -728,7 +723,7 @@ public final class RecorderDriver: LinkDriver {
     /// Otherwise the row is sent now, and no other, as a television's row sent again is: the round is for that
     /// row alone (`PendingQueue.flush`'s `only`), and what else waits goes with the next sending of what waits.
     ///
-    /// A row held after silence at its create (`heldAfterSilence(matches:)`) keeps its reason, and sending it
+    /// A row held after silence at its create (`PendingReservation.Hold.afterSilence`) keeps its reason, and sending it
     /// again is the reader's consent to send it once more though it may be on the recorder already: the reason
     /// the queue has for it is handed to the round as that consent, as a television's row held for what it would
     /// stop is (`TVDriver.resend`). The round's list says whether it may go (`RecorderClient.send`): held there,
@@ -767,11 +762,11 @@ public final class RecorderDriver: LinkDriver {
         guard var row = (try? await store.pendingReservations())?.first(where: { $0.id == waiting.id }) else {
             return (nil, nil, nil)
         }
-        let consent = row.problem.flatMap { Self.heldAfterSilence(matches: $0) ? $0 : nil }
+        let consent = row.hold == .afterSilence ? row.problem : nil
         func takeTheReasonOff() async {
             if consent == nil, let reason = row.problem,
                (try? await store.clearPendingProblem(row.id, ifItIs: reason)) != nil {
-                row.problem = nil
+                (row.problem, row.hold) = (nil, nil)
             }
             await link.owner?.queueWritten()
         }
@@ -822,7 +817,7 @@ public final class RecorderDriver: LinkDriver {
         }
         if let consent, let round = sent.round, round.deferred.contains(where: { $0.id == row.id }),
            (try? await store.clearPendingProblem(row.id, ifItIs: consent)) != nil {
-            row.problem = nil
+            (row.problem, row.hold) = (nil, nil)
             await link.owner?.queueWritten()
         }
         return (sent.round, sent.list, again(await came(row, sent, from: store)))
@@ -899,8 +894,8 @@ public final class RecorderDriver: LinkDriver {
     /// anything is deleted, holds a reservation that answers for the row (`ByProgram.lists`) -- though the row
     /// still waited, as one does whose create the recorder took and whose answer was lost: that row leaves the
     /// queue as a row made does. Not a row held for the recorder before another took its place
-    /// (`heldForAnotherRecorder`), as the queue has it, or as handed in when it has gone: the list is the
-    /// newcomer's, which was never sent that row. And it was made when the sending took it out of the queue
+    /// (`PendingReservation.Hold.forAnotherRecorder`), as the queue has it, or as handed in when it has gone: the
+    /// list is the newcomer's, which was never sent that row. And it was made when the sending took it out of the queue
     /// though its programme is not over, whatever the list gave: nothing else takes a recorder's row out but a
     /// round that made it or found it there; a delete of the app's own, which the app asks for one at a time for
     /// a row; and a reservation taking its own row out again -- its recorder let go of, or the row turned down
@@ -928,7 +923,7 @@ public final class RecorderDriver: LinkDriver {
         let deleted = await PendingQueue.betweenFlushes { @MainActor () -> (made: Bool, listed: ListRead?) in
             let queued = try? await store.pendingReservations()
             let stillWaits = queued.map { rows in rows.contains { $0.id == waiting.id } } ?? true
-            let held = (queued?.first { $0.id == waiting.id } ?? waiting).problem == Self.heldForAnotherRecorder
+            let held = (queued?.first { $0.id == waiting.id } ?? waiting).hold == .forAnotherRecorder
             let listed = await self.listInTheTurn(link, since: began)
             let made = (try? listed?.get()).map { !held && ByProgram.lists(waiting, in: $0) } == true
                 || (!stillWaits && waiting.request.end >= Date())
@@ -1792,7 +1787,7 @@ extension RecorderDriver: OneRowDriver {
         switch stop {
         case .silent(afterSending: true):
             var held = row
-            held.problem = Self.heldAfterSilence
+            (held.problem, held.hold) = (Self.heldAfterSilence, .afterSilence)
             return .waiting(held, saying: Self.heldAfterSilence)
         case .notKnownThere(let listRead):
             return .waiting(row, saying: listRead ? Self.notKnownThere : Self.notKnownThereUnread)

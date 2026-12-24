@@ -570,8 +570,8 @@ extension RecorderDriver {
     /// television's goes by itself, which is why the queue's own sentences cannot say this. The sentence is the
     /// one written on the row, read here as it stands.
     ///
-    /// A round with news that passed over a reservation held after silence at an earlier create -- one whose
-    /// reason, as the row carries it, is that sentence (`heldAfterSilence(matches:)`) -- ends by saying how many
+    /// A round with news that passed over a reservation held after silence at an earlier create -- one held
+    /// for that, as the row carries it (`PendingReservation.Hold.afterSilence`) -- ends by saying how many
     /// such there are (`stillHeldAfterSilence`). They are counted over the whole of what the round read: one
     /// that stopped counts the rows behind its stop as passed over too (`PendingQueue.flush`), so that a round
     /// cut short at a read says it of a reservation it never came to, where the queue's clause for a round cut
@@ -589,7 +589,7 @@ extension RecorderDriver {
         var round = outcome
         // With no stop to it the queue says no clause for a round cut short.
         if held { round.stopped = nil }
-        let before = held ? 0 : outcome.held.filter { $0.problem.map(heldAfterSilence(matches:)) == true }.count
+        let before = held ? 0 : outcome.held.filter { $0.hold == .afterSilence }.count
         return [round.says(naming: device), held ? heldAfterSilence : nil,
                 before > 0 ? stillHeldAfterSilence(before) : nil].compactMap { $0 }.joined(separator: "。")
     }

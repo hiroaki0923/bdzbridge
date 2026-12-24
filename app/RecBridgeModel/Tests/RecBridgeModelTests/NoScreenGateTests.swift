@@ -58,11 +58,11 @@ final class NoScreenGateTests: XCTestCase {
     /// A reservation of the test's own waiting for the recorder: half an hour on the demo's first channel, in DR
     /// and not repeated, starting so many minutes from now, of a programme the demo's guide does not list.
     private func waiting(_ title: String, startingIn minutes: Double, programme: Int,
-                         problem: String? = nil) -> PendingReservation {
+                         problem: String? = nil, holding hold: PendingReservation.Hold? = nil) -> PendingReservation {
         let request = ReservationRequest(title: title, start: Date().addingTimeInterval(minutes * 60),
                                          durationSec: 1800, repeatCode: "1", broadcastingType: 2, serviceID: 1024,
                                          qualityCode: 100, eventID: programme)
-        return PendingReservation(request: request, serviceName: "サンプルテレビ", problem: problem)
+        return PendingReservation(request: request, serviceName: "サンプルテレビ", problem: problem, hold: hold)
     }
 
     /// What waits in the queue, in the order it would be sent: each row by its title, with the reason written on
@@ -992,7 +992,8 @@ final class NoScreenGateTests: XCTestCase {
         let cutShort = "途中でレコーダーの応答がなくなったため、残りは次につながったときに送ります"
         try await store.queue(waiting("終わった番組", startingIn: -120, programme: 4323))
         try await store.queue(waiting("昼の番組", startingIn: 150, programme: 4322))
-        try await store.queue(waiting("夜の番組", startingIn: 300, programme: 4324, problem: Said.heldAfterSilence))
+        try await store.queue(waiting("夜の番組", startingIn: 300, programme: 4324, problem: Said.heldAfterSilence,
+                                      holding: .afterSilence))
         let asTheyWere = ["昼の番組", "夜の番組: " + Said.heldAfterSilence]
 
         await recorder.goQuiet(on: Ask.reservations)

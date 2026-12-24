@@ -1613,7 +1613,7 @@ actor TVSitting {
     /// wrote it on a row, nor what the device said of the rows it made: those are sentences for the app's
     /// reader, and name the household's reservations by their titles. A reason is said by its kind.
     static func said(ofARound outcome: PendingQueue.Outcome) -> String {
-        let reasons = outcome.refused.map { kind(ofAReason: $0.problem).said }.joined(separator: "; ")
+        let reasons = outcome.refused.map { kind(ofAReason: $0).said }.joined(separator: "; ")
         let stop: String
         switch outcome.stopped {
         case nil: stop = "not stopped"
@@ -1631,15 +1631,15 @@ actor TVSitting {
             + " \(outcome.held.count), said of what was made \(outcome.remarks.count); \(stop)"
     }
 
-    /// A reason the round wrote on a row, by its kind, and whether a row held for it is one no create was
+    /// The reason the round wrote on a row, by its kind, and whether a row held for it is one no create was
     /// taken for. The one reason that says a create was taken is the one for a create answered as taken
     /// whose reservation the list does not have. A repeat held because the television has its programme
     /// reserved once, or with a repeat that takes in fewer days, had no create taken: either none was sent,
     /// or it was answered as held already, which was measured to make nothing. A reason not known here says
     /// neither.
-    private static func kind(ofAReason reason: String?) -> (said: String, noCreateTaken: Bool) {
-        guard let reason else { return ("no reason", false) }
-        if reason.hasPrefix(TVDriver.wouldStop) { return ("it would stop another from recording", true) }
+    private static func kind(ofAReason row: PendingReservation) -> (said: String, noCreateTaken: Bool) {
+        guard let reason = row.problem else { return ("no reason", false) }
+        if row.hold == .forWhatItWouldStop { return ("it would stop another from recording", true) }
         if let code = TVDriver.refusals.first(where: { $0.value == reason })?.key {
             return ("turned down with error \(code)", true)
         }
@@ -1667,7 +1667,7 @@ actor TVSitting {
     static func tookNoCreate(_ outcome: PendingQueue.Outcome) -> Bool {
         guard outcome.sent.isEmpty, outcome.deferred.isEmpty else { return false }
         guard outcome.refused.isEmpty else {
-            return outcome.refused.allSatisfy { kind(ofAReason: $0.problem).noCreateTaken }
+            return outcome.refused.allSatisfy { kind(ofAReason: $0).noCreateTaken }
         }
         if !outcome.alreadyThere.isEmpty { return true }
         switch outcome.stopped {

@@ -22,8 +22,10 @@ final class HeldBehindAStopTests: XCTestCase {
 
     /// A row an hour long that starts `hours` after the moment the rounds here are run at.
     private func row<Slot: Named>(_ title: String, _ programme: Int, in hours: Double, reason: String? = nil,
+                                  holding hold: PendingReservation.Hold? = nil,
                                   for _: Slot.Type) -> PendingReservation {
-        pending(title, eventID: programme, start: Self.now + hours * 3600, problem: reason, target: Slot.slot)
+        pending(title, eventID: programme, start: Self.now + hours * 3600, problem: reason, hold: hold,
+                target: Slot.slot)
     }
 
     /// The round of `rows` on a device that stops as it is told, with `consenting` handed in.
@@ -64,17 +66,18 @@ final class HeldBehindAStopTests: XCTestCase {
         typealias R = Recorders
         let after = RecorderDriver.heldAfterSilence
         let over = row("終わった番組", 1, in: -2, for: R.self), toGo = row("朝の番組", 2, in: 1, for: R.self)
-        let behind = row("夜の番組", 3, in: 3, reason: after, for: R.self)
-        let ahead = row("早朝の番組", 4, in: 0.5, reason: after, for: R.self)
+        let behind = row("夜の番組", 3, in: 3, reason: after, holding: .afterSilence, for: R.self)
+        let ahead = row("早朝の番組", 4, in: 0.5, reason: after, holding: .afterSilence, for: R.self)
         let refused = row("夕方の番組", 5, in: 2, reason: "前に断られた理由", for: R.self)
-        let forAnother = row("深夜の番組", 6, in: 4, reason: RecorderDriver.heldForAnotherRecorder, for: R.self)
+        let forAnother = row("深夜の番組", 6, in: 4, reason: RecorderDriver.heldForAnotherRecorder,
+                             holding: .forAnotherRecorder, for: R.self)
         let plain = row("昼の番組", 7, in: 2, for: R.self)
         // One over that began first of all; one on air since three hours ago; and one behind that, which began
         // after it and is over.
         let overFirst = row("終わった番組", 10, in: -4, for: R.self)
         var onAir = row("長い番組", 8, in: -3, for: R.self)
         onAir.request.durationSec = 4 * 3600
-        var overBehind = row("短い番組", 9, in: -2.5, reason: after, for: R.self)
+        var overBehind = row("短い番組", 9, in: -2.5, reason: after, holding: .afterSilence, for: R.self)
         overBehind.request.durationSec = 1800
         let atARead = SendingStop.silent(afterSending: false)
         let cutShort = Self.dropped + "。" + Self.clause
@@ -147,8 +150,8 @@ final class HeldBehindAStopTests: XCTestCase {
         typealias R = Recorders
         let after = RecorderDriver.heldAfterSilence
         let over = row("終わった番組", 1, in: -2, for: R.self), toGo = row("朝の番組", 2, in: 1, for: R.self)
-        let behind = row("夜の番組", 3, in: 3, reason: after, for: R.self)
-        let later = row("深夜の番組", 6, in: 4, reason: after, for: R.self)
+        let behind = row("夜の番組", 3, in: 3, reason: after, holding: .afterSilence, for: R.self)
+        let later = row("深夜の番組", 6, in: 4, reason: after, holding: .afterSilence, for: R.self)
         let plain = row("昼の番組", 7, in: 2, for: R.self)
         let atARead = SendingStop.silent(afterSending: false)
         let cutShort = Self.dropped + "。" + Self.clause
@@ -163,7 +166,7 @@ final class HeldBehindAStopTests: XCTestCase {
         XCTAssertEqual(came.waits, [toGo, behind])
 
         var toGoNow = behind
-        toGoNow.problem = nil
+        (toGoNow.problem, toGoNow.hold) = (nil, nil)
         came = try await round([over, toGo, behind]) { queue in
             Stops<R>(opening: atARead, first: { try await queue.setPendingProblem(behind.id, nil) })
         }

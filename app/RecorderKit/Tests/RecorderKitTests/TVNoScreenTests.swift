@@ -204,7 +204,7 @@ final class TVNoScreenTests: XCTestCase {
             DemoTV.Schedule(id: "recording.22", serviceID: 1040, station: "サンプル放送2", title: "サンプル音楽館",
                             start: held.request.start),
         ]
-        held.problem = TVDriver.wouldStop(naming: [holding[0].row])
+        (held.problem, held.hold) = (TVDriver.wouldStop(naming: [holding[0].row]), .forWhatItWouldStop)
         let free = waiting("サンプル紀行", 50102, in: 4)
         let home = try await home([held, free])
         await home.television.put(holding)

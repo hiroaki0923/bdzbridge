@@ -21,10 +21,12 @@ final class ReservationsStateTests: XCTestCase {
         return (bench, recorder, model, row)
     }
 
-    /// A reservation of `program` as the app queues one, turned down before when `problem` is given.
-    private func waiting(for program: GuideProgramRow, problem: String? = nil) throws -> PendingReservation {
+    /// A reservation of `program` as the app queues one, held with `problem` when one is given, for the hold
+    /// `hold` names, or turned down before where none is named.
+    private func waiting(for program: GuideProgramRow, problem: String? = nil,
+                         holding hold: PendingReservation.Hold? = nil) throws -> PendingReservation {
         let request = try XCTUnwrap(ReservationRequest(program: program, quality: "DR", repeating: "none"))
-        return PendingReservation(request: request, serviceName: program.serviceName, problem: problem)
+        return PendingReservation(request: request, serviceName: program.serviceName, problem: problem, hold: hold)
     }
 
     /// What the alert is up for, in a word.
@@ -185,7 +187,7 @@ final class ReservationsStateTests: XCTestCase {
         let (bench, recorder, model, reserved) = try await withAReservation()
         let store = try GuideStore(path: bench.guidePath)
         let programmes = try await programmesNotReserved(model, 2)
-        let made = try waiting(for: programmes[0], problem: Said.heldAfterSilence)
+        let made = try waiting(for: programmes[0], problem: Said.heldAfterSilence, holding: .afterSilence)
         let other = try waiting(for: programmes[1], problem: "断られた理由")
         try await store.queue(made)
         try await store.queue(other)
@@ -227,7 +229,7 @@ final class ReservationsStateTests: XCTestCase {
         let (bench, recorder, model, _) = try await withAReservation()
         let store = try GuideStore(path: bench.guidePath)
         let programmes = try await programmesNotReserved(model, 1)
-        let row = try waiting(for: programmes[0], problem: Said.heldAfterSilence)
+        let row = try waiting(for: programmes[0], problem: Said.heldAfterSilence, holding: .afterSilence)
         try await store.queue(row)
         await model.loadPending()
         let state = ReservationsState(model: model)

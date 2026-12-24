@@ -405,7 +405,7 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
         XCTAssertTrue(link.session.gaveUp)
         let freed = turnedDown(forTheTelevision(waiting("サンプル紀行", startingIn: 180, programme: 4402)), for: reason)
         let held = turnedDown(forTheTelevision(waiting("サンプル天気", startingIn: 181, programme: 4403)),
-                              for: Self.wouldStop)
+                              for: Self.wouldStop, holding: .forWhatItWouldStop)
         for row in [freed, held] { try await store.queue(row) }
         await model.loadPending()
         XCTAssertEqual(waits(model.pending), ["4402 for tv in 100, \(reason)", "4403 for tv in 100, \(Self.wouldStop)"])
@@ -790,7 +790,7 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
         XCTAssertTrue(link.session.gaveUp)
         let freed = turnedDown(forTheTelevision(waiting("サンプル天気", startingIn: 181, programme: 4403)), for: reason)
         let stopping = turnedDown(forTheTelevision(waiting("サンプル音楽", startingIn: 182, programme: 4404)),
-                                  for: Self.wouldStop)
+                                  for: Self.wouldStop, holding: .forWhatItWouldStop)
         for row in [freed, stopping] { try await store.queue(row) }
         let strip = model.queueReport
 
@@ -1209,8 +1209,8 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
     }
 
     /// The reason a television's round writes on a reservation that would stop another from recording, as
-    /// it reads on the phone: known by how it begins, and the one reason sending again does not take off.
-    /// The recording it names is invented.
+    /// it reads on the phone, held for that (`PendingReservation.Hold.forWhatItWouldStop`): the one reason
+    /// sending again does not take off. The recording it names is invented.
     private static let wouldStop = "\(TVDriver.wouldStop): 「サンプル番組」（サンプルテレビ 10/6 21:00）。"
         + TVDriver.sendAgainToMakeIt
 }

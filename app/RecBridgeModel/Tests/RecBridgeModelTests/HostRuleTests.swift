@@ -401,7 +401,7 @@ final class HostRuleTests: HostRuleBench {
         XCTAssertGreaterThan(model.unreadDuplicates, 0, "the scan was meant to leave a copy unread")
         let store = try XCTUnwrap(model.store)
         try await store.queue(waiting("サンプル紀行", startingIn: 180, programme: 4402,
-                                      problem: Said.heldForAnotherRecorder))
+                                      problem: Said.heldForAnotherRecorder, holding: .forAnotherRecorder))
         await model.refreshReservations()
         XCTAssertEqual(model.queueReport, Said.heldBack(1), "the reservation held was not said on the strip")
         XCTAssertNotNil(model.reservationsRead)
@@ -667,7 +667,7 @@ final class HostRuleTests: HostRuleBench {
 
         let store = try XCTUnwrap(model.store)
         try await store.queue(waiting("サンプル紀行", startingIn: 180, programme: 4402,
-                                      problem: Said.heldForAnotherRecorder))
+                                      problem: Said.heldForAnotherRecorder, holding: .forAnotherRecorder))
         told = watching { _ = model.flushReport }
         await model.refreshReservations()
         XCTAssertEqual(model.flushReport, Said.heldBack(1), "the reservation held was not said on the strip")
