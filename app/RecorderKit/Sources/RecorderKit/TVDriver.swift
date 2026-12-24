@@ -120,21 +120,20 @@ public final class TVDriver: LinkDriver {
     /// (`takesSilenceOnARead`). That sentence says the request may have arrived, which is all the reader has to
     /// go by until the television answers, and that the television is silent still adds nothing to it. An attach
     /// that goes through clears the line.
-    public func attach(_ link: DeviceLink, client: any LinkClient, what: String? = "接続中",
-                       timeout: TimeInterval? = nil, quiet: Bool = false) async -> Bool {
-        await attach(link, client: client, what: what, timeout: timeout, quiet: quiet, looksPastAPIN: true)
+    public func attach(_ link: DeviceLink, client: any LinkClient, timeout: TimeInterval? = nil,
+                       quiet: Bool = false) async -> Bool {
+        await attach(link, client: client, timeout: timeout, quiet: quiet, looksPastAPIN: true)
     }
 
     /// The attach, with whether a call for a PIN at the first ask is looked past: not by the attach a look
     /// makes where it found the television, since no second look follows it.
-    private func attach(_ link: DeviceLink, client: any LinkClient, what: String?, timeout: TimeInterval?,
-                        quiet: Bool, looksPastAPIN: Bool) async -> Bool {
+    private func attach(_ link: DeviceLink, client: any LinkClient, timeout: TimeInterval?, quiet: Bool,
+                        looksPastAPIN: Bool) async -> Bool {
         guard let client = client as? ScalarClient else { return false }
         pinCalledFor = nil
         let owner = link.owner
         // A line that says which device, beside the recorder's own when both connect at once.
-        var activity: Activities.Token?
-        if what != nil { activity = owner?.beginActivity(Self.connectingLine) }
+        let activity = owner?.beginActivity(Self.connectingLine)
         defer { if let activity { owner?.endActivity(activity) } }
         do {
             let identity: String
@@ -332,8 +331,8 @@ public final class TVDriver: LinkDriver {
         link.host = found
         let client = makeClient(for: link)
         link.client = client
-        return await attach(link, client: client, what: "接続中", timeout: probeTimeout, quiet: false,
-                            looksPastAPIN: false) ? nil : link.whyNotAttached
+        return await attach(link, client: client, timeout: probeTimeout, quiet: false, looksPastAPIN: false)
+            ? nil : link.whyNotAttached
     }
 
     /// What a connect comes to when the look did not lead to the television: silence, as its first ask read,
