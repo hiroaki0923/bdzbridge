@@ -262,7 +262,7 @@ final class NoScreenEntryTests: XCTestCase {
         XCTAssertEqual(BackgroundWork.saying(sending), said)
         XCTAssertEqual(BackgroundWork.saying(sending, beside: .nothingWaiting, televisionSaved: true), said)
         XCTAssertEqual(BackgroundWork.saying(sending, beside: .unreachable, televisionSaved: true),
-                       said + "テレビが応答しないため送っていません。次にテレビにつながったときに送ります。")
+                       said + TVDriver.notAnsweringWithNoScreen + "。")
     }
 
     // MARK: - the television's part

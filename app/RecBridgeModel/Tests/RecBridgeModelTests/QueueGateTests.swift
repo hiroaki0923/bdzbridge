@@ -75,7 +75,7 @@ final class QueueGateTests: XCTestCase {
         try await until("what waits never got to the recorder") {
             await recorder.heard(since: count).contains(Kind.create)
         }
-        XCTAssertEqual(model.busy, "送信待ちの予約を送信中")
+        XCTAssertEqual(model.busy, RecorderDriver.sendingLine)
         XCTAssertFalse(model.canChangeRecorder, "another recorder could be chosen with what waits being sent")
         await recorder.letGo()
         await asking.value
@@ -119,7 +119,7 @@ final class QueueGateTests: XCTestCase {
         try await until("what waits never got to the recorder") {
             await recorder.heard(since: count).contains(Kind.create)
         }
-        XCTAssertEqual(model.busy, "送信待ちの予約を送信中", "the pull-down's sending is not under its line")
+        XCTAssertEqual(model.busy, RecorderDriver.sendingLine, "the pull-down's sending is not under its line")
         XCTAssertFalse(model.canChangeRecorder, "another recorder could be chosen with what waits being sent")
         let before = await recorder.asked
         await recorder.holdTheNext(Kind.list)
@@ -127,7 +127,8 @@ final class QueueGateTests: XCTestCase {
         try await until("the list was never read after what was made") {
             await recorder.asked(Kind.list, since: before) == 1
         }
-        XCTAssertEqual(model.busy, "予約一覧を取得中", "the pull-down's read after its sending is not under its own line")
+        XCTAssertEqual(model.busy, RecorderDriver.readingLine,
+                       "the pull-down's read after its sending is not under its own line")
         await recorder.letGo()
         await pulling.value
         XCTAssertNil(model.pending(for: programmes[0]), "what waited was not sent")
@@ -146,7 +147,7 @@ final class QueueGateTests: XCTestCase {
         try await until("the recorder was never made sure of") {
             await recorder.heard(since: count).contains(Kind.description)
         }
-        XCTAssertEqual(model.busy, "送信待ちの予約を送信中", "the check before the sending showed no line")
+        XCTAssertEqual(model.busy, RecorderDriver.sendingLine, "the check before the sending showed no line")
         XCTAssertFalse(model.canChangeRecorder, "another recorder could be chosen with what waits being sent")
         await recorder.letGo()
         await asking.value
@@ -610,7 +611,7 @@ final class QueueGateTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: other.guidePath, withIntermediateDirectories: true)
         let without = other.model(recorder: SilentRecorder())
         expectFalse(await reserve(with: without), "a reservation with nowhere to be saved is said to have been kept")
-        XCTAssertEqual(whyNotJustNow(without), "予約をこの端末に保存できませんでした（端末内のデータベースを開けませんでした）。")
+        XCTAssertEqual(whyNotJustNow(without), PendingQueue.noCache)
         XCTAssertNil(keptJustNow(without))
         XCTAssertTrue(without.pending.isEmpty)
         XCTAssertEqual(other.clientsMade, 0, "a connect was set going with no cache to connect over")

@@ -29,7 +29,7 @@ final class TVSettingsTests: XCTestCase {
 
         sheet.press()
         try await until("the PIN was never asked for") { sheet.askingForPIN && !sheet.working }
-        XCTAssertEqual(sheet.pressLabel, "登録する")
+        XCTAssertEqual(sheet.pressLabel, TVRegisterState.registerLabel)
         XCTAssertTrue(sheet.holdsTheAddress, "the address could be changed with the PIN asked for")
         XCTAssertTrue(sheet.holdsThePress, "a PIN not typed could be pressed")
         XCTAssertFalse(sheet.pinNote.contains(DemoTV.pin), "a real television's number was said")
@@ -213,8 +213,8 @@ final class TVSettingsTests: XCTestCase {
     /// problem while anything is said under 状態: the television fallen silent.
     func testTheTelevisionsRowSaysItsModelAndHowItsLinkStands() async throws {
         let none = TVSettingsState(model: try aBench().modelWithNoRecorder())
-        XCTAssertEqual(none.summary, DeviceSummary(standing: "未設定", troubled: false))
-        XCTAssertEqual(none.summary.text, "未設定")
+        XCTAssertEqual(none.summary, DeviceSummary(standing: TVSettingsState.noTelevision, troubled: false))
+        XCTAssertEqual(none.summary.text, TVSettingsState.noTelevision)
 
         let bench = try aBench()
         let television = DemoTV(power: "active")

@@ -1,5 +1,5 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 #if canImport(SQLite3)
 import SQLite3
@@ -19,11 +19,9 @@ import XCTest
 /// has been seen to go unrecorded, the test ending with one failure fewer than it had.
 @MainActor
 final class RecorderToldOnceTests: XCTestCase {
-    private static let notAnswering = "レコーダーが応答しないため送っていません。次にレコーダーにつながったときに送ります"
-    private static let another = "これまでとは別のレコーダーが応答したため、送信待ちの予約はそのまま残しています。"
-        + "アプリを開いて確かめてください。"
-    private static let heldAfterSilence = "予約の登録中にレコーダーの応答がなくなりました。届いている場合もあるため、"
-        + "自動では送り直しません。予約一覧で確かめ、届いていなければ「もう一度送る」を選んでください。"
+    private static let notAnswering = RecorderDriver.notAnsweringWithNoScreen
+    private static let another = RecorderDriver.anotherAnsweredWithNoScreen
+    private static let heldAfterSilence = RecorderDriver.heldAfterSilence
 
     /// The notice's first sentence for one reservation and so many more.
     private static func notYet(_ title: String, at start: String, andOthers others: Int = 0) -> String {

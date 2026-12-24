@@ -42,7 +42,7 @@ final class DuplicatesStateTests: XCTestCase {
         try await until("the scan never ended") { !model.jobRunning && model.scannedForDuplicates }
         XCTAssertTrue(model.duplicates.isEmpty)
         XCTAssertEqual(state.promptTitle, "重複はありませんでした")
-        XCTAssertEqual(state.scanLabel, "もう一度調べる")
+        XCTAssertEqual(state.scanLabel, DuplicatesState.scanAgainLabel)
         XCTAssertEqual(DuplicatesState.scanAgainLabel, "もう一度調べる")
     }
 
@@ -99,7 +99,7 @@ final class DuplicatesStateTests: XCTestCase {
         XCTAssertTrue(value.message.contains("チェックの無いものは残ります。"), value.message)
         XCTAssertTrue(value.message.hasSuffix("。"), value.message)
         XCTAssertEqual(value.action, .init(label: "1 件を削除する", destructive: true, held: false))
-        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.closing, SheetWords.cancelLabel)
         XCTAssertEqual(value.key, "delete-\(going.id)")
 
         state.act(on: .delete)

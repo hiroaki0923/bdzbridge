@@ -682,7 +682,7 @@ final class RecorderRunDriverTests: RecorderDriverBench {
 
         let came = await driver.delete(try await Self.title(recording: true), in: run)
 
-        XCTAssertEqual(came, .passedOver("録画中のため削除できません。番組が終わるまでお待ちください。"))
+        XCTAssertEqual(came, .passedOver(RecorderDriver.stillRecording))
         let sent = await recorder.actions.count
         XCTAssertEqual(sent, 0, "a recording in progress should not be sent to the recorder at all")
     }
@@ -693,7 +693,7 @@ final class RecorderRunDriverTests: RecorderDriverBench {
         let came = await driver.delete(try await Self.title(protected: true), in: run)
 
         let sent = await recorder.actions.count
-        XCTAssertEqual(came, .passedOver("保護されているため削除できません。先に保護を解除してください。"))
+        XCTAssertEqual(came, .passedOver(RecorderDriver.protectedCannotBeDeleted))
         XCTAssertEqual(sent, 0, "nothing should have been sent")
     }
 
@@ -712,7 +712,7 @@ final class RecorderRunDriverTests: RecorderDriverBench {
         var came: [ItemCame] = []
         for title in rows.dropFirst() { came.append(await driver.delete(title, in: run)) }
         XCTAssertEqual(came, rows.dropFirst().map { .passedOver(RecorderDriver.whyNot(deleting: $0, usb: nil) ?? "") })
-        XCTAssertEqual(came.last, .passedOver("録画中のため削除できません。番組が終わるまでお待ちください。"))
+        XCTAssertEqual(came.last, .passedOver(RecorderDriver.stillRecording))
         expectEqual(await recorder.actions, [], "a recording the door turns away was asked about, or sent")
     }
 
@@ -779,9 +779,9 @@ final class RecorderRunDriverTests: RecorderDriverBench {
     func testTheRecordingsLinesNameTheRecorderBesideATelevision() async throws {
         let detail = Stub.soap("X_GetTitleDetail", result: "<detail><summary>あらすじ</summary></detail>")
         let title = try await Self.title()
-        let bare = ["録画一覧を取得中", "保護中", "保護を解除中", "削除中"]
-        let named = ["レコーダーの録画一覧を取得中", "レコーダーの録画を保護中", "レコーダーの録画の保護を解除中",
-                     "レコーダーの録画を削除中"]
+        let bare = [RecorderDriver.titlesLine, RecorderDriver.protectingLine, RecorderDriver.unprotectingLine,
+                    RecorderDriver.deletingTitleLine]
+        let named = bare.map { RecorderDriver.line($0, withATelevisionSaved: true) }
         for saved in [false, true] {
             let (world, driver, _) = try await Self.playing([
                 "X_GetTitleList": [Stub.soap("X_GetTitleList", result: "<xsrs></xsrs>", totalMatches: 0)],
@@ -842,7 +842,7 @@ final class RecorderRunDriverTests: RecorderDriverBench {
         let came = await driver.delete(try await Self.title(), in: run)
 
         XCTAssertEqual(came, .gone)
-        XCTAssertEqual(came.reason, "すでに削除されています", "the run's list of what was passed over says why")
+        XCTAssertEqual(came.reason, ItemCame.alreadyGone, "the run's list of what was passed over says why")
         let bodies = await recorder.bodies
         guard bodies.count == 1 else {
             return XCTFail("it asked, and then knew better than to delete: \(bodies.count) requests")

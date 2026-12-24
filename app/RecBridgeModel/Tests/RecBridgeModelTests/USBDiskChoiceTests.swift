@@ -1,5 +1,5 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
@@ -297,7 +297,7 @@ final class USBDiskChoiceTests: USBDiskBench {
         try await until("the press put up no line while the recorder was made sure of") {
             model.busy != nil
         }
-        XCTAssertEqual(model.busy, "レコーダーに登録中")
+        XCTAssertEqual(model.busy, RecorderDriver.registeringLine)
         XCTAssertTrue(isMakingSure(model))
         await recorder.letGo()
         let made = await adding.value
@@ -646,7 +646,7 @@ final class USBDiskChoiceTests: USBDiskBench {
         XCTAssertTrue(model.pending.isEmpty, "a reservation turned down was kept to be sent")
         await recorder.answer("X_CreateRecordSchedule", with: .fault(402))
         expectTrue(await reserveOnTheRecorder(model, programs[0], quality: "DR", repeating: "none"))
-        XCTAssertEqual(keptJustNow(model)?.problem, "レコーダーがこの要求を受け付けませんでした (402: X_CreateRecordSchedule)")
+        XCTAssertEqual(keptJustNow(model)?.problem, Said.fault(402, Ask.create))
 
         expectTrue(await reserveOnTheRecorder(model, programs[1], quality: "DR", repeating: "none"),
                    model.problem(for: .recorder) ?? "no reason given")
@@ -657,7 +657,7 @@ final class USBDiskChoiceTests: USBDiskBench {
         XCTAssertEqual(model.reservation(for: programs[1])?.destination, "HDD")
         await recorder.answer("X_UpdateRecordSchedule", with: .fault(402))
         expectFalse(await changeOnTheRecorder(model, made, quality: "ER", repeating: "none"))
-        XCTAssertEqual(model.problem(for: .recorder), "レコーダーがこの要求を受け付けませんでした (402: X_UpdateRecordSchedule)")
+        XCTAssertEqual(model.problem(for: .recorder), Said.fault(402, "X_UpdateRecordSchedule"))
     }
 
     /// A change of a reservation already on the USB disk, which the reader did not move, turned down by the

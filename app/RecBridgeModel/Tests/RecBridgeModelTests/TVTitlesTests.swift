@@ -393,10 +393,10 @@ final class TVTitlesTests: XCTestCase {
         try await until("the play never came back") { !sheet.requestOut }
         XCTAssertEqual(sheet.ask, .switchOn)
         let question = try XCTUnwrap(sheet.asked)
-        XCTAssertEqual(question.title, "テレビの電源を入れて再生しますか？")
+        XCTAssertEqual(question.title, TitleSheetState.switchOnQuestion)
         XCTAssertEqual(question.message, "")
-        XCTAssertEqual(question.action, .init(label: "電源を入れる", destructive: false, held: false))
-        XCTAssertEqual(question.closing, "キャンセル")
+        XCTAssertEqual(question.action, .init(label: TitleSheetState.switchOnLabel, destructive: false, held: false))
+        XCTAssertEqual(question.closing, SheetWords.cancelLabel)
 
         await home.door.hold(only: "getContentList")
         let reading = Task { await model.loadTVTitles() }
@@ -408,8 +408,8 @@ final class TVTitlesTests: XCTestCase {
 
         sheet.delete()
         XCTAssertEqual(sheet.ask, .switchOn, "the question before a delete went over the one before switching on")
-        XCTAssertEqual(sheet.asked?.title, "テレビの電源を入れて再生しますか？")
-        XCTAssertEqual(sheet.asked?.action?.label, "電源を入れる")
+        XCTAssertEqual(sheet.asked?.title, TitleSheetState.switchOnQuestion)
+        XCTAssertEqual(sheet.asked?.action?.label, TitleSheetState.switchOnLabel)
 
         sheet.askClosed()
         sheet.act(on: question.subject)
@@ -461,7 +461,7 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertEqual(sheet.failure, RemoteState.notListed)
         XCTAssertEqual(sheet.ask, .failed(RemoteState.notListed))
         let report = try XCTUnwrap(sheet.asked)
-        XCTAssertEqual(report.title, "エラー")
+        XCTAssertEqual(report.title, SheetWords.failureTitle)
         XCTAssertEqual(report.message, RemoteState.notListed.asABody)
         XCTAssertNil(report.action, "a report was given a button that does something")
         XCTAssertEqual(report.closing, "OK")
@@ -685,7 +685,7 @@ final class TVTitlesTests: XCTestCase {
         onTheRecorder.delete()
         onTheTelevision.delete()
         XCTAssertEqual([onTheRecorder.asked?.title, onTheTelevision.asked?.title],
-                       ["この録画を削除しますか？", "この録画を削除しますか？"])
+                       [SheetWords.deleteRecordingQuestion, SheetWords.deleteRecordingQuestion])
         XCTAssertEqual([onTheRecorder.done, onTheTelevision.done], [false, false])
 
         await model.adopt(host: Bench.otherHost)
@@ -757,7 +757,7 @@ final class TVTitlesTests: XCTestCase {
         recorders.delete(onTheRecorder)
         televisions.delete(onTheTelevision)
         XCTAssertEqual([recorders.asked?.title, televisions.asked?.title],
-                       ["この録画を削除しますか？", "この録画を削除しますか？"])
+                       [SheetWords.deleteRecordingQuestion, SheetWords.deleteRecordingQuestion])
 
         try await until("the television was still at work") { !model.isBusy(for: .tv) }
         let (recorderLetGo, televisionLetGo) = (model.timesForgotten, model.tvTimesForgotten)

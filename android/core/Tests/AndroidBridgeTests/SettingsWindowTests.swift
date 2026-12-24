@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import RecBridgeModel
+@testable import RecBridgeModel
 import RecorderKit
 import RecorderKitTesting
 import XCTest
@@ -16,13 +16,14 @@ final class SettingsWindowTests: WindowTestCase {
     func testTheSettingsSayWhenTheOvernightRunLastFetchedTheGuide() async throws {
         let app = await demo()
         let settings = await app.settings()
-        let before = await until(settings.read) { $0.guide.contains { $0.label == "最終更新" } }
-        XCTAssertEqual(before.guide.map(\.label), ["地上デジタル", "BS", "CS", "最終更新"])
+        let before = await until(settings.read) { $0.guide.contains { $0.label == SettingsWords.lastRefreshLabel } }
+        XCTAssertEqual(before.guide.map(\.label), ["地上デジタル", "BS", "CS", SettingsWords.lastRefreshLabel])
 
         WrittenDefaults.android(files: folder.path).set(RecorderTime.format(Date(timeIntervalSince1970: 1_700_000_000)),
                                                         forKey: DefaultsKey.lastBackgroundRefresh)
         let after = await app.settings().read()
-        XCTAssertEqual(after.guide.map(\.label), ["地上デジタル", "BS", "CS", "最終更新", "最終自動更新"])
+        XCTAssertEqual(after.guide.map(\.label), ["地上デジタル", "BS", "CS", SettingsWords.lastRefreshLabel,
+                                                  SettingsWords.lastOvernightRefreshLabel])
         XCTAssertEqual(after.guide.last?.value, "11/15(水) 07:13")
     }
 
@@ -46,7 +47,7 @@ final class SettingsWindowTests: WindowTestCase {
                        SettingsWords.countsLine(app.model.counts["td"]))
         XCTAssertTrue(shown.guide.contains { $0.label == SettingsWords.lastRefreshLabel && !$0.value.isEmpty })
         // The demo's types, the 4K one it has no guide of left out, then when the guide was fetched.
-        XCTAssertEqual(shown.guide.map(\.label), ["地上デジタル", "BS", "CS", "最終更新"])
+        XCTAssertEqual(shown.guide.map(\.label), ["地上デジタル", "BS", "CS", SettingsWords.lastRefreshLabel])
         XCTAssertEqual(shown.searchFooter, SettingsWords.searchFooter(inDemo: true))
         XCTAssertEqual(shown.demoFooter, SettingsWords.demoFooter(inDemo: true))
         XCTAssertEqual(shown.guideSourceFooter, "", "a footer of a choice was said with no choice to make")
@@ -95,7 +96,7 @@ final class SettingsWindowTests: WindowTestCase {
         await settings.appeared()
         let shown = await until(settings.read) { !$0.facts.isEmpty && $0.canChoose && $0.typedHost == DemoRecorder.host }
         XCTAssertTrue(shown.demo)
-        XCTAssertEqual(shown.facts.first?.label, "機種")
+        XCTAssertEqual(shown.facts.first?.label, RecorderSettingsState.productLabel)
         XCTAssertFalse(shown.standing.isEmpty)
         XCTAssertEqual(shown.problem, "", "the demo's recorder was said to have a problem")
         XCTAssertFalse(shown.offersConnect)
@@ -173,7 +174,8 @@ final class SettingsWindowTests: WindowTestCase {
         // Each row as the model has it: the demo's recorder by its model and how its link stands, and no television.
         XCTAssertEqual([before.recorderSummary.lead, before.recorderSummary.standing], ["Sony-BDZ · ", "接続済み"])
         XCTAssertFalse(before.recorderSummary.troubled)
-        XCTAssertEqual([before.television.summary.lead, before.television.summary.standing], ["", "未設定"])
+        XCTAssertEqual([before.television.summary.lead, before.television.summary.standing],
+                       ["", TVSettingsState.noTelevision])
         XCTAssertFalse(before.television.summary.troubled)
         let noneRead = await settings.tvCapabilities()
         XCTAssertEqual([noneRead.about.count, noneRead.summary.count], [0, 0])
@@ -195,7 +197,7 @@ final class SettingsWindowTests: WindowTestCase {
         XCTAssertEqual(asking.title, "テレビを追加")
         XCTAssertEqual(asking.typedHost, DemoTV.host)
         XCTAssertTrue(asking.addressHeld)
-        XCTAssertEqual(asking.pressLabel, "登録する")
+        XCTAssertEqual(asking.pressLabel, TVRegisterState.registerLabel)
         XCTAssertTrue(asking.pressHeld, "an empty number could be pressed")
         XCTAssertTrue(asking.pinNote.contains(DemoTV.pin), "the demo's number was not said")
         await sheet.typeHost("192.0.2.99")
@@ -223,7 +225,9 @@ final class SettingsWindowTests: WindowTestCase {
             $0.television.standing == "接続済み" && $0.television.summary.lead == DemoTV.model + " · "
         }
         XCTAssertTrue(added.television.added)
-        XCTAssertTrue(added.television.facts.contains { $0.label == "機種" && $0.value == DemoTV.model })
+        XCTAssertTrue(added.television.facts.contains {
+            $0.label == TVSettingsState.productLabel && $0.value == DemoTV.model
+        })
         XCTAssertEqual(added.television.host, DemoTV.host)
         XCTAssertEqual(added.television.summary.standing, "接続済み")
         XCTAssertFalse(added.television.summary.troubled)
@@ -242,7 +246,7 @@ final class SettingsWindowTests: WindowTestCase {
             $0.television.facts.contains { $0.label == TVSettingsState.storageLabel }
         }
         let part = TVSettingsState(model: app.model)
-        XCTAssertEqual(said.television.facts.map(\.label), ["機種", "USB ハードディスク"])
+        XCTAssertEqual(said.television.facts.map(\.label), [TVSettingsState.productLabel, TVSettingsState.storageLabel])
         XCTAssertEqual(said.television.facts.map(\.value), [part.productName, part.storageLine].compactMap { $0 })
         XCTAssertEqual(said.television.standing, part.standing)
         XCTAssertEqual(said.television.helperShown, part.helperShown)
@@ -286,7 +290,8 @@ final class SettingsWindowTests: WindowTestCase {
         let removed = await until(settings.read) { !$0.television.added }
         XCTAssertFalse(removed.television.asksToRemove)
         XCTAssertTrue(removed.demo)
-        XCTAssertEqual([removed.television.summary.lead, removed.television.summary.standing], ["", "未設定"])
+        XCTAssertEqual([removed.television.summary.lead, removed.television.summary.standing],
+                       ["", TVSettingsState.noTelevision])
         XCTAssertEqual(removed.television.host, "")
     }
 

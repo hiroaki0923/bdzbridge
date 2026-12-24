@@ -762,7 +762,7 @@ final class TVDriverTests: TVDriverBench {
                                                           title: "サンプル天気", start: monday.addingTimeInterval(3600))
     private static let change = "addSchedule"
     /// What a television says of a repeat it is not sent for a programme.
-    private static let repeatNotTaken = "この番組には、選んだ毎回録画の設定でテレビに予約できません。"
+    private static let repeatNotTaken = TVDriver.repeatNotTaken
 
     /// What a change came to: what it handed back, the line of what went wrong, what the television was sent
     /// for it in order, and where it left the link.
@@ -1028,7 +1028,7 @@ final class TVDriverTests: TVDriverBench {
 
     /// While the television's connect waits for the local network permission, its driver says so where the
     /// recorder's does: as why the app is not connected, at the doors of a delete and a change, and as the answer
-    /// for a waiting row with a reason that could not be sent again -- in the letters the screens show. Nothing is
+    /// for a waiting row with a reason that could not be sent again -- in the words the screens show. Nothing is
     /// sent to the television for any of them: the row sent again makes a connect, which asks who answers and
     /// waits for the permission again.
     func testWhileThePermissionIsWaitedForTheDriverSaysSoWhereTheRecordersDoes() async throws {
@@ -1045,8 +1045,8 @@ final class TVDriverTests: TVDriverBench {
                                          serviceID: DemoTV.Station().serviceID, qualityCode: 100, eventID: 50102)
         // Held for what it would stop from recording, in the television's own sentence, so that sending it again
         // carries the reader's consent and is not left to a connect.
-        let reason = "この予約を入れると、次の予約は録画されません: サンプル劇場（サンプルテレビ 10/23（日）21:00）。"
-            + "「もう一度送る」を選ぶと、それでも予約します。"
+        let reason = "\(TVDriver.wouldStop): サンプル劇場（サンプルテレビ 10/23（日）21:00）。"
+            + TVDriver.sendAgainToMakeIt
         let held = PendingReservation(request: request, serviceName: DemoTV.Station().name,
                                       queuedAt: Date(timeIntervalSince1970: 2_013_147_200), problem: reason,
                                       target: .tv)
@@ -1060,7 +1060,6 @@ final class TVDriverTests: TVDriverBench {
         let row = try XCTUnwrap(Self.drama.row.reservation(now: Self.start.addingTimeInterval(-86_400)))
         let calls = await television.calls
 
-        XCTAssertEqual(driver.whyNotConnected, "ローカルネットワークへのアクセスが許可されていません")
         XCTAssertEqual(driver.whyNotConnected, LocalNetwork.accessNotAllowed)
         expectEqual(await driver.cancel(row).deleted, .notDone(LocalNetwork.accessNotAllowed))
         expectEqual(await driver.update(row, repeating: "daily").altered, .notDone(LocalNetwork.accessNotAllowed))
@@ -1306,7 +1305,7 @@ final class TVDriverTests: TVDriverBench {
                         + ([Self.disk] + Self.round).map { "\($0) cookie=yes pin=no" })
         XCTAssertEqual(bench.world.count("packet"), 0, "a packet was sent to a television")
         XCTAssertEqual(bench.world.events, ["address \(Stub.host)", "MAC \(DemoTV.mac)", "send what waits",
-                                            "under テレビに送信待ちの予約を送信中", "sent [\"サンプル劇場\"]", "reached"])
+                                            "under \(TVDriver.sendingLine)", "sent [\"サンプル劇場\"]", "reached"])
         XCTAssertEqual(bench.link.session.timesAttached, 1)
         XCTAssertNil(bench.world.problem)
         XCTAssertNil(bench.world.line)
@@ -1517,8 +1516,7 @@ final class TVDriverTests: TVDriverBench {
     func testWhatARoundThatStoppedLeavesAndSays() async throws {
         let one = [waiting("サンプル劇場", 50101)], two = one + [waiting("サンプル紀行", 50102, in: 3)]
         let noAnswer = ScalarError.transport("no answer").explanation
-        let metSilence = "送信の途中でテレビの応答がなくなりました。届いている場合もあるため、送り直していません。"
-            + "次にテレビにつながったときに一覧で確かめ、届いていなければ送ります。"
+        let metSilence = TVDriver.createMetSilence
         let nothingSaid = HTTPResponse(
             statusCode: 200, body: Data(#"{"error":[\#(DemoTV.inventedError),"invented"],"id":1}"#.utf8))
         @discardableResult
@@ -1578,7 +1576,7 @@ final class TVDriverTests: TVDriverBench {
     /// that the television did not answer, as it always has.
     func testAnAttachThatMeetsSilenceLeavesWhatAWriteThatMetSilenceSaid() async throws {
         let noAnswer = "テレビに接続できませんでした。テレビの電源とネットワーク接続を確かめてください"
-        let toBeRegistered = "テレビへの登録が必要です。設定の「テレビ」から登録してください"
+        let toBeRegistered = ScalarError.notRegistered.explanation
         let row = waiting("サンプル劇場", 50101)
         func metAtTheCreate() async throws -> QueueBench {
             let (_, bench) = try await connect(with: [row]) {
@@ -1646,7 +1644,7 @@ final class TVDriverTests: TVDriverBench {
     /// that is over and holds one with a reason -- has not read the disk, and leaves it away as it was
     /// known.
     func testWhatASendingSawOfTheDiskIsWrittenIntoWhatIsKnownOfTheTelevision() async throws {
-        let notFound = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
+        let notFound = TVDriver.diskNotFound
         let away = TVStorage(mounted: false, freeMB: nil, totalMB: nil)
         let first = waiting("サンプル天気", 50100, in: 1)
         let bench = try await queueBench([first])
@@ -1775,13 +1773,10 @@ final class TVDriverTests: TVDriverBench {
 
     // MARK: - reserving a programme
 
-    private static let waitsNotConnected = "テレビに接続していないため、予約をこの端末に保存しました。"
-        + "次にテレビにつながったときに送ります。予約タブで削除できます。"
-    private static let waitsForTheRegistration = "テレビの登録が必要なため、予約をこの端末に保存しました。"
-        + "テレビへの登録が済むと送ります。予約タブで削除できます。"
-    private static let metSilence = "送信の途中でテレビの応答がなくなりました。届いている場合もあるため、"
-        + "送り直していません。次にテレビにつながったときに一覧で確かめ、届いていなければ送ります。"
-    private static let programmeIsOver = "この番組は放送が終わっているため、予約していません。"
+    private static let waitsNotConnected = TVDriver.waitsNotConnected
+    private static let waitsForTheRegistration = TVDriver.waitsForTheRegistration
+    private static let metSilence = TVDriver.createMetSilence
+    private static let programmeIsOver = TVDriver.programmeIsOver
 
     /// A programme of the guide on the station the invented television receives, numbered `number`. It starts
     /// two hours from now by the real clock unless said, at a whole second: a reservation takes the clock as
@@ -1852,7 +1847,7 @@ final class TVDriverTests: TVDriverBench {
 
         let found = await bench.driver.reserve(weather, repeating: "none")
 
-        XCTAssertEqual(found.reserved, .made(saying: "テレビにはこの番組の予約がすでにありました。"))
+        XCTAssertEqual(found.reserved, .made(saying: TVDriver.foundThere))
         XCTAssertEqual(found.list?.map(\.eventID), [50103, 50101])
         expectEqual(Array(await bench.television.calls.dropFirst(before)),
                     [Self.disk, Self.read, Self.read].map { "\($0) cookie=yes pin=no" })
@@ -1906,8 +1901,7 @@ final class TVDriverTests: TVDriverBench {
     /// reservation is kept until the list after its round is asked for. The round asks the television
     /// nothing, the list is read, and the row is in the queue as it was written, with no reason on it.
     func testAReservationWhoseRoundCouldNotReadTheQueueIsSaidToWait() async throws {
-        let unanswered = "テレビの応答を読み取れなかったため、予約をこの端末に保存しました。"
-            + "次にテレビにつながったときに一覧で確かめ、届いていなければ送ります。予約タブで削除できます。"
+        let unanswered = TVDriver.waitsUnanswered
         let bench = try await attachedQueueBench()
         let path = temporaryPath()
         let store = try GuideStore(path: path)
@@ -2163,8 +2157,8 @@ final class TVDriverTests: TVDriverBench {
     func testATelevisionIsOfferedTheRepeatsItIsSentForAProgrammeAndDR() async throws {
         XCTAssertEqual(TVDriver.recordsIn, "DR")
         XCTAssertEqual(Codes.qualityLabel[TVDriver.recordsIn], "DR(高画質)")
-        let repeatNotTaken = "この番組には、選んだ毎回録画の設定でテレビに予約できません。"
-        let noCache = "予約をこの端末に保存できませんでした（端末内のデータベースを開けませんでした）。"
+        let repeatNotTaken = TVDriver.repeatNotTaken
+        let noCache = PendingQueue.noCache
         var japan = Calendar(identifier: .gregorian)
         japan.timeZone = RecorderTime.timeZone
         // The calendar counts the days of the week from Sunday, which is 1.
@@ -2216,9 +2210,16 @@ final class TVDriverTests: TVDriverBench {
         let row = waiting("サンプル劇場", 50101), other = waiting("サンプル紀行", 50102, in: 3)
         var clashing = row, unlisted = row, daily = row
         clashing.problem = TVDriver.wouldStop(naming: [Self.weather.row])
-        unlisted.problem = "テレビのチャンネル一覧にこの局が見つかりませんでした。"
+        unlisted.problem = TVDriver.rowStationNotListed
         daily.request.repeatCode = "d"
         let remark = "「サンプル劇場」はほかの予約と重なっていて、録画されないことがあります"
+        let notConnected = "テレビに接続していないため、予約をこの端末に保存しました。"
+            + "次にテレビにつながったときに送ります。予約タブで削除できます。"
+        let toBeRegistered = "テレビの登録が必要なため、予約をこの端末に保存しました。"
+            + "テレビへの登録が済むと送ります。予約タブで削除できます。"
+        let metSilence = "送信の途中でテレビの応答がなくなりました。届いている場合もあるため、"
+            + "送り直していません。次にテレビにつながったときに一覧で確かめ、届いていなければ送ります。"
+        let over = "この番組は放送が終わっているため、予約していません。"
         let forTheDisk = "録画用の USB HDD が見つからないため、予約をこの端末に保存しました。"
             + "USB HDD が見つかったあと、次にテレビにつながったときに送ります。予約タブで削除できます。"
         let unanswered = "テレビの応答を読み取れなかったため、予約をこの端末に保存しました。"
@@ -2236,7 +2237,7 @@ final class TVDriverTests: TVDriverBench {
         }
         let cases: [(name: String, row: PendingReservation, round: PendingQueue.Outcome?, list: [Reservation]?,
                      comes: Reserved)] = [
-            ("no round ran", row, nil, nil, .waiting(row, saying: Self.waitsNotConnected)),
+            ("no round ran", row, nil, nil, .waiting(row, saying: notConnected)),
             ("made", row, round(sent: [row]), once, .made(saying: nil)),
             ("made, and something to say", row, round(sent: [row], remarks: [remark]), once, .made(saying: remark)),
             ("found there", row, round(alreadyThere: [row]), once,
@@ -2244,16 +2245,16 @@ final class TVDriverTests: TVDriverBench {
             ("refused for what it would stop", row, round(refused: [clashing]), nil, .wouldStop(clashing)),
             ("held for what it would stop", row, round(held: [clashing]), nil, .wouldStop(clashing)),
             ("refused for its station", row, round(refused: [unlisted]), nil,
-             .waiting(unlisted, saying: "テレビのチャンネル一覧にこの局が見つかりませんでした。")),
+             .waiting(unlisted, saying: TVDriver.rowStationNotListed)),
             ("held for its station", row, round(held: [unlisted]), nil,
-             .waiting(unlisted, saying: "テレビのチャンネル一覧にこの局が見つかりませんでした。")),
-            ("its programme over", row, round(expired: [row]), nil, .notDone(Self.programmeIsOver)),
+             .waiting(unlisted, saying: TVDriver.rowStationNotListed)),
+            ("its programme over", row, round(expired: [row]), nil, .notDone(over)),
             ("silence at the create", row, round(stopped: .silent(afterSending: true)), nil,
-             .waiting(row, saying: Self.metSilence)),
+             .waiting(row, saying: metSilence)),
             ("silence at a read", row, round(stopped: .silent(afterSending: false)), nil,
-             .waiting(row, saying: Self.waitsNotConnected)),
+             .waiting(row, saying: notConnected)),
             ("the registration wanted", row, round(stopped: .needsPairing), nil,
-             .waiting(row, saying: Self.waitsForTheRegistration)),
+             .waiting(row, saying: toBeRegistered)),
             ("the disk away", row, round(stopped: .cannotRecord(reason: TVDriver.diskNotFound)), nil,
              .waiting(row, saying: forTheDisk)),
             ("passed over", row, round(deferred: [row]), nil, .waiting(row, saying: unanswered)),
@@ -2275,9 +2276,9 @@ final class TVDriverTests: TVDriverBench {
                            "gone, and not listed, \(name)")
         }
         XCTAssertEqual(driver.reserved(row, by: round(), listing: without, now: row.request.end.addingTimeInterval(1)),
-                       .notDone(Self.programmeIsOver), "gone, and over by then")
+                       .notDone(over), "gone, and over by then")
         driver.facts.needsPairing = true
-        XCTAssertEqual(driver.reserved(row, by: nil, listing: nil), .waiting(row, saying: Self.waitsForTheRegistration),
+        XCTAssertEqual(driver.reserved(row, by: nil, listing: nil), .waiting(row, saying: toBeRegistered),
                        "no round ran, the registration wanted")
     }
 
@@ -2344,9 +2345,9 @@ final class TVDriverTests: TVDriverBench {
     /// anything else, and one with no reason, has nothing to ask. And what a screen says a reservation on
     /// the television will do, before the reader confirms it, to the letter.
     func testWhatIsAskedBeforeAHeldReservationIsMadeIsItsReasonWithoutItsLastSentence() {
-        let named = "この予約を入れると、次の予約は録画されません: 「サンプル天気」（サンプル放送 10/23 22:00）、"
+        let named = "\(TVDriver.wouldStop): 「サンプル天気」（サンプル放送 10/23 22:00）、"
             + "視聴予約「サンプル番組」（サンプルテレビ 10/23 21:00）。"
-        let tail = "「もう一度送る」を選ぶと、それでも予約します。"
+        let tail = TVDriver.sendAgainToMakeIt
         var held = waiting("サンプル劇場", 50101)
         held.problem = TVDriver.wouldStop(naming: [Self.weather.row, Self.reminder.row])
         XCTAssertEqual(held.problem, named + tail)
@@ -2355,10 +2356,9 @@ final class TVDriverTests: TVDriverBench {
         var titled = Self.weather
         titled.title = tail
         held.problem = TVDriver.wouldStop(naming: [titled.row])
-        XCTAssertEqual(TVDriver.asks(of: held), "この予約を入れると、次の予約は録画されません: "
-                       + "「「もう一度送る」を選ぶと、それでも予約します。」（サンプル放送 10/23 22:00）。")
+        XCTAssertEqual(TVDriver.asks(of: held), "\(TVDriver.wouldStop): 「\(tail)」（サンプル放送 10/23 22:00）。")
 
-        held.problem = "テレビのチャンネル一覧にこの局が見つかりませんでした。"
+        held.problem = TVDriver.rowStationNotListed
         XCTAssertNil(TVDriver.asks(of: held), "a row held for its station")
         held.problem = nil
         XCTAssertNil(TVDriver.asks(of: held), "a row with no reason")
@@ -2399,8 +2399,9 @@ final class TVDriverTests: TVDriverBench {
         expectEqual(Array(await bench.television.calls.dropFirst(before)),
                     [Self.disk, Self.read, Self.stations, Self.create, Self.read, Self.read]
                         .map { "\($0) cookie=yes pin=no" })
+        let line = "テレビに視聴予約を送信中"
         XCTAssertEqual(Array(bench.world.events.dropFirst(events).prefix(2)),
-                       ["kept as viewing for tv, no reason", "under テレビに視聴予約を送信中"])
+                       ["kept as viewing for tv, no reason", "under \(line)"])
         XCTAssertNil(bench.world.line)
         expectEqual(try await bench.store.pendingReservations(), [])
         expectEqual(await bench.television.schedules.map(\.type), ["reminder"])
@@ -2408,7 +2409,7 @@ final class TVDriverTests: TVDriverBench {
 
         let again = await bench.driver.reserveToWatch(film)
 
-        XCTAssertEqual(again.reserved, .made(saying: "テレビにはこの番組の視聴予約がすでにありました。"))
+        XCTAssertEqual(again.reserved, .made(saying: TVDriver.foundThereToWatch))
         expectEqual(Array(await bench.television.calls.dropFirst(before)),
                     [Self.disk, Self.read, Self.read].map { "\($0) cookie=yes pin=no" })
 
@@ -2442,7 +2443,7 @@ final class TVDriverTests: TVDriverBench {
         unknown.broadcasting = "xx"
         let cases: [(String, GuideProgramRow, String, @MainActor (QueueBench) -> Void)] = [
             ("begun", programme("サンプル劇場", 50101, in: -0.25), TVDriver.watchingBegun, { _ in }),
-            ("a kind of broadcast no table has", unknown, "テレビのチャンネル一覧にこの局が見つかりませんでした。", { _ in }),
+            ("a kind of broadcast no table has", unknown, TVDriver.rowStationNotListed, { _ in }),
             ("no cache", programme("サンプル劇場", 50103), PendingQueue.noCache, { $0.world.cache = nil }),
         ]
         for (name, program, said, arrange) in cases {
@@ -2544,12 +2545,12 @@ final class TVDriverTests: TVDriverBench {
         let reminded = [reminder.row.reservation()].compactMap { $0 }
         let recorded = [recording.row.reservation()].compactMap { $0 }
         let none = PendingQueue.Outcome(slot: .tv)
-        let unconfirmed = "予約できたか確かめられませんでした。予約タブで確かめてください。"
+        let unconfirmed = TVDriver.couldNotBeConfirmed
 
         XCTAssertEqual(driver.reserved(row, by: PendingQueue.Outcome(slot: .tv, alreadyThere: [row]), listing: nil),
                        .made(saying: "テレビにはこの番組の視聴予約がすでにありました。"))
         XCTAssertEqual(driver.reserved(row, by: PendingQueue.Outcome(slot: .tv, expired: [row]), listing: nil),
-                       .notDone("放送が始まった番組は視聴予約できません。"))
+                       .notDone(TVDriver.watchingBegun))
         XCTAssertEqual(driver.reserved(row, by: none, listing: reminded), .made(saying: nil))
         XCTAssertEqual(driver.reserved(row, by: none, listing: recorded), .notDone(unconfirmed))
         XCTAssertEqual(driver.reserved(row, by: none, listing: [], now: row.request.start.addingTimeInterval(1)),
@@ -2730,7 +2731,7 @@ final class TVDriverTests: TVDriverBench {
     /// reason. So does one whose create met silence, and what the line then says of it is so: the next
     /// connect looks for it in the television's list, finds it, and sends no second create.
     func testAConsentIsToTheSentencePressedAndForOneRound() async throws {
-        let sending = "テレビに送信待ちの予約を送信中"
+        let sending = TVDriver.sendingLine
         let clash = self.clash(), film = clash.film, clashing = clash.clashing, holding = clash.holding
         let question = Array(Self.round.prefix(4))
 
@@ -2806,8 +2807,8 @@ final class TVDriverTests: TVDriverBench {
     /// on the phone, where it was before it was sent, and not saved there now -- but for the row of a
     /// reservation asked for a moment ago, which is said to be saved, as that reservation is.
     func testWhatARowSentAgainCameToIsHandedBack() async throws {
-        let notConnected = "テレビに接続していません。テレビの電源とネットワーク接続を確かめてください。"
-        let toBeRegistered = "テレビへの登録が必要です。設定の「テレビ」から登録してください"
+        let notConnected = TVDriver.notConnected
+        let toBeRegistered = ScalarError.notRegistered.explanation
         let waitsNotConnected = "テレビに接続していないため、予約はこの端末に残しています。"
             + "次にテレビにつながったときに送ります。予約タブで削除できます。"
         let forTheDisk = "録画用の USB HDD が見つからないため、予約はこの端末に残しています。"
@@ -2867,10 +2868,10 @@ final class TVDriverTests: TVDriverBench {
         var unlisted = waiting("サンプル紀行", 50102, reason: turnedDown.problem)
         unlisted.request.serviceID = 1040
         var notListed = unlisted
-        notListed.problem = "テレビのチャンネル一覧にこの局が見つかりませんでした。"
+        notListed.problem = TVDriver.rowStationNotListed
         try await expect("left to a connect whose sending turned it down", unlisted,
                          on: resendBench([unlisted], givenUp: true),
-                         .waiting(notListed, saying: "テレビのチャンネル一覧にこの局が見つかりませんでした。"))
+                         .waiting(notListed, saying: TVDriver.rowStationNotListed))
         let metAtTheCreate = try await resendBench([turnedDown], givenUp: true)
         await metAtTheCreate.television.atTheNextCreate(.carriedOutAndNotAnswered)
         try await expect("left to a connect whose create met silence", turnedDown, on: metAtTheCreate,
@@ -2946,15 +2947,15 @@ final class TVDriverTests: TVDriverBench {
     /// said by whatever is not its own reason: why it was not sent, where it keeps one, and how it goes by
     /// itself, where it has none. What was neither made nor kept is said as it is.
     func testWhatIsLeftToSayBesideAWaitingRowIsWhatTheRowDoesNotSay() throws {
-        let notConnected = "テレビに接続していません。テレビの電源とネットワーク接続を確かめてください。"
+        let notConnected = TVDriver.notConnected
         let clash = self.clash(), film = clash.film, clashing = clash.clashing
         var unlisted = film
-        unlisted.problem = "テレビのチャンネル一覧にこの局が見つかりませんでした。"
+        unlisted.problem = TVDriver.rowStationNotListed
         let names = try XCTUnwrap(clashing.problem)
-        XCTAssertTrue(names.hasSuffix("「もう一度送る」を選ぶと、それでも予約します。"), names)
+        XCTAssertTrue(names.hasSuffix(TVDriver.sendAgainToMakeIt), names)
         let cases: [(name: String, came: Reserved, says: String?)] = [
             ("made", .made(saying: nil), nil),
-            ("made, and found there", .made(saying: "テレビにはこの番組の予約がすでにありました。"), nil),
+            ("made, and found there", .made(saying: TVDriver.foundThere), nil),
             ("held for what it would stop", .wouldStop(clashing), names),
             ("turned down, with the reason on the row", .waiting(unlisted, saying: unlisted.problem ?? ""), nil),
             ("held, and not sent", .waiting(clashing, saying: notConnected), notConnected),
@@ -2972,10 +2973,10 @@ final class TVDriverTests: TVDriverBench {
     /// by the very reason on it. What was made, what comes back as the question whether to make it all the
     /// same, and what was neither made nor kept are not said as a row that waits at all.
     func testAWaitingRowIsLeftForTheReaderWhereItsReasonIsNotWhatIsSaid() {
-        let notConnected = "テレビに接続していません。テレビの電源とネットワーク接続を確かめてください。"
+        let notConnected = TVDriver.notConnected
         let clash = self.clash(), film = clash.film, clashing = clash.clashing
         var unlisted = film
-        unlisted.problem = "テレビのチャンネル一覧にこの局が見つかりませんでした。"
+        unlisted.problem = TVDriver.rowStationNotListed
         let cases: [(name: String, came: Reserved, left: Bool)] = [
             ("waiting with no reason", .waiting(film, saying: Self.waitsNotConnected), false),
             ("turned down, with the reason on the row", .waiting(unlisted, saying: unlisted.problem ?? ""), false),

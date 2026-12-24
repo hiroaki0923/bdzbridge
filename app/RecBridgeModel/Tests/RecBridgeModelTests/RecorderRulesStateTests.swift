@@ -76,8 +76,8 @@ final class RecorderRulesStateTests: XCTestCase {
         XCTAssertEqual(value.title, "この条件を削除しますか？")
         XCTAssertEqual(value.message,
                        "「\(rule.name)」をレコーダーから削除します。本体で設定した対象チャンネルの指定も削除されます。")
-        XCTAssertEqual(value.action, .init(label: "削除する", destructive: true, held: false))
-        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.action, .init(label: SheetWords.confirmDeleteLabel, destructive: true, held: false))
+        XCTAssertEqual(value.closing, SheetWords.cancelLabel)
         XCTAssertEqual(value.key, "confirm-\(rule.id)")
 
         try press(state, acting: false)
@@ -101,8 +101,8 @@ final class RecorderRulesStateTests: XCTestCase {
         try press(state, acting: true)
         try await until("the refusal was never said") { self.shown(state) == "failed" }
         let report = try XCTUnwrap(state.asked)
-        XCTAssertEqual(report.title, "エラー")
-        XCTAssertEqual(report.message, "レコーダーがこの要求を受け付けませんでした (402: X_DeletePrefRecSetting)。")
+        XCTAssertEqual(report.title, RecorderRulesState.failureTitle)
+        XCTAssertEqual(report.message, Said.fault(402, "X_DeletePrefRecSetting") + "。")
         XCTAssertNil(report.action, "a report was given a button that does something")
         XCTAssertEqual(report.closing, "OK")
         state.delete(rule)
@@ -146,7 +146,7 @@ final class RecorderRulesStateTests: XCTestCase {
         await recorder.hold(only: "X_GetTitleList")
         let reading = Task { await model.recorderHost.loadTitles(force: true) }
         try await until("the recorder was never busy") { model.isBusy(for: .recorder) }
-        XCTAssertEqual(state.asked?.action, .init(label: "削除する", destructive: true, held: true))
+        XCTAssertEqual(state.asked?.action, .init(label: SheetWords.confirmDeleteLabel, destructive: true, held: true))
         await recorder.letGo()
         await reading.value
         try await until("the recorder was still busy after its read") { !model.isBusy(for: .recorder) }
@@ -203,10 +203,10 @@ final class RecorderRulesStateTests: XCTestCase {
         XCTAssertTrue(refused.failureMessage?.hasSuffix("。") == true, "\(refused.failureMessage ?? "nothing said")")
         // The same as the form's one report: エラー, what was said, and OK alone.
         let report = try XCTUnwrap(refused.asked)
-        XCTAssertEqual(report.subject, "レコーダーがこの要求を受け付けませんでした (402: X_CreatePrefRecSetting)")
-        XCTAssertEqual(report.key, "failed-レコーダーがこの要求を受け付けませんでした (402: X_CreatePrefRecSetting)")
-        XCTAssertEqual(report.title, "エラー")
-        XCTAssertEqual(report.message, "レコーダーがこの要求を受け付けませんでした (402: X_CreatePrefRecSetting)。")
+        XCTAssertEqual(report.subject, Said.fault(402, "X_CreatePrefRecSetting"))
+        XCTAssertEqual(report.key, "failed-" + Said.fault(402, "X_CreatePrefRecSetting"))
+        XCTAssertEqual(report.title, RecorderRuleSheetState.failureTitle)
+        XCTAssertEqual(report.message, Said.fault(402, "X_CreatePrefRecSetting") + "。")
         XCTAssertNil(report.action)
         XCTAssertEqual(report.closing, "OK")
         refused.failureClosed()

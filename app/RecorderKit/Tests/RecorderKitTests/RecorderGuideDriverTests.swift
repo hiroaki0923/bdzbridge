@@ -64,7 +64,7 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
         XCTAssertEqual(refreshed.failed.map(\.broadcasting), ["td", "bs"])
         XCTAssertEqual(refreshed.said, lines)
         XCTAssertEqual(world.problem, lines)
-        XCTAssertEqual(Array(world.begun.dropFirst(begun)), ["番組表を取得中"])
+        XCTAssertEqual(Array(world.begun.dropFirst(begun)), [RecorderDriver.guideLine])
         XCTAssertEqual(world.updated.suffix(2), ["番組表を取得中 (地上デジタル)", "番組表を取得中 (BS)"])
         XCTAssertNil(world.line, "the line was left up")
         XCTAssertFalse(world.events.contains { $0.hasPrefix("stored") }, "a type that failed was reported stored")
@@ -255,8 +255,9 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
             let check = Task { await link.ensureUp(evenIfRecent: true) }
             try await Self.whenHeld(recorder)
             let refreshing = Task { await driver.refreshGuide(.all) { world.put("stored \($0)") } }
-            await eventually { world.line == "番組表を取得中" }
-            XCTAssertEqual(world.line, "番組表を取得中", "the refresh was meant to be waiting for the check")
+            await eventually { world.line == RecorderDriver.guideLine }
+            XCTAssertEqual(world.line, RecorderDriver.guideLine,
+                           "the refresh was meant to be waiting for the check")
             meanwhile(world)
             await recorder.answer(.silence)
             await recorder.letGo()
@@ -304,7 +305,7 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
         XCTAssertEqual(world.problem, driver.noAnswerLine, "the line was meant to hold the silence alone")
         XCTAssertTrue(driver.link?.session.unreachable == true, "silence in the guide did not lose the recorder")
         XCTAssertEqual(world.events.filter { $0.hasPrefix("stored") }, ["stored bs"])
-        XCTAssertEqual(Array(world.begun.dropFirst(begun)), ["番組表を取得中"])
+        XCTAssertEqual(Array(world.begun.dropFirst(begun)), [RecorderDriver.guideLine])
         XCTAssertNil(world.line, "the line was left up")
         expectEqual(await Self.guideFiles(asked: recorder), ["td", "bs", "cs"], "a silent recorder was asked for more")
         expectEqual(try await world.cache?.counts()["bs"]?.programs, 4, "the type stored before the silence stays")
@@ -347,7 +348,7 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
         XCTAssertEqual(world.problem, busy, "what the check heard was not said on the line")
         expectEqual(await recorder.actions, ["description.xml", "description.xml", "description.xml"],
                     "who answers was meant to be asked again, through the tries, and no file")
-        XCTAssertEqual(Array(world.begun.dropFirst(begun)), ["番組表を取得中"])
+        XCTAssertEqual(Array(world.begun.dropFirst(begun)), [RecorderDriver.guideLine])
         XCTAssertNil(world.line, "the line was left up")
         XCTAssertTrue(link.session.connected, "a recorder that answered busy was given up on")
 
@@ -466,8 +467,9 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
             let check = Task { await toTheChecked.ensureUp(evenIfRecent: true) }
             try await Self.whenHeld(scripted)
             let besideTheCheck = Task { await ofTheChecked.refreshGuide(.all) { checked.put("stored \($0)") } }
-            await eventually { checked.line == "番組表を取得中" }
-            XCTAssertEqual(checked.line, "番組表を取得中", "the refresh was meant to be waiting for the check")
+            await eventually { checked.line == RecorderDriver.guideLine }
+            XCTAssertEqual(checked.line, RecorderDriver.guideLine,
+                           "the refresh was meant to be waiting for the check")
             toTheChecked.forgetTheDevice()
             checked.problem = left
             await scripted.letGo()

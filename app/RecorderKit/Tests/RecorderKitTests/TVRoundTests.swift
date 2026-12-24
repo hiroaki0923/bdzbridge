@@ -161,7 +161,7 @@ final class TVRoundTests: XCTestCase {
         await bench.television.unmount()
         await bench.line.forget()
         expectEqual(await stop(opening: bench, for: waiting),
-                    .cannotRecord(reason: "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"))
+                    .cannotRecord(reason: TVDriver.diskNotFound))
         expectEqual(await bench.line.sent, [Self.disk], "something was asked with the disk away")
 
         let both = [Self.disk, Self.list]
@@ -217,7 +217,7 @@ final class TVRoundTests: XCTestCase {
 
         await bench.television.atTheNextCreate(.answeredAndNotKept)
         expectEqual(await send(row("サンプル討論", 50104, on: 2, at: 21_600), in: &round, on: bench),
-                    Came(.refused(reason: "テレビは受け付けたと答えましたが、予約一覧にありません。"),
+                    Came(.refused(reason: TVDriver.acceptedNotListed),
                          asked: [Self.question, Self.create, Self.list]))
         expectEqual(await held(bench), ["recording.1 notOverlapped", "recording.2 notOverlapped",
                                         "recording.3 notOverlapped"])
@@ -274,8 +274,8 @@ final class TVRoundTests: XCTestCase {
         var round = try await open(bench).round
         let notSent: [(PendingReservation, String)] = [
             (row("サンプル体操", nil), "時刻を指定した予約は、テレビにはまだ送れません。"),
-            (row("サンプル将棋", 50101, repeating: "w1"), "この番組には、選んだ毎回録画の設定でテレビに予約できません。"),
-            (row("サンプル料理", 50102, repeating: "w15"), "この番組には、選んだ毎回録画の設定でテレビに予約できません。"),
+            (row("サンプル将棋", 50101, repeating: "w1"), TVDriver.repeatNotTaken),
+            (row("サンプル料理", 50102, repeating: "w15"), TVDriver.repeatNotTaken),
         ]
         for (waiting, reason) in notSent {
             expectEqual(await send(waiting, in: &round, on: bench), Came(.refused(reason: reason), asked: []),
@@ -333,8 +333,7 @@ final class TVRoundTests: XCTestCase {
             expectEqual(await held(bench), holds, name)
         }
 
-        let once = "テレビにはこの番組の 1 回だけの予約がすでにあります。"
-            + "毎回録画にするには、テレビの予約の毎回録画を変更してから「もう一度送る」を選んでください。"
+        let once = TVDriver.reservedOnceOnly
         let daily = row("サンプル劇場", 50101, on: 0, at: begun, repeating: "d")
         let recording = await self.bench(holding: [owned("recording.31", on: 0, "サンプル劇場", at: begun,
                                                          programme: 50101)])
@@ -369,7 +368,7 @@ final class TVRoundTests: XCTestCase {
     /// a reminder to watch it. Either way the list is read, and nothing is sent a second time.
     func testACreateAnsweredAsHeldAlreadyIsSettledByTheList() async throws {
         let asked = [Self.kind, Self.question, Self.create, Self.list]
-        let notListed = "テレビはこの番組を予約済みと答えましたが、録画予約の一覧に見つかりませんでした。"
+        let notListed = TVDriver.saidThereNotListed
         let waiting = row("サンプル劇場", 50101, on: 0)
 
         // The household set the same programme with the remote after the round was opened.
@@ -402,10 +401,8 @@ final class TVRoundTests: XCTestCase {
     /// as held already, the list has the recording, and the row is held with the same reason: not taken
     /// for there already.
     func testARepeatIsNotThereAlreadyWhereTheTelevisionHoldsLessOfItsProgramme() async throws {
-        let once = "テレビにはこの番組の 1 回だけの予約がすでにあります。"
-            + "毎回録画にするには、テレビの予約の毎回録画を変更してから「もう一度送る」を選んでください。"
-        let fewer = "テレビにあるこの番組の予約は、選んだ毎回録画より録画する日が少ない設定です。"
-            + "選んだ設定にするには、テレビの予約の毎回録画を変更してから「もう一度送る」を選んでください。"
+        let once = TVDriver.reservedOnceOnly
+        let fewer = TVDriver.reservedOnFewerDays
         // What each is held with, where what the television holds falls short of it.
         let pairs: [(name: String, asked: String, held: String, reason: String?)] = [
             ("once asked, once held", "1", "1", nil),
@@ -471,7 +468,7 @@ final class TVRoundTests: XCTestCase {
     /// own that says no state of the television is a kind the television lists nothing of: its rows are held
     /// the same, and it is not asked for again.
     func testARowWhoseStationIsNotInTheListIsHeld() async throws {
-        let reason = "テレビのチャンネル一覧にこの局が見つかりませんでした。"
+        let reason = TVDriver.rowStationNotListed
         let bench = await bench()
         var round = try await open(bench).round
 
@@ -537,8 +534,7 @@ final class TVRoundTests: XCTestCase {
     /// said of it: the reader was told.
     func testNothingIsMadeThatWouldStopAnotherUnlessTheReaderConsentedToExactlyThat() async throws {
         let household = [owned("recording.21", on: 1, "サンプル紀行"), owned("recording.22", on: 2, "サンプル討論")]
-        let reason = "この予約を入れると、次の予約は録画されません: 「サンプル紀行」（サンプル放送2 11/1 21:00）。"
-            + "「もう一度送る」を選ぶと、それでも予約します。"
+        let reason = "\(TVDriver.wouldStop): 「サンプル紀行」（サンプル放送2 11/1 21:00）。" + TVDriver.sendAgainToMakeIt
         // What the reader would have consented to had the television named the other of the two, a
         // reservation of the same title a day later, or one of the same title at the same minute on another
         // station, as a programme sent out on two stations at once is.
@@ -555,7 +551,7 @@ final class TVRoundTests: XCTestCase {
              Came(.refused(reason: reason), asked: asking), untouched),
             ("consent to the same title at the same minute on another station", true, elsewhere,
              Came(.refused(reason: reason), asked: asking), untouched),
-            ("consent on a row held for its station", true, "テレビのチャンネル一覧にこの局が見つかりませんでした。",
+            ("consent on a row held for its station", true, TVDriver.rowStationNotListed,
              Came(.refused(reason: reason), asked: asking), untouched),
             ("consent to exactly that", true, reason,
              Came(.made(saying: nil), asked: asking + [Self.create, Self.list]),
@@ -587,8 +583,8 @@ final class TVRoundTests: XCTestCase {
         let reminder = owned("reminder.9", on: 3, "サンプル音楽館", at: -1, programme: 50109)
         let naming = try JSONSerialization.data(withJSONObject: ["result": [[reminder.named]], "id": 1])
         let named = ["\(Self.question) 0": Line.Fault.answered(HTTPResponse(statusCode: 200, body: naming))]
-        let reason = "この予約を入れると、次の予約は録画されません: 視聴予約「サンプル音楽館」（サンプル放送4 11/1 21:00）。"
-            + "「もう一度送る」を選ぶと、それでも予約します。"
+        let reason = "\(TVDriver.wouldStop): 視聴予約「サンプル音楽館」（サンプル放送4 11/1 21:00）。"
+            + TVDriver.sendAgainToMakeIt
         let asking = [Self.kind, Self.question]
 
         let held = await bench(holding: [reminder], faults: named)
@@ -1134,6 +1130,7 @@ final class TVRoundTests: XCTestCase {
     func testTheReasonsAndTheNamesInThemAreWrittenAsTheyAreKept() {
         XCTAssertEqual(TVDriver.rowStationNotListed, "テレビのチャンネル一覧にこの局が見つかりませんでした。")
         XCTAssertEqual(TVDriver.wouldStop, "この予約を入れると、次の予約は録画されません")
+        XCTAssertEqual(TVDriver.sendAgainToMakeIt, "「もう一度送る」を選ぶと、それでも予約します。")
         XCTAssertEqual(TVDriver.acceptedNotListed, "テレビは受け付けたと答えましたが、予約一覧にありません。")
         XCTAssertEqual(TVDriver.saidThereNotListed,
                        "テレビはこの番組を予約済みと答えましたが、録画予約の一覧に見つかりませんでした。")

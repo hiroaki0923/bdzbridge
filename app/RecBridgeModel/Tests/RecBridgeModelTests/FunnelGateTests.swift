@@ -392,7 +392,7 @@ final class FunnelGateTests: FunnelGateBench {
         leaveALine(on: model)
         let count = await recorder.heard.count
         let again = try await duringACheck(by: model, of: recorder, endingIn: .silence, "sending it again",
-                                           waitingFor: { model.busy == "送信待ちの予約を送信中" }) {
+                                           waitingFor: { model.busy == RecorderDriver.sendingLine }) {
             await model.resend(waiting)
         }
         XCTAssertFalse(again.there)
@@ -1473,7 +1473,7 @@ final class FunnelGateTests: FunnelGateBench {
         try await until("the recorder was never asked whether it is on") {
             await recorder.asked(Kind.playStatus, since: before) == 1
         }
-        XCTAssertEqual(model.busy, "レコーダーの電源を入れています（0 秒）")
+        XCTAssertEqual(model.busy, RecorderDriver.poweringOnLine(0))
         XCTAssertFalse(model.needsPower, "the offer stayed up while the recorder was being turned on")
         await recorder.letGo()
         await playing.value
@@ -1565,46 +1565,53 @@ private struct Funnelled {
     /// What the model holds once it has gone through.
     var holds: @MainActor (AppModel, Subjects) -> Bool = { _, _ in true }
 
-    static let reservations = Funnelled(name: "the reservations", kind: Kind.reservations, line: "予約一覧を取得中",
-                                        reads: true, ask: { model, _ in await model.loadReservations(); return nil })
-    static let recordings = Funnelled(name: "the recordings", kind: Kind.recordings, line: "録画一覧を取得中",
+    static let reservations = Funnelled(name: "the reservations", kind: Kind.reservations,
+                                        line: RecorderDriver.readingLine, reads: true,
+                                        ask: { model, _ in await model.loadReservations(); return nil })
+    static let recordings = Funnelled(name: "the recordings", kind: Kind.recordings, line: RecorderDriver.titlesLine,
                                       reads: true, ask: { model, _ in await model.recorderHost.loadTitles(force: true); return nil })
     static let conditions = Funnelled(name: "the conditions", kind: Kind.conditions,
-                                      line: "おまかせ・まる録の設定を取得中", reads: true,
+                                      line: RecorderDriver.conditionsLine, reads: true,
                                       ask: { model, _ in await model.loadRecorderRules(); return nil })
     static let protect = Funnelled(
-        name: "the protect", kind: Kind.changeRecording, line: "保護中", sends: true,
+        name: "the protect", kind: Kind.changeRecording, line: RecorderDriver.protectingLine, sends: true,
         ask: { model, subjects in await protectARecording(model, subjects.title, true) },
         holds: { model, subjects in model.titles.first { $0.id == subjects.title.id }?.protected == true })
     static let unprotect = Funnelled(
-        name: "the unprotect", kind: Kind.changeRecording, line: "保護を解除中", sends: true,
+        name: "the unprotect", kind: Kind.changeRecording, line: RecorderDriver.unprotectingLine, sends: true,
         ask: { model, subjects in await protectARecording(model, subjects.title, false) },
         holds: { model, subjects in model.titles.first { $0.id == subjects.title.id }?.protected == false })
     static let delete = Funnelled(
-        name: "the delete", kind: Kind.deleteRecording, line: "削除中", sends: true, asksFirst: Kind.details,
+        name: "the delete", kind: Kind.deleteRecording, line: RecorderDriver.deletingTitleLine, sends: true,
+        asksFirst: Kind.details,
         ask: { model, subjects in await deleteARecording(model, subjects.spare) },
         holds: { model, subjects in !model.titles.contains { $0.id == subjects.spare.id } })
-    static let play = Funnelled(name: "the play", kind: Kind.playback, line: "再生を指示中", instructs: true,
+    static let play = Funnelled(name: "the play", kind: Kind.playback, line: RecorderDriver.playingLine,
+                                instructs: true,
                                 ask: { model, subjects in
                                     await playARecording(model, subjects.title, "play"); return nil })
-    static let pause = Funnelled(name: "the pause", kind: Kind.playback, line: "再生を指示中", instructs: true,
+    static let pause = Funnelled(name: "the pause", kind: Kind.playback, line: RecorderDriver.playingLine,
+                                 instructs: true,
                                  ask: { model, subjects in
                                      await playARecording(model, subjects.title, "pause"); return nil })
-    static let stop = Funnelled(name: "the stop", kind: Kind.playback, line: "停止中", instructs: true,
+    static let stop = Funnelled(name: "the stop", kind: Kind.playback, line: RecorderDriver.stoppingLine,
+                                instructs: true,
                                 ask: { model, subjects in
                                     await playARecording(model, subjects.title, "stop"); return nil })
-    static let power = Funnelled(name: "the power", kind: Kind.power, line: "電源を入れています", instructs: true,
+    static let power = Funnelled(name: "the power", kind: Kind.power, line: RecorderDriver.turningOnLine,
+                                 instructs: true,
                                  ask: { model, _ in await turnTheRecorderOn(model); return nil })
     static let add = Funnelled(
-        name: "the condition added", kind: Kind.addCondition, line: "レコーダーに登録中", sends: true,
+        name: "the condition added", kind: Kind.addCondition, line: RecorderDriver.registeringLine, sends: true,
         ask: { model, subjects in await addACondition(model, subjects.request) },
         holds: { model, subjects in model.recorderRules.contains { $0.keywords == subjects.request.keywords } })
     static let remove = Funnelled(
-        name: "the condition removed", kind: Kind.removeCondition, line: "レコーダーから削除中", sends: true,
+        name: "the condition removed", kind: Kind.removeCondition, line: RecorderDriver.removingConditionLine,
+        sends: true,
         asksFirst: Kind.conditions,
         ask: { model, subjects in await removeACondition(model, subjects.rule) },
         holds: { model, subjects in !model.recorderRules.contains { $0.id == subjects.rule.id } })
-    static let guide = Funnelled(name: "the guide", kind: Kind.guide[0], line: "番組表を取得中 (地上デジタル)",
+    static let guide = Funnelled(name: "the guide", kind: Kind.guide[0], line: RecorderDriver.guideLine(for: "td"),
                                  reads: true, ask: { model, _ in await refreshTheGuideByHand(model) })
 
     /// Every one, in an order in which each can follow the one before it on one recorder.

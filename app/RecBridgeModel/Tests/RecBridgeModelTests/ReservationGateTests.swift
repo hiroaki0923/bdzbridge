@@ -126,7 +126,8 @@ final class ReservationGateTests: XCTestCase {
         try await until("the list was never read after the reservation") {
             await recorder.asked(Kind.list, since: before) == 1
         }
-        XCTAssertEqual(model.busy, "予約を送信中", "the read after the reservation showed a line of its own, or none")
+        XCTAssertEqual(model.busy, RecorderDriver.reservingLine,
+                       "the read after the reservation showed a line of its own, or none")
         XCTAssertFalse(model.canChangeRecorder, "another recorder could be chosen with the reservation under way")
         await recorder.letGo()
         expectTrue(await reserving.value, model.problem(for: .recorder) ?? "no reason given")
@@ -468,7 +469,7 @@ final class ReservationGateTests: XCTestCase {
             await recorder.heard(since: count).contains(Kind.delete)
         }
         let pulling = Task { await model.refreshReservations() }
-        try await until("the pull-down's read was never asked for") { model.busy == "予約一覧を取得中" }
+        try await until("the pull-down's read was never asked for") { model.busy == RecorderDriver.readingLine }
         try await until("the pull-down's read was never queued behind the delete") {
             await model.client?.requestsInLine == 2
         }
@@ -1192,7 +1193,7 @@ final class ReservationGateTests: XCTestCase {
             await recorder.heard(since: count).contains(Kind.create)
         }
         expectEqual(await recorder.heard(since: count), [Kind.list, Kind.create])
-        XCTAssertEqual(model.busy, "予約を送信中")
+        XCTAssertEqual(model.busy, RecorderDriver.reservingLine)
         XCTAssertFalse(model.canChangeRecorder, "another recorder could be chosen with the reservation out")
         await recorder.letGo()
         expectTrue(await asking.value, model.problem(for: .recorder) ?? "no reason given")
@@ -1301,7 +1302,7 @@ enum ReservationWrite: String, CaseIterable {
     var name: String { self == .delete ? "the delete" : "the change" }
 
     /// What the strip says while it is out.
-    var line: String { self == .delete ? "予約を削除中" : "予約を変更中" }
+    @MainActor var line: String { self == .delete ? RecorderDriver.deletingLine : RecorderDriver.changingLine }
 
     /// Asks for it. The change asks for ER, a mode none of the demo's reservations has.
     @MainActor

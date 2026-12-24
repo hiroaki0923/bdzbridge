@@ -8,13 +8,11 @@ import RecorderKitTesting
 /// either device; and what the recorder is asked, and the host told of the queue, on each road that sends.
 @MainActor
 final class OneRowTests: XCTestCase {
-    private static let keptUnsent = "レコーダーに送れなかったため、予約をこの端末に保存しました。"
-        + "次にレコーダーにつながったときに送ります。予約タブで削除できます。"
-    private static let waitsForTheRegistration = "この端末がレコーダーに登録されていないため、予約をこの端末に保存しました。"
-        + "登録が済むと、次にレコーダーにつながったときに送ります。予約タブで削除できます。"
+    private static let keptUnsent = RecorderDriver.keptUnsent
+    private static let waitsForTheRegistration = RecorderDriver.waitsForTheRegistration
 
     /// What a round for one row is read as, with no recorder: each way a round can go, and the sentence the result
-    /// says for it, to the letter. The first way that fits is the answer, whatever else the round came to. A row
+    /// says for it. The first way that fits is the answer, whatever else the round came to. A row
     /// held after silence at its create is handed back with the reason the round wrote on it.
     ///
     /// A row the round has in none of its lists, with nothing stopped, is made only where the recorder's list holds
@@ -27,16 +25,14 @@ final class OneRowTests: XCTestCase {
         let row = pending("サンプル劇場", eventID: 0x3121, start: tomorrow)
         let other = pending("サンプル紀行", eventID: 0x3122, start: tomorrow + 7200)
         let refusal = "この局は録画できません"
-        let silence = "予約の登録中にレコーダーの応答がなくなりました。届いている場合もあるため、"
-            + "自動では送り直しません。予約一覧で確かめ、届いていなければ「もう一度送る」を選んでください。"
-        let passedOver = "レコーダーがほかの操作中かスタンバイ中で受け付けなかったため、予約をこの端末に保存しました。"
-            + "次にレコーダーにつながったときに送ります。予約タブで削除できます。"
+        let silence = RecorderDriver.heldAfterSilence
+        let passedOver = RecorderDriver.waitsPassedOver
         let tooMany = "レコーダーの予約が多いため、この予約が届いているか一覧で確かめられませんでした。送っていません。"
             + "レコーダー本体の予約一覧で確かめ、届いていなければ、この送信待ちの予約を削除してから番組表で予約し直してください。"
         let unread = "レコーダーの予約一覧を読めなかったため、この予約が届いているか確かめられませんでした。"
             + "送っていません。少し待ってから、もう一度送ってください。"
-        let over = "この番組は放送が終わっているため、予約していません。"
-        let unconfirmed = "予約できたか確かめられませんでした。予約タブで確かめてください。"
+        let over = RecorderDriver.programmeIsOver
+        let unconfirmed = RecorderDriver.couldNotBeConfirmed
         var refused = row, silent = row, daily = row
         refused.problem = refusal
         silent.problem = silence

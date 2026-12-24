@@ -1,5 +1,5 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
@@ -205,9 +205,9 @@ final class AppModelTests: XCTestCase {
         // first, are answered first.
         await recorder.hold(only: "X_GetRecordScheduleList")
         let reservationsTab = Task { await model.loadReservations() }
-        try await until("the reservations never began loading") { model.busy == "予約一覧を取得中" }
+        try await until("the reservations never began loading") { model.busy == RecorderDriver.readingLine }
         let recordingsTab = Task { await model.recorderHost.loadTitles(force: true) }
-        try await until("the recordings never began loading") { model.busy == "録画一覧を取得中" }
+        try await until("the recordings never began loading") { model.busy == RecorderDriver.titlesLine }
         await recorder.letGo()
         await reservationsTab.value
         await recordingsTab.value

@@ -6,7 +6,8 @@ import XCTest
 
 /// The guide's section of the settings as the screens lay it out (`GuideSettingsState`): its rows in their order,
 /// where the guide comes from, with the two sources and the note under them only where there is a choice, and what
-/// the helper's last fetch said. The labels and the sentences are literals.
+/// the helper's last fetch said. The labels of the two times and the note are compared with their constants, whose
+/// words `SettingsWordsTests` types.
 @MainActor
 final class GuideSettingsStateTests: XCTestCase {
     /// The demo's rows: each type it offers with what the cache holds of it, then when the guide was fetched, and
@@ -17,13 +18,14 @@ final class GuideSettingsStateTests: XCTestCase {
         await model.start()
         await model.enterDemo()
         let guide = GuideSettingsState(model: model)
-        XCTAssertEqual(guide.facts.map(\.label), ["地上デジタル", "BS", "CS", "最終更新"])
+        XCTAssertEqual(guide.facts.map(\.label), ["地上デジタル", "BS", "CS", SettingsWords.lastRefreshLabel])
         XCTAssertEqual(guide.facts.first?.value, SettingsWords.countsLine(model.counts["td"]))
         await expectSaidByTheClock({ model.lastGuideRefresh ?? "nothing" }) { guide.facts.last?.value }
 
         bench.defaults.set(RecorderTime.format(Date(timeIntervalSince1970: 1_700_000_000)),
                            forKey: DefaultsKey.lastBackgroundRefresh)
-        XCTAssertEqual(guide.facts.map(\.label), ["地上デジタル", "BS", "CS", "最終更新", "最終自動更新"])
+        XCTAssertEqual(guide.facts.map(\.label), ["地上デジタル", "BS", "CS", SettingsWords.lastRefreshLabel,
+                                                    SettingsWords.lastOvernightRefreshLabel])
         XCTAssertEqual(guide.facts.last?.value, "11/15(水) 07:13")
     }
 
@@ -44,7 +46,7 @@ final class GuideSettingsStateTests: XCTestCase {
         XCTAssertEqual(choosing.chosenSource, .recorder)
         XCTAssertNil(choosing.sourceAlone)
         XCTAssertEqual(choosing.footer,
-                       "テレビの番組表は、番組名などが半角で表示されます。予約と局の設定は、どちらを選んでも変わりません。")
+                       SettingsWords.guideSourceFooter)
         both.defaults.set(GuideSourceChoice.tv.rawValue, forKey: DefaultsKey.guideSource)
         XCTAssertEqual(choosing.chosenSource, .tv)
         XCTAssertNil(choosing.sourceAlone, "the television chosen was said alone where there is a choice")

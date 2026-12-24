@@ -174,8 +174,7 @@ final class NoScreenReachTests: XCTestCase {
         XCTAssertTrue(events.all.contains("ask"), "the action ended as it reached the recorder")
     }
 
-    private static let held = "予約の登録中にレコーダーの応答がなくなりました。届いている場合もあるため、"
-        + "自動では送り直しません。予約一覧で確かめ、届いていなければ「もう一度送る」を選んでください。"
+    private static let held = RecorderDriver.heldAfterSilence
     private static let atACreate = SendingStop.silent(afterSending: true)
     private static let atARead = SendingStop.silent(afterSending: false)
 
@@ -231,7 +230,6 @@ final class NoScreenReachTests: XCTestCase {
             XCTAssertEqual(RecorderDriver.tells(round.outcome, naming: nil), round.unnamed, round.name)
             XCTAssertEqual(RecorderDriver.tells(round.outcome, naming: "レコーダー"), round.named, round.name)
         }
-        XCTAssertEqual(RecorderDriver.heldAfterSilence, held, "the sentence written on the rows is another")
     }
 
     /// A round with news that passed over a reservation held after silence at an earlier create ends by saying
@@ -317,7 +315,7 @@ final class NoScreenReachTests: XCTestCase {
             ("only one passed over", Outcome(slot: .recorder, deferred: busy),
              "「昼の番組」は送れなかったため、次の機会にもう一度送ります"),
             ("silence at a read alone", Outcome(slot: .recorder, stopped: Self.atARead),
-             "途中でレコーダーの応答がなくなりました。送信待ちの予約はそのまま残しています。"),
+             RecorderDriver.cutShortWithNoScreen),
             ("silence at a create alone", Outcome(slot: .recorder, stopped: Self.atACreate), Self.held),
             ("one passed over, then silence at a create",
              Outcome(slot: .recorder, deferred: busy, stopped: Self.atACreate),
@@ -334,9 +332,8 @@ final class NoScreenReachTests: XCTestCase {
     private static let now = Date(timeIntervalSince1970: 1_793_530_800)
     private static let nextRun = Date(timeIntervalSince1970: 1_793_552_400)
 
-    private static let notAnswering = "レコーダーが応答しないため送っていません。次にレコーダーにつながったときに送ります"
-    private static let another = "これまでとは別のレコーダーが応答したため、送信待ちの予約はそのまま残しています。"
-        + "アプリを開いて確かめてください。"
+    private static let notAnswering = RecorderDriver.notAnsweringWithNoScreen
+    private static let another = RecorderDriver.anotherAnsweredWithNoScreen
 
     /// The first sentence of the notice of reservations not yet at the recorder, for one and so many more.
     private static func notYet(_ title: String, at start: String, andOthers others: Int = 0) -> String {
@@ -454,7 +451,7 @@ final class NoScreenReachTests: XCTestCase {
                   sending: .sent(PendingQueue.Outcome(slot: .recorder, stopped: .silent(afterSending: true))),
                   waiting: [held, theatre], queue: Self.held, notYet: first + Self.notAnswering)])
         tell([Run(name: "passed over", sending: .sent(PendingQueue.Outcome(slot: .recorder, deferred: [theatre])),
-                  waiting: [theatre], notYet: first + "アプリを開くと送ります")])
+                  waiting: [theatre], notYet: first + TVDriver.opensToSend)])
     }
 
     /// That another recorder answered is told once: by the run that first finds it, and not by the next. A run

@@ -1151,7 +1151,7 @@ final class GuideStoreTests: XCTestCase {
                          pending("サンプル紀行", eventID: 0x3120, start: nine.addingTimeInterval(3600))]
         let televisions = [pending(target: .tv),
                            pending("サンプル劇場", eventID: 0x3121, start: nine.addingTimeInterval(7200),
-                                   problem: "テレビのチャンネル一覧にこの局が見つかりませんでした。", target: .tv)]
+                                   problem: TVDriver.rowStationNotListed, target: .tv)]
         for row in recorders + televisions { try await store.queue(row) }
 
         try await store.removePending(waitingFor: .tv)

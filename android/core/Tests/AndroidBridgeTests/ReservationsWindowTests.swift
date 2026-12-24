@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import RecBridgeModel
+@testable import RecBridgeModel
 import RecorderKit
 import RecorderKitTesting
 import XCTest
@@ -54,10 +54,10 @@ final class ReservationsWindowTests: WindowTestCase {
 
         await list.delete(reservation.listKey)
         let asking = await until(list.read) { $0.asked != nil }
-        XCTAssertEqual(asking.asked?.title, "この予約を削除しますか？")
-        XCTAssertEqual(asking.asked?.action, "削除する")
+        XCTAssertEqual(asking.asked?.title, SheetWords.deleteReservationQuestion)
+        XCTAssertEqual(asking.asked?.action, SheetWords.confirmDeleteLabel)
         XCTAssertEqual(asking.asked?.destructive, true)
-        XCTAssertEqual(asking.asked?.closing, "キャンセル")
+        XCTAssertEqual(asking.asked?.closing, SheetWords.cancelLabel)
         XCTAssertTrue(asking.asked?.message.contains(reserving.title) == true)
         await list.act("another question")
         let still = await list.read()
@@ -93,7 +93,7 @@ final class ReservationsWindowTests: WindowTestCase {
 
         await list.deleteWaiting(row.id)
         let askingOfIt = await until(list.read) { $0.asked != nil }
-        XCTAssertEqual(askingOfIt.asked?.title, "送信待ちの予約を削除しますか？")
+        XCTAssertEqual(askingOfIt.asked?.title, SheetWords.deletePendingQuestion)
         XCTAssertTrue(askingOfIt.asked?.message.hasSuffix("この端末から削除し、レコーダーには送りません。") == true,
                       askingOfIt.asked?.message ?? "")
         await list.closeAsked(askingOfIt.asked?.key ?? "")

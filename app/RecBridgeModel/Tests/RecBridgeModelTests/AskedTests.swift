@@ -18,11 +18,11 @@ final class AskedTests: XCTestCase {
         XCTAssertEqual(question.title, "t")
         XCTAssertEqual(question.message, "m")
         XCTAssertEqual(question.action, .init(label: "a", destructive: true, held: true))
-        XCTAssertEqual(question.closing, "キャンセル")
+        XCTAssertEqual(question.closing, SheetWords.cancelLabel)
 
         let plain = AppModel.Asked("subject", key: "k", title: "t", message: "m", action: ("a", false))
         XCTAssertEqual(plain.action, .init(label: "a", destructive: false, held: false), "held without being given")
-        XCTAssertEqual(plain.closing, "キャンセル")
+        XCTAssertEqual(plain.closing, SheetWords.cancelLabel)
 
         let report = AppModel.Asked("subject", key: "k", title: "t", message: "m", action: nil, held: true)
         XCTAssertNil(report.action)

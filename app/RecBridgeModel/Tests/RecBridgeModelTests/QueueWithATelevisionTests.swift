@@ -460,8 +460,7 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
         let kept = await reserve(other)
         let onThePhone = try await GuideStore(path: bench.guidePath).pendingReservations()
         let row = try XCTUnwrap(onThePhone.first, "the reservation was not kept")
-        XCTAssertEqual(kept, .waiting(row, saying: "レコーダーに送れなかったため、予約をこの端末に保存しました。"
-                                      + "次にレコーダーにつながったときに送ります。予約タブで削除できます。"))
+        XCTAssertEqual(kept, .waiting(row, saying: RecorderDriver.keptUnsent))
         XCTAssertEqual(model.pending(for: other, on: .recorder), row)
         expectEqual(await recorder.heard(since: heard), [], "a recorder known to be away was asked")
     }
@@ -576,7 +575,7 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
         XCTAssertEqual(model.destinations, [.recorder], "the real television is offered in the demo")
         XCTAssertEqual(model.destinations(for: invented), [.recorder])
         expectEqual(await model.reserve(invented, on: .tv, quality: "DR", repeating: "none"),
-                    .notDone("テレビに接続していません。テレビの電源とネットワーク接続を確かめてください。"))
+                    .notDone(TVDriver.notConnected))
         await model.loadPending()
         XCTAssertTrue(model.pending.isEmpty, "a reservation for the real television was kept in the demo")
         expectEqual(try await home.store.pendingReservations(), [], "it was kept for the real television")
@@ -687,9 +686,9 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
         japan.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
         let at = japan.dateComponents([.month, .day, .hour, .minute], from: wanted.start)
         let start = "\(at.month ?? 0)/\(at.day ?? 0) " + String(format: "%02d:%02d", at.hour ?? 0, at.minute ?? 0)
-        let asksOfTheFirst = "この予約を入れると、次の予約は録画されません: 「サンプル寄席」（サンプル放送 \(start)）。"
-        let asksOfTheSecond = "この予約を入れると、次の予約は録画されません: 「サンプル音楽館」（サンプル放送2 \(start)）。"
-        let tail = "「もう一度送る」を選ぶと、それでも予約します。"
+        let asksOfTheFirst = "\(TVDriver.wouldStop): 「サンプル寄席」（サンプル放送 \(start)）。"
+        let asksOfTheSecond = "\(TVDriver.wouldStop): 「サンプル音楽館」（サンプル放送2 \(start)）。"
+        let tail = TVDriver.sendAgainToMakeIt
 
         let asked = await model.reserve(wanted, on: .tv, quality: "DR", repeating: "none")
 
@@ -763,7 +762,7 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
 
         let again = await model.sendAgain(away)
 
-        XCTAssertEqual(again, .waiting(away, saying: "テレビのチャンネル一覧にこの局が見つかりませんでした。"))
+        XCTAssertEqual(again, .waiting(away, saying: TVDriver.rowStationNotListed))
         XCTAssertNil(again?.besideItsRow, "the reason the row says for itself is to be said beside it too")
         XCTAssertEqual(model.queueReport, turnedAway, "a sentence the strip had unread was said a second time")
 
@@ -801,10 +800,8 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
         let (free, stopped) = (try XCTUnwrap(onThePhone.first { $0.id == freed.id }),
                                try XCTUnwrap(onThePhone.first { $0.id == stopping.id }))
         XCTAssertEqual([free.problem, stopped.problem], [nil, Self.wouldStop], "a reason stayed that goes, or went")
-        XCTAssertEqual(goes, .waiting(free, saying: "テレビに接続していないため、予約はこの端末に残しています。"
-                                      + "次にテレビにつながったときに送ります。予約タブで削除できます。"))
-        XCTAssertEqual(stays, .waiting(stopped, saying: "テレビに接続していません。"
-                                       + "テレビの電源とネットワーク接続を確かめてください。"))
+        XCTAssertEqual(goes, .waiting(free, saying: TVDriver.stillWaitsNotConnected))
+        XCTAssertEqual(stays, .waiting(stopped, saying: TVDriver.notConnected))
         XCTAssertEqual(model.queueReport, strip, "a row that was not sent said something on the strip")
     }
 
@@ -886,7 +883,9 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
 
         await recorder.hold(only: Self.list)
         let listing = Task { await model.loadReservations() }
-        try await until("the recorder's list was never being read") { model.busy == "レコーダーの予約一覧を取得中" }
+        try await until("the recorder's list was never being read") {
+            model.busy == RecorderDriver.line(RecorderDriver.readingLine, withATelevisionSaved: true)
+        }
         await model.deleteWaiting(noon)
         await model.deleteWaiting(its)
         await recorder.letGo()
@@ -991,8 +990,8 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
         XCTAssertNil(host.problem, "a count that no longer holds went as far as the delete")
         XCTAssertNil(model.whyTheTelevisionStays, "a count that no longer holds went as far as the delete")
         expectFalse(await model.takeTheTelevisionAway(counted: nil), "taken away over a queue it could not delete from")
-        XCTAssertEqual(model.whyTheTelevisionStays, "送信待ちの予約を削除できなかったため、テレビを外していません。"
-                       + "少し待ってから、もう一度お試しください。", "a question that gave no count was not acted on")
+        XCTAssertEqual(model.whyTheTelevisionStays, TVSettingsState.rowsNotTakenAway,
+                       "a question that gave no count was not acted on")
         XCTAssertNil(host.problem, "why the television stays was said on its line")
         outOfReach.putBack()
         XCTAssertTrue(model.tvHost === host, "the television was taken away over a queue that could not be read")
@@ -1047,8 +1046,9 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
 
         await recorder.hold(only: Self.list)
         let reading = Task { await model.loadReservations() }
-        try await until("the recorder's list was never being read") { model.busy == "予約一覧を取得中" }
-        XCTAssertEqual(model.strip(), .busy("予約一覧を取得中"), "work under way is not what the strip says")
+        try await until("the recorder's list was never being read") { model.busy == RecorderDriver.readingLine }
+        XCTAssertEqual(model.strip(), .busy(RecorderDriver.readingLine),
+                       "work under way is not what the strip says")
         await recorder.letGo()
         await reading.value
         XCTAssertEqual(model.strip(), .anotherTookOver)
@@ -1143,10 +1143,9 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
     /// reservations down sends the row, and the disk is not said again of the next row to wait: that
     /// sending saw it there, and no connect has read it since.
     func testTheStripAndTheTabSayTheDiskIsAwayWhileAReservationWaitsForIt() async throws {
-        let notFound = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
-        let televisions = "テレビにまだ届いていない予約です。次にテレビにつながったときに送ります。"
-        let both = "レコーダーやテレビにまだ届いていない予約です。それぞれ、次につながったときに送ります。"
-        let reasons = "理由が付いているものは自動では送り直しません。右にスワイプすると、もう一度送れます。"
+        let notFound = TVDriver.diskNotFound
+        let televisions = PendingQueue.whatWaits(for: [.tv], anyHeld: false, diskAway: false)
+        let both = PendingQueue.whatWaits(for: [.recorder, .tv], anyHeld: false, diskAway: false)
         let home = try await launch(with: NamedRecorder(1))
         let (model, television, store) = (home.model, home.television, home.store)
         try await untilConnected(model)
@@ -1162,7 +1161,6 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
         await host.refreshReservations()
 
         XCTAssertEqual(model.strip(), .tvDiskAway)
-        XCTAssertEqual(TVDriver.diskNotFound, notFound)
         XCTAssertEqual(model.whatWaitsSays, televisions + notFound + "。")
         XCTAssertNil(model.problem(for: .tv), "a disk that is away went on the television's line")
 
@@ -1184,7 +1182,8 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
         try await store.setPendingProblem(row.id, "前に断られた理由")
         await model.loadPending()
         XCTAssertNil(model.strip(), "a row that waits for the reader, or for the recorder, is said to wait for a disk")
-        XCTAssertEqual(model.whatWaitsSays, both + reasons)
+        XCTAssertEqual(model.whatWaitsSays,
+                       PendingQueue.whatWaits(for: [.recorder, .tv], anyHeld: true, diskAway: false))
         try await store.setPendingProblem(row.id, nil)
         await model.loadPending()
         XCTAssertEqual(model.strip(), .tvDiskAway)
@@ -1212,6 +1211,6 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
     /// The reason a television's round writes on a reservation that would stop another from recording, as
     /// it reads on the phone: known by how it begins, and the one reason sending again does not take off.
     /// The recording it names is invented.
-    private static let wouldStop = "この予約を入れると、次の予約は録画されません: 「サンプル番組」（サンプルテレビ 10/6 21:00）。"
-        + "「もう一度送る」を選ぶと、それでも予約します。"
+    private static let wouldStop = "\(TVDriver.wouldStop): 「サンプル番組」（サンプルテレビ 10/6 21:00）。"
+        + TVDriver.sendAgainToMakeIt
 }

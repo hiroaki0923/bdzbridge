@@ -105,7 +105,7 @@ final class GuideRefreshGateTests: FunnelGateBench {
         leaveALine(on: model)
         let count = await recorder.heard.count
         let (there, went) = try await duringACheck(by: model, of: recorder, endingIn: .silence, "the guide",
-                                                   waitingFor: { model.busy == "番組表を取得中" }) {
+                                                   waitingFor: { model.busy == RecorderDriver.guideLine }) {
             await refreshTheGuideByHand(model)
         }
         XCTAssertFalse(there)
@@ -398,7 +398,7 @@ final class GuideRefreshGateTests: FunnelGateBench {
             XCTAssertFalse(back.choice, "\(row): the recorder could be changed as the connect ended")
             XCTAssertTrue(model.guideIsStale, "the cache was meant to say that every type is behind")
             try await until("\(row): the connect's refresh was never asked for") {
-                model.guideDownloads == 1 && model.busy == "番組表を取得中"
+                model.guideDownloads == 1 && model.busy == RecorderDriver.guideLine
             }
             XCTAssertTrue(model.guideOnItsWay, row)
             // A second connect meanwhile asks nothing, and is made once the refresh has ended. Not in the row
@@ -625,7 +625,7 @@ final class GuideRefreshGateTests: FunnelGateBench {
                 back.came = true
                 return went
             }
-            try await until("the press never put its line up") { model.busy == "番組表を取得中" || back.came }
+            try await until("the press never put its line up") { model.busy == RecorderDriver.guideLine || back.came }
             XCTAssertFalse(back.came, "\(row): the press did not wait for the refresh that was out")
             XCTAssertEqual(model.guideDownloads, 1, row)
 

@@ -1,5 +1,5 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
@@ -309,7 +309,7 @@ final class TVLinkTests: XCTestCase {
 
         await television.letGo()
         try await until("the television's attach never ended") { model.tvHost?.isBusy == false }
-        let line = beginARecorderLine("録画一覧を取得中", on: model)
+        let line = beginARecorderLine(RecorderDriver.titlesLine, on: model)
         XCTAssertEqual(model.tvHost?.isBusy, false, "the recorder's work made the television busy")
         endARecorderLine(line, on: model)
     }
