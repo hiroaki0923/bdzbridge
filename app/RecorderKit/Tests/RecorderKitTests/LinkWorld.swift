@@ -12,6 +12,9 @@ final class LinkWorld: RecorderLinkHost {
     var devices: [String: any HTTPTransport] = [:]
     /// Whether local network privacy is what stops the asks.
     var blocked = false
+    /// What the world does as the link asks whether local network privacy stops the asks, once that is put down and
+    /// before `blocked` is read for the answer: for a test of what lands while that ask is out.
+    var onPermissionAsked: (@MainActor () async -> Void)?
     /// The addresses the app gives to look through for a device that has moved.
     var near: [String] = []
     /// What a search of them for a recorder finds. A search for a television is the package's own
@@ -53,6 +56,7 @@ final class LinkWorld: RecorderLinkHost {
             sendPacket: { mac, host in self.events.append("packet \(mac) for \(host)") },
             lanIsBlocked: { host in
                 self.events.append("permission at \(host)")
+                await self.onPermissionAsked?()
                 return self.blocked
             },
             hostsNear: { _ in self.near },
@@ -179,7 +183,13 @@ final class LinkWorld: RecorderLinkHost {
         await onReached?()
     }
     func anotherAnsweredTheCheck() { events.append("another device on the check") }
-    func waitForPermission(at host: String) { waitingAt = host }
+    /// What the host does as it is told to wait for the permission, in that turn: for a test of what lands once
+    /// the check that tells it has made its answer.
+    var onWaitForPermission: (@MainActor () -> Void)?
+    func waitForPermission(at host: String) {
+        waitingAt = host
+        onWaitForPermission?()
+    }
     func stopWaitingForPermission() { waitingAt = nil }
 }
 

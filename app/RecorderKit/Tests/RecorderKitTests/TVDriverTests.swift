@@ -242,6 +242,30 @@ final class TVDriverTests: TVDriverBench {
         expectEqual(Array(await bench.gate.asked.dropFirst(before)), [Self.asksWhich])
     }
 
+    /// The television silent to the check's ask of which television answers, and let go of while the check asks
+    /// whether local network privacy is why, which it then is: no wait for the permission is begun, the session is
+    /// not marked as blocked, the line is neither cleared nor written, and the check answers that the television
+    /// was let go of. A check whose ask the permission stops with nothing let go of waits for it
+    /// (`testADeleteOrAChangeWhoseCheckMeetsThePermissionSaysSo`).
+    func testACheckWhoseTelevisionIsLetGoOfAsThePermissionIsAskedAboutWaitsForNothing() async {
+        let bench = await attached()
+        let link = bench.link
+        await bench.gate.silence(Self.asksWhich)
+        bench.world.blocked = true
+        bench.world.onPermissionAsked = {
+            link.forgetTheDevice()
+            bench.world.problem = Self.left
+        }
+
+        let came = await link.check(evenIfRecent: true)
+
+        if case .notUp(.letGo) = came {} else { XCTFail("the check answered \(came)") }
+        XCTAssertEqual(bench.world.count("permission"), 1, "set up wrong: the permission was never asked about")
+        XCTAssertNil(bench.world.waitingAt, "a wait for the permission was begun")
+        XCTAssertFalse(link.session.connectBlocked)
+        XCTAssertEqual(bench.world.problem, Self.left, "the line was cleared")
+    }
+
     /// The television's own fault at the check before an operation -- an HTTP 500 to the ask of which television
     /// it is -- is said as that fault, not as another device: the television stays connected, is not given up
     /// on and is not said to want a registration. Nothing that carries the cookie goes until a check hears it

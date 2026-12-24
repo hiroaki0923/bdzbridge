@@ -633,6 +633,53 @@ final class DeviceLinkTests: XCTestCase {
         }
     }
 
+    /// The recorder silent to the check's probe, and let go of while the check asks whether local network privacy
+    /// is why, which it then is: with nobody taken up since, and with another recorder connected to at the address
+    /// the reader chose. What stopped the ask was the one let go of's, as its silence is: no wait for the permission
+    /// is begun, at the address let go of or at the newcomer's; the session is not marked as blocked or given up on;
+    /// nothing is said over the line the let-go and the connect left, nor is it cleared; and the check answers that
+    /// the device was let go of. A check whose ask the permission stops with nothing let go of waits for it
+    /// (`LinkPartsTests.testTheCheckSaysWhySilenceLeftNothingToAsk`).
+    func testACheckWhoseRecorderIsLetGoOfAsThePermissionIsAskedAboutWaitsForNothing() async throws {
+        let another = LinkPartsTests.another
+        for newcomer in [nil, another] {
+            let what = newcomer == nil ? "nobody taken up" : "another recorder connected"
+            let world = LinkWorld()
+            let first = try ScriptedRecorder(at: Stub.host, udn: Self.udn, world: world)
+            world.devices[Stub.host] = first
+            if let newcomer { world.devices[Self.moved] = Recorder(at: Self.moved, udn: newcomer, world: world) }
+            let link = makeLink(mac: Self.mac, world)
+            await link.connect()
+            XCTAssertTrue(link.session.connected, world.problem ?? "no reason given")
+            await first.answer(.silence)
+            world.blocked = true
+            let left = "left by the let-go and the connect"
+            world.onPermissionAsked = {
+                world.onPermissionAsked = nil
+                link.forgetTheDevice()
+                if newcomer != nil {
+                    link.host = Self.moved
+                    await link.connect()
+                }
+                world.problem = left
+                world.put("let go")
+            }
+
+            let came = await link.check(evenIfRecent: true)
+
+            if case .notUp(.letGo) = came {} else { XCTFail("the check answered \(came): \(what)") }
+            XCTAssertEqual(world.count("let go"), 1, "\(what): set up wrong: the permission was never asked about")
+            XCTAssertEqual(link.session.connected, newcomer != nil,
+                           "\(what): set up wrong: the newcomer was meant to be connected")
+            XCTAssertNil(world.waitingAt, "a wait for the permission was begun: \(what)")
+            XCTAssertFalse(link.session.connectBlocked, what)
+            XCTAssertFalse(link.session.gaveUp, what)
+            XCTAssertEqual(world.problem, left, "the line was cleared: \(what)")
+            XCTAssertEqual(Array(world.events.drop { $0 != "let go" }.dropFirst()), [],
+                           "the check went on after a let-go: \(what)")
+        }
+    }
+
     // MARK: - a television that has moved
 
     /// Another television's MAC: Sony's OUI and the rest zeroed, with a last digit of its own.

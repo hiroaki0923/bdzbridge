@@ -327,6 +327,48 @@ final class RecorderReservingTests: XCTestCase {
         }
     }
 
+    /// A reservation that joins a check of the recorder which ends waiting for the permission, the recorder then
+    /// let go of in the moment between the check's answer and the reservation's going on -- a job of the main
+    /// actor's that comes first, as the reader's choice of another recorder can once the check is down. The check
+    /// has answered for the recorder in play as it began, so what decides is the reservation's own look at the
+    /// let-go: nothing is kept, even for a moment, the host is not told that the queue changed, nothing is created,
+    /// and the reservation is not done, saying what let go of the recorder left on the line.
+    func testAReservationWhoseRecorderIsLetGoOfAsItsCheckEndsKeepsNothing() async throws {
+        let said = "the host's word as it let go"
+        let scene = try await connected()
+        var rowsSeen: [[PendingReservation]] = []
+        scene.world.onQueueWritten = { rowsSeen.append((try? await scene.store.pendingReservations()) ?? []) }
+        scene.world.blocked = true
+        scene.world.onWaitForPermission = {
+            Task { @MainActor in
+                scene.link.forgetTheDevice()
+                scene.world.problem = said
+                scene.world.put("let go")
+            }
+        }
+        await scene.recorder.holdTheNext(Self.whoItIs)
+        let check = Task { await scene.link.check(evenIfRecent: true) }
+        try await scene.recorder.whenHeld()
+        let asking = Task { await self.reserve(scene.driver) }
+        await eventually { scene.world.line == RecorderDriver.reservingLine }
+        XCTAssertEqual(scene.world.line, RecorderDriver.reservingLine, "its line never went up")
+        await aThousandTurns()
+        await scene.recorder.sayNothingOfWhoItIs()
+        await scene.recorder.letGo()
+        let checked = await check.value
+        if case .notUp(.waitingForPermission) = checked {} else {
+            XCTFail("set up wrong: the check was meant to answer for the recorder in play as it began: \(checked)")
+        }
+
+        let came = try await within(10, "the reservation never came back") { await asking.value }
+        XCTAssertEqual(scene.world.count("let go"), 1, "set up wrong: the recorder was never let go of")
+        XCTAssertEqual(came.reserved, .notDone(said))
+        XCTAssertNil(came.list)
+        XCTAssertEqual(rowsSeen, [], "a row was kept for the recorder let go of, the host told that the queue changed")
+        expectEqual(try await scene.store.pendingReservations(), [], "kept for the recorder let go of")
+        expectFalse(await scene.recorder.actions.contains(Self.create), "created")
+    }
+
     /// Another recorder describing itself while the create is out, on the client the link holds, as a waking's
     /// attach hears it. Taken, the reservation is made on the recorder it was asked of, and no list is handed back:
     /// the one read after it is the recorder's let go of. Met by silence, it may have been made there: the result
