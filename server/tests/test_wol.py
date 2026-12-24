@@ -13,6 +13,7 @@ from tests.conftest import FakeRecorder
 
 WIRED = "f8:4e:17:00:00:00"
 WIFI = "f8:4e:17:00:00:01"
+TYPED = "f8:4e:17:00:00:02"
 HOST = "192.0.2.6"
 
 
@@ -206,8 +207,78 @@ async def test_the_second_mac_is_kept_and_a_wired_only_recorder_drops_it(tmp_pat
     found[0] = [WIRED]
     await session.set_recorder(bridge, "192.0.2.10")
     assert store.get_meta("recorder_wireless_mac") is None and session.macs(bridge) == [WIRED]
-    settings.recorder_mac = WIFI
-    assert session.macs(bridge) == [WIFI]
+    settings.recorder_mac = WIFI  # the one set, first, and the one saved as well
+    assert session.macs(bridge) == [WIFI, WIRED]
+    await bridge.close()
+
+
+def test_the_macs_woken_are_the_one_set_first_then_those_the_recorder_reported_each_once():
+    assert wol.macs_to_wake(TYPED, WIRED, WIFI) == [TYPED, WIRED, WIFI]
+    assert wol.macs_to_wake(None, WIRED, WIFI) == [WIRED, WIFI]
+    assert wol.macs_to_wake(WIRED, WIRED, WIFI) == [WIRED, WIFI]
+    assert wol.macs_to_wake(TYPED, None, None) == [TYPED]
+    assert wol.macs_to_wake(None, None, None) == []
+
+
+def test_twelve_hex_digits_with_nothing_between_them_are_a_mac():
+    assert wol.normalize_mac("F84E17000002") == TYPED
+    assert wol.normalize_mac("f84e1700000") is None and wol.normalize_mac("f84e1700000g") is None
+
+
+async def _chosen(tmp_path, monkeypatch, setting: str) -> Bridge:
+    """A bridge that has just chosen a recorder which reports a wired and a wireless MAC, with `setting` as
+    BDZBRIDGE_RECORDER_MAC."""
+    settings = Settings(recorder_host="", recorder_mac=setting, api_token="t",
+                        db_path=str(tmp_path / "m.sqlite3"), epg_refresh_on_start=False)
+    bridge = Bridge(settings, FakeRecorder(), Store(settings.db_path))
+
+    class Client(FakeRecorder):
+        def __init__(self, host):
+            super().__init__()
+            self.host = host
+
+        async def discover(self):
+            return SimpleNamespace(udn="uuid:one", friendly_name="BDR")
+
+        async def close(self):
+            pass
+
+    async def reported(client, host):
+        return [WIRED, WIFI]
+    monkeypatch.setattr(session, "RecorderClient", Client)
+    monkeypatch.setattr(session, "_discover_macs", reported)
+    await session.set_recorder(bridge, HOST)
+    return bridge
+
+
+@pytest.mark.parametrize("setting, woken", [
+    (TYPED, [TYPED, WIRED, WIFI]),           # the one set first, then the two the recorder reported
+    ("F8-4E-17-00-00-00", [WIRED, WIFI]),    # the wired one set as well is woken once
+    ("F84E17000002", [TYPED, WIRED, WIFI]),  # twelve digits with nothing between them, as the app takes them
+    ("", [WIRED, WIFI]),                     # none set: what the recorder reported, as before
+])
+async def test_the_mac_set_is_woken_first_and_the_recorders_own_as_well(tmp_path, monkeypatch, setting,
+                                                                        woken):
+    bridge = await _chosen(tmp_path, monkeypatch, setting)
+    sent = []
+
+    async def down(host, port, timeout=2.0):
+        return False
+
+    async def wake(host, macs, port=64220, wait=25.0):
+        sent.append(list(macs))
+        return True
+    monkeypatch.setattr(wol, "port_open", down)
+    monkeypatch.setattr(wol, "wake", wake)
+    assert await session.wake(bridge) is True
+    assert sent == [woken]
+    await bridge.close()
+
+
+async def test_the_recorders_own_macs_are_saved_with_a_mac_set(tmp_path, monkeypatch):
+    bridge = await _chosen(tmp_path, monkeypatch, TYPED)
+    store = bridge.store
+    assert (store.get_meta("recorder_mac"), store.get_meta("recorder_wireless_mac")) == (WIRED, WIFI)
     await bridge.close()
 
 

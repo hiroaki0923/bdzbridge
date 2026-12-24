@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from ..api.serializers import title_out
-from ..recorder import codes, discovery
+from ..recorder import codes, discovery, wol
 from ..recorder.epg import ARIB_SYMBOLS, JST, Program, Service, decode_epg_file, encode_epg_file
 from ..recorder.logo import LOGO_CLUT, decode_logo_file, encode_logo_file
 from ..recorder.series import same_title_key, series_key, series_name, summary_key
@@ -535,6 +535,37 @@ def xsrs_vectors() -> dict:
     }
 
 
+def wake_vectors() -> dict:
+    """The magic packet, the MACs a recorder is woken at and in what order, and the shapes a MAC is written in
+    that the server and the app both take, or both refuse."""
+    typed, wired, wireless = "f8:4e:17:00:00:0c", "f8:4e:17:00:00:01", "f8:4e:17:00:00:02"
+    woken = [
+        ("all three, the one typed first", typed, wired, wireless),
+        ("none typed", None, wired, wireless),
+        ("a recorder that reports no wireless MAC", typed, wired, None),
+        ("a recorder that reports no wired MAC", typed, None, wireless),
+        ("only the one typed: a recorder never reached", typed, None, None),
+        ("none at all", None, None, None),
+        ("the one typed is the wired one", wired, wired, wireless),
+        ("the one typed is the wireless one", wireless, wired, wireless),
+        ("the recorder reports one MAC twice", None, wired, wired),
+    ]
+    written = ["f8:4e:17:00:00:01", "F8:4E:17:00:00:01", "f8-4e-17-00-00-01", "F8-4E-17-00-00-01",
+               "f84e17000001", "F84E17000001", "f8:4e:17:00:00", "f84e170000", "f8:4e:17:00:00:0g",
+               "f84e1700000g"]
+    return {
+        "note": "packets: six 0xff bytes, then the MAC's six bytes sixteen times, as hex. macs_to_wake: each "
+                "MAC once, the one the reader typed (BDZBRIDGE_RECORDER_MAC on the server) first, then the "
+                "wired and the wireless one the recorder reported; null for one absent. normalised: the "
+                "lower-case colon form, or null for what is not a MAC.",
+        "packets": [{"mac": mac, "packet": wol.magic_packet(mac).hex()}
+                    for mac in ("f8:4e:17:00:00:01", "F8-4E-17-00-00-0C", "f84e170000ff")],
+        "macs_to_wake": [{"name": name, "typed": t, "wired": w, "wireless": x,
+                          "to_wake": wol.macs_to_wake(t, w, x)} for name, t, w, x in woken],
+        "normalised": [{"written": w, "normalised": wol.normalize_mac(w)} for w in written],
+    }
+
+
 def description_vectors() -> dict:
     xml = (FIXTURES / "description.xml").read_text()
     c = discovery.parse_description(xml, "192.0.2.10", 64220, "http://192.0.2.10:64220/description.xml", "scan")
@@ -571,6 +602,7 @@ def files() -> dict[Path, bytes]:
         OUT / "titles.json": js(titles_vectors()),
         OUT / "xsrs.json": js(xsrs_vectors()),
         OUT / "description.json": js(description_vectors()),
+        OUT / "wake.json": js(wake_vectors()),
         OUT / "epg-sample.dat": epg_raw, OUT / "epg-sample.json": js(epg_json),
         OUT / "logo-sample.dat": logo_raw, OUT / "logo-sample.json": js(logo_json),
     }
