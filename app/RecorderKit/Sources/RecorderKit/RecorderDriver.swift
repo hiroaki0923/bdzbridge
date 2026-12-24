@@ -1461,37 +1461,41 @@ public final class RecorderDriver: LinkDriver {
     /// place of the recorder while the slot was waited for: nothing is sent, and the reservation is kept as at
     /// the door after the check.
     ///
-    /// Every way the recorder can have been let go of on the way -- the check's no for another recorder or for
-    /// the recorder let go of, a let-go after a check that said no or that heard something else, one while the
-    /// slot was waited for, one while the row was written -- wherever after the check it is kept, its own row or
-    /// one kept unsent -- and one while it waited for its round or the round was out -- says the same in the
-    /// result, by one rule (`whyLetGo`): that another recorder answered, or, with no recorder in hand since, what
-    /// let go of it said on the line, such as the host's word that the cache could not be made over. Kept, the
-    /// reservation would wait as one made for the recorder before, and sent, it would go to the newcomer. But for
-    /// two rounds, answered as below: one that did not see the row, which another sending took first and may have
-    /// made on the recorder let go of, and one whose create met silence, which may have arrived there.
+    /// Every way the recorder can have been let go of on the way -- the check's no for another recorder or for the
+    /// recorder let go of, a let-go after a check that said no or that heard something else, one while the slot was
+    /// waited for, one while the row waited for the queue's turn to be written or was written -- wherever after the
+    /// check it is kept, its own row or one kept unsent -- and one while it waited for its round or the round was out
+    /// -- says the same in the result, by one rule (`whyLetGo`): that another recorder answered, or, with no recorder
+    /// in hand since, what let go of it said on the line, such as the host's word that the cache could not be made
+    /// over. Kept, the reservation would wait as one made for the recorder before, and sent, it would go to the
+    /// newcomer. But for two rounds, answered as below: one that did not see the row, which another sending took first
+    /// and may have made on the recorder let go of, and one whose create met silence, which may have arrived there.
     ///
-    /// Then the reservation is kept on the phone before anything is sent (`keep`), and the save alone says whether it
-    /// was: one that could not be saved is not done, and nothing is sent. A television's is written before anything
-    /// is asked (`TVDriver.reserve`), and the recorder's only here: the check can wake the recorder, and the waking's
-    /// attach sends whatever waits. The queue is then asked to send that one row (`sendOne`), as a row sent again is:
-    /// a round of its own (`PendingQueue.flush`'s `only`), which reads the recorder's list as it opens, sends the
-    /// create once on the client the link holds in the round's turn, and leaves everything else that waits as it is.
-    /// So the question before a create, the look for the row in the list, silence and every reason are the round's
-    /// own rules here, as they are when what waits is sent. That turn is the queue's, which every sending in the
-    /// process takes: a sending of the television's, or of a run with no screen, that is out has the reservation wait
-    /// under its line for as long as that round takes. Nothing in the turn goes through the link's check, which was
+    /// Then the reservation is kept on the phone before anything is sent, in a turn of the queue's
+    /// (`PendingQueue.betweenFlushes`), and the save alone says whether it was: one that could not be saved is not
+    /// done, and nothing is sent. The host is told that the queue changed once that turn is over, and only where a row
+    /// stays (`LinkHost.queueWritten`). A television's is written before anything is asked (`TVDriver.reserve`), and
+    /// the recorder's only here: the check can wake the recorder, and the waking's attach sends whatever waits. The
+    /// queue is then asked to send that one row (`sendOne`), as a row sent again is: a round of its own
+    /// (`PendingQueue.flush`'s `only`), which reads the recorder's list as it opens, sends the create once on the
+    /// client the link holds in the round's turn, and leaves everything else that waits as it is. So the question
+    /// before a create, the look for the row in the list, silence and every reason are the round's own rules here, as
+    /// they are when what waits is sent. Both turns are the queue's, which every sending in the process takes: a
+    /// sending of the television's, or of a run with no screen, that is out has the reservation wait under its line for
+    /// as long as that round takes, before its row is written -- a reservation kept for a recorder that did not answer
+    /// among them -- and again before its own round. Nothing in either turn goes through the link's check, which was
     /// made before the row was kept.
     ///
-    /// Let go of while the row was written, the row is taken out again and the reservation is not done, as above;
-    /// and so it is when the recorder was let go of after that -- while the row waited for the queue's turn, which
-    /// another sending can hold for as long as its round takes, or while its own round was out -- unless that
-    /// round made it. The row is then taken out in the queue's turn, where no sending has it in hand, whatever the
-    /// round left on it: the reason another recorder's arrival wrote, or none. A round whose create met silence
-    /// across that let-go may have made it on the recorder let go of: the row is taken out all the same -- nothing
-    /// is kept for another recorder answering -- and the line and the result say that it may have arrived
-    /// (`mayHaveArrived`), as a delete's or a change's silence across such an arrival does, losing nobody
-    /// (`DeviceLink.say(_:since:ofARead:)`).
+    /// Let go of while the reservation waited for the turn its row is written in, nothing is written; let go of while
+    /// the row was written, it is taken out again in that same turn, before any sending can have read it, and the host
+    /// is not told that the queue changed. Either way the reservation is not done, as above; and so it is when the
+    /// recorder was let go of after that -- while the row waited for the queue's turn to be sent, which another sending
+    /// can hold for as long as its round takes, or while its own round was out -- unless that round made it. The row is
+    /// then taken out in the queue's turn, where no sending has it in hand, whatever the round left on it: the reason
+    /// another recorder's arrival wrote, or none. A round whose create met silence across that let-go may have made it
+    /// on the recorder let go of: the row is taken out all the same -- nothing is kept for another recorder answering
+    /// -- and the line and the result say that it may have arrived (`mayHaveArrived`), as a delete's or a change's
+    /// silence across such an arrival does, losing nobody (`DeviceLink.say(_:since:ofARead:)`).
     ///
     /// What it came to is read from the round as a row sent again is (`came`), the list read after the round
     /// with it:
@@ -1537,14 +1541,33 @@ public final class RecorderDriver: LinkDriver {
             return (await keep(request, serviceName: program.serviceName, on: link), nil)
         }
         let began = link.generation
-        // Kept for the recorder it was asked of, and that one alone: one let go of while the row was written
-        // would have it wait for the next, so it is taken out again.
+        // Kept for the recorder it was asked of, and that one alone, in one turn of the queue's, so that no sending
+        // reads the row between its write and the look after it: not written for a recorder let go of by then, and
+        // taken out again in that turn for one let go of while it was written, which would have it wait for the
+        // next. The host is told once the turn is over, and only of a row that stays.
         @MainActor func keptForIt() async -> Reserved {
-            let kept = await keep(request, serviceName: program.serviceName, on: link)
-            guard case .waiting(let row, _) = kept, link.letGo(since: began) else { return kept }
-            try? await owner?.cache?.removePending(row.id)
-            await owner?.queueWritten()
-            return .notDone(whyLetGo(on: link))
+            let kept = await PendingQueue.betweenFlushes { @MainActor () -> PendingQueue.Kept? in
+                guard !link.letGo(since: began) else { return nil }
+                guard let store = link.owner?.cache else { return .not(PendingQueue.noCache) }
+                let kept = await PendingQueue.keep(request, serviceName: program.serviceName,
+                                                   for: RecorderClient.slot, in: store)
+                guard case .row(let row) = kept, link.letGo(since: began) else { return kept }
+                try? await store.removePending(row.id)
+                return nil
+            }
+            switch kept {
+            case .row(let row)??:
+                await owner?.queueWritten()
+                return .waiting(row, saying: keptUnsentSentence)
+            case .not(let why)??:
+                return .notDone(why)
+            case nil?:
+                return .notDone(whyLetGo(on: link))
+            case nil:
+                // Never from work that does not throw (`betweenFlushes`): answered as a reservation the phone could
+                // not keep, as one with no cache to keep it in is.
+                return .notDone(PendingQueue.noCache)
+            }
         }
         let line = named(Self.reservingLine, on: link)
         return await link.underALine(line) { _ -> (reserved: Reserved, list: [Reservation]?) in
@@ -1609,10 +1632,11 @@ public final class RecorderDriver: LinkDriver {
         }
     }
 
-    /// Keeps a reservation on the phone, to go the next time the recorder answers, and says so in the result
-    /// rather than failing: the row as it waits (`PendingQueue.keep`), with `keptUnsent`. One the recorder never
-    /// heard, and every one before its round sends it (`reserve`). Not done when it could not be kept, the result
-    /// saying why and the line left as it was: one that could not be saved has been made nowhere.
+    /// Keeps a reservation on the phone, to go the next time the recorder answers, and says so in the result rather
+    /// than failing: the row as it waits (`PendingQueue.keep`), with `keptUnsent`. One the recorder never heard, at
+    /// `reserve`'s door; every other is kept by the same rules before its round sends it, in a turn of the queue's
+    /// (`reserve`). Not done when it could not be kept, the result saying why and the line left as it was: one that
+    /// could not be saved has been made nowhere.
     ///
     /// Kept, the line of what went wrong is left as it was, as a television's reservation kept leaves it: nothing
     /// was sent, and what the recorder or an earlier operation said there still stands. The host is told that the

@@ -132,7 +132,17 @@ final class LinkWorld: RecorderLinkHost {
     var holdsOffConnect = false
     var isDemo: Bool { false }
     /// The phone's cache, for a test of what is sent from it: none unless a test gives one.
-    var cache: GuideStore?
+    var cache: GuideStore? {
+        get {
+            onCacheTaken?()
+            return keptCache
+        }
+        set { keptCache = newValue }
+    }
+    private var keptCache: GuideStore?
+    /// What the host does each time the cache is taken, in that turn, before it is handed over: for a test of what
+    /// lands as something is about to be written to it.
+    var onCacheTaken: (@MainActor () -> Void)?
     /// What the host does as it opens the cache, the first thing a connect does once it is under way, before
     /// it makes a client of its own: for a test of what is asked for meanwhile.
     var onCacheForAttempt: (@MainActor () async -> Void)?

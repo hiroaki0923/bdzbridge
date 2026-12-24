@@ -22,6 +22,8 @@ final class RecorderReservingTests: XCTestCase {
     /// A line an earlier operation left on the screen.
     private static let left = "left by the request before"
     private static let busy = RecorderError.busy(action: "description.xml").explanation
+    /// Whether what runs is a sending a test started of its own, for a hook that starts one to tell its calls apart.
+    @TaskLocal private static var inASending = false
 
     // MARK: - a reservation
 
@@ -367,6 +369,84 @@ final class RecorderReservingTests: XCTestCase {
         XCTAssertEqual(rowsSeen, [], "a row was kept for the recorder let go of, the host told that the queue changed")
         expectEqual(try await scene.store.pendingReservations(), [], "kept for the recorder let go of")
         expectFalse(await scene.recorder.actions.contains(Self.create), "created")
+    }
+
+    /// A reservation that waits for the queue's turn to keep its row -- a sending of what waits holds it, its create
+    /// out -- and whose recorder is let go of meanwhile. The row is never written, even for a moment: the cache is
+    /// not taken to write it in once the recorder has been let go of, the host is never told that the queue changed
+    /// with it in, nothing more is created, and the reservation is not done, saying what let go of the recorder left
+    /// on the line.
+    func testAReservationWhoseRecorderIsLetGoOfWhileItWaitsForTheQueuesTurnWritesNothing() async throws {
+        let said = "the host's word as it let go"
+        let scene = try await connected()
+        let before = pending("サンプル紀行", eventID: 0x3122, start: Self.programme.start + 3600)
+        try await scene.store.queue(before)
+        await scene.recorder.holdTheNext(Self.create)
+        let sending = Task { await scene.driver.sendWhatWaits() }
+        try await scene.recorder.whenHeld()
+        var rowsSeen: [[PendingReservation]] = []
+        scene.world.onQueueWritten = {
+            let others = ((try? await scene.store.pendingReservations()) ?? []).filter { $0.id != before.id }
+            if !others.isEmpty { rowsSeen.append(others) }
+        }
+        let asking = Task { await self.reserve(scene.driver) }
+        let inLine = await eventually { await PendingQueue.inLineForTheTurn == 2 }
+        XCTAssertTrue(inLine, "set up wrong: the reservation never waited for the queue's turn")
+        scene.link.forgetTheDevice()
+        scene.world.problem = said
+        scene.world.onCacheTaken = { scene.world.put("cache taken") }
+        await scene.recorder.letGo()
+
+        _ = try await within(10, "the sending never came back") { await sending.value }
+        let came = try await within(10, "the reservation never came back") { await asking.value }
+        XCTAssertEqual(came.reserved, .notDone(said))
+        XCTAssertNil(came.list)
+        XCTAssertEqual(scene.world.count("cache taken"), 0,
+                       "the cache was taken to keep a row for the recorder let go of")
+        XCTAssertEqual(rowsSeen, [], "a row was kept for the recorder let go of, the host told that the queue changed")
+        expectEqual(await scene.recorder.actions.filter { $0 == Self.create }.count, 1, "the reservation was created")
+        expectEqual(try await scene.store.pendingReservations().filter { $0.id != before.id }, [],
+                    "kept for the recorder let go of")
+    }
+
+    /// Another recorder describing itself on the client the link holds as the reservation's row is about to be
+    /// written -- the cache taken to write it in, after every look the reservation makes before it -- over a cache
+    /// the newcomer has claimed already, so that the row would wait with no reason. The newcomer's sending starts
+    /// as the arrival lands, as the attach that heard it starts one; and whenever the host is told that the queue
+    /// changed by anything but such a sending, another is run to its end before the host answers. Nothing is
+    /// created on the newcomer, nothing waits, and the reservation is not done, saying that another recorder
+    /// answered.
+    func testAReservationWhoseRowIsWrittenAsAnotherRecorderArrivesIsNotSentToTheNewcomer() async throws {
+        let newcomer = try XCTUnwrap(Discovery.parseDescription(try Vectors.descriptionXML(udn: LinkPartsTests.another),
+                                                                host: Stub.host, location: "", via: "test"))
+        let scene = try await connected()
+        let claimed = try await scene.store.claim(for: newcomer,
+                                                  holdingTheQueueWith: RecorderDriver.heldForAnotherRecorder)
+        XCTAssertEqual(claimed, .another, "set up wrong: the cache was not the recorder before's")
+        var sendings: [Task<Void, Never>] = []
+        scene.world.onCacheTaken = {
+            guard scene.world.line == RecorderDriver.reservingLine else { return }
+            scene.world.onCacheTaken = nil
+            XCTAssertEqual(scene.link.session.described(newcomer, heardBy: scene.link.client), .another,
+                           "set up wrong: the newcomer was not taken for another recorder")
+            scene.world.put("arrived")
+            sendings.append(Task { await Self.$inASending.withValue(true) { _ = await scene.driver.sendWhatWaits() } })
+        }
+        scene.world.onQueueWritten = {
+            guard !Self.inASending else { return }
+            await Self.$inASending.withValue(true) { _ = await scene.driver.sendWhatWaits() }
+        }
+
+        let came = try await within(10, "the reservation never came back") { await self.reserve(scene.driver) }
+        for sending in sendings {
+            try await within(10, "the newcomer's sending never came back") { await sending.value }
+        }
+
+        XCTAssertEqual(scene.world.count("arrived"), 1, "set up wrong: the newcomer never arrived")
+        XCTAssertEqual(came.reserved, .notDone(RecorderDriver.anotherAnswered))
+        XCTAssertNil(came.list)
+        expectFalse(await scene.recorder.actions.contains(Self.create), "made on the newcomer")
+        expectEqual(try await scene.store.pendingReservations(), [], "kept for the recorder let go of")
     }
 
     /// Another recorder describing itself while the create is out, on the client the link holds, as a waking's
