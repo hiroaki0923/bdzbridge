@@ -6,9 +6,9 @@ import XCTest
 
 /// The recorder on the bench by itself, asked by a client with no model in between.
 ///
-/// The gates tell it what to answer and look at what the app made of that. One of them passing because the fake
-/// said something other than it was told would hold nothing, so what the fake does with what it is told is held
-/// here: how often, after how many, to which kind, and beside its being held or silent. What a client takes a
+/// The model's tests tell it what to answer and look at what the app made of that. One of them passing because the
+/// fake said something other than it was told would hold nothing, so what the fake does with what it is told is
+/// held here: how often, after how many, to which kind, and beside its being held or silent. What a client takes a
 /// fault, a 503 or a missing file for is the package's to say and is tested there (`DeviceFailureTests`,
 /// `RecorderClientTests`); here each is looked at only for being the one the test asked for.
 ///

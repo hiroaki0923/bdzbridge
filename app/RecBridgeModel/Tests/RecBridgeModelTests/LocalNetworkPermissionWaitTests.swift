@@ -214,7 +214,7 @@ final class LocalNetworkPermissionWaitTests: HostRuleBench {
 
     /// Lets what the end of a wait for the permission sets going -- a connect, from a wait nobody ended -- come as
     /// far as making its client: the wait's task resumes on the main actor after a turn elsewhere, and is given
-    /// that many turns, as the gates of a run give one to get to its wait.
+    /// that many turns, as the tests of a run give one to get to its wait (`RecorderRunsTests`).
     private func letTheEndOfAWaitRun() async {
         for _ in 0..<10_000 { await Task.yield() }
     }

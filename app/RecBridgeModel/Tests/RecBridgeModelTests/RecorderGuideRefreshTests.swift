@@ -4,14 +4,16 @@ import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
-/// The guide's refresh at the funnel, where what is tried is the model's part: what 番組表を更新 hands back for its
-/// screen to say, and what it and the refresh its connect starts fetch between them; a type on screen as soon as it
-/// is stored; and the refresh a connect starts -- only where the cache says a type is behind and the recorder is
-/// still there, apart from the connect, waiting its turn behind another refresh, and holding a second connect off
-/// only while the recorder it was for is in play. The refresh's own steps -- its door, the one turn of the guide and
-/// what is asked once it has come, what it hands back and says, and that the task that asked for it being
-/// cancelled does not stop it -- are the driver's, held in the package (`RecorderGuideDriverTests`,
-/// `GuideRefreshTests`).
+/// The refresh of the recorder's guide, asked for by hand and started by a connect, where what is tried is the
+/// model's part: what 番組表を更新 hands back for its screen to say, and what it and the refresh its connect starts
+/// fetch between them; a type on screen as soon as it is stored; and the refresh a connect starts -- only where the
+/// cache says a type is behind and the recorder is still there, apart from the connect, waiting its turn behind
+/// another refresh, and holding a second connect off only while the recorder it was for is in play.
+///
+/// The refresh's own steps -- its door, the one turn of the guide and what is asked once it has come, what it hands
+/// back and says, and that the task that asked for it being cancelled does not stop it -- are the driver's, held in
+/// the package (`RecorderGuideDriverTests`, `GuideRefreshTests`). The bench is that of the recorder's operations
+/// (`RecorderOperationsBench`), whose tests count the guide fetched by hand among them (`RecorderOperationsTests`).
 @MainActor
 final class RecorderGuideRefreshTests: RecorderOperationsBench {
     /// What 番組表を更新 came to is handed back to the screen it was pressed on, which says it in an alert. The

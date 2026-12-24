@@ -283,110 +283,88 @@ the Shortcuts action sending what is waiting, leaving it where it was when the r
 asking the recorder at all when nothing is waiting (`SendWaitingTests`). A test of something that used to wait
 for ever fails after a few seconds rather than waiting with it.
 
-`FunnelGateTests`, `ReservationGateTests` and `QueueGateTests` were written as gates rather than rules, and so
-were `RunGateTests` and `NoScreenGateTests` after them. The recorder's
-operations were to move out of the model and into RecorderKit with the app behaving as it did, and each of
-these pinned what the app did then -- what an operation says and leaves behind when it goes through, is
-refused or meets silence; how a reservation is found again before it is changed or deleted; what becomes of
-the queue of waiting reservations and in what words -- so that the same can be shown afterwards with the
-test's body unchanged. That includes behaviour nobody would choose, and a test says so where it holds some.
-They ask only what a screen asks and read only what a screen reads, and the sentences they compare with are
-written out once for them, in `Bench` (`Said`), as RecorderKit's tests write out the driver's
-(`RecorderDriverTests`): two of them are stored on the rows of the phone's queue, beside the hold each says
-(`PendingReservation.Hold`), by which the rows are counted. A gate goes once RecorderKit's own tests hold every rule of
-the package's in it and another of the model's tests holds the rest. A reservation made, kept or changed
-on the recorder is asked for through `Bench` as well, by what it does (`reserveOnTheRecorder`, `keptJustNow`,
-`changeOnTheRecorder`) and through the entries the screens use, so that when the recorder's operations move
-only those bodies change. The recorder's reservation operations have all moved into its driver so -- making
-a reservation and keeping it on the phone, changing one, and deleting one, which the gates ask through the
-model's own entry (`cancel`) -- and the gates reach the driver through the screens' entries as they did: a row
-of another device, which no screen sends the recorder, is put to the driver's own door
-(`RecorderDriver.update`), and that is the one branch of those bodies that changed. One assertion went with
-the reservation: the one that looked at the side channel a kept row used to be set in for a screen
-(`queued`), which is gone. The funnel's own body has moved already, onto the link (`DeviceLink.run`), with
-these as they were: what its parts are is tried in RecorderKit (`LinkPartsTests`), and that the app still does
-the same with them is what the gates show. So has the sending of the queue: its loop asks the device to send a
-row (`QueueTarget`) and its sentences are beside its outcome, both tried in RecorderKit (`QueueTargetTests`,
-`QueueSentenceTests`, `DeviceSeamTests`). So are the steps of the recorder's reservations, a delete and a change
-(`RecorderReservationWritesTests`) and a reservation made with the question of what it would clash with
-(`RecorderReservingTests`): what each asks of the recorder and in what order, which reservation a write goes to,
-what a refusal and silence leave and say, what a check, a connect or another recorder beside one does to it, and
-what is kept on the phone; and how old a list on screen is, by the rule both devices share (`DeviceHostTests`).
-`ReservationGateTests` keeps the model's part: one way through each entry, what the screens are left with when
-another recorder connects beside a read or a delete, and when the list on screen was read. So are the steps of
-what waits for the recorder, sent by a pull-down, a connect's attach or a waking's and by もう一度送る, and deleted
-(`RecorderWhatWaitsTests`, beside `PendingQueueTests`, `OneRowTests` and `WhyARowIsHeldTests`): what each asks
-and in what order, the line meanwhile, what a refusal and silence leave on the row and say, and what a check
-that heard the recorder busy, met silence or woke it, or another recorder's arrival, does to it.
-`QueueGateTests` keeps the model's part: what the screens show of the queue as each entry sends it, what a
-reservation with nowhere to be kept says, what a delete of a row the recorder lists leaves on screen, and how
-the strip counts the rows held for another recorder.
+The recorder's operations are tried in two places. What its driver does with no app around it is tried in
+RecorderKit, on links of the tests' own: what each operation asks of the recorder and in what order, what a
+refusal, silence and not being connected leave and say, what a check, a reconnect or another recorder beside one
+does to it, and what it hands the model to keep. What the model alone decides is tried here, with one way through
+each entry, from what a screen asks to what the screens read. The operations moved out of the model into
+RecorderKit under these tests with their bodies unchanged, and each one's rules then went to RecorderKit's tests,
+where no app is needed around them: that is why a rule is tried there and the way through its entry here.
 
-Once the recorder's reservation operations had moved, they were brought to the rules a television's keep, a
-behaviour at a time, each change a commit of its own whose message says what changes for the reader, what is
-sent more or less, and which assertions it rewrote and why. The gates hold the new rules from then on, and
-where a gate's doc said it held something nobody would choose "as it is today", the change that ended it
-rewrote the doc. New gates were added beside them for each change, seen failing on the code before it where
-the code before could fail them; the views' holds (a sheet held while its request is out, the swipes held
-while the recorder works) are reached by no test. The bench's recorders answer as the test says in more ways
-for them: a list a moment behind after a change as after a delete, and a recorder held and let go of one kind
-of request at a time (`letGo(only:)`). A queue that is saved to and cannot be read back is RecorderKit's to make
-now, beside the reservation it keeps (`RecorderReservingTests`).
+A test here asks only what a screen asks and reads only what a screen reads. The sentences it compares with are
+written out once, in `Said`, as RecorderKit's tests write out the driver's (`RecorderDriverTests`): two of them
+are stored on the rows of the phone's queue, beside the hold each says (`PendingReservation.Hold`), by which the
+rows are counted. A reservation made, kept or changed on the recorder, and a recording's or a condition's write,
+is asked through helpers named by what they do (`reserveOnTheRecorder`, `keptJustNow`, `changeOnTheRecorder`,
+`protectARecording`, `deleteARecording`, `playARecording`, `turnTheRecorderOn`, `addACondition`,
+`removeACondition`), which note why one was not done for `whyNotJustNow`, and through the entries the screens use.
+The bench's recorder answers as a test says in more ways for them: a list a moment behind after a change as after
+a delete, a recorder held and let go of one kind of request at a time (`letGo(only:)`), the request of a kind it
+has held longest let go by itself (`letTheFirstGo(of:)`), so that a test can stand between two requests of one
+kind, and one broadcast on its disk twice, for a scan to find (`haveACopy`). What a night told is read from a
+record that has each telling by the time it returns (`Tellings`), and the cache's own table can be put out of
+reach, for an owner that cannot be read (`MetaOutOfReach`). That the bench's recorder does what it is told is
+held by `BenchRecorderTests`, so that no test passes because the fake said something other than it was told. A
+test that holds a file of the guide lets it go in its teardown: the turn for fetching the guide is the process's,
+and one left held would keep every later test's refresh waiting.
 
-The recordings', playback's, the power's and the keyword conditions' operations went the same way: gates first
-(`FunnelGateTests` above all, beside `SessionRuleTests`, `USBDiskChoiceTests` and `WhichRecorderCheckTests`),
-then the moves into the driver with no test's body changed, then the rules a commit at a time. The bench asks
-these writes through helpers named by what they do (`protectARecording`, `deleteARecording`,
-`playARecording`, `turnTheRecorderOn`, `addACondition`, `removeACondition`), which note why one was not done
-for `whyNotJustNow`, as the reservations' do. What the driver turns away at its doors, with no app around it,
-is tried in RecorderKit (`RecorderRecordingsTests`), and so are the steps past them: what each asks of the
-recorder and in what order, what a refusal and silence leave and say, what a check, a reconnect or another
-recorder beside one does to it, what it hands the model to keep, a recording's details, playing a recording in
-standby and the power, the reads of the recordings and of the conditions, the list a write waits for, and the free
-space (with `OneReadTests` for two reads asked together). The gates keep the model's part: one way through each
-entry, the recordings marked unread after a write's silence, the offer of the power, a recording's details on no
-line, the conditions' screen's reason, and what the screens are left with when another recorder connects beside a
-read or after a check that heard the recorder busy; and a waiting reservation sent again beside a check that meets
-silence. The views' holds -- a recording's
-and a condition's sheet held while its own request is out, the recorder's buttons held while the recorder works,
-a recording's sheet closing once its recording is no longer listed -- are reached by no test.
+`RecorderOperationsTests` holds the model's part of the recorder's recordings, playback, the power and its keyword
+conditions, and of its reads, the guide fetched by hand among them: each entry once, with what the strip says
+while it is out, the recorder in play not to be changed meanwhile, only success clearing the line, and what the
+model holds after; the recordings marked unread after a write's silence; the offer of the power; a recording's
+details on no line; the conditions' screen's reason; and what the screens are left with when another recorder
+connects beside a read or a condition's add, or after a check that heard the recorder busy. The steps are
+`RecorderRecordingsTests`' -- the doors of the eight writes and what each asks and leaves past them, a recording's
+details, playing a recording in standby and the power, the reads and the list a write waits for, and the free
+space -- with `OneReadTests` for two reads asked together. `RecorderGuideRefreshTests` holds what a press of
+番組表を更新 hands back for its screen to say, a type on screen as soon as it is stored, and the refresh a connect
+starts: only where the cache says a type is behind and the recorder is still there, apart from the connect,
+waiting its turn behind another refresh, and holding a second connect off only while the recorder it was for is
+in play. The guide's step and its doors are `RecorderGuideDriverTests`'; the refresh, its turn, which types it
+fetches and what cancelling it leaves, `GuideRefreshTests`' and `GuideStalenessTests`'; a guide's writes against a
+cache made over to another recorder, `GuideStoreTests`'.
 
-The recorder's work over many recordings, its guide and its two runs with no screen went the same way, and with
-the guide the last of the app's funnel went (`AppModel.run`): gates first -- `RunGateTests` for the bulk delete,
-the bulk protect and the scan for duplicates, `NoScreenGateTests` for the overnight run and the Shortcuts
-action, the guide's in `GuideRefreshGateTests`, and `BenchRecorderTests` for the bench's own recorder, so that no gate
-passes because the fake said something other than it was told -- then the moves with no test's body changed,
-then the rules a commit at a time. The bench's recorder lets the request of a kind that it has held longest go
-by itself (`letTheFirstGo(of:)`), so that a test can stand between two requests of one kind, and can hold a copy
-of one broadcast for a scan to find (`haveACopy`); what a night told is read from a record that has each telling
-by the time it returns (`Tellings`); and the cache's own table can be put out of reach, for an owner that cannot
-be read (`MetaOutOfReach`). A test that holds a file of the guide lets it go in its teardown: the turn for
-fetching the guide is the process's, and one left held would keep every later test's refresh waiting.
+`RecorderReservationTests` holds a delete, a change and a reservation made from the programme's sheet, each
+through its entry, what the screens are left with when another recorder connects beside a read or a delete, and
+when the list on screen was read. The steps are `RecorderReservationWritesTests`' and `RecorderReservingTests`' --
+which reservation a write goes to, the question of what a reservation would clash with, and what is kept on the
+phone, whatever reading it back would come to -- and how old a list is, by the rule both devices share,
+`DeviceHostTests`' and `HostRuleTests`'. `QueueTests` holds what the screens show of what waits for the recorder
+as a pull-down, a connect, a waking's attach and a row sent again send it, what a reservation with nowhere to be
+kept says, what a delete of a row the recorder lists leaves on screen, and how the strip counts the rows held for
+another recorder. What each of those asks and in what order, the line meanwhile, what a refusal and silence leave
+on the row and say, and what a check that heard the recorder busy, met silence or woke it, or another recorder's
+arrival, does to it, are `RecorderWhatWaitsTests`', beside `PendingQueueTests`, `OneRowTests` and
+`WhyARowIsHeldTests`; the round's loop and its sentences, `QueueTargetTests`', `QueueSentenceTests`',
+`StripReportTests`' and `DeviceSeamTests`'.
 
-What the driver decides with no app around it is tried in RecorderKit: a run's asking and one recording's
-requests (`RecorderRunDriverTests`), and the guide's step with its doors (`RecorderGuideDriverTests`); the
-refresh, its turn, which types it fetches and what cancelling it leaves (`GuideRefreshTests`,
-`GuideStalenessTests`); a guide's writes against a cache made over to another recorder (`GuideStoreTests`); that
-nobody joins a check that has ended (`LinkPartsTests`); a round acting on a row only as it read it, for either
-device (`ReasonWrittenMeanwhileTests`), and what a round that stops counts as held behind its stop
-(`HeldBehindAStopTests`); the one attempt a run with no screen makes at the recorder, the packet's place in each
-run, the sentences of a round and the rule of what is told once in the recorder's words (`NoScreenReachTests`);
-what a night and an action hand over of it, and keep back once the cache is another recorder's
-(`RecorderToldOnceTests`); and the order of a night, what it hands over and hands back of the queue, the disks and
-the guide, and what silence part way, its time up, the cache made over and an owner that cannot be read just then
-each come to (`RecorderNightTests`). `NoScreenGateTests` keeps the model's part of the runs with no screen: the
-hour of the night as the model names it, the action's words, and what the screens' own entries do to what the runs
-told once; one way through each run, with what the model does with what it hands back, is `NoScreenEntryTests`'.
-What the screens go by for a run's buttons is the model's, and held in `RunGateTests`
-(`canStartARun`, `canAlterARecording`, `scannedForDuplicates`), and so is what a press of 番組表を更新 hands back
-for its screen to say, and when a connect starts a refresh of the guide, apart from the connect, and what that
-refresh holds off, held in `GuideRefreshGateTests`. The views that read those, the line under what a run came to in
-the job bar and the two alerts of 番組表を更新 are reached by no test. Nor is what the app hands the entries the
-system calls (below).
+`RecorderRunsTests` holds the bulk delete, the bulk protect and the scan for duplicates as their screens start
+them, with the job bar's 中止 and ✕: when a run is started and when it is held off, the background task a step is
+held under as the reader leaves the app, what becomes of a run when another recorder answers in place of its own
+or that recorder is let go of, and what the screens go by for their buttons (`canStartARun`,
+`canAlterARecording`, `scannedForDuplicates`). The loop of a run and of the scan, 中止 and the wait while the app
+is away are `BulkRunsTests`'; what a run asks of the recorder for one recording, whether it may go on, what its
+job says and when the free space is read, `RecorderRunDriverTests`'; a few tests here hold some of those again,
+through the whole app. `NoScreenRuleTests` holds the model's part of the two runs with no screen: the hour of the
+night as the model names it, the Shortcuts action's words, and what the screens' own entries do to what the runs
+told once; `NoScreenEntryTests`, the entries the system calls, with one way through each run and what the model
+does with what it hands back. The order of a night, what it hands over and back of the queue, the disks and the
+guide, and what silence part way, its time up, the cache made over and an owner that cannot be read just then
+each come to, are `RecorderNightTests`'; what a night and an action hand over, and keep back once the cache is
+another recorder's, `RecorderToldOnceTests`'; the one attempt a run with no screen makes at the recorder, the
+packet's place in each run, the sentences of a round and the rule of what is told once in the recorder's words,
+`NoScreenReachTests`'. A round acting on a row only as it read it, for either device, is
+`ReasonWrittenMeanwhileTests`', what a round that stops counts as held behind its stop, `HeldBehindAStopTests`',
+and that nobody joins a check that has ended, `LinkPartsTests`'.
+
+What the views make of all this is reached by no test: a recording's and a condition's sheet held while its own
+request is out, the swipes and the recorder's buttons held while the recorder works, a recording's sheet closing
+once its recording is no longer listed, the line under what a run came to in the job bar and the two alerts of
+番組表を更新. Nor is what the app hands the entries the system calls (below).
 
 `QueueWithATelevisionTests` holds what a television being saved changes about the queue. Its words: each
 sentence then says which device the reservations went to, on the strip and in the Shortcuts action's answer.
-`Said`'s sentences take the device's word for that, and with none they are the ones the gates compare with.
+`Said`'s sentences take the device's word for that, and with none they are the ones `QueueTests` compares with.
 And the sending: a reservation waiting for the television goes when the app connects to it, as the
 television's work and none of the recorder's, in a home whose recorder never answers as well; the strip says
 what became of each device's reservations in one line, neither sending writes over what the other's said,

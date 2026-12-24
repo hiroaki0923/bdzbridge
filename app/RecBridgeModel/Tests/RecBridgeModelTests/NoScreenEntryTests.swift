@@ -12,7 +12,7 @@ import XCTest
 ///
 /// What the recorder's part of each run does once it has its client and its cache is held in RecorderKit
 /// (`RecorderNightTests`, `RecorderToldOnceTests`, `NoScreenReachTests`) and what the model decides beside it in
-/// `NoScreenGateTests`; the television's part in `NoScreenWithATelevisionTests` and the others, and the night's
+/// `NoScreenRuleTests`; the television's part in `NoScreenWithATelevisionTests` and the others, and the night's
 /// fetch of the television's guide through the helper in `GuideSourceTests`; here it is what the entry adds to it.
 /// The app's own hand-in -- the standard defaults, its folder, the real sessions, the Keychain and `Notify` -- is
 /// reached by no test.

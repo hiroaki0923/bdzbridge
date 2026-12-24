@@ -12,7 +12,7 @@ import RecorderKitTesting
 /// power; the reads of the recordings and of the conditions, and the list a write waits for; and where the free
 /// space is read. The recordings and the condition are read through a client of their own from what a recorder
 /// answers, as the app has them. What the model makes of what these hand back is held by its tests
-/// (`FunnelGateTests`). The requests of a run are in `RecorderRunDriverTests`, the guide's refresh in
+/// (`RecorderOperationsTests`). The requests of a run are in `RecorderRunDriverTests`, the guide's refresh in
 /// `RecorderGuideDriverTests`, the remote in `RecorderRemoteTests`.
 @MainActor
 final class RecorderRecordingsTests: RecorderDriverBench {

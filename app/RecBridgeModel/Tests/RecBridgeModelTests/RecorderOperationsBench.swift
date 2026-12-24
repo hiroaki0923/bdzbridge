@@ -4,8 +4,8 @@ import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
-/// What the tests of the operations' funnel start from: the kinds of request the recorder's fake is asked for, by name,
-/// and a flag a test's own task sets.
+/// What the tests of the recorder's operations start from, the guide's refresh among them: the kinds of request the
+/// recorder's fake is asked for, by name, and a flag a test's own task sets.
 @MainActor
 class RecorderOperationsBench: XCTestCase {
     /// What the recorder is asked, as its fake on the bench names a kind of request: a SOAP action, or a file by its
