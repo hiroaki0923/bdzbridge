@@ -12,6 +12,9 @@ final class LinkWorld: RecorderLinkHost {
     var devices: [String: any HTTPTransport] = [:]
     /// Whether local network privacy is what stops the asks.
     var blocked = false
+    /// What the world does as the link asks whether local network privacy stops the asks, once that is put down and
+    /// before `blocked` is read for the answer: for a test of what lands while that ask is out.
+    var onPermissionAsked: (@MainActor () async -> Void)?
     /// The addresses the app gives to look through for a device that has moved.
     var near: [String] = []
     /// What a search of them for a recorder finds. A search for a television is the package's own
@@ -53,6 +56,7 @@ final class LinkWorld: RecorderLinkHost {
             sendPacket: { mac, host in self.events.append("packet \(mac) for \(host)") },
             lanIsBlocked: { host in
                 self.events.append("permission at \(host)")
+                await self.onPermissionAsked?()
                 return self.blocked
             },
             hostsNear: { _ in self.near },
@@ -128,7 +132,17 @@ final class LinkWorld: RecorderLinkHost {
     var holdsOffConnect = false
     var isDemo: Bool { false }
     /// The phone's cache, for a test of what is sent from it: none unless a test gives one.
-    var cache: GuideStore?
+    var cache: GuideStore? {
+        get {
+            onCacheTaken?()
+            return keptCache
+        }
+        set { keptCache = newValue }
+    }
+    private var keptCache: GuideStore?
+    /// What the host does each time the cache is taken, in that turn, before it is handed over: for a test of what
+    /// lands as something is about to be written to it.
+    var onCacheTaken: (@MainActor () -> Void)?
     /// What the host does as it opens the cache, the first thing a connect does once it is under way, before
     /// it makes a client of its own: for a test of what is asked for meanwhile.
     var onCacheForAttempt: (@MainActor () async -> Void)?
@@ -179,7 +193,13 @@ final class LinkWorld: RecorderLinkHost {
         await onReached?()
     }
     func anotherAnsweredTheCheck() { events.append("another device on the check") }
-    func waitForPermission(at host: String) { waitingAt = host }
+    /// What the host does as it is told to wait for the permission, in that turn: for a test of what lands once
+    /// the check that tells it has made its answer.
+    var onWaitForPermission: (@MainActor () -> Void)?
+    func waitForPermission(at host: String) {
+        waitingAt = host
+        onWaitForPermission?()
+    }
     func stopWaitingForPermission() { waitingAt = nil }
 }
 

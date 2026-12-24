@@ -215,6 +215,45 @@ final class RecorderRemoteTests: RecorderDriverBench {
         expectFalse(await askedRecorder.actions.contains(Self.key))
     }
 
+    /// Another recorder heard on the client the switching on goes by while the recorder has not come on yet, as a
+    /// waking's attach hears one: while the power is out, and while the first look at the power state is out and
+    /// then answered that the recorder is in network standby still; switched on after a yes, and by the power key
+    /// wanting it on. The wait for the power ends there, at the let-go, rather than asking whatever answers at the
+    /// address now whether it has come on for as long as the wait is given (a second here, which it would use up
+    /// asking) and then saying that the recorder is in standby still: nothing more is sent, no key goes, the
+    /// press says that another recorder answered, and the line is left alone.
+    func testSwitchingOnStopsWaitingForThePowerOnceAnotherIsHeardOnItsOwnClient() async throws {
+        let newcomer = try XCTUnwrap(Discovery.parseDescription(try Vectors.descriptionXML(udn: Self.anotherUDN),
+                                                                host: Stub.host, location: "", via: "test"))
+        let afterAYes: @MainActor (RecorderDriver) async -> Pressed = { await $0.switchOnAndPress(.home) }
+        let wantingOn: @MainActor (RecorderDriver) async -> Pressed = { await $0.press(.power, wanting: .on) }
+        let cases = [("after a yes", afterAYes, Self.power, [Self.power]),
+                     ("after a yes", afterAYes, Self.status, [Self.power, Self.status]),
+                     ("wanting it on", wantingOn, Self.power, [Self.status, Self.power])]
+        for (how, press, held, asked) in cases {
+            let what = "\(how), held at \(held)"
+            let (world, driver, first) = try await Self.playing([
+                Self.power: [Self.poweredOn], Self.status: [Self.inStandby], Self.key: [Self.taken],
+            ], limit: 1)
+            let link = try XCTUnwrap(driver.link)
+            addTeardownBlock { await first.letGo() }
+            await first.holdTheNext(held)
+            let pressing = Task { await press(driver) }
+            try await first.whenHeld()
+            let inHand = try XCTUnwrap(link.client as? RecorderClient)
+            XCTAssertEqual(link.session.described(newcomer, heardBy: inHand), .another, what)
+            XCTAssertTrue(link.client === inHand && driver.canBeAsked,
+                          "\(what): set up wrong: the client in hand was meant to stay, and to be written to")
+            world.problem = Self.left
+            await first.letGo()
+            let came = await pressing.value
+
+            XCTAssertEqual(came, .notDone(RecorderDriver.anotherAnswered), what)
+            expectEqual(await first.actions, asked, "\(what): the wait for the power went on on the client in hand")
+            XCTAssertEqual(world.problem, Self.left, "\(what): the press wrote on the newcomer's line")
+        }
+    }
+
     /// Turned away at the door -- no link, a recorder known to be away -- nothing is sent, no line goes up, the
     /// line an earlier failure left stays, and the result says that the app is not connected. Silence on the read
     /// of the power is a read's, nothing having been sent; silence on the key may be a key that arrived, said in

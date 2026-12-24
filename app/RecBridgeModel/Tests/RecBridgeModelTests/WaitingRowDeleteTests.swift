@@ -180,11 +180,11 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
         expectEqual(try await home.store.pendingReservations(), [])
     }
 
-    /// A reservation on the recorder is kept on the phone and then waits for the queue's turn, which a sending
-    /// with no screen can hold for as long as its round takes: here the television's action, held at the
-    /// television's create. Another recorder answers a connect meanwhile. Once the turn comes the reservation is
-    /// not done, saying that another recorder answered, and nothing is left waiting for whichever recorder
-    /// answers next: the row is taken out, and nothing is created, then or at the pull-down after.
+    /// A reservation on the recorder waits for the queue's turn to be kept on the phone in, which a sending with no
+    /// screen can hold for as long as its round takes: here the television's action, held at the television's
+    /// create. Another recorder answers a connect meanwhile. Once the turn comes the reservation is not done,
+    /// saying that another recorder answered, and nothing is left waiting for whichever recorder answers next: no
+    /// row is written, and nothing is created, then or at the pull-down after.
     func testAReservationWaitingForTheQueuesTurnWhenAnotherRecorderAnswersKeepsNothing() async throws {
         let recorder = NamedRecorder(1)
         addTeardownBlock { await recorder.letGo() }
@@ -205,10 +205,7 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
         let asked = await recorder.asked
 
         let reserving = Task { await model.reserve(program, on: .recorder, quality: "DR", repeating: "none") }
-        try await until("the reservation was never kept") {
-            (try? await home.store.pendingReservations())?.contains { $0.target == .recorder } == true
-        }
-        try await untilInLineForTheTurn(2, "the reservation's round did not wait for the queue's turn")
+        try await untilInLineForTheTurn(2, "the reservation did not wait for the queue's turn")
         await recorder.become(2)
         await model.connect()
         XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
@@ -226,15 +223,16 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
         expectEqual(await recorder.asked(Self.create, since: asked), 0, "the reservation went to a recorder")
     }
 
-    /// The same reservation, its row taken while it waits for the queue's turn by a sending with no screen that
-    /// queued behind the television's action, for another row that waits for the recorder: once the action is
-    /// let go, that sending's round reads the reservation's row with the other, and holds the turn with the
-    /// reservation's create held while another recorder answers a connect; then it makes the reservation, its
-    /// create having been out. The reservation's own round does not see the row, and the list that would say
-    /// what became of it is not read across the arrival: it is answered that it could not be confirmed, as
-    /// without one, and not that nothing was done because another recorder answered -- the sending may have
-    /// made it on the recorder let go of. Nothing more is created: the other row, which the arrival held for
-    /// the recorder before while the round was out, is not sent, and waits with that reason.
+    /// The same reservation, its row taken while it waits for its round's turn by a sending with no screen, for
+    /// another row that waits for the recorder, that queued behind it, the reservation waiting behind the
+    /// television's action for the turn its row is written in: once the action is let go and the row is written,
+    /// that sending's round reads the reservation's row with the other, and holds the turn with the reservation's
+    /// create held while another recorder answers a connect; then it makes the reservation, its create having been
+    /// out. The reservation's own round does not see the row, and the list that would say what became of it is
+    /// not read across the arrival: it is answered that it could not be confirmed, as without one, and not that
+    /// nothing was done because another recorder answered -- the sending may have made it on the recorder let go
+    /// of. Nothing more is created: the other row, which the arrival held for the recorder before while the round
+    /// was out, is not sent, and waits with that reason.
     ///
     /// And with the other row ahead of the reservation, so that it is the other's create that is held across
     /// the arrival: that sending's round, which read the reservation's row with no reason, finds it held by the
@@ -272,21 +270,19 @@ final class WaitingRowDeleteTests: QueueWithATelevisionBench {
             try await until("\(name): the action never reached the create") { await door.isHolding }
             try await untilInLineForTheTurn(1, "\(name): set up wrong: another than the action's sending was in line")
             let asked = await recorder.asked
+            let reserving = Task { await model.reserve(program, on: .recorder, quality: "DR", repeating: "none") }
+            try await untilInLineForTheTurn(2, "\(name): the reservation never waited for the queue's turn")
             let sending = Task {
                 await BackgroundWork.sendWaiting(client: aClient(of: recorder), store: theirs, macs: .none)
             }
-            try await untilInLineForTheTurn(2, "\(name): the recorder's sending never waited for the queue's turn")
+            try await untilInLineForTheTurn(3, "\(name): the recorder's sending never waited behind the reservation")
 
-            let reserving = Task { await model.reserve(program, on: .recorder, quality: "DR", repeating: "none") }
-            try await until("\(name): the reservation was never kept") {
-                (try? await home.store.pendingReservations())?.filter { $0.target == .recorder }.count == 2
-            }
-            try await untilInLineForTheTurn(3, "\(name): the reservation's round never waited behind that sending")
             await recorder.holdTheNext(Self.create)
             await door.letGo()
             try await until("\(name): the sending never got to the recorder") {
                 await recorder.asked(Self.create, since: asked) == 1
             }
+            try await untilInLineForTheTurn(2, "\(name): the reservation's round never waited behind that sending")
             await recorder.become(2)
             await model.connect()
             XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")

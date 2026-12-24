@@ -523,7 +523,10 @@ extension RecorderDriver {
     /// has, it is heard to be on (`heardOn`). The line, when there is one, says the seconds waited so far, each
     /// time round (`poweringOnLine`).
     ///
-    /// Sent only to the recorder the operation began with, and only while it may be written to (`mayGoOn`).
+    /// Sent only to the recorder the operation began with, and only while it may be written to (`mayGoOn`), which is
+    /// asked before the power and before each look at the power state: the wait ends there, turned away, once the
+    /// recorder has been let go of -- another heard on this very client among it, which leaves the client in hand -- or
+    /// a check by another operation has heard something in its place (`DeviceLink.mayBeSent`).
     func turnOn(_ client: RecorderClient, _ link: DeviceLink, since began: Int,
                 line: Activities.Token?) async throws -> Bool {
         try mayGoOn(link, since: began)
@@ -533,6 +536,7 @@ extension RecorderDriver {
             let waited = Int(Date().timeIntervalSince(started))
             if let line { link.owner?.updateActivity(line, to: Self.poweringOnLine(waited)) }
             try await Task.sleep(for: powerOnInterval)
+            try mayGoOn(link, since: began)
             if try await client.playStatus()["powerstatus"] == Self.powerOnStatus {
                 heardOn(link, since: began)
                 return true

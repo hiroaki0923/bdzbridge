@@ -1225,8 +1225,9 @@ public final class TVDriver: LinkDriver {
     ///
     /// Another television, by its MAC, is a stranger: the session is left not connected, so that nothing that
     /// needs the registration is asked from then on (`canBeAsked`), and the link tells the host
-    /// (`anotherAnsweredTheCheck`). It answered, so it is not silence and nothing is given up: the next connect
-    /// asks again, and looks past it (`findElsewhere`).
+    /// (`anotherAnsweredTheCheck`), unless the television was let go of since the check began, when what answered
+    /// is the let-go one's (`NotUp.letGo`). It answered, so it is not silence and nothing is given up: the next
+    /// connect asks again, and looks past it (`findElsewhere`).
     ///
     /// Anything else but silence -- a refusal, a fault, an answer that does not read -- says nothing of which
     /// device gave it, and nothing that carries the cookie is sent on its strength: what it heard is kept on the
