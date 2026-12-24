@@ -4,8 +4,9 @@ import XCTest
 @testable import RecBridgeModel
 
 /// The guide's bar as the reader works it (`GuideState`), over the demo's guide in a cache: the days with their ends,
-/// a day chosen by its place, by itself or by a step, the types offered in their names, a station chosen and what it
-/// narrows, and the button that turns the list and the grid. The labels, the sentences and the places are literals.
+/// a day chosen by its place, by itself or by a step, the types offered in their names and a 4K type left chosen
+/// where the cache has none of it, a station chosen and what it narrows, and the button that turns the list and the
+/// grid. The labels, the sentences and the places are literals.
 @MainActor
 final class GuideStateTests: XCTestCase {
     private func home() async throws -> (model: AppModel, guide: GuideState) {
@@ -81,6 +82,19 @@ final class GuideStateTests: XCTestCase {
         XCTAssertEqual(guide.station, -1, "a station of the type before stayed chosen")
         await read.value
         XCTAssertEqual(model.channels.map(\.serviceID), [2048, 2056, 2064])
+    }
+
+    /// BS4K left chosen on a cache with none of it, as a recorder without 4K tuners has: nothing offers the way
+    /// back, so the guide goes back to terrestrial as it is next read. A type on offer stays chosen.
+    func testA4KTypeLeftChosenOnACacheWithNoneOfItGoesBackToTerrestrial() async throws {
+        let (_, _, model) = try await connectedHome()
+        model.broadcasting = "bs"
+        await model.reloadFromCache()
+        XCTAssertEqual(model.broadcasting, "bs")
+
+        model.broadcasting = "bs4k"
+        await model.reloadFromCache()
+        XCTAssertEqual(model.broadcasting, "td")
     }
 
     // MARK: - the station

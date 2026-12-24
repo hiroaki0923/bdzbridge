@@ -4,115 +4,38 @@ import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
-/// The guide's refresh at the funnel: what a guide asked for by hand hands back for its screen to say, which files it
-/// asks for and of which client, and that a connect's refresh waits its turn behind another refresh and is made sure
-/// of once the turn has come.
+/// The guide's refresh at the funnel, where what is tried is the model's part: what 番組表を更新 hands back for its
+/// screen to say, and what it and the refresh its connect starts fetch between them; a type on screen as soon as it
+/// is stored; and the refresh a connect starts -- only where the cache says a type is behind and the recorder is
+/// still there, apart from the connect, waiting its turn behind another refresh, and holding a second connect off
+/// only while the recorder it was for is in play. The refresh's own steps -- its door, the one turn of the guide and
+/// what is asked once it has come, what it hands back and says, and that the task that asked for it being
+/// cancelled does not stop it -- are the driver's, held in the package (`RecorderGuideDriverTests`,
+/// `GuideRefreshTests`).
 @MainActor
 final class GuideRefreshGateTests: FunnelGateBench {
-    /// A guide asked for by hand passes over a type the recorder has no file for -- it answers 500 until it has
-    /// built its files again -- fetches the rest, keeps the recorder and says a line for the types that failed,
-    /// on the line of what went wrong and in what it hands back for its screen to say.
-    /// The task that asked being cancelled does not stop it before a file: the guide is the app's rather than a
-    /// screen's, and a pull-down's task goes with its screen. Silence stops it there, loses the recorder and
-    /// says the read's sentence alone on the line; what it hands back says the type that failed before the
-    /// silence and then the silence. The count of downloads comes back to nought either way.
-    ///
-    /// Whatever comes to fetch the guide's types in turn has to say so by name if it lets the cancellation
-    /// through.
-    func testAGuideAskedForByHandPassesOverWhatFailsAndStopsAtSilence() async throws {
-        let (_, recorder, model) = try await connectedHome(guide: false)
-        func missing(_ file: String) -> String { RecorderError.guideFileMissing(name: file, status: 500).explanation }
-
-        var before = await recorder.asked
-        await recorder.answer(Kind.guide[0], with: .status(500))
-        await recorder.answer(Kind.guide[1], with: .status(500))
-        await recorder.hold(only: Kind.guide[0])
-        addTeardownBlock { await recorder.letGo() }
-        let asking = Task { await refreshTheGuideByHand(model) }
-        try await until("the guide was never asked for") { await recorder.asked(Kind.guide[0], since: before) == 1 }
-        XCTAssertEqual(model.guideDownloads, 1)
-        asking.cancel()
-        await recorder.letGo()
-        expectTrue(await asking.value, "a refresh that passed two types over was said not to have gone through")
-        for file in Kind.guide { expectEqual(await recorder.asked(file, since: before), 1, file) }
-        XCTAssertEqual(model.problem(for: .recorder), "地上デジタル、BS の番組表：\(missing(Kind.guide[0]))")
-        XCTAssertEqual(whyNotJustNow(model), model.problem(for: .recorder),
-                       "what was handed back does not say what the line says")
-        XCTAssertTrue(model.connected, "a file the recorder has not built was taken for the recorder going")
-        XCTAssertEqual(model.guideDownloads, 0)
-        XCTAssertNil(model.busy)
-
-        before = await recorder.asked
-        await recorder.answer(Kind.guide[0], with: .status(500))
-        await recorder.goQuiet(on: Kind.guide[2])
-        expectFalse(await refreshTheGuideByHand(model), "a refresh that silence stopped was said to have gone through")
-        for file in Kind.guide.prefix(3) { expectEqual(await recorder.asked(file, since: before), 1, file) }
-        expectEqual(await recorder.asked(Kind.guide[3], since: before), 0, "a silent recorder was asked for more")
-        XCTAssertTrue(model.gaveUp)
-        XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer, "the type that failed was said over the silence")
-        XCTAssertEqual(whyNotJustNow(model), "地上デジタルの番組表：\(missing(Kind.guide[0]))\n\(Said.noAnswer)",
-                       "what was handed back does not say the type that failed before the silence, and the silence")
-        XCTAssertEqual(model.guideDownloads, 0)
-    }
-
-    /// BS4K left chosen on a cache with none of it, as a recorder without 4K tuners has: nothing offers the way
-    /// back, so the guide goes back to terrestrial as it is next read. A type on offer stays chosen.
-    func testA4KTypeLeftChosenOnACacheWithNoneOfItGoesBackToTerrestrial() async throws {
-        let (_, _, model) = try await connectedHome()
-        model.broadcasting = "bs"
-        await model.reloadFromCache()
-        XCTAssertEqual(model.broadcasting, "bs")
-
-        model.broadcasting = "bs4k"
-        await model.reloadFromCache()
-        XCTAssertEqual(model.broadcasting, "td")
-    }
-
     /// What 番組表を更新 came to is handed back to the screen it was pressed on, which says it in an alert. The
     /// guide's tab shows the line of what went wrong only where it has no guide to show: over a guide, a type
     /// that failed was said where nobody reads it, and the press seemed to do nothing.
     ///
     /// Over a guide on screen, with two types the recorder has not built: the refresh went through, and what it
     /// hands back to say is one line for the two, what the line of what went wrong holds; the guide on screen
-    /// stays. Pressed again with every type answered for, it went through and has nothing to say.
-    ///
-    /// Pressed while the recorder is being made sure of, by a check that then meets silence: nothing is asked
-    /// for, it did not go through, and what it hands back to say is what that check left on the line, that the
-    /// recorder did not answer. What is said after a check's no is whatever stands on that line once the check
-    /// has ended, and that the app is not connected where nothing does: the rest of that is held in the package
-    /// (`RecorderGuideDriverTests`), the bench's recorder having no other way to end a check than this one.
+    /// stays. What a refresh hands back, the files it asks for, and what it says after a check's no or a silence,
+    /// are the driver's, held in the package (`RecorderGuideDriverTests`).
     func testWhatAGuideAskedForByHandCameToIsHandedBackForItsScreenToSay() async throws {
         let (_, recorder, model) = try await connectedHome()
         func missing(_ file: String) -> String { RecorderError.guideFileMissing(name: file, status: 500).explanation }
         let shown = model.counts[model.broadcasting]?.programs ?? 0
         XCTAssertGreaterThan(shown, 0, "a guide was meant to be on screen")
 
-        let before = await recorder.asked
         await recorder.answer(Kind.guide[0], with: .status(500))
         await recorder.answer(Kind.guide[1], with: .status(500))
         expectTrue(await refreshTheGuideByHand(model), "a refresh that passed two types over did not go through")
         let lines = "地上デジタル、BS の番組表：\(missing(Kind.guide[0]))"
         XCTAssertEqual(whyNotJustNow(model), lines, "what was handed back does not say the two types that failed")
         XCTAssertEqual(model.problem(for: .recorder), lines)
-        for file in Kind.guide { expectEqual(await recorder.asked(file, since: before), 1, file) }
         XCTAssertEqual(model.counts[model.broadcasting]?.programs, shown,
                        "the guide on screen went with a type that failed")
-
-        expectTrue(await refreshTheGuideByHand(model))
-        XCTAssertNil(whyNotJustNow(model), "a refresh that went through with nothing failed had something to say")
-        XCTAssertNil(model.problem(for: .recorder))
-
-        leaveALine(on: model)
-        let count = await recorder.heard.count
-        let (there, went) = try await duringACheck(by: model, of: recorder, endingIn: .silence, "the guide",
-                                                   waitingFor: { model.busy == RecorderDriver.guideLine }) {
-            await refreshTheGuideByHand(model)
-        }
-        XCTAssertFalse(there)
-        XCTAssertFalse(went, "a refresh turned away by its check was said to have gone through")
-        expectEqual(await recorder.heard(since: count), [Kind.description], "a file was asked for")
-        XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer)
-        XCTAssertEqual(whyNotJustNow(model), Said.noAnswer, "what was handed back does not say what the check left")
     }
 
     /// A reconnect the recorder answered busy with somebody else leaves the app connected from the attach before,
@@ -120,8 +43,8 @@ final class GuideRefreshGateTests: FunnelGateBench {
     /// guide's buttons are live, and no 再接続 is offered. 番組表を更新 pressed then is the reader asking for it
     /// to be tried again, as a list pulled down is. It connects first, on a client of its own that asks once who
     /// answers, and the guide is fetched from a recorder that has said which it is, into the cache that is
-    /// its own, and is on screen. A recording's and a condition's writes are turned away there and connect for
-    /// nothing (`testAWriteIsNotSentOnAClientThatHasNotHeardWhichRecorderAnswersIt`).
+    /// its own, and is on screen. A recording's and a condition's writes are turned away there and connect
+    /// nothing, which is the driver's, held in the package (`RecorderRecordingsTests`).
     ///
     /// Each file is asked for once, whoever asks for it. A connect that goes through starts the refresh of what
     /// the cache says is behind as it hands back, and the press asks only for the types not answered for since
@@ -135,14 +58,9 @@ final class GuideRefreshGateTests: FunnelGateBench {
     /// with none of the four files built, each is asked for twice, the press went through, and what it says is
     /// one line for the four, what the line of what went wrong holds.
     ///
-    /// With the recorder busy still as the press connects, the connect comes to no recorder that can be asked:
-    /// nothing is fetched, the app stays connected from the attach before, and the press says what the connect
-    /// heard, which the line of what went wrong holds, as after a check that said no. It does not say that the
-    /// app is not connected, with no 再接続 on offer.
-    ///
-    /// And where another recorder answers the press's connect, it is taken up, and its guide is fetched by the
-    /// refresh that connect starts, as any that takes a recorder up does, each file once. The press fetches
-    /// nothing after it, and says that another recorder answered.
+    /// What the press comes to where its connect is answered busy, or by another recorder, is the driver's, held in
+    /// the package (`RecorderGuideDriverTests`); a newcomer's guide is fetched by the refresh its own connect starts
+    /// (`testARefreshForARecorderLetGoOfEndingFirstLeavesTheNewcomersHoldInPlace`).
     ///
     /// The marks are the test's own. Those at the last rebuild are read as fresh unless the recorder's hour of
     /// rebuilding passes between their writing and the press.
@@ -160,9 +78,6 @@ final class GuideRefreshGateTests: FunnelGateBench {
             XCTAssertEqual(bench.clientsMade, made + 1, "the reconnect was meant to make a client of its own")
             XCTAssertTrue(model.connected, "the attach before was meant to stand")
             return (bench, recorder, model)
-        }
-        func files(_ recorder: NamedRecorder, since count: Int) async -> [String] {
-            await recorder.heard(since: count).filter { (Kind.guide + Ask.logos).contains($0) }
         }
 
         let behind = Date().addingTimeInterval(-2 * 86_400)
@@ -219,36 +134,6 @@ final class GuideRefreshGateTests: FunnelGateBench {
         XCTAssertEqual(whyNotJustNow(home), lines, "the press does not say the types its connect could not fetch")
         XCTAssertEqual(home.problem(for: .recorder), lines)
         XCTAssertEqual(home.guideDownloads, 0)
-
-        // Busy with somebody else still as the press connects.
-        let (bench, recorder, model) = try await afterABusyReconnect(marks: behind)
-        var made = bench.clientsMade
-        var count = await recorder.heard.count
-        expectFalse(await refreshTheGuideByHand(model), "a press whose connect was answered busy went through")
-        XCTAssertEqual(bench.clientsMade, made + 1, "the press was meant to connect")
-        expectEqual(await files(recorder, since: count), [],
-                    "a file was asked of a recorder that has not said which it is")
-        XCTAssertEqual(whyNotJustNow(model), Said.busy(Kind.description),
-                       "the press does not say what its connect left on the line")
-        XCTAssertEqual(model.problem(for: .recorder), Said.busy(Kind.description))
-        XCTAssertTrue(model.connected, "the attach before was meant to stand")
-        XCTAssertEqual(model.guideDownloads, 0)
-        XCTAssertNil(model.busy)
-
-        // And another recorder at the address by the time the press connects.
-        await recorder.become(2)
-        await recorder.comeFree()
-        made = bench.clientsMade
-        count = await recorder.heard.count
-        expectFalse(await refreshTheGuideByHand(model), "a press that took another recorder up went through")
-        try await until("the newcomer's refresh never ended") { !isConnecting(model) && model.guideDownloads == 0 }
-        XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
-        XCTAssertEqual(whyNotJustNow(model), Said.anotherAnswered)
-        XCTAssertEqual(bench.clientsMade, made + 1, "the press was meant to connect, once")
-        expectEqual(await files(recorder, since: count), Kind.guide,
-                    "the newcomer's guide was meant to be fetched once, by the refresh its connect started")
-        XCTAssertEqual(model.guideDownloads, 0)
-        XCTAssertNil(model.busy)
     }
 
     /// What a refresh puts on the screens, and when. A type is on screen as soon as it is stored, before the next
@@ -350,7 +235,8 @@ final class GuideRefreshGateTests: FunnelGateBench {
     /// the second row the connect's read of the reservations, which comes before its guide, is answered busy
     /// with somebody else through its tries, and has said so on the line; the connect's refresh then waits its
     /// turn and finds nothing left to fetch, and the line is as the read left it, over reservations that were
-    /// not read.
+    /// not read. That such a connect starts its refresh all the same, the recorder being there still, is the
+    /// model's, and held by this row alone.
     ///
     /// The night's marks are of this moment. They are read as fresh unless the recorder's hour of rebuilding
     /// passes between their writing and the connect's look at them.
@@ -434,10 +320,11 @@ final class GuideRefreshGateTests: FunnelGateBench {
         }
     }
 
-    /// The refresh a connect started is made sure of once its turn has come, as any refresh is, and not as part
-    /// of the connect, whose checks pass without asking: here a check made while the refresh waits its turn hears
-    /// the recorder busy with somebody else, and once the recorder is free and the night's refresh is let go,
-    /// the connect's refresh asks who answers before it asks for the one type the night could not fetch.
+    /// The refresh a connect started is made apart from the connect, whose checks pass without asking, and so is
+    /// made sure of once its turn has come, as any refresh is: here a check made while the refresh waits its turn
+    /// hears the recorder busy with somebody else, and once the recorder is free and the night's refresh is let
+    /// go, the connect's refresh asks who answers before it asks for the one type the night could not fetch. What
+    /// a refresh asks once its turn has come is the driver's, held in the package (`RecorderGuideDriverTests`).
     func testAConnectsRefreshIsMadeSureOfOnceItsTurnHasComeAsAnyRefreshIs() async throws {
         let (bench, recorder, model) = try await connectedHome(guide: false)
         let cache = try GuideStore(path: bench.guidePath)
@@ -473,7 +360,6 @@ final class GuideRefreshGateTests: FunnelGateBench {
         let fileOfTheConnect = since.lastIndex(of: Kind.guide[1])
         XCTAssertTrue(since.prefix(upTo: fileOfTheConnect ?? 0).contains(Kind.description),
                       "the connect's refresh asked for its file without asking who answers first: \(since)")
-        XCTAssertFalse(model.guideIsStale, model.problem(for: .recorder) ?? "no reason given")
     }
 
     /// A connect's refresh holds a second connect off only while the recorder it was for is in play. Here it
@@ -590,84 +476,6 @@ final class GuideRefreshGateTests: FunnelGateBench {
         try await untilIdle(model)
         for file in Kind.guide {
             expectEqual(await recorder.asked(file, since: before), 0, "\(file) was asked of a recorder lost")
-        }
-    }
-
-    /// The recorder is made sure of once a refresh has its turn, and not before the wait for it, which can be as
-    /// long as the refresh in front. Here the turn is another refresh's, on a recorder and into a cache of the
-    /// test's own, its first file held. 番組表を更新 is pressed: its line goes up and it waits its turn. Then
-    /// something else makes sure of the recorder, and the other refresh is let go, so that the press has its
-    /// turn.
-    ///
-    /// That check hears the recorder busy with somebody else, and the recorder is busy still: the press asks
-    /// again who answers, through its tries, and for nothing of the guide, neither the port of its files nor a
-    /// file. It did not go through, and says what it heard, on the line and in what it hands back, as a press
-    /// made after such a check does. With the recorder free again by the time the turn comes, the press asks
-    /// once who answers, hears it, and fetches each file, on a client that looked for their port at the connect.
-    ///
-    /// That check meets silence, with nothing to wake the recorder with: the recorder is known to be away by
-    /// the time the turn comes, and nothing at all is asked of it. The press did not go through, the line is as
-    /// that check left it, and the press says what stands there.
-    func testAGuideThatWaitedItsTurnIsFetchedOnlyFromARecorderMadeSureOfOnceTheTurnHasCome() async throws {
-        for row in ["busy", "busy, and free again", "silent"] {
-            let (bench, recorder, model) = try await connectedHome(guide: false)
-            let other = NamedRecorder(1)
-            let elsewhere = try GuideStore(path: bench.folder.appendingPathComponent("another.sqlite3").path)
-            await other.holdTheNext(Kind.guide[0])
-            addTeardownBlock { await other.letGo() }
-            let out = Task { await GuideRefresh.run(client: aClient(of: other), store: elsewhere) }
-            try await until("the other refresh was never asked for") { await other.asked(Kind.guide[0]) == 1 }
-
-            let count = await recorder.heard.count
-            let back = Back()
-            let pressing = Task {
-                let went = await refreshTheGuideByHand(model)
-                back.came = true
-                return went
-            }
-            try await until("the press never put its line up") { model.busy == RecorderDriver.guideLine || back.came }
-            XCTAssertFalse(back.came, "\(row): the press did not wait for the refresh that was out")
-            XCTAssertEqual(model.guideDownloads, 1, row)
-
-            leaveALine(on: model)
-            if row == "silent" {
-                await recorder.goQuiet(on: Kind.description)
-                expectFalse(await makeSure(model), "a recorder that said nothing was taken for one to ask")
-            } else {
-                await recorder.busyAtTheDoor()
-                expectTrue(await makeSure(model), "a recorder that answered busy was taken for gone")
-                XCTAssertEqual(model.problem(for: .recorder), lineLeft, "the check that heard busy wrote on the line")
-            }
-            if row == "busy, and free again" { await recorder.comeFree() }
-            XCTAssertFalse(back.came, "\(row): the press did not wait for the refresh that was out")
-            await other.letGo()
-            _ = await out.value
-            let went = await pressing.value
-
-            let heard = await recorder.heard(since: count)
-            switch row {
-            case "busy":
-                XCTAssertFalse(went, "a guide that waited its turn went through after a check that heard busy")
-                XCTAssertEqual(heard, Array(repeating: Kind.description, count: 6),
-                               "the press was meant to ask again who answers, through its tries, and for no file")
-                XCTAssertEqual(model.problem(for: .recorder), Said.busy(Kind.description))
-                XCTAssertEqual(whyNotJustNow(model), Said.busy(Kind.description))
-                XCTAssertTrue(model.connected, "a recorder that answered busy was given up on")
-                await recorder.comeFree()
-            case "silent":
-                XCTAssertFalse(went, "a guide that waited its turn went through for a recorder known to be away")
-                XCTAssertEqual(heard, [Kind.description], "a recorder known to be away was asked once the turn came")
-                XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer, "the line is not as the check left it")
-                XCTAssertEqual(whyNotJustNow(model), Said.noAnswer, "the press does not say what the check said")
-                XCTAssertTrue(model.gaveUp)
-            default:
-                XCTAssertTrue(went, whyNotJustNow(model) ?? "nothing said")
-                XCTAssertEqual(heard, Array(repeating: Kind.description, count: 4) + Kind.guide,
-                               "who answers was meant to be asked once more, and then each file once")
-                XCTAssertNil(model.problem(for: .recorder), "the guide went through and left the line up")
-            }
-            XCTAssertEqual(model.guideDownloads, 0, row)
-            XCTAssertNil(model.busy, row)
         }
     }
 
