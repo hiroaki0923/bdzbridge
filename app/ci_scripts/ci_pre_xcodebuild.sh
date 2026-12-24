@@ -15,8 +15,7 @@
 # lines this prints.
 #
 # Xcode Cloud needs no script of the app's for anything else: it signs with what it manages, counts the build number
-# up itself, and builds the project as committed, which the pre-commit hook and the iOS app's job on GitHub hold to
-# app/project.yml.
+# up itself, and builds the project as committed, which the pre-commit hook holds to app/project.yml.
 set -eu
 
 # A Test action is two: its tests are built first (build-for-testing), and run in an environment of their own
