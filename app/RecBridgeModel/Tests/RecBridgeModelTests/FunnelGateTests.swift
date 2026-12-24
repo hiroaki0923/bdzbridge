@@ -9,15 +9,15 @@ import XCTest
 /// where what is tried is the model's part: one way through each entry, with what is on screen while it is out
 /// and what the model holds once it has gone through; the recordings marked unread after a write's silence; the
 /// offer to turn the recorder on; a recording's details on no line; why the keyword conditions' screen has no
-/// list; and what the screens are left with when another recorder connects beside a read or a condition's add.
-/// Two tests hold, through the whole app and with the question of what a reservation would clash with, what a
-/// check beside a write found and what follows a check that heard the recorder busy. The guide's refresh, which
-/// has its own tests beside them, is in `GuideRefreshGateTests`.
+/// list; what the screens are left with when another recorder connects beside a read or a condition's add, or
+/// after a check that heard the recorder busy; and a waiting reservation sent again beside a check that meets
+/// silence. The guide's refresh, which has its own tests beside them, is in `GuideRefreshGateTests`.
 ///
 /// The steps themselves -- what each operation asks of the recorder and in what order, what a refusal, silence
 /// and not being connected each leave and say, what a check, a reconnect or another recorder beside one does to
 /// it, what is read after a write and what a write waits for -- are held in the package
-/// (`RecorderRecordingsTests`, `OneReadTests`, `RecorderGuideDriverTests`).
+/// (`RecorderRecordingsTests`, `OneReadTests`, `RecorderGuideDriverTests`, and for the reservations
+/// `RecorderReservationWritesTests` and `RecorderReservingTests`).
 ///
 /// They were written as gates: each pinned what the app did, so that the operations could be moved out of the
 /// model and into RecorderKit with the test's body unchanged, and each change made on purpose afterwards
@@ -135,58 +135,28 @@ final class FunnelGateTests: FunnelGateBench {
 
     // MARK: - beside a check, a connect, another recorder
 
-    /// What is asked for while the recorder is being made sure of waits for that answer, rather than send a
-    /// probe or a request of its own. When the check meets silence nothing is sent, and what is said is the
-    /// check's -- the recorder could not be reached -- and not that something may have arrived. When the
-    /// recorder answers the check, if only to say it is busy with somebody else, it is there and is not given up
-    /// on; what is sent then depends on what it said (below).
-    ///
-    /// That is so of a write to a recording or a condition, and of the two things that ask the check for
-    /// themselves: the question of what a reservation would clash with, asked as a programme's sheet opens, and a
-    /// waiting reservation the reader asks to be sent again. The question has no line and nothing to wait for, so it is
-    /// asked beside each write here, whose line says that both have been asked. (After a check answered busy the
-    /// order it goes in says nothing: the client sends one request at a time whoever asks.)
-    ///
-    /// Busy says nothing of which recorder answered, though: the write asked beside such a check is not sent,
-    /// and says in its result and on the line what was heard, while the question, which has no line, is answered
-    /// as before.
-    ///
-    /// A protect and a delete turned away by a check that met silence leave the recordings as read: nothing was
-    /// sent.
+    /// A protect and a delete asked for while the recorder is being made sure of, turned away by a check that
+    /// meets silence, leave the recordings as read: nothing was sent. A waiting reservation the reader asks to be
+    /// sent again meanwhile waits for that answer too, rather than send a probe or a request of its own: nothing
+    /// is sent, what is said is the check's -- the recorder could not be reached -- and not that something may
+    /// have arrived, and the row still waits. Its line goes up as the asking gets to the check, its reason comes
+    /// off once the check has answered, and the row is taken away before the reconnect, which would send it.
+    /// What a write, a read and the clash check ask and say beside such a check, silent or busy, is held in the
+    /// package (`RecorderRecordingsTests`, `RecorderReservationWritesTests`, `RecorderReservingTests`).
     func testWhatTheCheckFoundDecidesWhetherAWriteIsSent() async throws {
         let (bench, recorder, model, subjects) = try await settled(guide: true)
-        let program = try await programmesNotReserved(model, 1)[0]
-        // The question, and `row` asked for beside it.
-        func asking(_ row: Funnelled) -> @MainActor () async -> (clashes: [Reservation]?, done: Bool?) {
-            {
-                async let clashes = model.conflicts(for: program, quality: "DR", repeating: "none")
-                let done = await row.ask(model, subjects)
-                return (await clashes, done)
+        for row in [Funnelled.protect, .delete] {
+            let (_, done) = try await duringACheck(by: model, of: recorder, endingIn: .silence, row.name,
+                                                   waitingFor: { model.busy == row.line }) {
+                await row.ask(model, subjects)
             }
-        }
-
-        for row in [Funnelled.delete, .protect, .add, .remove] {
-            leaveALine(on: model)
-            let count = await recorder.heard.count
-            let (there, came) = try await duringACheck(by: model, of: recorder, endingIn: .silence, row.name,
-                                                       waitingFor: { model.busy == row.line }, asking(row))
-
-            XCTAssertFalse(there, row.name)
-            XCTAssertEqual(came.done, false, row.name)
-            XCTAssertNil(came.clashes, "the question was answered although the check met silence, beside \(row.name)")
-            expectEqual(await recorder.heard(since: count), [Kind.description],
-                        "\(row.name) or the question was sent, or sent a probe of its own, beside the check")
-            XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer, row.name)
-            XCTAssertTrue(model.gaveUp, row.name)
-            XCTAssertNil(model.busy, row.name)
+            XCTAssertEqual(done, false, row.name)
             XCTAssertTrue(model.titlesLoaded, "\(row.name) marked the recordings unread with nothing sent")
             await reconnect(model)
             await model.loadTitles()
         }
 
-        // A waiting reservation asked to be sent again. Its line goes up as the asking gets to the check, its
-        // reason comes off once the check has answered, and the row is taken away before the reconnect, which
-        // would send it.
+        let program = try await programmesNotReserved(model, 1)[0]
         let request = try XCTUnwrap(ReservationRequest(program: program, quality: "DR", repeating: "none"))
         try await GuideStore(path: bench.guidePath)
             .queue(PendingReservation(request: request, serviceName: program.serviceName, problem: "前に断られた理由"))
@@ -207,23 +177,6 @@ final class FunnelGateTests: FunnelGateBench {
         XCTAssertNotNil(model.pending(for: program), "the reservation no longer waits")
         await model.removePending(waiting)
         await reconnect(model)
-        await model.loadTitles()
-
-        // Busy with somebody else as it is asked who it is, through both tries after the first.
-        let before = await recorder.asked
-        let (there, came) = try await duringACheck(by: model, of: recorder, endingIn: .busy, "the delete",
-                                                   waitingFor: { model.busy == Funnelled.delete.line },
-                                                   asking(.delete))
-        XCTAssertTrue(there, "a recorder that answered busy was taken for gone")
-        XCTAssertEqual(came.done, false, "a delete went out after a check that heard busy")
-        XCTAssertEqual(whyNotJustNow(model), Said.busy(Kind.description))
-        XCTAssertEqual(model.problem(for: .recorder), Said.busy(Kind.description))
-        XCTAssertEqual(came.clashes, [], "the question was not put to a recorder that had answered the check")
-        expectEqual(await recorder.asked(Kind.description, since: before), 3, "a probe was sent beside the check's")
-        expectEqual(await recorder.asked(Kind.deleteRecording, since: before), 0)
-        expectEqual(await recorder.asked(Kind.clashes, since: before), 1)
-        XCTAssertTrue(model.connected)
-        await recorder.comeFree()
     }
 
     /// A connect answered by another recorder while a read of the recordings is out, whose arrival empties the
@@ -328,48 +281,25 @@ final class FunnelGateTests: FunnelGateBench {
     // MARK: - the recordings' and the conditions' writes beside a connect, a busy check, another recorder
 
     /// After a check that heard the recorder busy with somebody else as it was asked who it is, nothing the
-    /// reader asks next is written to it or read from it, as for the reservations: each write, playback and the
-    /// power are not sent, and the recordings and the conditions are not read. Each asks again who answers,
-    /// however lately the recorder answered -- busy says nothing of which recorder it is -- hears busy again, and
-    /// says so on the line, where it stays once the operation is over, and in its result. The lists are left as
-    /// they were. Nor is the guide fetched: what its press hands back is held in the package, where the guide is
-    /// asked for after such a check by itself (`RecorderGuideDriverTests`). A recording's details and the question
-    /// of what a reservation would clash with, which have no line, go on after such a check and are answered,
-    /// asking nothing again, and leave the line as it was.
+    /// reader asks next changes what the model holds: each write, playback, the power and the two lists' reads
+    /// are turned away by the driver, which says what the check heard, and the lists on screen are left as they
+    /// were, the keyword conditions' screen saying why it has no list. What each asks and says, and that a
+    /// recording's details and the question of what a reservation would clash with go on after such a check, are
+    /// held in the package (`RecorderRecordingsTests`, `RecorderReservationWritesTests`,
+    /// `RecorderReservingTests`); the guide's, by itself (`RecorderGuideDriverTests`).
     func testNothingIsSentOrReadAfterACheckThatHeardTheRecorderBusyAndEachAsksAgain() async throws {
         let (_, recorder, model, subjects) = try await settled(guide: true)
-        let program = try await programmesNotReserved(model, 1)[0]
         await recorder.busyAtTheDoor()
         expectTrue(await makeSure(model), "a recorder that answered busy was taken for gone")
         let busy = Said.busy(Kind.description)
         let lists = Lists(model)
 
         for row in Funnelled.all where row.kind != Kind.reservations {
-            leaveALine(on: model)
-            let count = await recorder.asked
             let answer = await row.ask(model, subjects)
             XCTAssertNotEqual(answer, true, "\(row.name) went through after a check that heard busy")
-            XCTAssertEqual(model.problem(for: .recorder), busy, "\(row.name) did not say what the check heard")
-            XCTAssertNil(model.busy, row.name)
-            if !row.reads { XCTAssertEqual(whyNotJustNow(model), busy, row.name) }
-            expectEqual(await recorder.asked(row.kind, since: count), 0, "\(row.name) was sent")
-            // Three asks each, busy through both tries after the first; nothing is read after a write not sent.
-            expectEqual(await recorder.asked(Kind.description, since: count), 3,
-                        "\(row.name) did not ask again who answers")
         }
         XCTAssertTrue(Lists(model) == lists, "a list changed after a check that heard busy")
         XCTAssertEqual(model.recorderRulesFailure, busy)
-        XCTAssertTrue(model.connected)
-
-        leaveALine(on: model)
-        let count = await recorder.asked
-        let details = await model.detail(of: subjects.title)
-        XCTAssertNotNil(details, "a recording's details were not answered")
-        let clashes = await model.conflicts(for: program, quality: "DR", repeating: "none")
-        XCTAssertNotNil(clashes, "the question of what a reservation would clash with was not answered")
-        expectEqual(await recorder.asked(Kind.description, since: count), 0,
-                    "the details or the question asked again who answers")
-        XCTAssertEqual(model.problem(for: .recorder), lineLeft, "the details or the question wrote on the line")
         await recorder.comeFree()
     }
 
@@ -550,9 +480,6 @@ private struct Funnelled {
     let kind: String
     /// What the strip says while it is out.
     let line: String
-    /// Whether it reads a list, or the guide: not made at all of a recorder known to be away, and made again by
-    /// the screens, or by a connect, once the recorder is back.
-    var reads = false
     /// What it asks the recorder before its own request, where it asks something first: nil for the others.
     var asksFirst: String?
     /// Asks for it. What it returned, for the ones that say; nil for the others.
@@ -561,12 +488,12 @@ private struct Funnelled {
     var holds: @MainActor (AppModel, Subjects) -> Bool = { _, _ in true }
 
     static let reservations = Funnelled(name: "the reservations", kind: Kind.reservations,
-                                        line: RecorderDriver.readingLine, reads: true,
+                                        line: RecorderDriver.readingLine,
                                         ask: { model, _ in await model.loadReservations(); return nil })
     static let recordings = Funnelled(name: "the recordings", kind: Kind.recordings, line: RecorderDriver.titlesLine,
-                                      reads: true, ask: { model, _ in await model.recorderHost.loadTitles(force: true); return nil })
+                                      ask: { model, _ in await model.recorderHost.loadTitles(force: true); return nil })
     static let conditions = Funnelled(name: "the conditions", kind: Kind.conditions,
-                                      line: RecorderDriver.conditionsLine, reads: true,
+                                      line: RecorderDriver.conditionsLine,
                                       ask: { model, _ in await model.loadRecorderRules(); return nil })
     static let protect = Funnelled(
         name: "the protect", kind: Kind.changeRecording, line: RecorderDriver.protectingLine,
@@ -602,7 +529,7 @@ private struct Funnelled {
         ask: { model, subjects in await removeACondition(model, subjects.rule) },
         holds: { model, subjects in !model.recorderRules.contains { $0.id == subjects.rule.id } })
     static let guide = Funnelled(name: "the guide", kind: Kind.guide[0], line: RecorderDriver.guideLine(for: "td"),
-                                 reads: true, ask: { model, _ in await refreshTheGuideByHand(model) })
+                                 ask: { model, _ in await refreshTheGuideByHand(model) })
 
     /// Every one, in an order in which each can follow the one before it on one recorder.
     static let all = [reservations, recordings, conditions, protect, unprotect, delete, play, pause, stop, power,
