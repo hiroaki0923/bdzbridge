@@ -20,7 +20,6 @@ class FunnelGateBench: XCTestCase {
         static let power = "X_PowerControl"
         static let addCondition = "X_CreatePrefRecSetting"
         static let removeCondition = "X_DeletePrefRecSetting"
-        static let clashes = "X_GetConflictList"
         static let details = "X_GetTitleDetail"
         /// What a connect asks first, and the check before an operation.
         static let description = "description.xml"

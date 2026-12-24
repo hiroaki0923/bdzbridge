@@ -66,22 +66,16 @@ enum Said {
     /// Said of a reservation kept on the phone because the recorder was not there.
     static let keptForTheRecorder = "レコーダーに送れなかったため、予約をこの端末に保存しました。"
         + "次にレコーダーにつながったときに送ります。予約タブで削除できます。"
-    static let gone = "この予約はレコーダーの予約一覧に見つかりませんでした。一覧を更新しました。"
     static let couldNotBeConfirmed = "予約できたか確かめられませんでした。予約タブで確かめてください。"
     static let foundThere = "レコーダーにはこの番組の予約がすでにありました。"
     static let notKnownThere = "レコーダーの予約が多いため、この予約が届いているか一覧で確かめられませんでした。送っていません。"
         + "レコーダー本体の予約一覧で確かめ、届いていなければ、この送信待ちの予約を削除してから番組表で予約し直してください。"
     static let notKnownThereUnread = "レコーダーの予約一覧を読めなかったため、この予約が届いているか確かめられませんでした。"
         + "送っていません。少し待ってから、もう一度送ってください。"
-    static let renumbered = "レコーダー側で予約が変更されていました。一覧を更新したので、もう一度お試しください。"
     static let protectedCannotBeDeleted = "保護されているため削除できません。先に保護を解除してください。"
     static let notInTheTables = "この録画モードと毎回録画の組み合わせは、レコーダーに送れません。"
     static let slotWaitGivenUp = "録画先のディスクの確認を中断したため、送っていません。"
-    static let changeRecording = "録画中の予約は変更できません。"
-    static let changeEnded = "放送が終わった予約は変更できません。"
     static let changeNotReflected = "変更がレコーダーの予約一覧に反映されていません。一覧を更新しました。"
-    static let goneAfterAChange = "レコーダーは変更を受け付けたと答えましたが、この予約が一覧に見つかりません。"
-        + "レコーダー本体の予約一覧で確かめてください。"
 
     // What became of the queue (`PendingQueue.Outcome.summary`), a sentence for each way a reservation went:
     // about the first by its title, and how many more went that way. Here, and not in the tests that look at

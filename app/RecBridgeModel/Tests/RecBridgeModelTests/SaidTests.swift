@@ -18,19 +18,14 @@ final class SaidTests: XCTestCase {
             (Said.heldAfterSilence, RecorderDriver.heldAfterSilence),
             (Said.anotherAnsweredWithNoScreen, RecorderDriver.anotherAnsweredWithNoScreen),
             (Said.keptForTheRecorder, RecorderDriver.keptUnsent),
-            (Said.gone, RecorderDriver.notInList),
             (Said.couldNotBeConfirmed, RecorderDriver.couldNotBeConfirmed),
             (Said.foundThere, RecorderDriver.foundThere),
             (Said.notKnownThere, RecorderDriver.notKnownThere),
             (Said.notKnownThereUnread, RecorderDriver.notKnownThereUnread),
-            (Said.renumbered, RecorderDriver.renumbered),
             (Said.protectedCannotBeDeleted, RecorderDriver.protectedCannotBeDeleted),
             (Said.notInTheTables, RecorderDriver.notInTheTables),
             (Said.slotWaitGivenUp, RecorderDriver.slotWaitGivenUp),
-            (Said.changeRecording, RecorderDriver.changeRecording),
-            (Said.changeEnded, RecorderDriver.changeEnded),
             (Said.changeNotReflected, RecorderDriver.changeNotReflected),
-            (Said.goneAfterAChange, RecorderDriver.goneAfterAChange),
         ]
         for (said, own) in sentences { XCTAssertEqual(said, own) }
     }

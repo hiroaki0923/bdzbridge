@@ -1,0 +1,457 @@
+import Foundation
+import XCTest
+@testable import RecorderKit
+import RecorderKitTesting
+
+/// A programme reserved on the recorder, and the question of what its reservation would clash with, asked of the
+/// driver itself (`RecorderDriver.reserve`, `conflicts`): what each hands back, the line on screen while a
+/// reservation is out, what the line of what went wrong holds, whether the recorder is lost, what is kept on the
+/// phone, and what the recorder was asked: alone, where nothing may be written, beside a check, a connect or
+/// another recorder's arrival. What a round for one row is read as, case by case, is held in `OneRowTests`; what
+/// waits for the USB slot first, in `RecorderDriverAcrossAConnectTests` and the app's tests. On a link of each
+/// test's own to a recorder that plays its answers (`PlayingRecorder`), with a cache to keep what waits in.
+@MainActor
+final class RecorderReservingTests: XCTestCase {
+    private static let list = "X_GetRecordScheduleList"
+    private static let create = "X_CreateRecordSchedule"
+    private static let clashes = "X_GetConflictList"
+    private static let whoItIs = "description.xml"
+    /// A line an earlier operation left on the screen.
+    private static let left = "left by the request before"
+    private static let busy = RecorderError.busy(action: "description.xml").explanation
+
+    // MARK: - a reservation
+
+    /// A reservation the recorder takes is under its own line from the read its round opens with, through the
+    /// create, to the read after it: one line up for the whole, with no read's own beside it. It is made, the list
+    /// read after it is handed back, the line is down once it is over, nothing waits on the phone, and the
+    /// recorder was asked those three things once each.
+    func testAReservationIsUnderItsOwnLineThroughItsRoundAndIsReadBack() async throws {
+        let scene = try await connected(lists: [Self.answer([]), Self.answer([Self.made])])
+        let begun = scene.world.begun.count
+        await scene.recorder.holdTheNext(Self.list)
+        let asking = Task { await self.reserve(scene.driver) }
+        for (held, next) in [("the read its round opens with", Self.create), ("the create", Self.list),
+                             ("the read after it", nil)] as [(String, String?)] {
+            try await scene.recorder.whenHeld()
+            XCTAssertEqual(scene.world.line, RecorderDriver.reservingLine, held)
+            if let next { await scene.recorder.holdTheNext(next) }
+            await scene.recorder.letGo()
+        }
+
+        let came = try await within(10, "the reservation never came back") { await asking.value }
+        XCTAssertEqual(came.reserved, .made(saying: nil))
+        XCTAssertEqual(came.list, try Self.rows([Self.made]))
+        XCTAssertEqual(Array(scene.world.begun.dropFirst(begun)), [RecorderDriver.reservingLine])
+        XCTAssertNil(scene.world.line)
+        expectEqual(try await scene.store.pendingReservations(), [], "a reservation the recorder took waits")
+        expectEqual(await scene.recorder.actions, [Self.list, Self.create, Self.list])
+    }
+
+    /// A mode or a repeat the tables do not know builds nothing to send: the reservation is not done, says so, and
+    /// asks nothing, keeps nothing, puts no line up and leaves the line as it was.
+    func testAReservationInAModeOrARepeatNobodyKnowsAsksAndKeepsNothing() async throws {
+        let scene = try await connected()
+        let begun = scene.world.begun.count
+        for (quality, repeating) in [("知らない画質", "none"), ("DR", "知らない繰り返し")] {
+            let came = await scene.driver.reserve(Self.programme, quality: quality, repeating: repeating,
+                                                  disk: RecorderDisk.internalID)
+            XCTAssertEqual(came.reserved, .notDone(RecorderDriver.notInTheTables), quality + repeating)
+            XCTAssertNil(came.list, quality + repeating)
+        }
+        XCTAssertEqual(scene.world.problem, Self.left)
+        XCTAssertEqual(scene.world.begun.count, begun, "a line went up")
+        expectEqual(try await scene.store.pendingReservations(), [], "a reservation nobody can send was kept")
+        expectEqual(await scene.recorder.actions, [], "something was asked")
+    }
+
+    /// One the recorder does not make is kept on the phone as its round left it, and none is sent twice: turned
+    /// down with a code of its own -- 831, a channel it cannot receive -- it waits with the recorder's words as its
+    /// reason, for the reader, and the line is left as it was; busy through both tries after the first, it waits
+    /// with no reason, to go by itself, the line left as well; and met by silence at the create, it may have been
+    /// made all the same, so it is held for the reader with the sentence the round writes on it, which the line
+    /// says, and the recorder is lost. Nothing is read after any of them.
+    func testAReservationTheRecorderDoesNotMakeIsKeptAsItsRoundLeftIt() async throws {
+        let cases: [(name: String, answer: HTTPResponse?, asked: [String], reason: String?, saying: String,
+                     line: String)] = [
+            ("turned down", Stub.fault("831"), [Self.list, Self.create], Self.fault("831", Self.create),
+             Self.fault("831", Self.create), Self.left),
+            ("busy", HTTPResponse(statusCode: 503), [Self.list, Self.create, Self.create, Self.create], nil,
+             RecorderDriver.waitsPassedOver, Self.left),
+            ("met by silence", nil, [Self.list, Self.create], RecorderDriver.heldAfterSilence,
+             RecorderDriver.heldAfterSilence, RecorderDriver.heldAfterSilence),
+        ]
+        for (name, answer, asked, reason, saying, line) in cases {
+            let scene = try await connected(create: answer ?? Stub.soap(Self.create))
+            if answer == nil { await scene.recorder.sayNothing(to: Self.create) }
+            let came = await reserve(scene.driver)
+
+            let waiting = try await scene.store.pendingReservations()
+            XCTAssertEqual(waiting.map(\.request.eventID), [Self.programme.eventID], "\(name): not kept")
+            XCTAssertEqual(waiting.first?.problem, reason, name)
+            XCTAssertEqual(came.reserved, waiting.first.map { .waiting($0, saying: saying) }, name)
+            XCTAssertEqual(scene.world.problem, line, name)
+            XCTAssertNil(scene.world.line, name)
+            XCTAssertEqual(scene.link.session.gaveUp, answer == nil, name)
+            expectEqual(await scene.recorder.actions, asked, name)
+        }
+    }
+
+    /// Where nothing may be written, a reservation is kept on the phone at once, to go once the recorder has said
+    /// which it is, with nothing asked for it and no line of its own: during a connect, its ask of who answers
+    /// held, with the app still connected from the attach before; and after a first connect the recorder answered
+    /// busy as it was asked which it is. Each leaves the line as it was. After a check that heard the recorder
+    /// busy as it was asked who it is, the reservation's own check asks again, however lately the recorder
+    /// answered, hears busy again through the client's tries, and keeps it unsent, saying on the line what it
+    /// heard.
+    func testAReservationIsKeptWithNothingWrittenWhereNothingMayBeWritten() async throws {
+        func keptUnsent(_ scene: Scene, _ state: String) async throws {
+            let line = scene.world.line
+            let came = try await within(10, "the reservation waited, \(state)") { await self.reserve(scene.driver) }
+            let waiting = try await scene.store.pendingReservations()
+            XCTAssertEqual(waiting.map(\.request.eventID), [Self.programme.eventID], "\(state): not kept")
+            XCTAssertEqual(came.reserved, waiting.first.map { .waiting($0, saying: RecorderDriver.keptUnsent) }, state)
+            XCTAssertNil(came.list, state)
+            XCTAssertEqual(scene.world.line, line, state)
+        }
+
+        // During a connect.
+        var scene = try await connected()
+        await scene.recorder.holdTheNext(Self.whoItIs)
+        let connecting = Task { await scene.link.connect() }
+        try await scene.recorder.whenHeld()
+        XCTAssertTrue(scene.link.session.connected, "the attach before was meant to stand")
+        var begun = scene.world.begun.count
+        try await keptUnsent(scene, "during a connect")
+        XCTAssertEqual(scene.world.problem, Self.left, "during a connect")
+        XCTAssertEqual(scene.world.begun.count, begun, "a line went up during a connect")
+        await scene.recorder.letGo()
+        await connecting.value
+        expectFalse(await scene.recorder.actions.contains(Self.create), "a reservation was sent during a connect")
+
+        // After a first connect answered busy.
+        scene = try linked()
+        await scene.recorder.beBusyWhenAskedWhoItIs()
+        await scene.link.connect()
+        XCTAssertFalse(scene.link.session.connected, "the recorder was meant not to have said which it is")
+        await scene.recorder.forget()
+        scene.world.problem = Self.left
+        begun = scene.world.begun.count
+        try await keptUnsent(scene, "after a first connect answered busy")
+        XCTAssertEqual(scene.world.problem, Self.left, "after a first connect answered busy")
+        XCTAssertEqual(scene.world.begun.count, begun, "a line went up after a first connect answered busy")
+        expectEqual(await scene.recorder.actions, [], "something was asked after a first connect answered busy")
+
+        // After a check that heard it busy.
+        scene = try await connected()
+        await scene.recorder.beBusyWhenAskedWhoItIs()
+        expectTrue(await scene.link.ensureUp(evenIfRecent: true), "a recorder that answered busy was taken for gone")
+        await scene.recorder.forget()
+        scene.world.problem = Self.left
+        try await keptUnsent(scene, "after a check that heard it busy")
+        XCTAssertEqual(scene.world.problem, Self.busy, "the reservation kept did not say what its check heard")
+        expectEqual(await scene.recorder.actions, Array(repeating: Self.whoItIs, count: 3),
+                    "the reservation was sent, or its check did not ask again who answers")
+    }
+
+    /// A reservation asked while a check is out, which is silent to it, wakes the recorder and is then turned away
+    /// by the waking's attach, hearing it busy as it asks which it is: nothing was sent, and the reservation is kept
+    /// on the phone unsent, with what the attach said left on the line.
+    func testAReservationBesideAWakingTurnedAwayIsKeptUnsent() async throws {
+        let world = LinkWorld()
+        let store = try temporaryStore()
+        world.cache = store
+        let recorder = try ScriptedRecorder(at: Stub.host, udn: DeviceLinkTests.udn, world: world)
+        let holding = RecorderReservations([], guide: Data())
+        await recorder.keep(holding)
+        world.devices[Stub.host] = recorder
+        let driver = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0)
+        let link = DeviceLink(host: Stub.host, session: SessionState(mac: DeviceLinkTests.mac), driver: driver,
+                              environment: world.environment)
+        link.owner = world
+        await link.connect()
+        XCTAssertTrue(driver.canBeAsked, world.problem ?? "no reason given")
+        // The probe, the waking's ask, and the attach's with the two tries a client makes after a 503.
+        await recorder.hold()
+        await recorder.answerNext(.silence, .itself, .busy, .busy, .busy)
+        let check = Task { await link.ensureUp(evenIfRecent: true) }
+        try await RecorderDriverBench.whenHeld(recorder)
+        world.events = []
+        let asking = Task { await self.reserve(driver) }
+        await eventually { world.line == RecorderDriver.reservingLine }
+        XCTAssertEqual(world.line, RecorderDriver.reservingLine, "the reservation never put its line up")
+        // Turns for it to have reached the check.
+        await aThousandTurns()
+        await recorder.letGo()
+
+        expectFalse(await check.value, "the check was meant to be turned away")
+        let came = await asking.value
+        let waiting = try await store.pendingReservations()
+        XCTAssertEqual(waiting.map(\.request.eventID), [Self.programme.eventID], "not kept")
+        XCTAssertEqual(came.reserved, waiting.first.map { .waiting($0, saying: RecorderDriver.keptUnsent) })
+        XCTAssertEqual(world.problem, Self.busy, "the reservation wrote over what the attach said")
+        XCTAssertNil(world.line)
+        XCTAssertEqual(world.events.filter { $0.hasPrefix("ask") && !$0.hasPrefix("ask description.xml") }, [],
+                       "something was sent")
+        expectEqual(await holding.made.count, 0)
+    }
+
+    // MARK: - a reservation across a let-go
+
+    /// A reservation that joins a check of the recorder, which is let go of before the check answers -- the
+    /// address taken away -- and then answered with silence, or busy through the client's tries: nothing was sent,
+    /// and the reservation is not kept either -- kept, it would wait as one made for the recorder let go of, and
+    /// go to whichever answers next. It is not done, its result saying what let go of the recorder left on the
+    /// line, and nothing is created.
+    func testAReservationWhoseRecorderIsLetGoOfDuringItsCheckIsNotKept() async throws {
+        let said = "the host's word as it let go"
+        for (name, answer) in [("silent", { (recorder: PlayingRecorder) in await recorder.sayNothingOfWhoItIs() }),
+                               ("busy", { (recorder: PlayingRecorder) in await recorder.beBusyWhenAskedWhoItIs() })] {
+            let scene = try await connected()
+            await scene.recorder.holdTheNext(Self.whoItIs)
+            let check = Task { await scene.link.ensureUp(evenIfRecent: true) }
+            try await scene.recorder.whenHeld()
+            let asking = Task { await self.reserve(scene.driver) }
+            await eventually { scene.world.line == RecorderDriver.reservingLine }
+            XCTAssertEqual(scene.world.line, RecorderDriver.reservingLine, "\(name): its line never went up")
+            await aThousandTurns()
+            scene.link.forgetTheDevice()
+            scene.world.problem = said
+            await answer(scene.recorder)
+            await scene.recorder.letGo()
+            _ = await check.value
+
+            let came = try await within(10, "\(name): the reservation never came back") { await asking.value }
+            XCTAssertEqual(came.reserved, .notDone(said), name)
+            XCTAssertNil(came.list, name)
+            expectEqual(try await scene.store.pendingReservations(), [], "\(name): kept for the recorder let go of")
+            expectFalse(await scene.recorder.actions.contains(Self.create), "\(name): created")
+        }
+    }
+
+    /// Another recorder describing itself while the create is out, on the client the link holds, as a waking's
+    /// attach hears it. Taken, the reservation is made on the recorder it was asked of, and no list is handed back:
+    /// the one read after it is the recorder's let go of. Met by silence, it may have been made there: the result
+    /// and the line say so, and the newcomer is neither lost nor given up on. Turned down, it is not done, another
+    /// recorder having answered.
+    /// None of them is left waiting on the phone -- kept, it would go to the newcomer -- and none is sent twice.
+    func testAReservationWhoseCreateIsOutAsAnotherRecorderArrivesIsNotLeftWaiting() async throws {
+        let newcomer = try XCTUnwrap(Discovery.parseDescription(try Vectors.descriptionXML(udn: LinkPartsTests.another),
+                                                                host: Stub.host, location: "", via: "test"))
+        let cases: [(name: String, answer: HTTPResponse?, reserved: Reserved, line: String, asked: [String])] = [
+            ("taken", Stub.soap(Self.create), .made(saying: nil), Self.left, [Self.list, Self.create, Self.list]),
+            ("met by silence", nil, .notDone(RecorderDriver.mayHaveArrived), RecorderDriver.mayHaveArrived,
+             [Self.list, Self.create]),
+            ("turned down", Stub.fault("831"), .notDone(RecorderDriver.anotherAnswered), Self.left,
+             [Self.list, Self.create]),
+        ]
+        for (name, answer, reserved, line, asked) in cases {
+            let scene = try await connected(lists: [Self.answer([]), Self.answer([Self.made])],
+                                            create: answer ?? Stub.soap(Self.create))
+            await scene.recorder.holdTheNext(Self.create)
+            let asking = Task { await self.reserve(scene.driver) }
+            try await scene.recorder.whenHeld()
+            XCTAssertEqual(scene.link.session.described(newcomer, heardBy: scene.link.client), .another, name)
+            scene.world.problem = Self.left
+            if answer == nil { await scene.recorder.sayNothing(to: Self.create) }
+            await scene.recorder.letGo()
+
+            let came = try await within(10, "\(name): the reservation never came back") { await asking.value }
+            XCTAssertEqual(came.reserved, reserved, name)
+            XCTAssertNil(came.list, name)
+            XCTAssertEqual(scene.world.problem, line, name)
+            XCTAssertFalse(scene.link.session.gaveUp, "\(name): the newcomer was given up on")
+            XCTAssertTrue(scene.link.session.connected, "\(name): the newcomer was lost")
+            expectEqual(try await scene.store.pendingReservations(), [], "\(name): left waiting for the newcomer")
+            expectEqual(await scene.recorder.actions, asked, name)
+        }
+    }
+
+    // MARK: - what would clash
+
+    /// The question of what a reservation would clash with hands back what the recorder found, none or a
+    /// reservation at the programme's own hour, and leaves the line as it was: it is asked as a programme's sheet
+    /// opens, before anybody has asked for anything. It puts no line up and asks nothing else of a recorder that
+    /// answered a moment ago.
+    func testWhatWouldClashIsHandedBackAndTheLineIsLeft() async throws {
+        let clash = "サンプル特番「重なる時間」"
+        let item = "<xsrs xmlns=\"\(Upnp.xsrsMetadataNamespace)\"><item id=\"0x00000000000a94ff\">"
+            + "<title>\(clash)</title>"
+            + "<scheduledStartDateTime>\(RecorderTime.format(Self.programme.start))</scheduledStartDateTime>"
+            + "<scheduledDuration>1800</scheduledDuration></item></xsrs>"
+        for (answer, titles) in [(Stub.soap(Self.clashes, result: ""), [String]()),
+                                 (Stub.soap(Self.clashes, result: item), [clash])] {
+            let scene = try await connected(clashes: answer)
+            let begun = scene.world.begun.count
+            expectEqual(await clashes(scene.driver)?.map(\.title), titles)
+            XCTAssertEqual(scene.world.problem, Self.left, "the question cleared a failure nobody had read")
+            XCTAssertEqual(scene.world.begun.count, begun, "the question put a line up")
+            expectEqual(await scene.recorder.actions, [Self.clashes])
+        }
+    }
+
+    /// Nothing is handed back where nothing is known of the clashes. A mode nobody knows asks nothing and says
+    /// nothing. A fault is said on the line, with the recorder kept; silence loses it and is said, under the read's
+    /// sentence; and once it is known to be away nothing is asked and nothing said.
+    func testAClashCheckThatCannotBeAskedOrFailsHandsBackNothing() async throws {
+        let scene = try await connected(clashes: Stub.fault("402"))
+        expectNil(await scene.driver.conflicts(for: Self.programme, quality: "知らない画質", repeating: "none",
+                                               disk: RecorderDisk.internalID))
+        expectEqual(await scene.recorder.actions, [], "a mode nobody knows was asked about")
+        XCTAssertEqual(scene.world.problem, Self.left)
+
+        expectNil(await clashes(scene.driver), "a fault was read as an answer")
+        XCTAssertEqual(scene.world.problem, Self.fault("402", Self.clashes))
+        XCTAssertTrue(scene.link.session.connected, "a refusal was taken for the recorder going")
+
+        await scene.recorder.sayNothing(to: Self.clashes)
+        expectNil(await clashes(scene.driver))
+        XCTAssertEqual(scene.world.problem, scene.driver.noAnswerLine)
+        XCTAssertTrue(scene.link.session.gaveUp, "silence on the question did not give the recorder up")
+
+        await scene.recorder.forget()
+        scene.world.problem = Self.left
+        expectNil(await clashes(scene.driver))
+        expectEqual(await scene.recorder.actions, [], "a recorder known to be away was asked")
+        XCTAssertEqual(scene.world.problem, Self.left)
+    }
+
+    /// A clash check out when a connect to the same recorder makes a client of its own, whose request then meets
+    /// silence on the client before it. That silence is not the recorder's: nothing is handed back, the recorder is
+    /// neither lost nor given up on, the line is left as it was after the connect, and nothing is asked again --
+    /// nothing was let go of, and the check goes by whether its client is still the one in hand.
+    func testAClashCheckOutAcrossAConnectToTheSameRecorderSaysNothingOfItsSilence() async throws {
+        let scene = try await connected()
+        await scene.recorder.holdTheNext(Self.clashes)
+        let asking = Task { await self.clashes(scene.driver) }
+        try await scene.recorder.whenHeld()
+        let generation = scene.link.generation
+        let before = scene.link.client
+        await scene.link.connect()
+        XCTAssertFalse(scene.link.client === before, "the connect was meant to make a client of its own")
+        XCTAssertEqual(scene.link.generation, generation, "the connect was meant to find the same recorder")
+        scene.world.problem = Self.left
+        await scene.recorder.sayNothing(to: Self.clashes)
+        await scene.recorder.letGo()
+
+        let came = try await within(10, "the clash check never came back") { await asking.value }
+        XCTAssertNil(came, "a clash check that met silence handed back an answer")
+        XCTAssertTrue(scene.link.session.connected, "the silence of a client no longer in hand lost the recorder")
+        XCTAssertFalse(scene.link.session.gaveUp, "the silence of a client no longer in hand gave the recorder up")
+        XCTAssertEqual(scene.world.problem, Self.left, "the silence of a client no longer in hand was said")
+        expectEqual(await scene.recorder.actions.filter { $0 == Self.clashes }.count, 1, "asked again")
+    }
+
+    /// After a check that heard the recorder busy as it was asked who it is, the clash check goes on as ever: busy
+    /// says nothing of which recorder it is, and the question writes nothing. It is answered, and the line is
+    /// left as it was. Beside a check out that ends in silence -- no MAC to wake the recorder at -- it hands back
+    /// nothing and asks nothing of its own.
+    func testAClashCheckGoesOnAfterABusyCheckAndNotBesideOneThatMetSilence() async throws {
+        var scene = try await connected()
+        await scene.recorder.beBusyWhenAskedWhoItIs()
+        expectTrue(await scene.link.ensureUp(evenIfRecent: true), "a recorder that answered busy was taken for gone")
+        await scene.recorder.forget()
+        scene.world.problem = Self.left
+        expectEqual(await clashes(scene.driver), [], "the clash check was not answered after a busy check")
+        XCTAssertEqual(scene.world.problem, Self.left, "the clash check wrote on the line")
+        expectEqual(await scene.recorder.actions.filter { $0 == Self.clashes }.count, 1)
+
+        scene = try await connected()
+        await scene.recorder.holdTheNext(Self.whoItIs)
+        let check = Task { await scene.link.ensureUp(evenIfRecent: true) }
+        try await scene.recorder.whenHeld()
+        var begun = false
+        let asking = Task {
+            begun = true
+            return await self.clashes(scene.driver)
+        }
+        await eventually { begun }
+        await aThousandTurns()
+        await scene.recorder.sayNothingOfWhoItIs()
+        await scene.recorder.letGo()
+        expectFalse(await check.value, "the check was meant to meet silence")
+
+        let came = try await within(10, "the clash check never came back") { await asking.value }
+        XCTAssertNil(came, "a clash check beside a check that met silence handed back an answer")
+        expectEqual(await scene.recorder.actions, [Self.whoItIs], "the clash check was asked")
+    }
+
+    // MARK: - the scene
+
+    private typealias Scene = (world: LinkWorld, link: DeviceLink, driver: RecorderDriver, recorder: PlayingRecorder,
+                               store: GuideStore)
+
+    /// A recorder connected to a moment ago that gives `lists` in turn, the last again once they run out, answers
+    /// a create with `create` and the clash check with `clashes`, with nothing put down yet and a line left.
+    private func connected(lists: [HTTPResponse] = [answer([])], create: HTTPResponse = Stub.soap(create),
+                           clashes: HTTPResponse = Stub.soap(clashes, result: "")) async throws -> Scene {
+        let scene = try linked(lists: lists, create: create, clashes: clashes)
+        await scene.link.connect()
+        XCTAssertTrue(scene.link.session.connected && scene.link.clientIsAttached,
+                      scene.world.problem ?? "no reason given")
+        await scene.recorder.forget()
+        scene.world.problem = Self.left
+        return scene
+    }
+
+    /// The same recorder and link, with nothing asked yet, and a cache of the test's own.
+    private func linked(lists: [HTTPResponse] = [answer([])], create: HTTPResponse = Stub.soap(create),
+                        clashes: HTTPResponse = Stub.soap(clashes, result: "")) throws -> Scene {
+        let world = LinkWorld()
+        let store = try temporaryStore()
+        world.cache = store
+        let recorder = try PlayingRecorder([Self.list: lists, Self.create: [create], Self.clashes: [clashes]],
+                                           udn: DeviceLinkTests.udn)
+        addTeardownBlock { await recorder.letGo() }
+        world.devices[Stub.host] = recorder
+        let driver = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0)
+        let link = DeviceLink(host: Stub.host, session: SessionState(mac: nil), driver: driver,
+                              environment: world.environment)
+        link.owner = world
+        return (world, link, driver, recorder, store)
+    }
+
+    private func reserve(_ driver: RecorderDriver) async -> (reserved: Reserved, list: [Reservation]?) {
+        await driver.reserve(Self.programme, quality: "DR", repeating: "none", disk: RecorderDisk.internalID)
+    }
+
+    private func clashes(_ driver: RecorderDriver) async -> [Reservation]? {
+        await driver.conflicts(for: Self.programme, quality: "DR", repeating: "none", disk: RecorderDisk.internalID)
+    }
+
+    /// A programme of the guide two hours from now, at a whole second.
+    private static let programme: GuideProgramRow = {
+        let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + 7200).rounded(.down))
+        return GuideProgramRow(broadcasting: "td", serviceID: 0x400, serviceName: "サンプルテレビ", eventID: 0x3121,
+                               start: start, end: start + 1800, title: "サンプル劇場", summary: "", extended: "",
+                               genres: [], copyControl: 0, parental: 0, isReference: false,
+                               referenceServiceID: nil, referenceEventID: nil)
+    }()
+
+    /// The reservation of it as the recorder lists it once made.
+    private static var made: (id: String, request: ReservationRequest) {
+        ("0x9001", ReservationRequest(program: programme, quality: "DR", repeating: "none",
+                                      destination: RecorderDisk.internalID)!)
+    }
+
+    private static func answer(_ rows: [(id: String, request: ReservationRequest)]) -> HTTPResponse {
+        Stub.soap(list, result: listing(rows), totalMatches: rows.count)
+    }
+
+    private static func rows(_ rows: [(id: String, request: ReservationRequest)]) throws -> [Reservation] {
+        try XsrsParse.items(inResult: listing(rows)).compactMap(XsrsParse.reservation)
+    }
+
+    private static func listing(_ rows: [(id: String, request: ReservationRequest)]) -> String {
+        let open = "<xsrs xmlns=\"\(Upnp.xsrsMetadataNamespace)\">", close = "</xsrs>"
+        let items = rows.map {
+            XsrsElements.update(id: $0.id, $0.request).replacingOccurrences(of: open, with: "")
+                .replacingOccurrences(of: close, with: "")
+        }
+        return open + items.joined() + close
+    }
+
+    private static func fault(_ code: String, _ action: String) -> String {
+        RecorderError.soap(action: action, status: 500, code: code, body: "").explanation
+    }
+}

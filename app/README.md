@@ -307,7 +307,13 @@ the reservation: the one that looked at the side channel a kept row used to be s
 these as they were: what its parts are is tried in RecorderKit (`LinkPartsTests`), and that the app still does
 the same with them is what the gates show. So has the sending of the queue: its loop asks the device to send a
 row (`QueueTarget`) and its sentences are beside its outcome, both tried in RecorderKit (`QueueTargetTests`,
-`QueueSentenceTests`, `DeviceSeamTests`).
+`QueueSentenceTests`, `DeviceSeamTests`). So are the steps of the recorder's reservations, a delete and a change
+(`RecorderReservationWritesTests`) and a reservation made with the question of what it would clash with
+(`RecorderReservingTests`): what each asks of the recorder and in what order, which reservation a write goes to,
+what a refusal and silence leave and say, what a check, a connect or another recorder beside one does to it, and
+what is kept on the phone; and how old a list on screen is, by the rule both devices share (`DeviceHostTests`).
+`ReservationGateTests` keeps the model's part: one way through each entry, what the screens are left with when
+another recorder connects beside a read or a delete, and when the list on screen was read.
 
 Once the recorder's reservation operations had moved, they were brought to the rules a television's keep, a
 behaviour at a time, each change a commit of its own whose message says what changes for the reader, what is
@@ -332,8 +338,8 @@ standby and the power, the reads of the recordings and of the conditions, the li
 space (with `OneReadTests` for two reads asked together). The gates keep the model's part: one way through each
 entry, the recordings marked unread after a write's silence, the offer of the power, a recording's details on no
 line, the conditions' screen's reason, and what the screens are left with when another recorder connects beside a
-read; and two rules they share with the reservations' gates, what a check beside a write found and what follows a
-check that heard the recorder busy. The views' holds -- a recording's
+read or after a check that heard the recorder busy; and a waiting reservation sent again beside a check that meets
+silence. The views' holds -- a recording's
 and a condition's sheet held while its own request is out, the recorder's buttons held while the recorder works,
 a recording's sheet closing once its recording is no longer listed -- are reached by no test.
 
@@ -418,11 +424,11 @@ apart without any of them changing: only silence is given up on, not a recorder 
 that refuses what is only shown is still connected; a list is read once the recorder has answered, not the
 moment it describes itself; silence on any request leaves the app offline, and no screen asks again; a
 reservation whose round meets silence before its create is kept to go by itself (one whose create met silence
-is held for the reader, `QueueGateTests` and `ReservationGateTests`); one asked for while the
-recorder is being made sure of waits for that answer, and is queued unsent when the answer is silence; the
-queue is sent when the recorder answers again; the reader asking tries again on the same network; a connect
-tries once, and once more when the network changed under it; becoming active without having been away does not
-connect; nor does coming back within a minute of an answer. And the rules about choosing another recorder:
+is held for the reader: `QueueGateTests`, and for a reservation just made `RecorderReservingTests`); one asked
+for while the recorder is being made sure of waits for that answer, and is queued unsent when the answer is
+silence; the queue is sent when the recorder answers again; the reader asking tries again on the same network; a
+connect tries once, and once more when the network changed under it; becoming active without having been away
+does not connect; nor does coming back within a minute of an answer. And the rules about choosing another recorder:
 another address forgets what the last recorder said -- its description, its lists and their filters, the sets
 of copies and their ticks, the job that last ran on it, what the screens were saying about it -- before the
 new one is asked; the recorder chosen is read for itself; an address that answers without describing itself is
