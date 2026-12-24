@@ -359,9 +359,11 @@ device (`ReasonWrittenMeanwhileTests`), and what a round that stops counts as he
 run, the sentences of a round and the rule of what is told once in the recorder's words (`NoScreenReachTests`);
 and what a night and an action hand over of it, and keep back once the cache is another recorder's
 (`RecorderToldOnceTests`). What the screens go by for a run's buttons is the model's, and held in `RunGateTests`
-(`canStartARun`, `canAlterARecording`, `scannedForDuplicates`); the views that read those, the line under what a
-run came to in the job bar and the two alerts of 番組表を更新 are reached by no test. Nor is what the app hands the
-entries the system calls (below).
+(`canStartARun`, `canAlterARecording`, `scannedForDuplicates`), and so is what a press of 番組表を更新 hands back
+for its screen to say, and when a connect starts a refresh of the guide, apart from the connect, and what that
+refresh holds off, held in `GuideRefreshGateTests`. The views that read those, the line under what a run came to in
+the job bar and the two alerts of 番組表を更新 are reached by no test. Nor is what the app hands the entries the
+system calls (below).
 
 `QueueWithATelevisionTests` holds what a television being saved changes about the queue. Its words: each
 sentence then says which device the reservations went to, on the strip and in the Shortcuts action's answer.
