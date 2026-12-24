@@ -85,7 +85,9 @@ final class URLSessionTransportTests: XCTestCase {
 
     /// A request that fails in transit is kept as the system's own text for the failure, and a search's tally
     /// reads the system's code back out of that text (`ScanTally`). The wording is the system's, so it is
-    /// looked at with the real session: a connection refused on the loopback, where nothing listens on port 9.
+    /// looked at with the real session: a connection refused on the loopback, at a port this test listened on
+    /// and closed a moment before. Not at a port taken for closed on every machine: where something takes the
+    /// connection and drops it, that is another failure, with another code of the system's.
     func testAFailureInTransitKeepsTheSystemsCodeForASearchsTally() async throws {
         let server = try LoopbackServer(answering: LoopbackServer.answer(
             status: "200 OK", headers: [], body: "{}"))
@@ -94,17 +96,21 @@ final class URLSessionTransportTests: XCTestCase {
 
         let answered = try await tally.send(HTTPRequest(url: server.url("/description.xml"), timeout: 5))
         XCTAssertEqual(answered.statusCode, 200)
+        let closed = try Listening()
+        closed.stop()
+        var said = ""
         do {
-            let refused = try XCTUnwrap(URL(string: "http://127.0.0.1:9/description.xml"))
-            _ = try await tally.send(HTTPRequest(url: refused, timeout: 5))
-            XCTFail("something on this machine answers on port 9")
+            _ = try await tally.send(HTTPRequest(url: closed.url("/description.xml"), timeout: 5))
+            XCTFail("something answered at a port closed a moment before")
         } catch let error as TransportError {
-            guard case .transport = error else { return XCTFail("not a failure in transit: \(error)") }
+            guard case .transport(let text) = error else { return XCTFail("not a failure in transit: \(error)") }
+            said = text
         }
 
         let counts = await tally.counts
         XCTAssertEqual(counts.answered, [200: 1])
-        XCTAssertEqual(counts.failed, [-1004: 1], "the system's code was not read out of its text for the failure")
+        XCTAssertEqual(counts.failed, [-1004: 1],
+                       "the system's code was not read out of its text for the failure: \(said)")
         XCTAssertEqual(counts.timedOut + counts.other, 0)
     }
 
