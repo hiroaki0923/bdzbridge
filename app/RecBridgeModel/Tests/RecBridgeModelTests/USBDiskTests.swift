@@ -5,10 +5,11 @@ import XCTest
 @testable import RecBridgeModel
 
 /// The recorder's USB disk as far as it is read and shown: whether one is there, asked once at every attach and
-/// not by the screens; the free space in the settings, a row to a disk once there are two; the overnight run's
-/// notices, the USB disk's with a mark of its own; and its recordings in the one list. The disk is the test's own
-/// answer to the slot, given through the bench's recorder, or the demo's where the recordings matter; the
-/// demo's recorder made without one answers the slot with nothing, which is no disk.
+/// not by the screens; the free space in the settings, a row to a disk once there are two; and its recordings in
+/// the one list. The disk is the test's own answer to the slot, given through the bench's recorder, or the demo's
+/// where the recordings matter; the demo's recorder made without one answers the slot with nothing, which is no
+/// disk. What the overnight run reads of the slot and hands over of each disk's space is the package's
+/// (`RecorderNightTests`); the warning the model makes of it, `LowSpaceWarningTests`' and `NoScreenEntryTests`'.
 @MainActor
 final class USBDiskTests: XCTestCase {
     /// A model started and connected to a recorder that answers the slot with `slot`, or as the demo's does when
@@ -73,111 +74,6 @@ final class USBDiskTests: XCTestCase {
         XCTAssertEqual(AppModel.storageRows(storage: away.storage, usb: away.usbDisk).last,
                        .init(label: "録画用ディスク", value: "つながっていません"))
         XCTAssertEqual(Format.storage(mounted: true, freeBytes: nil, totalBytes: nil, on: .recorder), "つながっています")
-    }
-
-    /// What an overnight run told, in order.
-    private actor Told {
-        private(set) var said: [String] = []
-        func say(_ what: String) { said.append(what) }
-    }
-
-    /// What an overnight run tells, as text.
-    private func telling(_ told: Told) -> BackgroundWork.Telling {
-        BackgroundWork.Telling(
-            heldBack: {}, flushed: { _ in },
-            freeSpace: { _, _, naming in await told.say("free space" + (naming.map { " of \($0)" } ?? "")) },
-            usbSpace: { await told.say("USB space of \($0.name)") },
-            fetched: { _ in })
-    }
-
-    /// The overnight run reads the slot once, before the internal disk's space, through the rule the screens use:
-    /// in a home with no USB disk too, which pays that one request a night and no more. A USB disk that takes
-    /// recordings has its space told, and the internal disk's notice then names its disk; with no such disk the
-    /// internal disk's is told as it always was, naming none.
-    func testTheNightRunTellsTheUSBDisksSpaceOnlyForADiskThatTakesRecordings() async throws {
-        let cases: [(String?, [String])] = [
-            (USBSlot.answer(), ["free space of HDD", "USB space of 録画用ディスク"]),
-            (nil, ["free space"]),
-            (USBSlot.answer(mount: "0"), ["free space"]),
-            (USBSlot.answer(registered: nil), ["free space"]),
-        ]
-        for (slot, expected) in cases {
-            let (bench, recorder, _) = try await connected(answering: slot)
-            let told = Told()
-            let before = await recorder.asked
-
-            // No MAC: the run sends its packet itself, and would send it on the network this is run on.
-            _ = await BackgroundWork.refresh(client: RecorderClient(host: Bench.host, transport: recorder),
-                                             store: try GuideStore(path: bench.guidePath), macs: .none,
-                                             givesTheGuide: true, telling: telling(told))
-
-            expectEqual(await told.said, expected, slot ?? "nothing")
-            expectEqual(await recorder.asked("X_GetMediaInfo", since: before), 1,
-                        "the slot was not read once in the night: \(slot ?? "nothing")")
-        }
-    }
-
-    /// A slot that says nothing ends the overnight run there: the free space and the guide are not asked for,
-    /// each of which would only wait out the same silence, and nothing is told.
-    func testTheNightRunStopsAtASilentSlot() async throws {
-        let (bench, recorder, _) = try await connected(answering: nil)
-        let told = Told()
-        await recorder.goQuiet(on: "X_GetMediaInfo")
-        let before = await recorder.heard.count
-
-        // No MAC, as above.
-        let fetched = await BackgroundWork.refresh(client: RecorderClient(host: Bench.host, transport: recorder),
-                                                   store: try GuideStore(path: bench.guidePath), macs: .none,
-                                                   givesTheGuide: true, telling: telling(told))
-
-        XCTAssertFalse(fetched)
-        expectEqual(await recorder.heard(since: before).last, "X_GetMediaInfo", "the run went on past the slot")
-        expectEqual(await told.said, [])
-    }
-
-    /// The overnight run never lets a disk known go: a slot it reads as none -- as it is right after a waking,
-    /// which the run often is -- and reads as none again after the guide means no USB notice that night, and the
-    /// disk kept with the cache stays for the screens to settle. There are still two disks, so the internal disk's
-    /// notice names its disk.
-    func testTheNightRunKeepsTheDiskKnown() async throws {
-        let (bench, recorder, _) = try await connected(answering: USBSlot.answer())
-        expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), USBSlot.disk())
-        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answerAfterAWaking), times: 1000)
-        let told = Told()
-        let before = await recorder.asked
-
-        // No MAC, as above.
-        _ = await BackgroundWork.refresh(client: RecorderClient(host: Bench.host, transport: recorder),
-                                         store: try GuideStore(path: bench.guidePath), macs: .none,
-                                         givesTheGuide: true, telling: telling(told))
-
-        expectEqual(await told.said, ["free space of HDD"])
-        expectEqual(await recorder.asked("X_GetMediaInfo", since: before), 2)
-        expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), USBSlot.disk(),
-                    "the night let the disk known go")
-    }
-
-    /// A night whose slot answers none while the disk known takes recordings reads the slot once more after the
-    /// guide, by which time the disk has had a while to come up, and tells the USB disk's space if it answers
-    /// then. Nothing is kept of that read: the screens' attach says what the slot holds.
-    func testANightThatReadsNoneReadsTheSlotAgainAfterTheGuideForTheUSBDisksNotice() async throws {
-        let (bench, recorder, _) = try await connected(answering: USBSlot.answer())
-        // The night's first read is the demo's answer, which is none, and the read after it the disk, lower.
-        await recorder.answer("X_GetMediaInfo", with: .result(USBSlot.answer(remain: "12345")), times: 1000, after: 1)
-        let told = Told()
-        let before = await recorder.heard.count
-
-        // No MAC, as above.
-        _ = await BackgroundWork.refresh(client: RecorderClient(host: Bench.host, transport: recorder),
-                                         store: try GuideStore(path: bench.guidePath), macs: .none,
-                                         givesTheGuide: true, telling: telling(told))
-
-        expectEqual(await told.said, ["free space of HDD", "USB space of 録画用ディスク"])
-        let heard = await recorder.heard(since: before)
-        XCTAssertEqual(heard.filter { $0 == "X_GetMediaInfo" }.count, 2)
-        XCTAssertEqual(heard.last, "X_GetMediaInfo", "the slot was not read again after the guide")
-        expectEqual(try await GuideStore(path: bench.guidePath).knownUSBDisk(), USBSlot.disk(),
-                    "the night kept what it read again")
     }
 
     /// A disk known at an earlier launch is kept with the cache, and the first attach of the next -- usually a

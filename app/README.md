@@ -371,8 +371,13 @@ nobody joins a check that has ended (`LinkPartsTests`); a round acting on a row 
 device (`ReasonWrittenMeanwhileTests`), and what a round that stops counts as held behind its stop
 (`HeldBehindAStopTests`); the one attempt a run with no screen makes at the recorder, the packet's place in each
 run, the sentences of a round and the rule of what is told once in the recorder's words (`NoScreenReachTests`);
-and what a night and an action hand over of it, and keep back once the cache is another recorder's
-(`RecorderToldOnceTests`). What the screens go by for a run's buttons is the model's, and held in `RunGateTests`
+what a night and an action hand over of it, and keep back once the cache is another recorder's
+(`RecorderToldOnceTests`); and the order of a night, what it hands over and hands back of the queue, the disks and
+the guide, and what silence part way, its time up, the cache made over and an owner that cannot be read just then
+each come to (`RecorderNightTests`). `NoScreenGateTests` keeps the model's part of the runs with no screen: the
+hour of the night as the model names it, the action's words, and what the screens' own entries do to what the runs
+told once; one way through each run, with what the model does with what it hands back, is `NoScreenEntryTests`'.
+What the screens go by for a run's buttons is the model's, and held in `RunGateTests`
 (`canStartARun`, `canAlterARecording`, `scannedForDuplicates`), and so is what a press of 番組表を更新 hands back
 for its screen to say, and when a connect starts a refresh of the guide, apart from the connect, and what that
 refresh holds off, held in `GuideRefreshGateTests`. The views that read those, the line under what a run came to in
@@ -616,12 +621,13 @@ of the app's phase. Nor what the app hands the entries with no screen (`NoScreen
 defaults, folder, sessions, Keychain and notifications), nor the magic packet going onto the LAN, which the tests
 put a way of sending of their own in the place of (`NoScreenSurroundings.sendPacket`, `sendingPacketsBy:`), so that
 they see it go to every MAC kept and nothing goes on the network they run on: the entries themselves are tried with
-the bench's handed in (`NoScreenEntryTests`: nothing done in the demo or with no recorder saved, the night's order
-and the time the settings show, what is posted before what is kept, the packet to every MAC, and the television's
-part taken away or out of time; the night's fetch of the television's guide in `GuideSourceTests`), and the work
-behind each with its client and cache handed in (`BackgroundWork.refresh`, `BackgroundWork.sendWaiting`, and in
-RecorderKit `RecorderDriver.refreshWithNoScreen`, `sendWithNoScreen` and `TVHelperGuide.refreshWithNoScreen`).
-The task's registration, its handler and its expiry are in front of those entries, and out of reach.
+the bench's handed in (`NoScreenEntryTests`: nothing done in the demo or with no recorder saved, the night's order,
+the warnings of its two disks and the time the settings show, what is posted before what is kept, the packet to
+every MAC, and the television's part taken away or out of time; the night's fetch of the television's guide in
+`GuideSourceTests`), and the work behind each with its client and cache handed in (`BackgroundWork.refresh`,
+`BackgroundWork.sendWaiting`, and in RecorderKit `RecorderDriver.refreshWithNoScreen`, `sendWithNoScreen` and
+`TVHelperGuide.refreshWithNoScreen`). The task's registration, its handler and its expiry are in front of those
+entries, and out of reach.
 
 ```
 cd app/RecBridgeModel
