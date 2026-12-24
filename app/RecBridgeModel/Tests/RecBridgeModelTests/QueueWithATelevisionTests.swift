@@ -49,7 +49,7 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
     /// which is told that a television is saved. A sentence for each way a reservation went -- sent, dropped
     /// because its programme was over, turned down, passed over -- in the bench's words (`Said`).
     ///
-    /// With no television saved the same sentences name no device, as they never have: `QueueGateTests` and
+    /// With no television saved the same sentences name no device, as they never have: `QueueTests` and
     /// `SendWaitingTests` hold that, and it is not held a second time here.
     func testWithATelevisionSavedWhatBecameOfTheQueueNamesTheRecorder() async throws {
         let bench = try aBench()
@@ -230,8 +230,8 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
 
     /// The strip reads both devices' reports as one line, and in a home with no television saved that line
     /// is the recorder's report and nothing else: what its sending said, letter for letter, in the sentence
-    /// such a home has always read, which names no device. Closing the line takes it. The gates of the
-    /// recorder's queue read what the sending wrote down (`QueueGateTests`); this reads what the strip does.
+    /// such a home has always read, which names no device. Closing the line takes it. The tests of the
+    /// recorder's queue read what the sending wrote down (`QueueTests`); this reads what the strip does.
     func testWithNoTelevisionSavedTheStripReadsTheRecordersReportAndNothingElse() async throws {
         let (bench, _, model) = try await connectedHome()
         XCTAssertNil(model.tvHost, "a television is saved in this home")

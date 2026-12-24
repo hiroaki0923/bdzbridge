@@ -7,22 +7,18 @@ import XCTest
 /// The recorder's work over many recordings, each run asked for as a screen asks for it -- the bulk delete, the
 /// bulk protect and the scan for duplicates -- where what is tried is the model's part: one way through each, and
 /// through the job bar's 中止 and ✕, from the screen to what the screens read of it (the job, the strip, the list,
-/// the free space, the cache);
-/// when a run is started and when it is held off; the background task a step is held under as the reader leaves
-/// the app; and what becomes of a run, its job and what it read when another recorder answers in place of its
-/// own or that recorder is let go of.
+/// the free space, the cache); when a run is started and when it is held off; the background task a step is held
+/// under as the reader leaves the app; and what becomes of a run, its job and what it read when another recorder
+/// answers in place of its own or that recorder is let go of.
 ///
-/// They were written as gates, as `FunnelGateTests` was and for the same kind of move: each pinned what the app
-/// did, so that a run's steps could move out of the model and into RecorderKit with the test's body unchanged
-/// (`RecorderDriver.beginRun`, `mayGoOn`, `delete(_:in:)`, `protect(_:_:in:)`, `text(of:in:)`, `end`), and each
-/// change made on purpose afterwards rewrote the tests it changed. The rules of a run itself are held in the
-/// package: the loop of a bulk run and of the scan -- what it asks for each recording and in which order, what
-/// stops it and what it keeps, 中止 and the wait while the app is away -- in `BulkRunsTests`, and what a run asks
-/// of the recorder for one recording, whether it may go on, what its job says and when the free space is read,
-/// in `RecorderRunDriverTests`. A few tests here hold some of those rules again, through the whole app: a bulk
-/// protect to its end, a run that heard a check out, a run on a client that has not heard which recorder
-/// answers, and one that cannot begin. A test asks only what a screen asks and reads only what a screen reads,
-/// with the bench's own words for the rest (`Said`, `Ask`, `makeSure`).
+/// The rules of a run itself are held in the package: the loop of a bulk run and of the scan -- what it asks for
+/// each recording and in which order, what stops it and what it keeps, 中止 and the wait while the app is away --
+/// in `BulkRunsTests`, and what a run asks of the recorder for one recording, whether it may go on, what its job
+/// says and when the free space is read, in `RecorderRunDriverTests` (`RecorderDriver.beginRun`, `mayGoOn`,
+/// `delete(_:in:)`, `protect(_:_:in:)`, `text(of:in:)`, `end`). A few tests here hold some of those rules again,
+/// through the whole app: a bulk protect to its end, a run that heard a check out, a run on a client that has not
+/// heard which recorder answers, and one that cannot begin. A test asks only what a screen asks and reads only what
+/// a screen reads, with the bench's own words for the rest (`Said`, `Ask`, `makeSure`).
 ///
 /// The last section is not about a run but about what the screens go by for their buttons while one is under
 /// way or the recorder works (`AppModel.canStartARun`, `RecorderHost.canAlterARecording`, `scannedForDuplicates`): the
@@ -30,7 +26,7 @@ import XCTest
 ///
 /// The recorder is the bench's (`NamedRecorder`), told what to answer a request at a time.
 @MainActor
-final class RunGateTests: XCTestCase {
+final class RecorderRunsTests: XCTestCase {
     // MARK: - what the tests start from
 
     /// At home with the first recorder (`connectedHome`), nothing in the cache, and its recordings read as their

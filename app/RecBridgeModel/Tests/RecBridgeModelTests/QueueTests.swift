@@ -8,7 +8,8 @@ import XCTest
 /// what the screens show as a pull-down, a connect, a waking's attach and a row sent again send them -- the
 /// strip's report, the programme marked as reserved, the rows shown as waiting with their reasons, the line while
 /// one is out -- what a reservation with nowhere to be kept says, what a delete of one the recorder lists says
-/// and leaves on screen, and how the strip counts the ones held for another recorder.
+/// and leaves on screen, and how the strip counts the ones held for another recorder. The deletes of a waiting row
+/// in a home with a television saved are `WaitingRowDeleteTests`'.
 ///
 /// The steps themselves -- what a sending, a row sent again and a delete of a waiting row ask of the recorder and
 /// in what order, and what a refusal, silence, a check and another recorder's arrival beside one leave on the
@@ -16,13 +17,13 @@ import XCTest
 /// `WhyARowIsHeldTests`), and the sentences a sending comes to, each way a row can go and in their order, in
 /// `QueueSentenceTests` and `StripReportTests`.
 ///
-/// Gates, as `FunnelGateTests` and `ReservationGateTests` are: each pins what the app does today, and where that
-/// is not what anybody would choose, says so. A test asks only what a screen asks and reads only what a screen
-/// reads. What is said of a sending is compared with the bench's own words (`Said`): a rewording is one edit,
-/// there. With a television saved the sentences name the device (`QueueWithATelevisionTests`); here there is
-/// none, and they are the ones a home with a recorder alone has always read.
+/// Each test pins what the app does, and where that is not what anybody would choose, says so. A test asks only
+/// what a screen asks and reads only what a screen reads. What is said of a sending is compared with the bench's
+/// own words (`Said`): a rewording is one edit, there. With a television saved the sentences name the device
+/// (`QueueWithATelevisionTests`); here there is none, and they are the ones a home with a recorder alone has always
+/// read.
 @MainActor
-final class QueueGateTests: XCTestCase {
+final class QueueTests: XCTestCase {
     // MARK: - sending what waits
 
     /// What a pull-down and a row sent again leave on screen, the recorder connected. A pull-down with nothing

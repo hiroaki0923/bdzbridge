@@ -17,12 +17,11 @@ import XCTest
 /// (`RecorderReservationWritesTests`, `RecorderReservingTests`, and for what waits, `RecorderWhatWaitsTests`), and
 /// how old a list is, for both devices, in `DeviceHostTests` and `HostRuleTests`.
 ///
-/// Gates, as `FunnelGateTests` are: each pins what the app does today, with what nobody would choose among it,
-/// and says so where that is what it pins. A test asks only what a screen asks and reads only what a screen
-/// reads. A delete and a change are asked as their screens ask them, so that what is held of one is held of the
-/// other (`ReservationWrite`).
+/// Each test pins what the app does, with what nobody would choose among it, and says so where that is what it
+/// pins. A test asks only what a screen asks and reads only what a screen reads. A delete and a change are asked as
+/// their screens ask them, so that what is held of one is held of the other (`ReservationWrite`).
 @MainActor
-final class ReservationGateTests: XCTestCase {
+final class RecorderReservationTests: XCTestCase {
     // MARK: - a delete and a change
 
     /// A delete and a change that go through, each as its screen asks for it: while the write is out, its line

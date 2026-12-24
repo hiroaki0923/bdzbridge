@@ -11,7 +11,7 @@ import XCTest
 /// offer to turn the recorder on; a recording's details on no line; why the keyword conditions' screen has no
 /// list; and what the screens are left with when another recorder connects beside a read or a condition's add,
 /// or after a check that heard the recorder busy. The guide's refresh, which has its own tests beside them, is in
-/// `GuideRefreshGateTests`.
+/// `RecorderGuideRefreshTests`.
 ///
 /// The steps themselves -- what each operation asks of the recorder and in what order, what a refusal, silence
 /// and not being connected each leave and say, what a check, a reconnect or another recorder beside one does to
@@ -19,19 +19,16 @@ import XCTest
 /// (`RecorderRecordingsTests`, `OneReadTests`, `RecorderGuideDriverTests`, and for the reservations
 /// `RecorderReservationWritesTests` and `RecorderReservingTests`).
 ///
-/// They were written as gates: each pinned what the app did, so that the operations could be moved out of the
-/// model and into RecorderKit with the test's body unchanged, and each change made on purpose afterwards
-/// rewrote the tests it changed. Where a test holds something that is still to be changed on purpose, it says
-/// so, and that change rewrites it. So a test asks only what a screen asks and reads only what a screen reads,
-/// with the bench's own words for the rest (`Said`, `leaveALine`, `makeSure`): where an operation lives can
-/// change under it, as the guide's did last. Every test that holds a file of the guide lets it go in its
-/// teardown: the turn for fetching the guide is the process's, and one left held would keep every later
-/// refresh waiting.
+/// A test asks only what a screen asks and reads only what a screen reads, with the bench's own words for the
+/// rest (`Said`, `leaveALine`, `makeSure`), so that it holds wherever the operation it asks for is carried out.
+/// Where a test holds something that is still to be changed on purpose, it says so, and that change rewrites it.
+/// Every test that holds a file of the guide lets it go in its teardown: the turn for fetching the guide is the
+/// process's, and one left held would keep every later refresh waiting.
 ///
 /// The recorder is the bench's (`NamedRecorder`), told what to answer a request at a time. It is told just
 /// before the operation that is to meet it, since a connect asks for some of the same things.
 @MainActor
-final class FunnelGateTests: FunnelGateBench {
+final class RecorderOperationsTests: RecorderOperationsBench {
     // MARK: - what the tests start from
 
     /// At home with the first recorder (`connectedHome`), its recordings and its keyword conditions read as
@@ -67,7 +64,7 @@ final class FunnelGateTests: FunnelGateBench {
         let atTheStart = await recorder.asked
         let room = try XCTUnwrap(model.storage?.free, "the recorder never said how much room it has")
 
-        for row in Funnelled.all {
+        for row in OperationRow.all {
             leaveALine(on: model)
             let before = await recorder.asked
             let held = row.asksFirst ?? row.kind
@@ -115,7 +112,7 @@ final class FunnelGateTests: FunnelGateBench {
     func testSilenceOnAProtectOrADeleteMarksTheRecordingsUnread() async throws {
         let (_, recorder, model, subjects) = try await settled()
 
-        for row in [Funnelled.protect, .delete] {
+        for row in [OperationRow.protect, .delete] {
             let lists = Lists(model)
             let before = await recorder.asked
             await recorder.goQuiet(on: row.kind)
@@ -142,7 +139,7 @@ final class FunnelGateTests: FunnelGateBench {
     /// `RecorderWhatWaitsTests`).
     func testWhatTheCheckFoundDecidesWhetherAWriteIsSent() async throws {
         let (_, recorder, model, subjects) = try await settled()
-        for row in [Funnelled.protect, .delete] {
+        for row in [OperationRow.protect, .delete] {
             let (_, done) = try await duringACheck(by: model, of: recorder, endingIn: .silence, row.name,
                                                    waitingFor: { model.busy == row.line }) {
                 await row.ask(model, subjects)
@@ -269,7 +266,7 @@ final class FunnelGateTests: FunnelGateBench {
         let busy = Said.busy(Kind.description)
         let lists = Lists(model)
 
-        for row in Funnelled.all where row.kind != Kind.reservations {
+        for row in OperationRow.all where row.kind != Kind.reservations {
             let answer = await row.ask(model, subjects)
             XCTAssertNotEqual(answer, true, "\(row.name) went through after a check that heard busy")
         }
@@ -426,8 +423,8 @@ final class FunnelGateTests: FunnelGateBench {
     }
 }
 
-/// The kinds of request the funnel's tests ask for, as the tests of the guide's refresh have them too.
-private typealias Kind = FunnelGateBench.Kind
+/// The kinds of request these tests ask for, as the tests of the guide's refresh have them too.
+private typealias Kind = RecorderOperationsBench.Kind
 
 /// A recording to protect and to play, another to delete, a condition to remove and one to add: none being
 /// recorded, none protected, all of the demo's.
@@ -450,7 +447,7 @@ private struct Lists: Equatable {
 
 /// One of the recorder's operations, as a screen asks for it.
 @MainActor
-private struct Funnelled {
+private struct OperationRow {
     let name: String
     /// What the recorder is asked: a SOAP action, or a file by its name.
     let kind: String
@@ -463,49 +460,50 @@ private struct Funnelled {
     /// What the model holds once it has gone through.
     var holds: @MainActor (AppModel, Subjects) -> Bool = { _, _ in true }
 
-    static let reservations = Funnelled(name: "the reservations", kind: Kind.reservations,
-                                        line: RecorderDriver.readingLine,
-                                        ask: { model, _ in await model.loadReservations(); return nil })
-    static let recordings = Funnelled(name: "the recordings", kind: Kind.recordings, line: RecorderDriver.titlesLine,
-                                      ask: { model, _ in await model.recorderHost.loadTitles(force: true); return nil })
-    static let conditions = Funnelled(name: "the conditions", kind: Kind.conditions,
-                                      line: RecorderDriver.conditionsLine,
-                                      ask: { model, _ in await model.loadRecorderRules(); return nil })
-    static let protect = Funnelled(
+    static let reservations = OperationRow(name: "the reservations", kind: Kind.reservations,
+                                           line: RecorderDriver.readingLine,
+                                           ask: { model, _ in await model.loadReservations(); return nil })
+    static let recordings = OperationRow(
+        name: "the recordings", kind: Kind.recordings, line: RecorderDriver.titlesLine,
+        ask: { model, _ in await model.recorderHost.loadTitles(force: true); return nil })
+    static let conditions = OperationRow(name: "the conditions", kind: Kind.conditions,
+                                         line: RecorderDriver.conditionsLine,
+                                         ask: { model, _ in await model.loadRecorderRules(); return nil })
+    static let protect = OperationRow(
         name: "the protect", kind: Kind.changeRecording, line: RecorderDriver.protectingLine,
         ask: { model, subjects in await protectARecording(model, subjects.title, true) },
         holds: { model, subjects in model.titles.first { $0.id == subjects.title.id }?.protected == true })
-    static let unprotect = Funnelled(
+    static let unprotect = OperationRow(
         name: "the unprotect", kind: Kind.changeRecording, line: RecorderDriver.unprotectingLine,
         ask: { model, subjects in await protectARecording(model, subjects.title, false) },
         holds: { model, subjects in model.titles.first { $0.id == subjects.title.id }?.protected == false })
-    static let delete = Funnelled(
+    static let delete = OperationRow(
         name: "the delete", kind: Kind.deleteRecording, line: RecorderDriver.deletingTitleLine,
         asksFirst: Kind.details,
         ask: { model, subjects in await deleteARecording(model, subjects.spare) },
         holds: { model, subjects in !model.titles.contains { $0.id == subjects.spare.id } })
-    static let play = Funnelled(name: "the play", kind: Kind.playback, line: RecorderDriver.playingLine,
-                                ask: { model, subjects in
-                                    await playARecording(model, subjects.title, "play"); return nil })
-    static let pause = Funnelled(name: "the pause", kind: Kind.playback, line: RecorderDriver.playingLine,
-                                 ask: { model, subjects in
-                                     await playARecording(model, subjects.title, "pause"); return nil })
-    static let stop = Funnelled(name: "the stop", kind: Kind.playback, line: RecorderDriver.stoppingLine,
-                                ask: { model, subjects in
-                                    await playARecording(model, subjects.title, "stop"); return nil })
-    static let power = Funnelled(name: "the power", kind: Kind.power, line: RecorderDriver.turningOnLine,
-                                 ask: { model, _ in await turnTheRecorderOn(model); return nil })
-    static let add = Funnelled(
+    static let play = OperationRow(name: "the play", kind: Kind.playback, line: RecorderDriver.playingLine,
+                                   ask: { model, subjects in
+                                       await playARecording(model, subjects.title, "play"); return nil })
+    static let pause = OperationRow(name: "the pause", kind: Kind.playback, line: RecorderDriver.playingLine,
+                                    ask: { model, subjects in
+                                        await playARecording(model, subjects.title, "pause"); return nil })
+    static let stop = OperationRow(name: "the stop", kind: Kind.playback, line: RecorderDriver.stoppingLine,
+                                   ask: { model, subjects in
+                                       await playARecording(model, subjects.title, "stop"); return nil })
+    static let power = OperationRow(name: "the power", kind: Kind.power, line: RecorderDriver.turningOnLine,
+                                    ask: { model, _ in await turnTheRecorderOn(model); return nil })
+    static let add = OperationRow(
         name: "the condition added", kind: Kind.addCondition, line: RecorderDriver.registeringLine,
         ask: { model, subjects in await addACondition(model, subjects.request) },
         holds: { model, subjects in model.recorderRules.contains { $0.keywords == subjects.request.keywords } })
-    static let remove = Funnelled(
+    static let remove = OperationRow(
         name: "the condition removed", kind: Kind.removeCondition, line: RecorderDriver.removingConditionLine,
         asksFirst: Kind.conditions,
         ask: { model, subjects in await removeACondition(model, subjects.rule) },
         holds: { model, subjects in !model.recorderRules.contains { $0.id == subjects.rule.id } })
-    static let guide = Funnelled(name: "the guide", kind: Kind.guide[0], line: RecorderDriver.guideLine(for: "td"),
-                                 ask: { model, _ in await refreshTheGuideByHand(model) })
+    static let guide = OperationRow(name: "the guide", kind: Kind.guide[0], line: RecorderDriver.guideLine(for: "td"),
+                                    ask: { model, _ in await refreshTheGuideByHand(model) })
 
     /// Every one, in an order in which each can follow the one before it on one recorder.
     static let all = [reservations, recordings, conditions, protect, unprotect, delete, play, pause, stop, power,

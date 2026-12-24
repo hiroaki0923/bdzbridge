@@ -183,8 +183,8 @@ extension WhichRecorderTests {
     /// What is said is not looked at. Each of the two looks again at whether the app is offline once the read
     /// of the list has come back, and the connect that takes the newcomer up may have made its client by then:
     /// the line then says that the reservation has gone from the recorder, and not that another recorder
-    /// answered. The list is empty in that turn either way, so nothing is found in it to send. (A gate, as
-    /// `ReservationGateTests` are: what is looked at here stands wherever the guard is kept.)
+    /// answered. The list is empty in that turn either way, so nothing is found in it to send. (As in
+    /// `RecorderReservationTests`, what is looked at here stands wherever the guard is kept.)
     func testAChangeOrADeleteAskedOfWhatTurnsOutToBeAnotherRecorderIsNotSent() async throws {
         for write in ReservationWrite.allCases {
             let (bench, recorder, model) = try await atHome()

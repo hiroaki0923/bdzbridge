@@ -416,8 +416,8 @@ final class SessionRuleTests: SessionRuleBench {
 
     /// A reservation whose round meets silence at the list it opens with has had nothing of it sent: it is kept
     /// on the phone with no reason, to go by itself once the recorder is back, and said so. Nothing more is
-    /// asked, and the recorder is lost, as for a read's silence. Silence at the create itself is the reservation
-    /// gate's to look at.
+    /// asked, and the recorder is lost, as for a read's silence. Silence at the create itself is
+    /// `RecorderReservingTests`' to look at.
     func testAReservationWhoseRoundMeetsSilenceBeforeItsCreateIsKept() async throws {
         let bench = try aBench()
         let recorder = RecorderAtHome()

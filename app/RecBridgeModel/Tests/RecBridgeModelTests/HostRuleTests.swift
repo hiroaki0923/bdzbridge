@@ -5,16 +5,15 @@ import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
-/// What the app holds of each device, and says on each device's line, where no test looked before: what the
-/// phone's own cache says on the phone's line, what a search and the phone's own work leave there, the
-/// strip's sentence for another recorder, what a recorder let go of leaves behind, how old each device's list is
-/// said to be, the routed entries with no television in play, and what the screens are told through the model's
-/// names.
+/// What the app holds of each device, and says on each device's line: what the phone's own cache says on the
+/// phone's line, what a search and the phone's own work leave there, the strip's sentence for another recorder,
+/// what a recorder let go of leaves behind, how old each device's list is said to be, the routed entries with no
+/// television in play, and what the screens are told through the model's names.
 ///
-/// Gates, as `FunnelGateTests` and `ReservationGateTests` are: each pins what the app does today, and says so
+/// As in `RecorderOperationsTests` and `RecorderReservationTests`, each test pins what the app does, and says so
 /// where that is not what anybody would choose. A test asks only what a screen asks and reads only what a screen
 /// reads, but where it says it stands for the reader's own press. Nothing here picks a reservation of the demo's:
-/// a row waiting is of the test's own making, relative to now. The routed entries' gate reserves whatever
+/// a row waiting is of the test's own making, relative to now. The routed entries' test reserves whatever
 /// programme an hour ahead the clock finds (`aProgramme`), and holds whichever station that is on.
 @MainActor
 final class HostRuleTests: HostRuleBench {
@@ -288,12 +287,11 @@ final class HostRuleTests: HostRuleBench {
 
     // MARK: - a recorder let go of
 
-    /// The recorder let go of by hand (`forgetTheRecorder`, as the gate of a write across a let-go calls it: no
-    /// screen gets here with a read out, the choice of a recorder being held while one is), with its recordings'
-    /// read out. What no other test looks at goes with it: when the list was read, and how many candidates a scan
-    /// left out unread. The read out is still counted while it is out, and what it brings back is not kept. The
-    /// count of reservations held for another recorder, which the strip said before, is said afresh by the next
-    /// sending, and once.
+    /// The recorder let go of by hand (`forgetTheRecorder`: no screen gets here with a read out, the choice of a
+    /// recorder being held while one is), with its recordings' read out. What no other test looks at goes with it:
+    /// when the list was read, and how many candidates a scan left out unread. The read out is still counted while
+    /// it is out, and what it brings back is not kept. The count of reservations held for another recorder, which
+    /// the strip said before, is said afresh by the next sending, and once.
     func testWhatARecorderLetGoOfByHandLeavesBehind() async throws {
         let (recorder, model) = try await everythingRead()
         await recorder.hold(only: Ask.recordings)
@@ -357,9 +355,9 @@ final class HostRuleTests: HostRuleBench {
         XCTAssertEqual(model.queueReport, Said.heldBack(1), "the count held for another recorder was not said afresh")
     }
 
-    /// A write out on the recorder as it is let go of by hand (`forgetTheRecorder`, as the gates of a write
-    /// across a let-go call it: a choice cannot be made while a line is up): the write's line stays up until its
-    /// request ends, and the recorder is busy for its buttons until then.
+    /// A write out on the recorder as it is let go of by hand (`forgetTheRecorder`: a choice cannot be made while a
+    /// line is up): the write's line stays up until its request ends, and the recorder is busy for its buttons until
+    /// then.
     ///
     /// As it is today. A television's lines come down at once as its host is let go of (`TVReservationTests`).
     func testTheLineOfAWriteOutOnTheRecorderLetGoOfStaysUpUntilItEnds() async throws {

@@ -10,9 +10,9 @@ import RecorderKitTesting
 /// (`PlayingRecorder`), or with a television (`DemoTV`).
 ///
 /// The other sides of it are held where the lists' own tests are: what the screens are left with when another
-/// recorder connects while a read is out, by the model's (`FunnelGateTests`, `ReservationGateTests`); the read after
-/// a keyword condition's write, by `RecorderRecordingsTests`; a read asked for afresh by `RecorderUSBTitlesTests`; and
-/// a television's second asker by `TVDriverTests` and `TVDriverRecordingsTests`.
+/// recorder connects while a read is out, by the model's (`RecorderOperationsTests`, `RecorderReservationTests`); the
+/// read after a keyword condition's write, by `RecorderRecordingsTests`; a read asked for afresh by
+/// `RecorderUSBTitlesTests`; and a television's second asker by `TVDriverTests` and `TVDriverRecordingsTests`.
 @MainActor
 final class OneReadTests: XCTestCase {
     /// The recorder's lists, by the action each is asked with.

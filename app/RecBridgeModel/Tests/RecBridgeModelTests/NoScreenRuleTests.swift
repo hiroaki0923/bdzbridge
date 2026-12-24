@@ -16,7 +16,7 @@ import XCTest
 /// system calls, which read what the screens saved, open the cache, send the packet and post, and one way through
 /// each run with what the model does with what it hands back, are `NoScreenEntryTests`'.
 @MainActor
-final class NoScreenGateTests: XCTestCase {
+final class NoScreenRuleTests: XCTestCase {
     // MARK: - the overnight run
 
     /// The hour of the night is the package's (`GuideRefresh.nextNightlyRun`, held in RecorderKit): two o'clock in

@@ -127,10 +127,10 @@ extension XCTestCase {
         return programme
     }
 
-    /// The usual start of a gate: a bench, the first recorder at `Bench.host`, and a model started and connected
-    /// to it with nothing under way. `guide: false` leaves the cache empty, for a gate that needs no programme:
-    /// the first connect then asks for the four guide files, which the demo answers with none. `wakeable` saves
-    /// the MAC the recorder's UDN carries; the model sends no packet (`Surroundings.reachesTheLAN`).
+    /// The usual start of a test of the recorder's entries: a bench, the first recorder at `Bench.host`, and a model
+    /// started and connected to it with nothing under way. `guide: false` leaves the cache empty, for a test that
+    /// needs no programme: the first connect then asks for the four guide files, which the demo answers with none.
+    /// `wakeable` saves the MAC the recorder's UDN carries; the model sends no packet (`Surroundings.reachesTheLAN`).
     /// `storeBusyTimeout`, in milliseconds, is how long the model's writes to its cache wait for another
     /// connection's, where it is not the app's five seconds.
     @MainActor
