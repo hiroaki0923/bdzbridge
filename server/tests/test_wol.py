@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 
 import pytest
 
+from bdzbridge.api.app import create_app
 from bdzbridge.config import Settings
 from bdzbridge.recorder import wol
 from bdzbridge.services import session
@@ -273,6 +275,22 @@ async def test_the_mac_set_is_woken_first_and_the_recorders_own_as_well(tmp_path
     assert await session.wake(bridge) is True
     assert sent == [woken]
     await bridge.close()
+
+
+@pytest.mark.parametrize("setting, said", [("f8:4e:17:00:00", True), ("F84E17000002", False), ("", False)])
+async def test_a_mac_setting_that_is_not_a_mac_is_said_as_the_server_starts(tmp_path, caplog, setting, said):
+    """A setting that is not a MAC is not woken at, and the saved ones still are: said once, in the log, since a
+    wake would otherwise go without it with nothing to show why."""
+    settings = Settings(recorder_host="", recorder_mac=setting, api_token="t",
+                        db_path=str(tmp_path / "w.sqlite3"), epg_refresh_on_start=False)
+    bridge = Bridge(settings, FakeRecorder(), Store(settings.db_path))
+    with caplog.at_level(logging.WARNING, logger="bdzbridge"):
+        create_app(settings, bridge)
+    await bridge.close()
+    lines = [r.getMessage() for r in caplog.records if "BDZBRIDGE_RECORDER_MAC" in r.getMessage()]
+    warning = ("BDZBRIDGE_RECORDER_MAC is not a MAC address, so no magic packet goes to it; "
+               "the MACs the recorder reports are still woken")
+    assert lines == ([warning] if said else [])
 
 
 async def test_the_recorders_own_macs_are_saved_with_a_mac_set(tmp_path, monkeypatch):

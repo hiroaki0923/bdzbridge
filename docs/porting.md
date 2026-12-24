@@ -589,6 +589,13 @@ Android を配布する人向けの注意も一つ書いておきます。Play �
   - `update_elements` / `title_update_elements` も同様。
   - `parse_reservation.item` / `parse_title[*].item` を解析して `expected` と一致させる（`notplayed` の扱いを含む）。
   - `soap.example.body` と同じ本文を作れること。
+  - `disks.cases[*].result` を `destination` のディスクとして読み、`read` と一致させる（ディスクを表していない応答は
+    `null`。容量のないディスクは `free_bytes` / `total_bytes` が `null`）。
+  - `answers.cases[*]` の `status` と `body` を 1 回の呼び出しへの応答として読み、`kind`（正常、エラーコードつきの失敗、
+    ビジー、クライアント未登録、XML でない応答）と `code` が一致すること。
+  - `why_not_changing.cases[*]` の予約を `now` の時点で変更できない理由が `why` と一致すること（変更できる予約は `null`）。
+- `wake.json` — マジックパケットのバイト列（`packets`）、起こす先の MAC とその順（`macs_to_wake`: 利用者が入力したものを
+  先頭に、レコーダーが答えた有線・無線の順で、同じものは 1 回）、MAC として受け取る書き方（`normalised`）。
 - `description.json` — `description_xml` を解析して `expected` の各値（機種名、UDN、EPG 対応）を得ること。他社機や
   レコーダー以外のソニー機を弾くこと（製造者が Sony Corporation かつ XSRS サービスを持つもの）。
 - `epg-sample.dat` → `epg-sample.json` — 復号結果が一致すること（時刻は ISO 8601 の `+09:00`、参照イベント、ジャンル、
