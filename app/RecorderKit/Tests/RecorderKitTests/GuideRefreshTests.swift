@@ -574,8 +574,8 @@ final class GuideRefreshTests: XCTestCase {
     /// held. A night is run beside it on a client and over a cache of its own: it asks who is there, for the
     /// USB slot and for the free space, the two refused, and its guide is next. Then the cache is made over to
     /// another recorder, as the screens make it over, and the file held is let go: the night asks for no file
-    /// of the guide, and hands back that nothing was stored. So it is where the night's task is cancelled in
-    /// place of the make-over, as when its time runs out.
+    /// of the guide, hands over nothing of one, and hands back that nothing was stored. So it is where the
+    /// night's task is cancelled in place of the make-over, as when its time runs out.
     ///
     /// Nothing says that the night has come to its wait for the turn. It is given turns to come to it, a
     /// counted number, once it has asked for the free space; whichever comes first, the wait or what happens
@@ -601,9 +601,12 @@ final class GuideRefreshTests: XCTestCase {
             let client = RecorderClient(host: Stub.host, transport: recorder, streamPort: 60151, busyRetryDelay: 0...0)
             let store = try temporaryStore()
             try await store.claim(for: described(1))
+            let told = Stored()
             let night = Task {
                 await RecorderDriver.refreshWithNoScreen(client, store: store, givesTheGuide: true,
-                                                         sendPacket: { false }, found: { _ in })
+                                                         sendPacket: { false }, found: { found in
+                                                             if case .fetched = found { told.add("fetched") }
+                                                         })
             }
             func askedForTheFreeSpace() async -> Bool {
                 await recorder.bodies.contains { $0.contains("X_HDLnkGetRecordDestinationInfo") }
@@ -626,6 +629,7 @@ final class GuideRefreshTests: XCTestCase {
             XCTAssertFalse(stored, row)
             expectEqual(await recorder.requests.count, asked,
                         "\(row): the night asked for a file of the guide once its turn had come")
+            XCTAssertEqual(told.types, [], "\(row): a guide was said to be fetched")
         }
     }
 

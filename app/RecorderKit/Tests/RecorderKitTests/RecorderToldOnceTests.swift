@@ -130,7 +130,8 @@ final class RecorderToldOnceTests: XCTestCase {
     /// is told once -- the notice, that the recorder is not answering, and the reservation as told of -- and
     /// nothing else. The next such night, handed what the first kept, hands over no notice. And the night after
     /// the reservation has gone from the queue takes the notice away. So the Shortcuts action, whose sending
-    /// comes to nobody reached, and to nothing waiting once the reservation has gone.
+    /// comes to nobody reached, and to nothing waiting once the reservation has gone. Nothing but who is there is
+    /// asked by either, and the reservation waits as it did.
     ///
     /// With no next run handed in neither tells any of it.
     func testARunThatReachesNobodyTellsOnceOfAReservationDueBeforeTheNextNight() async throws {
@@ -156,6 +157,9 @@ final class RecorderToldOnceTests: XCTestCase {
         XCTAssertEqual(acted.told, NoScreenTold(), "with no next run")
         acted = await Self.action(nobody, store, before: Self.beforeIt)
         XCTAssertEqual(acted.told, NoScreenTold(kept: ToldOnce()), "a reservation that starts after the next run")
+        expectEqual(Set(await nobody.requests.map(\.url.lastPathComponent)), ["description.xml"],
+                    "something but who is there was asked of nobody")
+        expectEqual(try await store.pendingReservations(), [theatre], "the reservation does not wait as it did")
 
         try await store.removePending(theatre.id)
         handed = await Self.night(nobody, store, from: kept)
@@ -171,8 +175,11 @@ final class RecorderToldOnceTests: XCTestCase {
     /// run: that the queue was held back is handed over, and then what is told once, which keeps that it was
     /// said. The next such run, handed that, hands over nothing of the queue. With a reservation that starts
     /// before the next run, the notice carries the sentence and the queue's telling is not handed over beside
-    /// it. And a night answered by a stranger with nothing waiting that would go tells nothing, and forgets
-    /// what was told: a stranger is told of only when something waits.
+    /// it. A reservation told of before, the notice not carrying the stranger: the queue held back is news, and
+    /// the stop is kept beside the reservation. And a night answered by a stranger with nothing waiting that would
+    /// go tells nothing, and forgets what was told: a stranger is told of only when something waits. The stranger
+    /// is asked nothing but who it is, and nothing waiting is sent or dropped, not even a reservation whose
+    /// programme is over.
     ///
     /// With no next run handed in, that the queue was held back is handed over each time, as it has been.
     func testAnotherRecorderAnsweringIsHandedOverOnceAndNotWithNothingWaiting() async throws {
@@ -201,6 +208,9 @@ final class RecorderToldOnceTests: XCTestCase {
         XCTAssertEqual(handed, [.told(notYet: Self.late + Self.another, withdraws: false, kept: late)])
         acted = await Self.action(stranger, store)
         XCTAssertEqual(acted.told, NoScreenTold(notYet: Self.late + Self.another, kept: late))
+        acted = await Self.action(stranger, store, from: ToldOnce(rows: [theatre.id]))
+        XCTAssertEqual(acted.told, NoScreenTold(heldBackIsNews: true, kept: late), "the reservation told of before")
+        expectEqual(try await store.pendingReservations(), [theatre], "the reservation does not wait as it did")
 
         // Held for the reader now: nothing waits that would go.
         try await store.setPendingProblem(theatre.id, "前に断られた理由")
@@ -210,6 +220,17 @@ final class RecorderToldOnceTests: XCTestCase {
         handed = await Self.night(stranger, store, from: late, before: nil)
         XCTAssertEqual(handed, [], "a stranger with nothing waiting, and no next run")
         expectEqual(try await store.pendingReservations().map(\.problem), ["前に断られた理由"])
+
+        // Over an hour ago, at a whole second, as the queue keeps a start.
+        let over = pending("サンプル朝市", eventID: 0x3108,
+                           start: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down) - 7200))
+        try await store.queue(over)
+        handed = await Self.night(stranger, store, before: nil)
+        XCTAssertEqual(handed, [], "a stranger with a reservation over waiting")
+        expectEqual(try await store.pendingReservations().map(\.id), [over.id, theatre.id],
+                    "a row was dropped or sent with a stranger answering")
+        expectEqual(Set(await stranger.requests.map(\.url.lastPathComponent)), ["description.xml"],
+                    "something but who it is was asked of a stranger")
     }
 
     /// A night whose round ran hands over what became of the queue and then what is told once, ahead of
@@ -247,13 +268,27 @@ final class RecorderToldOnceTests: XCTestCase {
     /// A night whose round went through hands over what became of the queue and then what is told once, and
     /// goes on: here the reservation is made, nothing is late, the stop told before is forgotten -- the
     /// recorder known has answered -- and the night asks for the slot, the free space and the guide, each
-    /// refused, so that nothing more is handed over.
+    /// refused, so that nothing more is handed over. A round that makes the reservation told of before takes
+    /// its notice away, and nothing is told of any more: so the night, and so the Shortcuts action.
     func testWhatIsToldOnceIsHandedOverRightAfterWhatBecameOfTheQueue() async throws {
-        let store = try await cache([pending("サンプル劇場", eventID: 0x3101, start: Self.start)])
+        let theatre = pending("サンプル劇場", eventID: 0x3101, start: Self.start)
+        var store = try await cache([theatre])
         let transport = try recorder()
-        let handed = await Self.night(transport, store, from: ToldOnce(stop: .another))
+        var handed = await Self.night(transport, store, from: ToldOnce(stop: .another))
         XCTAssertEqual(handed, [.queue, .told(notYet: nil, withdraws: false, kept: ToldOnce())])
         expectTrue(await transport.requests.count > 3, "the night ended at what it told once")
+
+        let late = ToldOnce(stop: .another, rows: [theatre.id])
+        store = try await cache([theatre])
+        handed = await Self.night(try recorder(), store, from: late)
+        XCTAssertEqual(handed, [.queue, .told(notYet: nil, withdraws: true, kept: ToldOnce())],
+                       "the night's own round made the reservation told of")
+        store = try await cache([theatre])
+        let acted = await Self.action(try recorder(), store, from: late)
+        guard case .sent(let round) = acted.sending else { return XCTFail("no round ran: \(acted.sending)") }
+        XCTAssertEqual(round.sent, [theatre])
+        XCTAssertEqual(acted.told, NoScreenTold(withdrawsNotYet: true, kept: ToldOnce()),
+                       "the action's own round made the reservation told of")
     }
 
     /// Nothing of what is told once is handed over, and so nothing kept, by a run whose time is up, nor by one
@@ -367,7 +402,9 @@ final class RecorderToldOnceTests: XCTestCase {
     /// that the queue was held back nor anything else.
     ///
     /// A cache that no recorder had claimed as the run began keeps nothing back when the first one claims it
-    /// meanwhile: whose it was cannot be said, and no other recorder is known to have taken it.
+    /// meanwhile: whose it was cannot be said, and no other recorder is known to have taken it. Nor does a
+    /// cache whose owner cannot be read as the night tells, its `meta` table put out of reach from inside the
+    /// request that asks who is there, nobody answering: no other recorder is known to have taken it either.
     func testNothingIsToldOnceOrKeptOnceTheCacheIsAnothersThanItWasAsTheRunBegan() async throws {
         let theatre = pending("サンプル劇場", eventID: 0x3101, start: Self.start)
         let told = ToldOnce(stop: .another, rows: [theatre.id])
@@ -427,6 +464,15 @@ final class RecorderToldOnceTests: XCTestCase {
         acted = await Self.action(try madeOver(store, to: first, silent: true), store)
         XCTAssertEqual(acted.told, NoScreenTold(notYet: notice, kept: ToldOnce(rows: [theatre.id])),
                        "the action, a cache nobody had claimed, claimed by the first meanwhile")
+
+        let path = temporaryPath()
+        store = try await cache([theatre], at: path)
+        handed = await Self.night(try recorder(silent: true, whenAsked: {
+            _ = try? Sqlite(path: path).run("ALTER TABLE meta RENAME TO meta_away")
+        }), store)
+        try Sqlite(path: path).run("ALTER TABLE meta_away RENAME TO meta")
+        XCTAssertEqual(handed, [.told(notYet: notice, withdraws: false, kept: ToldOnce(rows: [theatre.id]))],
+                       "nobody reached, the cache's owner out of reach as the night told")
     }
 
     /// The overnight run and the Shortcuts action at one arrival home, over one kept value, one reservation
@@ -442,7 +488,8 @@ final class RecorderToldOnceTests: XCTestCase {
     /// Another recorder answering: the night hands over that the queue was held back and tells of the
     /// reservation with that, and the action, answered by the same one, tells nothing of either again. A
     /// recorder that cannot be told from the one the cache is of -- its owner cannot be read -- is told of as
-    /// nobody answering, by both.
+    /// nobody answering, by both. But for the recorder known answering, neither run asks anything but who is
+    /// there, and the reservation waits as it did.
     ///
     /// An owner that cannot be read is made here by putting the cache's `meta` table out of the store's
     /// reach from a connection of the test's own, once the cache has been claimed, and putting it back at the
@@ -486,12 +533,16 @@ final class RecorderToldOnceTests: XCTestCase {
                 XCTAssertEqual(kept.value, ToldOnce(), "\(name): what both left kept")
             case .nobody, .cannotBeTold:
                 XCTAssertEqual(acted.sending, .unreachable, name)
+                expectEqual(Set(await transport.requests.map(\.url.lastPathComponent)), ["description.xml"], name)
+                expectEqual(try await store.pendingReservations(), [theatre], "\(name): the reservation was touched")
                 XCTAssertEqual(kept.notices, [Self.late + Self.notAnswering, nil],
                                "\(name): the notice was not handed over once")
                 XCTAssertEqual(acted.told, NoScreenTold(kept: ToldOnce(rows: [theatre.id])), name)
                 XCTAssertEqual(kept.value, ToldOnce(rows: [theatre.id]), "\(name): what both left kept")
             case .another:
                 XCTAssertEqual(acted.sending, .anotherAnswered, name)
+                expectEqual(Set(await transport.requests.map(\.url.lastPathComponent)), ["description.xml"], name)
+                expectEqual(try await store.pendingReservations(), [theatre], "\(name): the reservation was touched")
                 XCTAssertEqual(kept.notices, [Self.late + Self.another, nil],
                                "\(name): the notice was not handed over once")
                 XCTAssertEqual(acted.told, NoScreenTold(kept: ToldOnce(stop: .another, rows: [theatre.id])), name)

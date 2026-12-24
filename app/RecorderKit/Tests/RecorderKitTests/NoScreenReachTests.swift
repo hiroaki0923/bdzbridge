@@ -135,10 +135,12 @@ final class NoScreenReachTests: XCTestCase {
     }
 
     /// The Shortcuts action's packet. With nothing waiting that could be sent none goes and nothing is asked: the
-    /// queue is read first, so that no recorder is woken for nothing. With a reservation waiting the packet goes
-    /// once, before the recorder is asked who it is, and no other follows a recorder that answers that first
-    /// ask; the round is then run, its read of the recorder's list refused here. The action is asked at the
-    /// moment the reservation's programme starts, a moment of the test's own.
+    /// queue is read first, so that no recorder is woken for nothing. So with only a reservation the recorder
+    /// refused before, or only one whose programme is over, waiting: neither is sent or dropped, and the action
+    /// comes to nothing waiting. With a reservation waiting the packet goes once, before the recorder is asked
+    /// who it is, and no other follows a recorder that answers that first ask; the round is then run, its read of
+    /// the recorder's list refused here. The action is asked at the moment the reservation's programme starts, a
+    /// moment of the test's own.
     func testTheActionSendsItsPacketOnceBeforeItAsksWhoIsThereAndNoneWithNothingWaiting() async throws {
         let events = Events()
         let description = try Vectors.descriptionXML()
@@ -164,6 +166,14 @@ final class NoScreenReachTests: XCTestCase {
         let withNothing = await action()
         XCTAssertEqual(withNothing, .nothingWaiting)
         XCTAssertEqual(events.all, [], "a packet went out, or the recorder was asked, with nothing waiting")
+        for (name, waiting) in [("refused before", pending("断られた番組", eventID: 2, problem: "前に断られた理由")),
+                                ("over", pending("終わった番組", eventID: 3, start: row.request.start - 7200))] {
+            try await store.queue(waiting)
+            expectEqual(await action(), .nothingWaiting, name)
+            XCTAssertEqual(events.all, [], "a packet went out, or the recorder was asked: \(name)")
+            expectEqual(try await store.pendingReservations(), [waiting], "the row was sent or dropped: \(name)")
+            try await store.removePending(waiting.id)
+        }
 
         try await store.queue(row)
         let sending = await action()
@@ -306,6 +316,7 @@ final class NoScreenReachTests: XCTestCase {
     /// The Shortcuts action's answer for a round is what the round tells. A round with no news is still
     /// answered for whoever ran the action: a reservation the recorder was too busy for as the queue says it,
     /// silence before anything was sent as what waits being left as it is, and nothing where nothing happened.
+    /// With no round: nothing with nothing waiting; the recorder not reached; another recorder answering.
     func testTheActionsAnswerForARoundIsWhatItTellsAndWhatTheQueueSaysOfOneWithNoNews() {
         let busy = [pending("昼の番組", eventID: 2)]
         typealias Outcome = PendingQueue.Outcome
@@ -325,6 +336,9 @@ final class NoScreenReachTests: XCTestCase {
         for answer in answers {
             XCTAssertEqual(RecorderDriver.says(.sent(answer.outcome), naming: nil), answer.said, answer.name)
         }
+        XCTAssertNil(RecorderDriver.says(.nothingWaiting, naming: nil), "nothing waiting")
+        XCTAssertEqual(RecorderDriver.says(.unreachable, naming: nil), RecorderDriver.notReachedWithNoScreen)
+        XCTAssertEqual(RecorderDriver.says(.anotherAnswered, naming: nil), RecorderDriver.anotherAnsweredWithNoScreen)
     }
 
     // MARK: - told once
