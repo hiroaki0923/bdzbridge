@@ -313,7 +313,14 @@ row (`QueueTarget`) and its sentences are beside its outcome, both tried in Reco
 what a refusal and silence leave and say, what a check, a connect or another recorder beside one does to it, and
 what is kept on the phone; and how old a list on screen is, by the rule both devices share (`DeviceHostTests`).
 `ReservationGateTests` keeps the model's part: one way through each entry, what the screens are left with when
-another recorder connects beside a read or a delete, and when the list on screen was read.
+another recorder connects beside a read or a delete, and when the list on screen was read. So are the steps of
+what waits for the recorder, sent by a pull-down, a connect's attach or a waking's and by もう一度送る, and deleted
+(`RecorderWhatWaitsTests`, beside `PendingQueueTests`, `OneRowTests` and `WhyARowIsHeldTests`): what each asks
+and in what order, the line meanwhile, what a refusal and silence leave on the row and say, and what a check
+that heard the recorder busy, met silence or woke it, or another recorder's arrival, does to it.
+`QueueGateTests` keeps the model's part: what the screens show of the queue as each entry sends it, what a
+reservation with nowhere to be kept says, what a delete of a row the recorder lists leaves on screen, and how
+the strip counts the rows held for another recorder.
 
 Once the recorder's reservation operations had moved, they were brought to the rules a television's keep, a
 behaviour at a time, each change a commit of its own whose message says what changes for the reader, what is
@@ -322,8 +329,9 @@ where a gate's doc said it held something nobody would choose "as it is today", 
 rewrote the doc. New gates were added beside them for each change, seen failing on the code before it where
 the code before could fail them; the views' holds (a sheet held while its request is out, the swipes held
 while the recorder works) are reached by no test. The bench's recorders answer as the test says in more ways
-for them: a list a moment behind after a change as after a delete, a recorder held and let go of one kind of
-request at a time (`letGo(only:)`), and a queue that is saved to and cannot be read back (`QueueUnreadable`).
+for them: a list a moment behind after a change as after a delete, and a recorder held and let go of one kind
+of request at a time (`letGo(only:)`). A queue that is saved to and cannot be read back is RecorderKit's to make
+now, beside the reservation it keeps (`RecorderReservingTests`).
 
 The recordings', playback's, the power's and the keyword conditions' operations went the same way: gates first
 (`FunnelGateTests` above all, beside `SessionRuleTests`, `USBDiskChoiceTests` and `WhichRecorderCheckTests`),
@@ -424,7 +432,7 @@ apart without any of them changing: only silence is given up on, not a recorder 
 that refuses what is only shown is still connected; a list is read once the recorder has answered, not the
 moment it describes itself; silence on any request leaves the app offline, and no screen asks again; a
 reservation whose round meets silence before its create is kept to go by itself (one whose create met silence
-is held for the reader: `QueueGateTests`, and for a reservation just made `RecorderReservingTests`); one asked
+is held for the reader: `RecorderWhatWaitsTests`, and for a reservation just made `RecorderReservingTests`); one asked
 for while the recorder is being made sure of waits for that answer, and is queued unsent when the answer is
 silence; the queue is sent when the recorder answers again; the reader asking tries again on the same network; a
 connect tries once, and once more when the network changed under it; becoming active without having been away

@@ -20,7 +20,6 @@ final class SaidTests: XCTestCase {
             (Said.keptForTheRecorder, RecorderDriver.keptUnsent),
             (Said.couldNotBeConfirmed, RecorderDriver.couldNotBeConfirmed),
             (Said.foundThere, RecorderDriver.foundThere),
-            (Said.notKnownThere, RecorderDriver.notKnownThere),
             (Said.notKnownThereUnread, RecorderDriver.notKnownThereUnread),
             (Said.protectedCannotBeDeleted, RecorderDriver.protectedCannotBeDeleted),
             (Said.notInTheTables, RecorderDriver.notInTheTables),
@@ -48,8 +47,6 @@ final class SaidTests: XCTestCase {
                 func says(_ outcome: PendingQueue.Outcome) -> String? { outcome.says(naming: device) }
                 XCTAssertEqual(Said.sent("朝の番組", andOthers: others, naming: device),
                                says(.init(slot: .recorder, sent: rows)))
-                XCTAssertEqual(Said.alreadyThere("朝の番組", andOthers: others, naming: device),
-                               says(.init(slot: .recorder, alreadyThere: rows)))
                 XCTAssertEqual(Said.expired("朝の番組", andOthers: others, naming: device),
                                says(.init(slot: .recorder, expired: rows)))
                 XCTAssertEqual(Said.refused("朝の番組", andOthers: others, naming: device),
