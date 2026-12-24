@@ -3,9 +3,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from bdzbridge.recorder.epg import JST
-from bdzbridge.recorder.xsrs import Reservation
+from bdzbridge.recorder.xsrs import Reservation, XsrsError
 from tests.conftest import (
     H,
+    raising,
     usb_disk,
 )
 
@@ -144,3 +145,38 @@ def test_a_reservation_is_moved_only_when_asked_and_only_to_a_disk_there(client)
     assert u.status_code == 409  # a reservation on a disk not there cannot be changed in place
     u = client.patch(f"/api/v1/reservations/{r['id']}", headers=H, json={"quality": "LR", "destination": "HDD"})
     assert u.status_code == 200 and u.json()["destination"] == "HDD"
+
+
+def test_a_check_and_a_change_say_the_usb_disk_cannot_be_had(client):
+    rid = reserve(client).json()["reservation"]["id"]
+    sentence = "USBHDD はいま使えません。別の録画先を選んでください。"
+    body = {"broadcasting": "td", "service_id": 1024, "event_id": 14792, "destination": "USBHDD"}
+    r = client.post("/api/v1/reservations/check", headers=H, json=body)
+    assert (r.status_code, r.json()["detail"]) == (409, sentence)
+    r = client.patch(f"/api/v1/reservations/{rid}", headers=H, json={"destination": "USBHDD"})
+    assert (r.status_code, r.json()["detail"]) == (409, sentence)
+
+
+def test_a_recorders_error_is_a_bad_gateway_in_its_own_words(client):
+    fx = client.bridge.recorder.xsrs
+    rid = reserve(client).json()["reservation"]["id"]
+    error = XsrsError("X_GetConflictList", 500, "402")
+    fx.conflicts = raising(error)
+    r = client.post("/api/v1/reservations/check", headers=H,
+                    json={"broadcasting": "td", "service_id": 1024, "event_id": 14792})
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)
+    r = reserve(client)
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)
+    error = XsrsError("X_UpdateRecordSchedule", 500, "501")
+    fx.update_reservation = raising(error)
+    r = client.patch(f"/api/v1/reservations/{rid}", headers=H, json={"quality": "LR"})
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)
+
+
+def test_a_reservation_the_recorder_does_not_hold_is_a_404_and_any_other_error_a_502(client):
+    fx = client.bridge.recorder.xsrs
+    for code, status in (("701", 404), ("801", 404), ("804", 404), ("402", 502)):
+        error = XsrsError("X_DeleteRecordSchedule", 500, code)
+        fx.delete_reservation = raising(error)
+        r = client.delete("/api/v1/reservations/0x1", headers=H)
+        assert (code, r.status_code, r.json()["detail"]) == (code, status, error.explanation)

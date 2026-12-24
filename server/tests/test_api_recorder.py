@@ -369,3 +369,46 @@ async def test_a_known_disk_is_waited_for_before_it_is_needed(client, monkeypatc
     x.usb_disk = silent
     assert await usb.settled(client.bridge) is None  # not said within the wait, so not to be used
     assert usb.known(client.bridge) is not None      # and not forgotten for it either
+
+
+def test_with_no_recorder_chosen_what_needs_one_says_how_to_choose_it(tmp_path):
+    settings = Settings(recorder_host="", api_token=TOKEN, db_path=str(tmp_path / "n.sqlite3"), epg_refresh_on_start=False)
+    sentence = "recorder not configured: call GET /api/v1/recorders/discover, then PUT /api/v1/recorder"
+    with TestClient(create_app(settings, Bridge(settings, None, Store(settings.db_path)))) as c:
+        r = c.get("/api/v1/reservations", headers=H)
+        assert (r.status_code, r.json()["detail"]) == (503, sentence)
+        r = c.post("/api/v1/titles/delete", headers=H, json={"ids": ["0x1"]})
+        assert (r.status_code, r.json()["detail"]) == (503, sentence)
+
+
+def test_an_address_where_no_recorder_answers_is_a_bad_request(client, monkeypatch):
+    class Silent:
+        def __init__(self, host):
+            self.host = host
+
+        async def discover(self):
+            raise httpx.ConnectError("connection refused")
+
+        async def close(self):
+            pass
+    monkeypatch.setattr(session, "RecorderClient", Silent)
+    r = client.put("/api/v1/recorder", headers=H, json={"host": "192.0.2.10"})
+    assert (r.status_code, r.json()["detail"]) == (400, "no recorder answered at 192.0.2.10: connection refused")
+
+
+def test_a_wake_with_no_mac_known_says_where_to_set_one(client):
+    r = client.post("/api/v1/recorder/wake", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (409, "the recorder's MAC address is not known; set BDZBRIDGE_RECORDER_MAC")
+
+
+def test_a_refresh_the_recorder_does_not_answer_even_after_a_wake_says_so(client, monkeypatch):
+    async def _down(host, port, timeout=2.0):
+        return False
+
+    async def _asleep(host, mac, port=64220, wait=25.0):
+        return False
+    monkeypatch.setattr(wol, "port_open", _down)
+    monkeypatch.setattr(wol, "wake", _asleep)
+    client.bridge.store.set_meta("recorder_mac", "f8:4e:17:00:00:00")
+    r = client.post("/api/v1/epg/refresh", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (503, "the recorder does not answer, even after Wake-on-LAN")
