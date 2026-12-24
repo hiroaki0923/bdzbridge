@@ -25,18 +25,26 @@ from ..recorder import codes, discovery
 from ..recorder.epg import ARIB_SYMBOLS, JST, Program, Service, decode_epg_file, encode_epg_file
 from ..recorder.logo import LOGO_CLUT, decode_logo_file, encode_logo_file
 from ..recorder.series import same_title_key, series_key, series_name, summary_key
-from ..recorder.xsrs import RecordedTitle as XTitle
 from ..recorder.xsrs import (
+    XSRS_NS,
+    XSRS_TYPE,
+    Disk,
+    Reservation,
+    XsrsError,
     _objects,
     _soap_body,
     build_create_elements,
     build_recorder_rule_elements,
     build_title_update_elements,
     build_update_elements,
+    parse_disk,
     parse_recorder_rule,
     parse_reservation,
     parse_title,
+    read_answer,
+    why_not_changing,
 )
+from ..recorder.xsrs import RecordedTitle as XTitle
 from ..services.titles import DuplicateSet, duplicate_candidates, duplicate_sets, fixed_blurbs, group_titles
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -301,6 +309,125 @@ def series_vectors() -> dict:
     }
 
 
+def _disk_dict(d: Disk | None) -> dict | None:
+    if d is None:
+        return None
+    return {"destination": d.destination, "name": d.name, "mounted": d.mounted, "free_mb": d.free_mb,
+            "total_mb": d.total_mb, "registered": d.registered, "takes_recordings": d.takes_recordings,
+            "free_bytes": d.free_bytes, "total_bytes": d.total_bytes, "identity": d.identity}
+
+
+def disks_vectors() -> dict:
+    """X_GetMediaInfo's Result for each disk, in the root and the order a BDZ-FBT4100 gives, with names, times
+    and sizes made up; and the edges both readers define."""
+    def media(inner: str) -> str:
+        return f'<?xml version="1.0"?><xsrs xmlns="{XSRS_NS}">{inner}</xsrs>'
+
+    registered = "2026-01-02T03:04:05+0900"
+    usb = ("<name>録画用ディスク</name><mount>1</mount><remain>123456</remain><total>2000398</total>"
+           f"<registeredTime>{registered}</registeredTime><recordableRemain>123456</recordableRemain>")
+    cases = [
+        ("the internal disk: no name, no time it was registered, its size in the recorder's MB", "HDD",
+         media("<name></name><mount>1</mount><remain>1234567</remain><total>4000000</total>"
+               "<registeredTime></registeredTime><recordableRemain>1300000</recordableRemain>")),
+        ("a USB disk registered and mounted", "USBHDD", media(usb)),
+        ("the slot with no disk, unplugged or just after a wake: nothing named, not mounted, of no size",
+         "USBHDD", media("<name></name><mount>0</mount><remain>0</remain><total>0</total>"
+                         "<registeredTime></registeredTime><recordableRemain>0</recordableRemain>")),
+        ("an answer with no <mount>, which describes no disk", "USBHDD",
+         media(usb.replace("<mount>1</mount>", ""))),
+        ("an empty answer", "USBHDD", ""),
+        ("an answer that is not XML", "USBHDD", "no disk"),
+        ("the same elements in another wrapping, read by name wherever they stand", "USBHDD",
+         f'<?xml version="1.0"?><mediaInfo>\n  <media id="1">\n    {usb}\n  </media>\n</mediaInfo>'),
+        ("a name with a space in it, kept as it is written", "USBHDD",
+         media(usb.replace("録画用ディスク", "ＵＳＢ ＨＤＤ１"))),
+        ("a registered disk of no size, which takes no recordings and says nothing of its room", "USBHDD",
+         media("<name>録画用ディスク</name><mount>1</mount><remain>0</remain><total>0</total>"
+               f"<registeredTime>{registered}</registeredTime><recordableRemain>0</recordableRemain>")),
+    ]
+    return {
+        "note": "read: null for an answer that describes no disk. Sizes are in the recorder's MB, 10^6 "
+                "bytes; free_bytes and total_bytes are null for a disk of no size. identity tells one disk "
+                "in a slot from another: the destination, the registered time and the name, one per line.",
+        "cases": [{"name": name, "destination": dest, "result": result,
+                   "read": _disk_dict(parse_disk(result, dest))} for name, dest, result in cases],
+    }
+
+
+def answers_vectors() -> dict:
+    """What an answer to one SOAP call is, by its HTTP status and its body."""
+    action = "X_DeleteRecordSchedule"
+    envelope = ('<?xml version="1.0" encoding="utf-8"?><s:Envelope '
+                's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" '
+                'xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>{}</s:Body></s:Envelope>')
+    success = envelope.format(f'<u:{action}Response xmlns:u="{XSRS_TYPE}"></u:{action}Response>')
+    fault = envelope.format('<s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring>'
+                            '<detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0">'
+                            '<errorCode>804</errorCode></UPnPError></detail></s:Fault>')
+    cases = [
+        ("a plain success", 200, success),
+        ("a fault with its code at HTTP 500, as the recorder refuses a request", 500, fault),
+        ("a code in an answer at HTTP 200, a fault all the same", 200, fault),
+        ("a bare 503, the recorder busy with another client's request, after the tries both make", 503, ""),
+        ("a bare 403, a client the recorder has not registered", 403, ""),
+        ("a 500 with no body", 500, ""),
+        ("a 200 that is not XML", 200, "not a SOAP answer"),
+    ]
+
+    def kind(status: int, body: str) -> dict:
+        try:
+            read_answer(action, status, body)
+        except XsrsError as e:
+            if e.busy:
+                return {"kind": "busy", "code": None}
+            if e.not_registered:
+                return {"kind": "not_registered", "code": None}
+            if e.code:
+                return {"kind": "fault", "code": e.code}
+            # no code, at any other status: in every case here, a body that does not parse
+            return {"kind": "not_xml", "code": None}
+        return {"kind": "ok", "code": None}
+
+    return {
+        "note": "The answer to `action`. A 503 is sent again twice, 0.5 to 1 second apart, and is busy only "
+                "if the last try is a 503 as well: these are what that last try answers. busy and "
+                "not_registered go by the status alone; fault is an errorCode anywhere in the body, at any "
+                "status; not_xml is a body that does not parse.",
+        "action": action,
+        "cases": [{"name": name, "status": status, "body": body, **kind(status, body)}
+                  for name, status, body in cases],
+    }
+
+
+def why_not_changing_vectors() -> dict:
+    start = datetime(2026, 11, 2, 21, 0, tzinfo=JST)
+    duration = 1800
+    cases = [
+        ("recording, on the air", True, start + timedelta(minutes=10)),
+        ("ended", False, start + timedelta(hours=1)),
+        ("ending exactly now", False, start + timedelta(seconds=duration)),
+        ("not yet begun", False, start - timedelta(hours=1)),
+        ("on the air and not recording", False, start + timedelta(minutes=10)),
+        ("recording and already past its end: recording wins", True, start + timedelta(hours=1)),
+    ]
+
+    def reservation(recording: bool) -> Reservation:
+        return Reservation(id="0x1", title="サンプル番組", start=start, duration_sec=duration,
+                           repeat_code="1", broadcasting_type=2, service_id=0x400, event_id=None,
+                           quality_code=230, recording=recording, conflict=False, destination="HDD",
+                           size_mb=None, creator=None)
+
+    return {
+        "note": "why: the sentence the reader is shown, or null where the reservation can be changed. end is "
+                "start + duration_sec.",
+        "cases": [{"name": name, "recording": recording, "start": start.isoformat(), "duration_sec": duration,
+                   "end": (start + timedelta(seconds=duration)).isoformat(), "now": now.isoformat(),
+                   "why": why_not_changing(reservation(recording), now)}
+                  for name, recording, now in cases],
+    }
+
+
 def xsrs_vectors() -> dict:
     t0 = datetime(2026, 9, 17, 21, 0, tzinfo=JST)
     create_cases = [
@@ -402,6 +529,9 @@ def xsrs_vectors() -> dict:
                               "expected": {k: dt(v) for k, v in asdict(parse_reservation(ET.fromstring(reservation_item))).items()}},
         "parse_title": [{"item": x, "expected": {k: dt(v) for k, v in asdict(parse_title(ET.fromstring(x))).items()}}
                         for x in title_items],
+        "disks": disks_vectors(),
+        "answers": answers_vectors(),
+        "why_not_changing": why_not_changing_vectors(),
     }
 
 

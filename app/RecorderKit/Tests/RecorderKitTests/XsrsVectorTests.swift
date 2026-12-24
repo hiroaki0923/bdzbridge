@@ -173,6 +173,91 @@ final class XsrsVectorTests: XCTestCase {
         }
     }
 
+    /// The disk in an `X_GetMediaInfo` answer, read as the server reads it: by name wherever it stands, none for an
+    /// answer that describes no disk, and the sizes in bytes only for a disk of some size.
+    func testADiskIsReadAsTheVectorsSay() throws {
+        let cases = try Vectors.load("xsrs.json").dictionary("disks").dictionaries("cases")
+        XCTAssertFalse(cases.isEmpty)
+        for testCase in cases {
+            let name = testCase.string("name")
+            XCTAssertTrue(testCase.keys.contains("read"), name)
+            let disk = XsrsParse.disk(testCase.string("result"), destination: testCase.string("destination"))
+            guard let read = testCase["read"] as? [String: Any] else {
+                XCTAssertNil(disk, name)
+                continue
+            }
+            let got = try XCTUnwrap(disk, name)
+            XCTAssertEqual(got.destination, read["destination"] as? String, name)
+            XCTAssertEqual(got.name, read["name"] as? String, name)
+            XCTAssertEqual(got.mounted, read["mounted"] as? Bool, name)
+            XCTAssertEqual(got.freeMB, read.int("free_mb"), name)
+            XCTAssertEqual(got.totalMB, read.int("total_mb"), name)
+            XCTAssertEqual(got.registered, read["registered"] as? String, name)
+            XCTAssertEqual(got.takesRecordings, read["takes_recordings"] as? Bool, name)
+            XCTAssertEqual(got.freeBytes, read.int("free_bytes"), name)
+            XCTAssertEqual(got.totalBytes, read.int("total_bytes"), name)
+            XCTAssertEqual(got.identity, read["identity"] as? String, name)
+        }
+    }
+
+    /// What an answer is, as the server reads it: an answer, a fault with its code at any status, the recorder busy,
+    /// this client not registered with it, or a body that is not XML. Asked through the client, which sends a 503
+    /// again before it says the recorder is busy, as the server does; here with no pause between the tries.
+    func testAnAnswerIsOfTheKindTheVectorsSay() async throws {
+        let answers = try Vectors.load("xsrs.json").dictionary("answers")
+        let cases = answers.dictionaries("cases")
+        XCTAssertFalse(cases.isEmpty)
+        XCTAssertEqual(answers.string("action"), "X_DeleteRecordSchedule", "the call the client is asked for here")
+        for testCase in cases {
+            let name = testCase.string("name")
+            let status = try XCTUnwrap(testCase.int("status"), name)
+            let answer = HTTPResponse(statusCode: status, body: Data(testCase.string("body").utf8))
+            let client = RecorderClient(host: Stub.host, transport: StubTransport(always: answer),
+                                        busyRetryDelay: 0...0)
+            let kind: (name: String, code: String?)
+            do {
+                try await client.deleteReservation(id: "0x1")
+                kind = ("ok", nil)
+            } catch let error as RecorderError {
+                kind = Self.kind(of: error, name)
+            }
+            XCTAssertEqual(kind.name, testCase["kind"] as? String, name)
+            XCTAssertEqual(kind.code, testCase["code"] as? String, name)
+        }
+    }
+
+    /// The kind of answer an error of the client's is, by the names the vectors give the kinds.
+    private static func kind(of error: RecorderError, _ name: String) -> (name: String, code: String?) {
+        switch error {
+        case .soap(_, _, let code?, _): return ("fault", code)
+        case .busy: return ("busy", nil)
+        case .notRegistered: return ("not_registered", nil)
+        case .badResponse: return ("not_xml", nil)
+        default:
+            XCTFail("\(name): \(error) is of no kind the vectors name")
+            return ("", nil)
+        }
+    }
+
+    /// Why one of the recorder's reservations cannot be changed, as the server refuses a change and the web app
+    /// offers none: one being recorded, whatever the clock says, then one whose end has passed, at its end too.
+    func testWhyAReservationCannotBeChangedIsWhatTheVectorsSay() throws {
+        let vectors = try Vectors.load("xsrs.json")
+        let cases = vectors.dictionary("why_not_changing").dictionaries("cases")
+        XCTAssertFalse(cases.isEmpty)
+        let item = try XmlNode.parse(vectors.dictionary("parse_reservation").string("item"))
+        var row = try XCTUnwrap(XsrsParse.reservation(item))
+        for testCase in cases {
+            let name = testCase.string("name")
+            row.recording = try XCTUnwrap(testCase["recording"] as? Bool, name)
+            row.start = try XCTUnwrap(RecorderTime.parse(testCase.string("start")), name)
+            row.durationSec = try XCTUnwrap(testCase.int("duration_sec"), name)
+            XCTAssertEqual(RecorderTime.format(row.end), testCase.string("end"), name)
+            let now = try XCTUnwrap(RecorderTime.parse(testCase.string("now")), name)
+            XCTAssertEqual(RecorderDriver.whyNot(changing: row, now: now), testCase["why"] as? String, name)
+        }
+    }
+
     func testRecorderRuleParsingMatchesTheVector() throws {
         let vector = try Vectors.load("xsrs.json").dictionary("recorder_rules")
         let rules = try XsrsParse.objects(inResult: vector.string("list_result")).map(XsrsParse.recorderRule)

@@ -140,6 +140,13 @@ class Reservation:
     genre_code: int | None = None  # genreID: ARIB content nibbles as level1 * 16 + level2
 
 
+def why_not_changing(r: Reservation, now: datetime) -> str | None:
+    """Why a reservation cannot be changed now, as the app says it (`RecorderDriver.whyNot(changing:)`)."""
+    if r.recording:
+        return "録画中の予約は変更できません。"
+    return "放送が終わった予約は変更できません。" if r.start + timedelta(seconds=r.duration_sec) <= now else None
+
+
 @dataclass
 class RecordedTitle:
     id: str
