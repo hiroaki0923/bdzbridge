@@ -44,12 +44,6 @@ enum Said {
     static let notConnected = "レコーダーに接続していません。「再接続」を押してから、もう一度お試しください。"
     static let mayHaveArrived = "送信の途中でレコーダーの応答がなくなりました。届いている場合もあるため、"
         + "送り直していません。再接続してから一覧で確かめてください。"
-    /// What silence on playback, a pause, a stop or the power says: something was sent, and it may have arrived.
-    static let instructionMayHaveArrived = "指示の途中でレコーダーの応答がなくなりました。"
-        + "届いている場合もあるため、送り直していません。テレビの画面で確かめてください。"
-    /// What a keyword condition's delete says of one not in the list read before it as the screen showed it.
-    static let conditionNotInList = "この条件はレコーダーのおまかせ・まる録の一覧に見つかりませんでした。"
-        + "レコーダーで変更された場合も含みます。一覧を更新しました。"
     static let anotherAnswered = "別のレコーダーが応答したため、この操作は行っていません。"
         + "一覧を読み直しますので、確かめてからもう一度お試しください。"
     static let cacheNotMadeOver = "この端末内のデータベースに書き込めなかったため、接続を中断しました。"
@@ -80,7 +74,6 @@ enum Said {
     static let notKnownThereUnread = "レコーダーの予約一覧を読めなかったため、この予約が届いているか確かめられませんでした。"
         + "送っていません。少し待ってから、もう一度送ってください。"
     static let renumbered = "レコーダー側で予約が変更されていました。一覧を更新したので、もう一度お試しください。"
-    static let stillRecording = "録画中のため削除できません。番組が終わるまでお待ちください。"
     static let protectedCannotBeDeleted = "保護されているため削除できません。先に保護を解除してください。"
     static let notInTheTables = "この録画モードと毎回録画の組み合わせは、レコーダーに送れません。"
     static let slotWaitGivenUp = "録画先のディスクの確認を中断したため、送っていません。"

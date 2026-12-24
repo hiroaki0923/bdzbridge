@@ -11,8 +11,6 @@ final class SaidTests: XCTestCase {
         let sentences: [(said: String, own: String)] = [
             (Said.notConnected, RecorderDriver.notConnected),
             (Said.mayHaveArrived, RecorderDriver.mayHaveArrived),
-            (Said.instructionMayHaveArrived, RecorderDriver.instructionMayHaveArrived),
-            (Said.conditionNotInList, RecorderDriver.conditionNotInList),
             (Said.anotherAnswered, RecorderDriver.anotherAnswered),
             (Said.cacheNotMadeOver, RecorderDriver.cacheNotMadeOver),
             (Said.anotherTookOver, RecorderDriver.tookOverLine),
@@ -26,7 +24,6 @@ final class SaidTests: XCTestCase {
             (Said.notKnownThere, RecorderDriver.notKnownThere),
             (Said.notKnownThereUnread, RecorderDriver.notKnownThereUnread),
             (Said.renumbered, RecorderDriver.renumbered),
-            (Said.stillRecording, RecorderDriver.stillRecording),
             (Said.protectedCannotBeDeleted, RecorderDriver.protectedCannotBeDeleted),
             (Said.notInTheTables, RecorderDriver.notInTheTables),
             (Said.slotWaitGivenUp, RecorderDriver.slotWaitGivenUp),

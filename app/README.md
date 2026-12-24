@@ -325,9 +325,15 @@ then the moves into the driver with no test's body changed, then the rules a com
 these writes through helpers named by what they do (`protectARecording`, `deleteARecording`,
 `playARecording`, `turnTheRecorderOn`, `addACondition`, `removeACondition`), which note why one was not done
 for `whyNotJustNow`, as the reservations' do. What the driver turns away at its doors, with no app around it,
-is tried in RecorderKit (`RecorderRecordingsTests`), and so is playing a recording in standby, whose steps
-moved from the client to the driver, with what the steps ask first and say that needs no screen: a single
-delete's question, a condition's read before its delete, playback's silence. The views' holds -- a recording's
+is tried in RecorderKit (`RecorderRecordingsTests`), and so are the steps past them: what each asks of the
+recorder and in what order, what a refusal and silence leave and say, what a check, a reconnect or another
+recorder beside one does to it, what it hands the model to keep, a recording's details, playing a recording in
+standby and the power, the reads of the recordings and of the conditions, the list a write waits for, and the free
+space (with `OneReadTests` for two reads asked together). The gates keep the model's part: one way through each
+entry, the recordings marked unread after a write's silence, the offer of the power, a recording's details on no
+line, the conditions' screen's reason, and what the screens are left with when another recorder connects beside a
+read; and two rules they share with the reservations' gates, what a check beside a write found and what follows a
+check that heard the recorder busy. The views' holds -- a recording's
 and a condition's sheet held while its own request is out, the recorder's buttons held while the recorder works,
 a recording's sheet closing once its recording is no longer listed -- are reached by no test.
 

@@ -525,8 +525,8 @@ cookie）は `ScalarClient.swift` にあります。テレビは起こさず、�
 
 読み込みは、終わったターンで片付きます。片付けるのは自分だけで、横で始まったあとの読み込みは残ります。録画への
 書き込みと一括の処理、条件の追加と削除の途中の読み込みは、出ている読み込みが何に終わっても、終わるのを待って
-から進みます（`afterTheListRead`、`readAgain`）。`OneReadTests` と、モデルのテスト（`FunnelGateTests`、
-`RunGateTests`）が確かめます。
+から進みます（`afterTheListRead`、`readAgain`）。`OneReadTests`、`RecorderRecordingsTests`、`BulkRunsTests` が
+確かめます。
 
 ## HTTP のクライアント
 
