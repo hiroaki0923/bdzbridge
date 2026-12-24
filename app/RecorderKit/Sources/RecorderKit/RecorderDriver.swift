@@ -1671,7 +1671,8 @@ public final class RecorderDriver: LinkDriver {
     // MARK: - the check before an operation
 
     /// Asks which recorder answers, as an attach asks it first. Another one, by its UDN, is a stranger, and the
-    /// link tells the host (`anotherAnsweredTheCheck`). Silence is the link's to read, as ever, and so is a
+    /// link tells the host (`anotherAnsweredTheCheck`), unless the recorder was let go of since the check began,
+    /// when what answered is the let-go one's (`NotUp.letGo`). Silence is the link's to read, as ever, and so is a
     /// check whose client was retired while it waited its turn: it asked nothing, and answers as silence, which
     /// the link, the recorder let go of since, takes for the let-go's (`NotUp.letGo`).
     ///

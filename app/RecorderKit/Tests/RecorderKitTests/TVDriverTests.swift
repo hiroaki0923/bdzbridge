@@ -221,6 +221,27 @@ final class TVDriverTests: TVDriverBench {
         XCTAssertTrue(madeSure, "a television known by no MAC was refused by the check")
     }
 
+    /// The television let go of -- taken away, registered again, the demo begun or ended -- while the check's ask
+    /// of which television answers is on its way, and the television then answering it: the answer is the one let
+    /// go of's. The check answers that the television was let go of, the host is not told that another device
+    /// answered, and the line is left as it was. Another television answering a check where nothing was let go of
+    /// is told as ever (`DeviceLinkTests.testTheCookieGoesToNothingThatTookTheAddressWhileConnected`).
+    func testACheckAnsweredAfterTheTelevisionWasLetGoOfSaysNothing() async {
+        let bench = await attached()
+        let link = bench.link
+        bench.world.problem = Self.left
+        bench.world.events = []
+        await bench.gate.before(Self.asksWhich) { await link.forgetTheDevice() }
+        let before = await bench.gate.asked.count
+
+        let came = await link.check(evenIfRecent: true)
+
+        if case .notUp(.letGo) = came {} else { XCTFail("the check answered \(came)") }
+        XCTAssertEqual(bench.world.problem, Self.left, "the check's answer was said")
+        XCTAssertEqual(bench.world.events, [], "the host was told of an answer that was the one let go of's")
+        expectEqual(Array(await bench.gate.asked.dropFirst(before)), [Self.asksWhich])
+    }
+
     /// The television's own fault at the check before an operation -- an HTTP 500 to the ask of which television
     /// it is -- is said as that fault, not as another device: the television stays connected, is not given up
     /// on and is not said to want a registration. Nothing that carries the cookie goes until a check hears it

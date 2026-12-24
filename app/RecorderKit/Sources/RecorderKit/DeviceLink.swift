@@ -246,9 +246,10 @@ public enum NotUp: Sendable, Equatable {
     /// The device was let go of while it was made sure of, and not because the check heard another: the
     /// waking's attach was broken off by the host, which let go of the device -- over a cache that could not
     /// be made over to the recorder that answered (`RecorderLinkHost.cacheCouldNotBeMadeOver`) -- or something else let
-    /// go of it while the check met silence: another address chosen, another device described itself on a
+    /// go of it while the check was out: another address chosen, another device described itself on a
     /// connect. As for `anotherAnswered`, what was asked for is not for the device in play now; the host has
-    /// said why, or whatever let go of it has, and the silence is neither taken for the device in play nor said.
+    /// said why, or whatever let go of it has, and the silence or the answer the check met is neither taken for
+    /// the device in play nor said.
     case letGo
     /// Silent to the probe, woken, and the attach that followed was turned away: busy, a fault, not a
     /// recorder. It is there and not given up on, and the attach has said why.
@@ -606,7 +607,11 @@ public final class DeviceLink {
     /// by then, is neither marked silent nor lost, nothing is said, and the answer is `NotUp.letGo`. Nor is
     /// anything more done about it: the permission is not asked about and the device is not woken, which with
     /// a MAC kept would send packets for the device let go of, ask the address it was at, and say over the
-    /// newcomer's line that it did not answer. A device of either kind, the check being the link's.
+    /// newcomer's line that it did not answer. So is an answer met then that is not the device in play's -- the
+    /// device let go of answering with nobody taken up since, or with another taken up in its place: the host is
+    /// not told that another answered, nothing is said, and the answer is `NotUp.letGo` -- but for a let-go that
+    /// was the check's own waking's, whose attach took another up on the check's client, which is another
+    /// answering (`NotUp.anotherAnswered`). A device of either kind, the check being the link's.
     private func makeSureItIsUp(_ client: any LinkClient, of known: String?, since began: Int,
                                 evenIfRecent: Bool) async -> NotUp? {
         if !LinkRules.needsCheck(lastAnswer: await client.lastAnswer, now: Date(), evenIfRecent: evenIfRecent) {
@@ -644,6 +649,10 @@ public final class DeviceLink {
             // Another device answers where the one in play was -- on the probe, or after a waking, whose attach
             // has turned the app to it already.
             if stranger || (known != nil && session.device != known) {
+                // Unless the device was let go of meanwhile, and not by this check's own waking, whose attach heard
+                // another on this very client and left it in hand -- every other let-go takes the client away or
+                // puts another in its place: the answer is then the let-go one's, as its silence is.
+                if letGo(since: began), self.client !== client { return .letGo }
                 owner?.anotherAnsweredTheCheck()
                 owner?.problem = driver.anotherAnsweredLine
                 return .anotherAnswered

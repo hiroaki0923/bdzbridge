@@ -589,6 +589,50 @@ final class DeviceLinkTests: XCTestCase {
         }
     }
 
+    /// The same let-go while the check's probe is out, the probe then answered by the recorder let go of: with
+    /// nobody taken up since, and with another recorder connected to at the address the reader chose, to whose
+    /// session what answered is a stranger. The answer is the one let go of's, as its silence is: the check answers
+    /// that the device was let go of, the host is not told that another answered, nothing is said over the line
+    /// the let-go and the connect left, and the session is as they left it. Another recorder answering a check
+    /// where nothing was let go of meanwhile, or where the check's own waking took it up, is told as ever
+    /// (`LinkPartsTests`: `testTheCheckSaysWhetherADeviceThatAnswersIsToBeAsked`,
+    /// `testTheCheckSaysWhatAWakingCameTo`, `testWhateverJoinsACheckIsGivenItsReason`).
+    func testACheckAnsweredAfterTheRecorderWasLetGoOfLeavesTheNewcomerAlone() async throws {
+        let another = LinkPartsTests.another
+        for (what, newcomer) in [("nobody taken up", nil), ("another recorder connected", another)] {
+            let world = LinkWorld()
+            let first = try ScriptedRecorder(at: Stub.host, udn: Self.udn, world: world)
+            world.devices[Stub.host] = first
+            if let newcomer { world.devices[Self.moved] = Recorder(at: Self.moved, udn: newcomer, world: world) }
+            let link = makeLink(world)
+            await link.connect()
+            XCTAssertTrue(link.session.connected, world.problem ?? "no reason given")
+
+            await first.hold()
+            let checking = Task { await link.check(evenIfRecent: true) }
+            await first.whenHeld()
+            link.forgetTheDevice()
+            if newcomer != nil {
+                link.host = Self.moved
+                await link.connect()
+                XCTAssertTrue(link.session.connected, "\(what): set up wrong: the newcomer was meant to be connected")
+            }
+            let left = "left by the let-go and the connect"
+            world.problem = left
+            let (connected, device) = (link.session.connected, link.session.device)
+            let since = world.events.count
+            await first.letGo()
+
+            let came = await checking.value
+            if case .notUp(.letGo) = came {} else { XCTFail("the check answered \(came): \(what)") }
+            XCTAssertEqual(world.problem, left, "the check's answer was said: \(what)")
+            XCTAssertEqual(link.session.connected, connected, what)
+            XCTAssertEqual(link.session.device, device, what)
+            XCTAssertEqual(Array(world.events[since...]), [],
+                           "the host was told of an answer that was not the newcomer's: \(what)")
+        }
+    }
+
     // MARK: - a television that has moved
 
     /// Another television's MAC: Sony's OUI and the rest zeroed, with a last digit of its own.
