@@ -222,6 +222,31 @@ final class TVTitlesTests: XCTestCase {
         expectEqual(await home.television.calls.count, calls, "the television was told")
     }
 
+    /// A protect and a delete of a recorder's row that the recorder turns down are said on the recorder's line, in
+    /// the recorder's words, and change neither device's list; the television's line is left as it was.
+    func testARecordersWriteTurnedDownIsSaidOnTheRecordersLineAlone() async throws {
+        let home = try await atHome()
+        let model = home.model
+        let tvLine = "テレビの前の操作が残した文"
+        model.tvHost?.problem = tvLine
+        let (recorders, televisions) = (model.titles, model.tvHost?.titles)
+        let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
+
+        await home.recorder.answer("X_UpdateTitle", with: .fault(402))
+        expectFalse(await protectARecording(model, title, true))
+        XCTAssertEqual(model.problem(for: .recorder), Said.fault(402, "X_UpdateTitle"))
+        XCTAssertEqual(model.problem(for: .tv), tvLine, "the recorder's refusal was said on the television's line")
+
+        await home.recorder.answer("X_DeleteTitle", with: .fault(402))
+        expectFalse(await deleteARecording(model, title))
+        XCTAssertEqual(model.problem(for: .recorder), Said.fault(402, "X_DeleteTitle"))
+        XCTAssertEqual(model.problem(for: .tv), tvLine, "the recorder's refusal was said on the television's line")
+
+        XCTAssertEqual(model.titles, recorders, "a write the recorder turned down changed its list")
+        XCTAssertEqual(model.tvHost?.titles, televisions, "a write the recorder turned down changed the television's")
+        XCTAssertTrue(model.connected, "a refusal was taken for the recorder going")
+    }
+
     /// The rules the screens hold their buttons by are the row's device's. Nothing is written to a row being
     /// recorded, and it has no length to say.
     func testTheScreensAskTheRowsDevice() async throws {

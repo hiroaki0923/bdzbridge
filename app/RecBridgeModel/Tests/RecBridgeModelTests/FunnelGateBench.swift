@@ -17,12 +17,9 @@ class FunnelGateBench: XCTestCase {
         static let changeRecording = "X_UpdateTitle"
         static let deleteRecording = "X_DeleteTitle"
         static let playback = "X_PlayControlTitle"
-        /// What playing asks while it waits for a recorder it has turned on.
-        static let playStatus = "X_GetPlayStatus"
         static let power = "X_PowerControl"
         static let addCondition = "X_CreatePrefRecSetting"
         static let removeCondition = "X_DeletePrefRecSetting"
-        static let freeSpace = "X_HDLnkGetRecordDestinationInfo"
         static let clashes = "X_GetConflictList"
         static let details = "X_GetTitleDetail"
         /// What a connect asks first, and the check before an operation.

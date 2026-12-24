@@ -4,15 +4,20 @@ import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
-/// The recorder's operations, each asked for as a screen asks for it -- its recordings, its keyword conditions
-/// and its guide, fetched by hand and at a connect, all of them the driver's steps (`RecorderDriver`): what is
-/// on screen while one is out, what silence, a refusal and not being connected each leave behind, and what a
-/// check, a connect or another recorder beside one does to it. The guide's refresh, which has its own tests
-/// beside them, is in `GuideRefreshGateTests`.
+/// The recorder's operations, each asked for as a screen asks for it -- its reservations' read, its recordings,
+/// its keyword conditions and its guide fetched by hand, all of them the driver's steps (`RecorderDriver`) --
+/// where what is tried is the model's part: one way through each entry, with what is on screen while it is out
+/// and what the model holds once it has gone through; the recordings marked unread after a write's silence; the
+/// offer to turn the recorder on; a recording's details on no line; why the keyword conditions' screen has no
+/// list; and what the screens are left with when another recorder connects beside a read or a condition's add.
+/// Two tests hold, through the whole app and with the question of what a reservation would clash with, what a
+/// check beside a write found and what follows a check that heard the recorder busy. The guide's refresh, which
+/// has its own tests beside them, is in `GuideRefreshGateTests`.
 ///
-/// What the driver turns away at its doors with the recorder away or a recording protected, that the recorder is
-/// made sure of before each later file of the guide, which cache takes what was fetched, and where the free space
-/// is not read, are held in the package (`RecorderRecordingsTests`, `RecorderGuideDriverTests`).
+/// The steps themselves -- what each operation asks of the recorder and in what order, what a refusal, silence
+/// and not being connected each leave and say, what a check, a reconnect or another recorder beside one does to
+/// it, what is read after a write and what a write waits for -- are held in the package
+/// (`RecorderRecordingsTests`, `OneReadTests`, `RecorderGuideDriverTests`).
 ///
 /// They were written as gates: each pinned what the app did, so that the operations could be moved out of the
 /// model and into RecorderKit with the test's body unchanged, and each change made on purpose afterwards
@@ -52,11 +57,10 @@ final class FunnelGateTests: FunnelGateBench {
     /// cleared. It went once, and the model holds what it did without reading again a list it can put right.
     /// Where an operation asks something before its own request -- a recording's delete asks whether the
     /// recording is still there, a condition's delete reads the list of conditions -- what is held is that
-    /// question or that read, before which the line still stands.
+    /// question or that read, before which the line still stands. The room a delete freed is shown.
     ///
-    /// Last, a condition's delete goes only from the list just read: one the recorder no longer has, and one
-    /// whose number stands there with other contents, are not sent for, and the result says so; one that is
-    /// there is read, deleted, and read again.
+    /// One way through each entry: what each asks of the recorder and in what order, and how each fails, are the
+    /// driver's, held in the package (`RecorderRecordingsTests`).
     func testEachOperationSaysWhatItIsDoingHoldsTheRecorderAndOnlySuccessClearsTheLine() async throws {
         let (_, recorder, model, subjects) = try await settled()
         addTeardownBlock { await recorder.letGo() }
@@ -98,236 +102,35 @@ final class FunnelGateTests: FunnelGateBench {
 
         expectEqual(await recorder.asked(Kind.recordings, since: atTheStart), 1,
                     "the recordings were read again after a protect or a delete")
-        expectEqual(await recorder.asked(Kind.conditions, since: atTheStart), 4,
-                    "the conditions are read when asked for, after one is added, and before and after one is removed")
-        expectEqual(await recorder.asked(Kind.freeSpace, since: atTheStart), 2,
-                    "the free space is read with the recordings and after a delete")
         XCTAssertGreaterThan(model.storage?.free ?? 0, room, "the room the deleted recording took is not shown")
         for file in Kind.guide { expectEqual(await recorder.asked(file, since: atTheStart), 1, file) }
         XCTAssertEqual(model.guideDownloads, 0)
         XCTAssertFalse(model.needsPower)
-
-        // The condition just removed, removed again: the list is read, and nothing is sent.
-        var count = await recorder.heard.count
-        expectFalse(await removeACondition(model, subjects.rule))
-        expectEqual(await recorder.heard(since: count), [Kind.conditions],
-                    "a condition the recorder no longer has was sent for, or the list was not read first")
-        XCTAssertNotEqual(whyNotJustNow(model), Said.notConnected)
-        XCTAssertEqual(whyNotJustNow(model), Said.conditionNotInList)
-        XCTAssertEqual(Said.conditionNotInList, RecorderDriver.conditionNotInList)
-        XCTAssertNil(model.problem(for: .recorder), "the read before the delete went through and left the line")
-
-        // One whose number stands on the recorder with other contents than the screen showed: nothing is sent.
-        let present = try XCTUnwrap(model.recorderRules.first, "the demo was meant to hold another condition")
-        var changed = present
-        changed.keywords += ["ほかの語"]
-        count = await recorder.heard.count
-        expectFalse(await removeACondition(model, changed))
-        expectEqual(await recorder.heard(since: count), [Kind.conditions],
-                    "a condition changed on the recorder was sent for by its number")
-        XCTAssertEqual(whyNotJustNow(model), Said.conditionNotInList)
-
-        // One that is there as shown: read, deleted, and read again.
-        count = await recorder.heard.count
-        expectTrue(await removeACondition(model, present))
-        expectEqual(await recorder.heard(since: count), [Kind.conditions, Kind.removeCondition, Kind.conditions])
     }
 
-    /// Silence on an operation's own request leaves the app given up, whatever was being asked, and nothing is
-    /// sent again -- then, or once the recorder is back. What changes something on the recorder says that it may
-    /// have arrived all the same, which is why it is not sent again; anything else says what a read that met
-    /// silence says. A recording's protect and delete mark the recordings unread, so that the list is read once
-    /// the recorder answers rather than guessed at; a condition's write is not followed by a read of a recorder
-    /// that has just gone silent.
-    ///
-    /// The free space is read after a delete and with the list, and is only shown: silence on it loses the
-    /// recorder like any other and fails neither, and is said as a read's silence is, on the line the delete or
-    /// the list cleared, where it stays. And a condition's delete the recorder answers as holding no such
-    /// condition is followed by a read, whose silence is the newer thing to say; one turned down for anything
-    /// else reads nothing after it.
-    ///
-    /// Playing, pausing, stopping and powering on are sent too, and say that they may have arrived in a sentence
-    /// of their own, which sends the reader to the television's screen rather than to a list: on the line and in
-    /// what each hands back.
-    func testSilenceOnAnOperationLosesTheRecorderAndSaysWhetherItMayHaveArrived() async throws {
+    /// Silence on a recording's protect or delete leaves the recordings marked unread, so that the list is read
+    /// once the recorder answers rather than guessed at: the lists are left as they were meanwhile, and nothing is
+    /// sent again once the recorder is back and the list read. What silence on each operation says, and what is
+    /// asked after it, are the driver's, held in the package (`RecorderRecordingsTests`).
+    func testSilenceOnAProtectOrADeleteMarksTheRecordingsUnread() async throws {
         let (_, recorder, model, subjects) = try await settled()
-        let unread: Set = [Kind.changeRecording, Kind.deleteRecording]
-        let conditionWrites: Set = [Kind.addCondition, Kind.removeCondition]
 
-        for row in Funnelled.bySOAP {
+        for row in [Funnelled.protect, .delete] {
             let lists = Lists(model)
-            leaveALine(on: model)
             let before = await recorder.asked
             await recorder.goQuiet(on: row.kind)
             let answer = await row.ask(model, subjects)
 
             XCTAssertNotEqual(answer, true, row.name)
-            XCTAssertTrue(model.gaveUp, "silence on \(row.name) did not leave the app given up")
-            XCTAssertFalse(model.connected, row.name)
-            XCTAssertNil(model.busy, row.name)
-            expectEqual(await recorder.asked(row.kind, since: before), 1, "\(row.name) was sent again")
-            let said = row.sends ? Said.mayHaveArrived : row.instructs ? Said.instructionMayHaveArrived : Said.noAnswer
-            XCTAssertEqual(model.problem(for: .recorder), said, row.name)
-            if row.instructs {
-                XCTAssertNotEqual(model.problem(for: .recorder), Said.noAnswer, "\(row.name) said a read's silence")
-                XCTAssertEqual(whyNotJustNow(model), said, row.name)
-                XCTAssertEqual(said, RecorderDriver.instructionMayHaveArrived)
-            }
             XCTAssertTrue(Lists(model) == lists, "\(row.name) met silence and a list changed")
-            XCTAssertEqual(model.titlesLoaded, !unread.contains(row.kind), row.name)
-            if row.kind == Kind.conditions { XCTAssertEqual(model.recorderRulesFailure, Said.noAnswer) }
-            if conditionWrites.contains(row.kind) {
-                // A delete reads the list before it, and nothing after the silence.
-                expectEqual(await recorder.asked(Kind.conditions, since: before), row.asksFirst == nil ? 0 : 1,
-                            "the conditions were asked of a recorder that had just gone silent, after \(row.name)")
-            }
-            XCTAssertFalse(model.needsPower, row.name)
+            XCTAssertFalse(model.titlesLoaded, "\(row.name) met silence and the recordings were left as read")
 
             await reconnect(model)
             await model.loadTitles()
-            // A connect reads the reservations itself, and the screens read their lists again.
-            if !row.reads {
-                expectEqual(await recorder.asked(row.kind, since: before), 1,
-                            "\(row.name) was sent again once the recorder was back")
-            }
+            XCTAssertTrue(model.titlesLoaded, "the recordings were not read once the recorder was back, \(row.name)")
+            expectEqual(await recorder.asked(row.kind, since: before), 1,
+                        "\(row.name) was sent again once the recorder was back")
         }
-
-        // The free space after a delete.
-        let storage = model.storage
-        leaveALine(on: model)
-        let before = await recorder.asked
-        await recorder.goQuiet(on: Kind.freeSpace)
-        expectTrue(await deleteARecording(model, subjects.spare),
-                   "silence on the free space failed the delete it followed")
-        XCTAssertFalse(model.titles.contains { $0.id == subjects.spare.id })
-        XCTAssertTrue(model.titlesLoaded, "the list is marked unread after a delete that went through")
-        XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer, "silence on the free space was not said")
-        XCTAssertTrue(model.gaveUp, "silence on the free space was not taken for silence")
-        XCTAssertEqual(model.storage?.free, storage?.free)
-        XCTAssertEqual(model.storage?.total, storage?.total)
-        expectEqual(await recorder.asked(Kind.deleteRecording, since: before), 1)
-
-        // And with the list.
-        await reconnect(model)
-        leaveALine(on: model)
-        await recorder.goQuiet(on: Kind.freeSpace)
-        await model.recorderHost.loadTitles(force: true)
-        XCTAssertTrue(model.titlesLoaded)
-        XCTAssertFalse(model.titles.isEmpty)
-        XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer, "silence on the free space was not said")
-        XCTAssertTrue(model.gaveUp)
-
-        // A condition's delete the recorder answers as holding no such condition, and silence on the read that
-        // follows it.
-        await reconnect(model)
-        await model.loadRecorderRules()
-        XCTAssertNil(model.recorderRulesFailure)
-        await recorder.answer(Kind.removeCondition, with: .fault(892))
-        await recorder.answer(Kind.conditions, with: .silence, after: 1)
-        expectFalse(await removeACondition(model, subjects.rule))
-        XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer,
-                       "the delete's answer was put back over the newer silence")
-        XCTAssertEqual(whyNotJustNow(model), Said.noAnswer, "the delete did not say what the read after it met")
-        XCTAssertTrue(model.gaveUp)
-        XCTAssertEqual(model.recorderRulesFailure, Said.noAnswer)
-
-        // Turned down for anything else, it reads nothing after it: the silence set for that read is never met.
-        await reconnect(model)
-        await model.loadRecorderRules()
-        let refusing = await recorder.asked
-        await recorder.answer(Kind.removeCondition, with: .fault(402))
-        await recorder.answer(Kind.conditions, with: .silence, after: 1)
-        expectFalse(await removeACondition(model, subjects.rule))
-        XCTAssertEqual(model.problem(for: .recorder), Said.fault(402, Kind.removeCondition))
-        XCTAssertFalse(model.gaveUp, "the conditions were read after a refusal of the delete")
-        expectEqual(await recorder.asked(Kind.conditions, since: refusing), 1, "read after the delete was refused")
-        await recorder.stopAnswering(Kind.conditions)
-    }
-
-    /// A recorder that answers and refuses is there: what it said is on screen in its own words, the app is
-    /// still connected, nothing is sent again and the lists are as they were. Busy through both tries after the
-    /// first is said as busy. An answer that cannot be read is said too, and loses nothing.
-    ///
-    /// A condition's delete or add that is refused reads nothing after it, as a refused recording's delete reads
-    /// nothing either: only a delete the recorder answers as holding no such condition has the list read again
-    /// (the row above). A recording still being written is turned down before anything is sent, which the
-    /// delete says in what it hands back, the line left as it was. And a recorder that will not say how much
-    /// room it has, after a delete, leaves the delete done and the room unknown.
-    ///
-    /// Where the sentence of an answer that cannot be read is put may change: it is not the recorder's.
-    func testARefusalIsSaidAndTheRecorderIsKept() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-
-        for row in Funnelled.bySOAP {
-            let lists = Lists(model)
-            leaveALine(on: model)
-            let before = await recorder.asked
-            await recorder.answer(row.kind, with: .fault(402))
-            let answer = await row.ask(model, subjects)
-
-            let refusal = Said.fault(402, row.kind)
-            XCTAssertNotEqual(answer, true, row.name)
-            XCTAssertTrue(model.connected, "a refusal of \(row.name) was taken for the recorder going")
-            XCTAssertFalse(model.gaveUp, row.name)
-            XCTAssertNil(model.busy, row.name)
-            XCTAssertEqual(model.problem(for: .recorder), refusal, row.name)
-            expectEqual(await recorder.asked(row.kind, since: before), 1, "\(row.name) was sent again")
-            XCTAssertTrue(Lists(model) == lists, "\(row.name) was refused and a list changed")
-            XCTAssertTrue(model.titlesLoaded, row.name)
-            switch row.kind {
-            case Kind.conditions:
-                XCTAssertEqual(model.recorderRulesFailure, refusal)
-            case Kind.addCondition:
-                expectEqual(await recorder.asked(Kind.conditions, since: before), 0, "read after an add refused")
-            case Kind.removeCondition:
-                expectEqual(await recorder.asked(Kind.conditions, since: before), 1,
-                            "not read before the delete, or read after it was refused")
-                XCTAssertEqual(whyNotJustNow(model), refusal, row.name)
-                XCTAssertNil(model.recorderRulesFailure, "the list was read, and its screen says it was not")
-                XCTAssertTrue(model.recorderRules.contains { $0.id == subjects.rule.id })
-            case Kind.deleteRecording:
-                expectEqual(await recorder.asked(Kind.freeSpace, since: before), 0, "read after a delete refused")
-            default:
-                break
-            }
-        }
-
-        // Busy with somebody else for the whole of one call.
-        leaveALine(on: model)
-        var before = await recorder.asked
-        await recorder.beBusy(with: Kind.deleteRecording)
-        expectFalse(await deleteARecording(model, subjects.spare))
-        XCTAssertEqual(model.problem(for: .recorder), Said.busy(Kind.deleteRecording))
-        expectEqual(await recorder.asked(Kind.deleteRecording, since: before), 3)
-        XCTAssertTrue(model.connected)
-
-        // An answer that is no list. What is said of it is the error as Swift describes it, and is not compared.
-        let reservations = model.reservations
-        leaveALine(on: model)
-        await recorder.answer(Kind.reservations, with: .result("一覧ではない文字列"))
-        await model.loadReservations()
-        XCTAssertNotNil(model.problem(for: .recorder), "an answer that could not be read was taken for a list")
-        XCTAssertNotEqual(model.problem(for: .recorder), lineLeft, "nothing says the answer could not be read")
-        XCTAssertTrue(model.connected)
-        XCTAssertEqual(model.reservations, reservations)
-
-        // A recording the recorder is still writing to.
-        let writing = try XCTUnwrap(model.titles.first { $0.recording }, "the demo was meant to be recording")
-        leaveALine(on: model)
-        before = await recorder.asked
-        expectFalse(await deleteARecording(model, writing))
-        XCTAssertEqual(whyNotJustNow(model), Said.stillRecording)
-        XCTAssertEqual(model.problem(for: .recorder), lineLeft)
-        expectEqual(await recorder.asked, before, "a recording being written to was asked to be deleted")
-
-        // The free space refused after a delete.
-        leaveALine(on: model)
-        await recorder.answer(Kind.freeSpace, with: .fault(402))
-        expectTrue(await deleteARecording(model, subjects.spare),
-                   "a refusal of the free space failed the delete it followed")
-        XCTAssertTrue(model.connected)
-        XCTAssertNil(model.problem(for: .recorder))
-        XCTAssertNil(model.storage, "room is shown that the recorder would not give")
     }
 
     // MARK: - beside a check, a connect, another recorder
@@ -423,62 +226,17 @@ final class FunnelGateTests: FunnelGateBench {
         await recorder.comeFree()
     }
 
-    /// A connect to the same recorder, made while an operation's request is out, makes a client of its own and
-    /// takes nothing from the operation, which ends as it would have: a read that comes back is put in place,
-    /// and a write that meets silence says it may have arrived, loses the recorder and marks its list unread.
-    /// An operation does not ask whether the client it began with is still the one in hand: what it asks is
-    /// whether the recorder was let go of meanwhile (`DeviceLink.letGo(since:)`), and nothing was let go of.
-    func testAConnectMadeBesideAnOperationThatIsOutTakesNothingFromIt() async throws {
-        let (bench, recorder, model) = try await connectedHome(guide: false)
-
-        await recorder.hold(only: Kind.recordings)
-        var before = await recorder.asked
-        let reading = Task { await model.loadTitles() }
-        try await until("the recordings were never asked for") {
-            await recorder.asked(Kind.recordings, since: before) == 1
-        }
-        let made = bench.clientsMade
-        await model.connect()
-        // What this test stands on, rather than what it holds: with the read's own client still in hand,
-        // nothing below says anything about a client replaced under a request.
-        XCTAssertEqual(bench.clientsMade, made + 1, "the connect was meant to make a client of its own")
-        await recorder.letGo()
-        await reading.value
-        XCTAssertTrue(model.titlesLoaded, "a read that came back after a connect was not put in place")
-        XCTAssertFalse(model.titles.isEmpty)
-        XCTAssertTrue(model.connected)
-        expectEqual(await recorder.asked(Kind.recordings, since: before), 1)
-
-        let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
-        await recorder.hold(only: Kind.deleteRecording)
-        before = await recorder.asked
-        let deleting = Task { await deleteARecording(model, title) }
-        try await until("the delete never got to the recorder") {
-            await recorder.asked(Kind.deleteRecording, since: before) == 1
-        }
-        await model.connect()
-        XCTAssertTrue(model.connected)
-        await recorder.goQuiet(on: Kind.deleteRecording)
-        await recorder.letGo()
-        expectFalse(await deleting.value)
-        XCTAssertEqual(model.problem(for: .recorder), Said.mayHaveArrived)
-        XCTAssertTrue(model.gaveUp, "silence on a write was not taken for the recorder's, after a connect")
-        XCTAssertFalse(model.titlesLoaded)
-        expectEqual(await recorder.asked(Kind.deleteRecording, since: before), 1)
-    }
-
-    /// The same with the connect answered by another recorder, whose arrival empties the lists in that turn. A
-    /// list read out at the arrival is the last recorder's, and is not put over the newcomer's: the newcomer's
-    /// connect reads its own, the read out having said that the reader was about to see the list -- once the
-    /// read out is back, so that the last recorder's client and the newcomer's do not ask at once. A write's
-    /// silence across the arrival is the last recorder's: it still says that the write may have arrived, but the
-    /// newcomer, which has just answered, is not given up on, and its recordings, read by its connect, are not
-    /// marked unread.
+    /// A connect answered by another recorder while a read of the recordings is out, whose arrival empties the
+    /// lists in that turn. The list read out at the arrival is the last recorder's, and is not put over the
+    /// newcomer's: the newcomer's connect reads its own, the read out having said that the reader was about to see
+    /// the list -- once the read out is back, so that the last recorder's client and the newcomer's do not ask at
+    /// once. What a write across such an arrival comes to is the driver's, held in the package
+    /// (`RecorderRecordingsTests`).
     func testAnotherRecorderDescribingItselfBesideAnOperationThatIsOut() async throws {
         let (_, recorder, model) = try await connectedHome(guide: false)
 
         await recorder.holdTheNext(Kind.recordings)
-        var before = await recorder.asked
+        let before = await recorder.asked
         let forgotten = model.timesForgotten
         let reading = Task { await model.loadTitles() }
         try await until("the recordings were never asked for") {
@@ -511,26 +269,6 @@ final class FunnelGateTests: FunnelGateBench {
         XCTAssertTrue(model.titlesLoaded, "the newcomer's recordings were not read by its connect")
         XCTAssertGreaterThan(model.titles.count, 1, "the last recorder's list was put over the newcomer's")
         expectEqual(await recorder.asked(Kind.recordings, since: before), 2)
-
-        let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
-        await recorder.hold(only: Kind.deleteRecording)
-        before = await recorder.asked
-        let deleting = Task { await deleteARecording(model, title) }
-        try await until("the delete never got to the recorder") {
-            await recorder.asked(Kind.deleteRecording, since: before) == 1
-        }
-        await recorder.become(3)
-        await model.connect()
-        // And the newcomer's guide, which its connect started and did not wait for.
-        try await until("the newcomer's guide was never fetched") { !isConnecting(model) }
-        XCTAssertEqual(model.info?.udn, NamedRecorder.udn(3), model.problem(for: .recorder) ?? "no reason given")
-        XCTAssertTrue(model.titlesLoaded, "the newcomer's recordings were meant to be read by its connect")
-        await recorder.goQuiet(on: Kind.deleteRecording)
-        await recorder.letGo()
-        expectFalse(try await within(10, "the delete across the arrival never came back") { await deleting.value })
-        XCTAssertEqual(model.problem(for: .recorder), Said.mayHaveArrived)
-        XCTAssertFalse(model.gaveUp, "the newcomer was given up on for the last recorder's silence")
-        XCTAssertTrue(model.titlesLoaded, "the newcomer's recordings were marked unread")
     }
 
     /// A list of the recordings with one recording, none of the demo's.
@@ -538,66 +276,40 @@ final class FunnelGateTests: FunnelGateBench {
         + "<scheduledStartDateTime>2026-09-13T21:00:00+0900</scheduledStartDateTime>"
         + "<scheduledDuration>1800</scheduledDuration></item></xsrs>"
 
-    // MARK: - standby, and the guide
+    // MARK: - standby
 
-    /// A pause or a stop sent to a recorder in network standby says so in the recorder's words and offers to
-    /// turn it on, with the recorder kept. The offer goes when the power is put on, and at the door of the next
-    /// playback operation whatever becomes of that; a power request that meets silence leaves it, through the
-    /// reconnect as well.
-    ///
-    /// Playing itself, which turns the recorder on and waits for it under a line that counts the seconds, is
-    /// not here: the model hands the driver no interval, so a test of it waits a real second. The sequence is
-    /// held in the package (`RecorderRecordingsTests`), and the app's part of it goes with the recordings' own
-    /// gates. A power request's silence says that it may have arrived, as playback's does.
-    func testStandbyIsSaidAndPowerIsOfferedUntilItIsPutOnOrPlaybackIsAskedForAgain() async throws {
+    /// A pause sent to a recorder in network standby says so on the recorder's line, in the recorder's words, and
+    /// the model offers to turn it on (`needsPower`), which goes once the power is put on. What puts the offer up
+    /// and takes it away, playback's and the power's, is the driver's, held in the package
+    /// (`RecorderRecordingsTests`).
+    func testStandbyIsSaidAndPowerIsOfferedUntilItIsPutOn() async throws {
         let (_, recorder, model, subjects) = try await settled()
-        let before = await recorder.asked
 
         await recorder.answer(Kind.playback, with: .fault(880))
         await playARecording(model, subjects.title, "pause")
         XCTAssertTrue(model.needsPower, "nothing offers to turn the recorder on")
         XCTAssertEqual(model.problem(for: .recorder), Said.fault(880, Kind.playback))
-        XCTAssertTrue(model.connected)
-        expectEqual(await recorder.asked(Kind.power, since: before), 0, "a pause turned the recorder on")
 
         await turnTheRecorderOn(model)
-        expectEqual(await recorder.asked(Kind.power, since: before), 1)
         XCTAssertFalse(model.needsPower)
         XCTAssertNil(model.problem(for: .recorder))
-
-        await recorder.answer(Kind.playback, with: .fault(880))
-        await playARecording(model, subjects.title, "stop")
-        XCTAssertTrue(model.needsPower)
-        await recorder.goQuiet(on: Kind.power)
-        await turnTheRecorderOn(model)
-        XCTAssertTrue(model.gaveUp)
-        XCTAssertEqual(model.problem(for: .recorder), Said.instructionMayHaveArrived)
-        XCTAssertTrue(model.needsPower, "the offer went with a power request that met silence")
-        await reconnect(model)
-        XCTAssertTrue(model.needsPower, "the offer went with the reconnect")
-
-        await recorder.answer(Kind.playback, with: .fault(402))
-        await playARecording(model, subjects.title, "stop")
-        XCTAssertEqual(model.problem(for: .recorder), Said.fault(402, Kind.playback))
-        XCTAssertFalse(model.needsPower, "the offer outlived the next thing asked of playback")
     }
 
     // MARK: - a recording's details
 
     /// A recording's details are asked as its sheet opens, before anybody has asked for anything, and have no
     /// line: nothing on the strip while they are out, the recorder in play can still be changed, and the line of
-    /// what went wrong is left as it was whichever way they end. Answered, they are what the recorder said.
-    /// Refused, there are none, and the recorder is kept. Met by silence, there are none, and the app gives up on
-    /// the recorder without a word. With the recorder known to be away, nothing is asked.
+    /// what went wrong is left as it was. Answered, they are what the recorder said. How they end otherwise, and
+    /// what they wait for, are the driver's, held in the package (`RecorderRecordingsTests`).
     ///
     /// As it is, and to stay: a recording's details, as the clash check, have no line of their own.
-    func testARecordingsDetailsHaveNoLineAndLeaveTheLineAsItWasHoweverTheyEnd() async throws {
+    func testARecordingsDetailsHaveNoLineAndLeaveTheLineAsItWas() async throws {
         let (_, recorder, model, subjects) = try await settled()
         let told = try await aClient(of: recorder).titleDetail(id: subjects.title.id)
 
         // Answered, held for a look at the screen while they are out.
         leaveALine(on: model)
-        var before = await recorder.asked
+        let before = await recorder.asked
         await recorder.hold(only: Kind.details)
         let reading = Task { await model.detail(of: subjects.title) }
         try await until("the details were never asked for") {
@@ -611,247 +323,9 @@ final class FunnelGateTests: FunnelGateBench {
         XCTAssertEqual(answered?.details, told.details)
         XCTAssertFalse(told.summary.isEmpty, "the demo was meant to say what the recording is about")
         XCTAssertEqual(model.problem(for: .recorder), lineLeft, "details that came back cleared the line")
-
-        // Refused.
-        before = await recorder.asked
-        await recorder.answer(Kind.details, with: .fault(402))
-        expectNil(await model.detail(of: subjects.title))
-        XCTAssertEqual(model.problem(for: .recorder), lineLeft, "a refusal of the details was said")
-        XCTAssertTrue(model.connected, "a refusal of the details was taken for the recorder going")
-        XCTAssertFalse(model.gaveUp, "a refusal of the details was taken for silence")
-        expectEqual(await recorder.asked(Kind.details, since: before), 1)
-
-        // Silent.
-        await recorder.goQuiet(on: Kind.details)
-        expectNil(await model.detail(of: subjects.title))
-        XCTAssertTrue(model.gaveUp, "silence on the details did not lose the recorder")
-        XCTAssertEqual(model.problem(for: .recorder), lineLeft, "silence on the details was said")
-
-        // Known to be away.
-        before = await recorder.asked
-        expectNil(await model.detail(of: subjects.title))
-        expectEqual(await recorder.asked, before, "a recorder known to be away was asked for a recording's details")
-        XCTAssertEqual(model.problem(for: .recorder), lineLeft, "the details said something, unasked")
-    }
-
-    /// A recording's details asked while the recorder is being made sure of wait for that answer, as everything
-    /// else does. When the check meets silence they are not asked, and what is said is the check's. When the
-    /// recorder answers the check, if only to say it is busy with somebody else, they are asked and answered: a
-    /// request with no line goes on after such a check, as the clash check does.
-    ///
-    /// As it is, and to stay: the clash check and the details go on after a check that heard the recorder busy,
-    /// whatever is done about the writes and the reads of a list after such a check.
-    func testARecordingsDetailsWaitForTheCheckAndGoOnAfterOneThatHeardTheRecorderBusy() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-        // Nothing public says that the details are waiting for the check, so they are taken to be once ten looks
-        // have gone by, about a fifth of a second. A guess, not a sign: on a loaded machine they can reach the
-        // check only after it has answered. This still passes then -- the details are asked of nobody after the
-        // silence, and asked and answered after the busy check -- but a mistake in how they wait for the check
-        // would go unseen.
-        var looks = 0
-
-        leaveALine(on: model)
-        var count = await recorder.heard.count
-        let silent = try await duringACheck(by: model, of: recorder, endingIn: .silence, "the details",
-                                            waitingFor: { looks += 1; return looks > 10 }) {
-            await model.detail(of: subjects.title)
-        }
-        XCTAssertFalse(silent.there)
-        XCTAssertNil(silent.came, "details were handed back although the check met silence")
-        expectEqual(await recorder.heard(since: count), [Kind.description],
-                    "the details were asked, or sent a probe of their own, beside a check that met silence")
-        XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer)
-        XCTAssertTrue(model.gaveUp)
-        await reconnect(model)
-
-        looks = 0
-        count = await recorder.heard.count
-        let busy = try await duringACheck(by: model, of: recorder, endingIn: .busy, "the details",
-                                          waitingFor: { looks += 1; return looks > 10 }) {
-            await model.detail(of: subjects.title)
-        }
-        XCTAssertTrue(busy.there, "a recorder that answered busy was taken for gone")
-        XCTAssertNotNil(busy.came, "the details were not asked of a recorder that had answered the check")
-        expectEqual(await recorder.heard(since: count).filter { $0 == Kind.details }, [Kind.details])
-        XCTAssertTrue(model.connected)
-        await recorder.comeFree()
-    }
-
-    /// A connect to the same recorder made while a recording's details are out makes a client of its own and
-    /// lets go of nothing. Silence met by the details' client, which the model no longer holds, says nothing of
-    /// the recorder in play: the app is not given up on, and nothing is said. Whatever comes to ask whether the
-    /// recorder was let go of meanwhile has to leave this as it is: nothing was.
-    func testSilenceOnARecordingsDetailsAcrossAConnectToTheSameRecorderLosesNobody() async throws {
-        let (bench, recorder, model, subjects) = try await settled()
-        let before = await recorder.asked
-        await recorder.hold(only: Kind.details)
-        let reading = Task { await model.detail(of: subjects.title) }
-        try await until("the details were never asked for") {
-            await recorder.asked(Kind.details, since: before) == 1
-        }
-        let made = bench.clientsMade
-        await model.connect()
-        // What this test stands on, rather than what it holds: the details' client is no longer the one in hand.
-        XCTAssertEqual(bench.clientsMade, made + 1, "the connect was meant to make a client of its own")
-        XCTAssertTrue(model.connected)
-        leaveALine(on: model)
-        await recorder.goQuiet(on: Kind.details)
-        await recorder.letGo()
-
-        expectNil(await reading.value)
-        XCTAssertFalse(model.gaveUp, "silence met by a client the model no longer holds lost the recorder")
-        XCTAssertTrue(model.connected)
-        XCTAssertEqual(model.problem(for: .recorder), lineLeft, "the silence of a client let go of was said")
-        expectEqual(await recorder.asked(Kind.details, since: before), 1)
     }
 
     // MARK: - the recordings' and the conditions' writes beside a connect, a busy check, another recorder
-
-    /// A recording still being recorded, asked to be deleted while the recorder is known to be away, is turned
-    /// away before anything is asked, saying why in what it hands back and leaving the line as it was; and the
-    /// recordings are left as read. Nothing was sent, so there is nothing a read once the recorder answers would
-    /// have to put right.
-    func testARecordingStillBeingRecordedLeavesTheRecordingsReadWhileTheRecorderIsAway() async throws {
-        let (_, recorder, model, _) = try await settled()
-        let writing = try XCTUnwrap(model.titles.first { $0.recording }, "the demo was meant to be recording")
-        await recorder.goQuiet(for: 1)
-        expectFalse(await makeSure(model))
-        XCTAssertTrue(model.gaveUp, "the recorder was meant to be known to be away")
-        XCTAssertTrue(model.titlesLoaded)
-        leaveALine(on: model)
-        let asked = await recorder.asked
-
-        expectFalse(await deleteARecording(model, writing))
-
-        XCTAssertEqual(whyNotJustNow(model), Said.stillRecording)
-        XCTAssertEqual(model.problem(for: .recorder), lineLeft, "the delete wrote over the line at its door")
-        XCTAssertTrue(model.titlesLoaded, "the recordings were marked unread with nothing sent")
-        expectEqual(await recorder.asked, asked, "a recorder known to be away was asked")
-    }
-
-    /// Playing, pausing and stopping a recording, and turning the recorder on, act on the recorder as the other
-    /// writes do, and are turned away at their doors in the same two moments: a connect under way, whose client
-    /// has not yet heard which recorder answers it, and a reconnect the recorder answered busy with somebody
-    /// else, which leaves the app connected beside such a client. Each comes back at once, is sent nowhere and
-    /// says in what it hands back that the app is not connected, the line left as it was. Nothing was asked of
-    /// the recorder, so the offer to turn it on that a pause it turned down for its standby put up stays.
-    func testPlaybackAndThePowerAreNotSentOnAClientThatHasNotHeardWhichRecorderAnswersIt() async throws {
-        let (bench, recorder, model, subjects) = try await settled()
-        let asks = [Funnelled.play, .pause, .stop, .power]
-        await recorder.answer(Kind.playback, with: .fault(880))
-        await playARecording(model, subjects.title, "pause")
-        XCTAssertTrue(model.needsPower, "the pause was meant to leave the offer up")
-
-        // During a connect, with its ask of who answers held. One that went on would take the offer away and
-        // put its line up, to be sent once the ask is let go.
-        for row in asks {
-            await recorder.hold(only: Kind.description)
-            let before = await recorder.asked
-            let connecting = Task { await model.connect() }
-            try await until("the connect never asked who answers") {
-                await recorder.asked(Kind.description, since: before) == 1
-            }
-            leaveALine(on: model)
-            let back = Back()
-            let asking = Task {
-                _ = await row.ask(model, subjects)
-                back.came = true
-            }
-            try await until("\(row.name) neither came back nor put its line up") {
-                back.came || model.busy == row.line
-            }
-            XCTAssertTrue(back.came, "\(row.name) waited for the connect, rather than turned away")
-            XCTAssertNotEqual(model.busy, row.line, row.name)
-            XCTAssertTrue(model.needsPower, "\(row.name) took the offer to turn the recorder on away, at its door")
-            XCTAssertEqual(model.problem(for: .recorder), lineLeft, "\(row.name) wrote over the line at its door")
-            await recorder.letGo()
-            await asking.value
-            await connecting.value
-            XCTAssertEqual(whyNotJustNow(model), Said.notConnected, row.name)
-            expectEqual(await recorder.asked(row.kind, since: before), 0, "\(row.name) was sent beside the connect")
-            XCTAssertTrue(model.needsPower, row.name)
-            XCTAssertTrue(model.connected, row.name)
-        }
-
-        // After a reconnect answered busy, on the client that never heard.
-        await recorder.busyAtTheDoor()
-        let made = bench.clientsMade
-        await model.connect()
-        XCTAssertEqual(bench.clientsMade, made + 1, "the reconnect was meant to make a client of its own")
-        XCTAssertTrue(model.connected, "the attach before was meant to stand")
-        await recorder.comeFree()
-        for row in asks {
-            leaveALine(on: model)
-            let before = await recorder.asked
-            _ = await row.ask(model, subjects)
-            XCTAssertEqual(whyNotJustNow(model), Said.notConnected, row.name)
-            XCTAssertEqual(model.problem(for: .recorder), lineLeft, "\(row.name) wrote over the line at its door")
-            XCTAssertTrue(model.needsPower, "\(row.name) took the offer to turn the recorder on away, at its door")
-            expectEqual(await recorder.asked(row.kind, since: before), 0, "\(row.name) was sent after the reconnect")
-        }
-        XCTAssertEqual(bench.clientsMade, made + 1, "playback or the power connected")
-    }
-
-    /// A connect under way has a client of its own that has not yet heard which recorder answers it, and a
-    /// reconnect the recorder answered busy with somebody else leaves the app connected from the attach before,
-    /// beside such a client. Nothing is written on it, as for the reservations: a protect, a delete, a condition
-    /// added and one removed, asked during the connect or after the busy reconnect, are each turned away at their
-    /// doors, at once, sent nowhere, and say in what they hand back that the app is not connected, the line left
-    /// as it was. Nothing connects for them either.
-    func testAWriteIsNotSentOnAClientThatHasNotHeardWhichRecorderAnswersIt() async throws {
-        let (bench, recorder, model, subjects) = try await settled()
-        let writes = [Funnelled.protect, .delete, .add, .remove]
-
-        // During a connect, with its ask of who answers held. Turned away at its door, a write comes back at once,
-        // with nothing read after it. One that went on would put its line up and wait there, to be sent once the
-        // ask is let go.
-        for row in writes {
-            await recorder.hold(only: Kind.description)
-            let before = await recorder.asked
-            let connecting = Task { await model.connect() }
-            try await until("the connect never asked who answers") {
-                await recorder.asked(Kind.description, since: before) == 1
-            }
-            leaveALine(on: model)
-            let back = Back()
-            let asking = Task {
-                let answer = await row.ask(model, subjects)
-                back.came = true
-                return answer
-            }
-            try await until("\(row.name) neither came back nor put its line up") {
-                back.came || model.busy == row.line
-            }
-            XCTAssertTrue(back.came, "\(row.name) waited for the connect, rather than turned away")
-            XCTAssertNotEqual(model.busy, row.line, row.name)
-            XCTAssertEqual(model.problem(for: .recorder), lineLeft, "\(row.name) wrote over the line at its door")
-            await recorder.letGo()
-            let answer = await asking.value
-            await connecting.value
-            XCTAssertEqual(answer, false, row.name)
-            XCTAssertEqual(whyNotJustNow(model), Said.notConnected, row.name)
-            expectEqual(await recorder.asked(row.kind, since: before), 0, "\(row.name) was sent beside the connect")
-            XCTAssertTrue(model.connected, row.name)
-        }
-
-        // After a reconnect answered busy, on the client that never heard.
-        await recorder.busyAtTheDoor()
-        let made = bench.clientsMade
-        await model.connect()
-        XCTAssertEqual(bench.clientsMade, made + 1, "the reconnect was meant to make a client of its own")
-        XCTAssertTrue(model.connected, "the attach before was meant to stand")
-        await recorder.comeFree()
-        for row in writes {
-            leaveALine(on: model)
-            let before = await recorder.asked
-            let answer = await row.ask(model, subjects)
-            XCTAssertEqual(answer, false, row.name)
-            XCTAssertEqual(whyNotJustNow(model), Said.notConnected, row.name)
-            XCTAssertEqual(model.problem(for: .recorder), lineLeft, "\(row.name) wrote over the line at its door")
-            expectEqual(await recorder.asked(row.kind, since: before), 0, "\(row.name) was sent after the reconnect")
-        }
-        XCTAssertEqual(bench.clientsMade, made + 1, "a write connected")
-    }
 
     /// After a check that heard the recorder busy with somebody else as it was asked who it is, nothing the
     /// reader asks next is written to it or read from it, as for the reservations: each write, playback and the
@@ -899,97 +373,6 @@ final class FunnelGateTests: FunnelGateBench {
         await recorder.comeFree()
     }
 
-    /// A write asked of a recorder once another has taken its place, which emptied the lists in that turn. Asked
-    /// and held at its own request, it is answered by the newcomer, and its answer is taken as one across a
-    /// let-go, as a reservation's delete takes it: done, but the newcomer's line is left alone, and nothing of
-    /// it is put on the newcomer's lists, which its connect read -- nor is the list read after a condition added
-    /// or removed, which would be the newcomer's. A protect, a delete, a condition added and one removed.
-    ///
-    /// Queued on the last recorder's client behind a list read that was out when the newcomer described itself,
-    /// it is not sent once that read is back: the client was made for the recorder let go of, and sends nothing
-    /// more. It is turned away as one let go of, saying that another recorder answered, the newcomer kept. What
-    /// the line and the lists come to there is the newcomer's connect's, which waits for that read to be back to
-    /// read its own list and clears the line as it goes through. A recording's delete asks first whether the
-    /// recording is still there, and a condition's delete reads the list of conditions first: there that
-    /// question or that read is what waits, and the delete is turned away the same way.
-    func testAWriteAnsweredAfterAnotherRecorderDescribedItselfIsTakenAsAcrossALetGo() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-        var newcomer = 1
-        for row in [Funnelled.protect, .delete, .add, .remove] {
-            for queued in [true, false] {
-                let how = "\(row.name), \(queued ? "queued behind a read" : "held at its own request")"
-                newcomer += 1
-                // the lists as the screens of the recorder in play have them
-                await model.loadTitles()
-                await model.loadRecorderRules()
-                let before = await recorder.asked
-                await recorder.holdTheNext(queued ? Kind.recordings : row.kind)
-                var reading: Task<Void, Never>?
-                if queued {
-                    reading = Task { await model.recorderHost.loadTitles(force: true) }
-                    try await until("the recordings were never asked for, \(how)") {
-                        await recorder.asked(Kind.recordings, since: before) == 1
-                    }
-                }
-                let asking = Task { await row.ask(model, subjects) }
-                if queued {
-                    try await until("\(how) was never begun") { model.busy == row.line }
-                } else {
-                    try await until("\(how) never got to the recorder") {
-                        await recorder.asked(row.kind, since: before) == 1
-                    }
-                }
-
-                await recorder.become(newcomer)
-                let reads = model.titleReads
-                let connecting = Task { await model.connect() }
-                if queued {
-                    // The newcomer's connect waits to read its recordings until the read out is back.
-                    try await until("the newcomer's connect never asked for its recordings, \(how)") {
-                        if model.titleReads == reads + 1 { return true }
-                        return await recorder.asked(Kind.recordings, since: before) > 1
-                    }
-                } else {
-                    try await within(10, "the newcomer's connect never came back, \(how)") { await connecting.value }
-                    // And the newcomer's guide, which its connect started and did not wait for.
-                    try await until("the newcomer's guide was never fetched, \(how)") { !isConnecting(model) }
-                }
-                XCTAssertEqual(model.info?.udn, NamedRecorder.udn(newcomer),
-                               model.problem(for: .recorder) ?? "no reason given")
-                if queued {
-                    // What this half stands on: the write still waits on the last recorder's client, behind the
-                    // read, asked of nobody yet, as the newcomer has arrived.
-                    expectEqual(await recorder.asked(row.kind, since: before), 0,
-                                "\(how) was sent before the read it queued behind came back")
-                    expectEqual(await recorder.asked(Kind.recordings, since: before), 1,
-                                "the newcomer's recordings were asked for beside the read out, \(how)")
-                }
-                leaveALine(on: model)
-                let newcomers = Lists(model)
-                await recorder.letGo()
-                _ = try await within(10, "the read never came back, \(how)") { await reading?.value }
-                let answer = try await within(10, "\(how) never came back") { await asking.value }
-                try await within(10, "the newcomer's connect never came back, \(how)") { await connecting.value }
-                try await until("the newcomer's guide was never fetched, \(how)") { !isConnecting(model) }
-
-                if queued {
-                    XCTAssertEqual(answer, false, "\(how) was sent across the let-go")
-                    XCTAssertEqual(whyNotJustNow(model), Said.anotherAnswered, how)
-                    XCTAssertFalse(model.gaveUp, how)
-                    expectEqual(await recorder.asked(row.kind, since: before), 0, how)
-                    continue
-                }
-                XCTAssertEqual(answer, true, "\(how): \(model.problem(for: .recorder) ?? "no reason given")")
-                XCTAssertFalse(model.gaveUp, how)
-                expectEqual(await recorder.asked(row.kind, since: before), 1, how)
-                if !queued {
-                    XCTAssertEqual(model.problem(for: .recorder), lineLeft, "\(how) cleared the newcomer's line")
-                    XCTAssertTrue(Lists(model) == newcomers, "\(how) was put on the newcomer's lists")
-                }
-            }
-        }
-    }
-
     /// The keyword conditions read from the recorder in play, and still out when another recorder describes
     /// itself on a connect, whose arrival empties the lists in that turn: as the recordings are, the list that
     /// comes back afterwards is the last recorder's and is not put over the newcomer's, and the newcomer's
@@ -1030,203 +413,16 @@ final class FunnelGateTests: FunnelGateBench {
         XCTAssertNil(model.recorderRulesFailure)
     }
 
-    /// The recordings, and the keyword conditions, asked for a second time while a read of them is out -- the
-    /// tab, a pull-down and the search come together -- are read once: the second is handed what the first came
-    /// to, as for the reservations, and the list is the one read.
-    func testTwoReadsOfAListAskedTogetherSendOne() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-        for row in [Funnelled.recordings, .conditions] {
-            let before = await recorder.asked
-            await recorder.holdTheNext(row.kind)
-            let first = Task { _ = await row.ask(model, subjects) }
-            try await until("\(row.name) were never asked for") {
-                await recorder.asked(row.kind, since: before) == 1
-            }
-            let second = Task { _ = await row.ask(model, subjects) }
-            try await until("\(row.name) were never asked for a second time") {
-                (row.kind == Kind.recordings ? model.titleReads : model.conditionReads) == 2
-            }
-            await recorder.letGo()
-            await first.value
-            await second.value
+    // MARK: - the keyword conditions
 
-            expectEqual(await recorder.asked(row.kind, since: before), 1, "\(row.name) were read twice")
-            XCTAssertTrue(row.kind == Kind.recordings ? !model.titles.isEmpty : !model.recorderRules.isEmpty)
-            XCTAssertNil(model.problem(for: .recorder), row.name)
-            XCTAssertNil(model.busy, row.name)
-        }
-    }
-
-    /// The list read after a keyword condition added or removed is one of the conditions' reads: asked for while
-    /// it is out, the conditions are read once, the read after handing over what it came to. It takes no read out
-    /// as it begins, though: that one was asked before the write was answered, so it is waited for, and the list
-    /// is read again after it. Either way the list kept shows the write. A delete reads the list before it as
-    /// well, which is let through here and counted.
-    func testTheListReadAfterAConditionAddedOrRemovedIsOneOfItsReadsAndTakesNoEarlierOne() async throws {
-        for row in [Funnelled.add, .remove] {
-            // Which read of the conditions the list after the write is.
-            let afterTheWrite = row.asksFirst == nil ? 1 : 2
-            for readOutFirst in [false, true] {
-                let how = "\(row.name), \(readOutFirst ? "a read asked while it was out" : "a read asked after it")"
-                let (_, recorder, model, subjects) = try await settled()
-                addTeardownBlock { await recorder.letGo() }
-                let before = await recorder.asked
-                // The read asked for while the write is out queues behind it on the client; the one asked for
-                // after it, behind the list read after it.
-                if readOutFirst {
-                    await recorder.holdTheNext(row.kind)
-                } else if afterTheWrite == 1 {
-                    await recorder.holdTheNext(Kind.conditions)
-                } else {
-                    await recorder.hold(only: Kind.conditions)
-                }
-                let writing = Task { await row.ask(model, subjects) }
-                if !readOutFirst, afterTheWrite == 2 {
-                    try await until("the list before the write was never asked for, \(how)") {
-                        await recorder.asked(Kind.conditions, since: before) == 1
-                    }
-                    await recorder.letTheFirstGo(of: Kind.conditions)
-                }
-                try await until("\(readOutFirst ? "the write" : "the list after it") was never asked for, \(how)") {
-                    if readOutFirst { return await recorder.asked(row.kind, since: before) == 1 }
-                    return await recorder.asked(Kind.conditions, since: before) == afterTheWrite
-                }
-                let reading = Task { await model.loadRecorderRules() }
-                try await until("the conditions were never asked for, \(how)") { model.conditionReads == 2 }
-                await recorder.letGo()
-                let answer = await writing.value
-                await reading.value
-
-                XCTAssertEqual(answer, true, "\(how): \(model.problem(for: .recorder) ?? "no reason given")")
-                let reads = afterTheWrite + (readOutFirst ? 1 : 0)
-                expectEqual(await recorder.asked(Kind.conditions, since: before), reads,
-                            readOutFirst ? "the list after the write was taken from a read asked before it, \(how)"
-                                : "the conditions were read beside the list after the write, \(how)")
-                XCTAssertTrue(row.holds(model, subjects), "the list kept does not show the write, \(how)")
-                XCTAssertNil(model.problem(for: .recorder), how)
-                XCTAssertNil(model.busy, how)
-            }
-        }
-    }
-
-    /// A play that has turned the recorder on and waits for it, while another recorder describes itself on a
-    /// connect: once the wait is over the play is not sent again, to the newcomer, which would play a recording
-    /// of its own of that number. It says that another recorder answered; the offer to turn the recorder on is
-    /// left as the newcomer has it. This waits a real second, the poll's.
-    func testAPlayWaitingForThePowerIsNotSentToAnotherRecorderThatAnswersMeanwhile() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-        let before = await recorder.asked
-        await recorder.answer(Kind.playback, with: .fault(880))
-        await recorder.answer(Kind.playStatus, with: .result("<status><powerstatus>PowerOn</powerstatus></status>"))
-        await recorder.holdTheNext(Kind.playStatus)
-        let playing = Task { await playARecording(model, subjects.title, "play") }
-        try await until("the recorder was never asked whether it is on") {
-            await recorder.asked(Kind.playStatus, since: before) == 1
-        }
-        await recorder.become(2)
-        await model.connect()
-        // What this stands on: the newcomer described itself, and was connected to, during the power wait.
-        XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
-        XCTAssertTrue(model.connected)
-        await recorder.letGo()
-        await playing.value
-
-        expectEqual(await recorder.asked(Kind.playback, since: before), 1, "the play was sent again, to the newcomer")
-        expectEqual(await recorder.asked(Kind.power, since: before), 1)
-        XCTAssertEqual(whyNotJustNow(model), Said.anotherAnswered)
-        XCTAssertFalse(model.needsPower)
-        XCTAssertFalse(model.gaveUp)
-    }
-
-    /// A play whose first request is answered 880 once another recorder has described itself on a connect --
-    /// the request held across the arrival -- turns nobody on: the power-on is for the recorder the play began
-    /// with, and the newcomer is sent nothing, neither the power-on nor the play after it. It says that another
-    /// recorder answered, and puts up no offer to turn the newcomer on.
-    func testAPlayAnsweredStandbyAcrossAnotherRecordersArrivalTurnsNobodyOn() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-        let before = await recorder.asked
-        await recorder.answer(Kind.playback, with: .fault(880))
-        await recorder.answer(Kind.playStatus, with: .result("<status><powerstatus>PowerOn</powerstatus></status>"))
-        await recorder.holdTheNext(Kind.playback)
-        let playing = Task { await playARecording(model, subjects.title, "play") }
-        try await until("the play never got to the recorder") {
-            await recorder.asked(Kind.playback, since: before) == 1
-        }
-        await recorder.become(2)
-        await model.connect()
-        // What this stands on: the newcomer described itself, and was connected to, with the play out.
-        XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2), model.problem(for: .recorder) ?? "no reason given")
-        XCTAssertTrue(model.connected)
-        await recorder.letGo()
-        await playing.value
-
-        expectEqual(await recorder.asked(Kind.power, since: before), 0, "the newcomer was turned on")
-        expectEqual(await recorder.asked(Kind.playback, since: before), 1, "the play was sent again, to the newcomer")
-        expectEqual(await recorder.asked(Kind.playStatus, since: before), 0)
-        XCTAssertEqual(whyNotJustNow(model), Said.anotherAnswered)
-        XCTAssertFalse(model.needsPower)
-        XCTAssertFalse(model.gaveUp)
-    }
-
-    /// A write whose check is out as the recorder is let go of -- another address chosen, and a connect to it
-    /// under way, before the check meets silence -- says that another recorder answered, as a reservation asked
-    /// in that moment does, rather than that the app is not connected: what the check met was the recorder let
-    /// go of. Nothing is sent to either. No screen gets here, the choice of a recorder being held while a check
-    /// is out; the model's own entry is asked.
-    func testAWriteWhoseCheckEndsAcrossALetGoSaysAnotherRecorderAnswered() async throws {
-        let bench = try aBench()
-        let (first, second) = (NamedRecorder(1), NamedRecorder(2))
-        let model = bench.model(recorders: [Bench.host: first, Bench.otherHost: second])
-        addTeardownBlock {
-            await first.letGo()
-            await second.letGo()
-        }
-        await model.start()
-        try await untilConnected(model)
-        await model.loadTitles()
-        let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
-
-        let asked = await first.asked(Kind.description)
-        await first.hold(only: Kind.description)
-        let checking = Task { await makeSure(model) }
-        try await until("the recorder was never made sure of") { await first.asked(Kind.description) > asked }
-        let protecting = Task { await protectARecording(model, title, true) }
-        try await until("the protect was never begun") { model.busy == Funnelled.protect.line }
-        model.forgetTheRecorder()
-        model.host = Bench.otherHost
-        await second.hold(only: Kind.description)
-        let connecting = Task { await model.connect() }
-        try await until("the other address was never asked") { await second.asked(Kind.description) == 1 }
-        await first.goQuiet(on: Kind.description)
-        await first.letGo()
-        _ = await checking.value
-        let protected = try await within(10, "the protect never ended") { await protecting.value }
-        await second.letGo()
-        await connecting.value
-
-        XCTAssertEqual(model.info?.udn, NamedRecorder.udn(2),
-                       "the connect to the other address was meant to go through")
-        XCTAssertFalse(protected)
-        XCTAssertEqual(whyNotJustNow(model), Said.anotherAnswered)
-        expectEqual(await first.asked(Kind.changeRecording), 0, "protected on the recorder let go of")
-        expectEqual(await second.asked(Kind.changeRecording), 0, "protected on the recorder at the other address")
-    }
-
-    // MARK: - the keyword conditions' reason and lines
-
-    /// Why the keyword conditions' screen has no list to show, and what a read of them leaves when the recorder
-    /// cannot be asked, said by the read itself. Known to be away with none read, turned away at its door, the
-    /// screen's reason is that the app is not connected, whatever line an earlier operation left. Known to be
-    /// away with a list read before, the list, its screen and the line are left as they were; and so it is with
-    /// the reservations and the recordings, whose reads are not made then and say nothing. And a read whose
-    /// silence is not said -- the recorder known to be away by the time it is answered, a connect made meanwhile
-    /// having met silence and said so -- gives what the link said of it, as the reservations' delete and change
-    /// do: over an empty line, that the app is not connected, the recorder having said nothing that can be told.
-    /// Last, with no recorder in hand at all, the reason is that the app is not connected, with nothing asked.
-    ///
-    /// A read turned away for the local network permission is not this last case: the link takes the line down
-    /// as it begins to wait for the permission (`DeviceLink`), so no line left is the reason there, and what is
-    /// said is that the permission is not given. That is the test after this one.
+    /// Why the keyword conditions' screen has no list to show, when the recorder cannot be asked. Known to be away
+    /// with none read, turned away at its door, the screen's reason is that the app is not connected, whatever line
+    /// an earlier operation left. Known to be away with a list read before, the list, its screen and the line are
+    /// left as they were; and so it is with the reservations and the recordings, whose reads are not made then and
+    /// say nothing. Last, with no recorder in hand at all, the reason is that the app is not connected, with nothing
+    /// asked. What a read that was asked gives as its reason -- a silence the line does not say among it -- is the
+    /// driver's, held in the package (`RecorderRecordingsTests`), and so is the reason while the local network
+    /// permission is waited for (`RecorderDriverTests`).
     func testTheConditionsReasonIsTheLineOrThatTheAppIsNotConnected() async throws {
         let (_, recorder, model) = try await connectedHome(guide: false)
 
@@ -1264,25 +460,6 @@ final class FunnelGateTests: FunnelGateBench {
         XCTAssertNil(model.busy)
         expectEqual(await recorder.asked, asked, "a recorder known to be away was asked for a list")
 
-        // A read whose silence is not said: held, while a connect meets silence; then silent itself.
-        await reconnect(model)
-        let before = await recorder.asked
-        await recorder.holdTheNext(Kind.conditions)
-        let reading = Task { await model.loadRecorderRules() }
-        try await until("the conditions were never asked for") {
-            await recorder.asked(Kind.conditions, since: before) == 1
-        }
-        await recorder.goQuiet(for: 1)
-        await model.connect()
-        XCTAssertTrue(model.gaveUp, "the connect was meant to meet silence")
-        XCTAssertNotNil(model.problem(for: .recorder), "the connect's silence was meant to be said")
-        clearTheLine(on: model)
-        await recorder.goQuiet(on: Kind.conditions)
-        await recorder.letGo()
-        await reading.value
-        XCTAssertNil(model.problem(for: .recorder), "the read's silence was said a second time")
-        XCTAssertEqual(model.recorderRulesFailure, Said.notConnected)
-
         // With no recorder in hand.
         await model.adopt(host: "")
         XCTAssertNil(model.recorderRulesFailure, "the last recorder's reason was meant to go with it")
@@ -1290,89 +467,6 @@ final class FunnelGateTests: FunnelGateBench {
         await model.loadRecorderRules()
         XCTAssertEqual(model.recorderRulesFailure, Said.notConnected)
         expectEqual(await recorder.asked, asked, "a recorder the app had let go of was asked for its conditions")
-    }
-
-    /// A recorder silent at its address on a phone the system keeps off the local network, its connect waiting for
-    /// the permission (`connectBlocked`), with no keyword conditions read: the conditions' screen says that the
-    /// local network is not allowed, and so does a protect pressed meanwhile, and nothing is sent for either. The
-    /// recordings were read before, so that the protect has one to name.
-    func testTheConditionsReasonAndAWriteSayThePermissionWhileTheRecorderIsKeptOffTheLocalNetwork() async throws {
-        let (bench, recorder, model) = try await connectedHome(guide: false)
-        addTeardownBlock { await recorder.letGo() }
-        await model.loadTitles()
-        let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
-        XCTAssertFalse(model.recorderRulesLoaded, "the conditions were meant to be unread")
-        bench.linksAreKeptOff = true
-        await recorder.goQuiet(for: 1_000)
-        await model.connect()
-        guard model.connectBlocked else { return XCTFail("a recorder silent behind the permission was not waited for") }
-        let heard = await recorder.heard.count
-
-        await model.loadRecorderRules()
-        XCTAssertEqual(model.recorderRulesFailure, LocalNetwork.accessNotAllowed)
-        expectFalse(await protectARecording(model, title, true))
-        XCTAssertEqual(whyNotJustNow(model), LocalNetwork.accessNotAllowed)
-        expectEqual(await recorder.heard(since: heard), [], "something was sent while the permission was waited for")
-
-        // The wait ended by a connect that went through, so that nothing is left waiting after the test.
-        await recorder.goQuiet(for: 0)
-        await reconnect(model)
-        bench.theLinksPermissionComes()
-    }
-
-    /// What the strip says while a keyword condition is added or removed and the list is read after it: the
-    /// write's own line, from the press until the read after it is in, the read having none of its own -- one
-    /// thing asked for, one line.
-    func testAConditionsWriteKeepsItsLineUpUntilTheListReadAfterItIsIn() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-        for row in [Funnelled.add, .remove] {
-            let before = await recorder.asked
-            await recorder.holdTheNext(row.kind)
-            let asking = Task { await row.ask(model, subjects) }
-            try await until("\(row.name) never got to the recorder") {
-                await recorder.asked(row.kind, since: before) == 1
-            }
-            XCTAssertEqual(model.busy, row.line, row.name)
-            let sent = await recorder.asked
-            await recorder.holdTheNext(Kind.conditions)
-            await recorder.letGo(only: row.kind)
-            try await until("the conditions were never read after \(row.name)") {
-                await recorder.asked(Kind.conditions, since: sent) == 1
-            }
-            XCTAssertEqual(model.busy, row.line, "the read after \(row.name) put up a line of its own")
-            await recorder.letGo()
-            expectEqual(await asking.value, true, model.problem(for: .recorder) ?? "no reason given")
-            XCTAssertNil(model.busy, row.name)
-        }
-    }
-
-    /// A keyword condition added or removed, held at its own request while another recorder describes itself on
-    /// a connect and answered afterwards, has no list read after it: the list to read is the newcomer's, which
-    /// its connect has read, and a read after would ask the newcomer for it again for nothing.
-    func testNoListIsReadAfterAConditionsWriteAnsweredAcrossAnotherRecordersArrival() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-        var newcomer = 1
-        for row in [Funnelled.add, .remove] {
-            newcomer += 1
-            let before = await recorder.asked
-            await recorder.holdTheNext(row.kind)
-            let asking = Task { await row.ask(model, subjects) }
-            try await until("\(row.name) never got to the recorder") {
-                await recorder.asked(row.kind, since: before) == 1
-            }
-            await recorder.become(newcomer)
-            await model.connect()
-            // And the newcomer's guide, which its connect started and did not wait for.
-            try await until("the newcomer's guide was never fetched, \(row.name)") { !isConnecting(model) }
-            XCTAssertEqual(model.info?.udn, NamedRecorder.udn(newcomer),
-                           model.problem(for: .recorder) ?? "no reason given")
-            let read = await recorder.asked
-            await recorder.letGo()
-            expectEqual(try await within(10, "\(row.name) never came back") { await asking.value }, true,
-                        model.problem(for: .recorder) ?? "no reason given")
-            expectEqual(await recorder.asked(Kind.conditions, since: read), 0,
-                        "the list was read after \(row.name), across the arrival")
-        }
     }
 
     /// A keyword condition added before any list of the conditions has been read -- the first read failed, and
@@ -1424,100 +518,6 @@ final class FunnelGateTests: FunnelGateBench {
             XCTAssertNil(model.recorderRulesFailure, how)
         }
     }
-
-    // MARK: - a recording the recorder does not hold, and playback
-
-    /// A recording's delete or protect that the recorder answers it holds no such recording (820) is said in the
-    /// recorder's words, as any refusal is: the recorder is kept, the list is left as it was, and nothing is read
-    /// after it -- neither the list nor, after a delete, the free space.
-    ///
-    /// This pins the code, not the recorder: a BDZ is documented to answer a delete of a number it does not know
-    /// with success, and what it answers a change of one has not been seen. The reservations' delete and change
-    /// read their list again after such an answer; this is written down as a difference, not aligned.
-    func testARecordingTheRecorderSaysItDoesNotHoldIsSaidAndNothingIsReadAfter() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-        for row in [Funnelled.delete, .protect] {
-            let titles = model.titles
-            leaveALine(on: model)
-            let before = await recorder.asked
-            await recorder.answer(row.kind, with: .fault(820))
-            let answer = await row.ask(model, subjects)
-
-            XCTAssertEqual(answer, false, row.name)
-            XCTAssertEqual(model.problem(for: .recorder), Said.fault(820, row.kind), row.name)
-            XCTAssertTrue(model.connected, row.name)
-            XCTAssertFalse(model.gaveUp, row.name)
-            XCTAssertEqual(model.titles, titles, "\(row.name) changed the list")
-            XCTAssertTrue(model.titlesLoaded, row.name)
-            expectEqual(await recorder.asked(row.kind, since: before), 1, row.name)
-            expectEqual(await recorder.asked(Kind.recordings, since: before), 0, "the list was read after \(row.name)")
-            expectEqual(await recorder.asked(Kind.freeSpace, since: before), 0, "the room was read after \(row.name)")
-        }
-    }
-
-    /// Playing a recording on a recorder in network standby: it answers 880, is turned on, and is asked every
-    /// second whether it is on yet, under a line that counts the seconds, before the play is sent again. The
-    /// offer to turn it on, left up by a pause it turned down before, goes at the door, before anything is
-    /// answered. This costs one real second: the model hands the client no interval.
-    func testPlayingTurnsARecorderInStandbyOnAndCountsTheSecondsOnItsLine() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-        await recorder.answer(Kind.playback, with: .fault(880))
-        await playARecording(model, subjects.title, "pause")
-        XCTAssertTrue(model.needsPower, "the pause was meant to leave the offer up")
-        let before = await recorder.asked
-
-        await recorder.answer(Kind.playback, with: .fault(880))
-        await recorder.answer(Kind.playStatus, with: .result("<status><powerstatus>PowerOn</powerstatus></status>"))
-        await recorder.hold(only: Kind.playStatus)
-        let playing = Task { await playARecording(model, subjects.title, "play") }
-        try await until("the recorder was never asked whether it is on") {
-            await recorder.asked(Kind.playStatus, since: before) == 1
-        }
-        XCTAssertEqual(model.busy, RecorderDriver.poweringOnLine(0))
-        XCTAssertFalse(model.needsPower, "the offer stayed up while the recorder was being turned on")
-        await recorder.letGo()
-        await playing.value
-
-        expectEqual(await recorder.asked(Kind.playback, since: before), 2)
-        expectEqual(await recorder.asked(Kind.power, since: before), 1)
-        expectEqual(await recorder.asked(Kind.playStatus, since: before), 1)
-        XCTAssertFalse(model.needsPower)
-        XCTAssertNil(model.problem(for: .recorder), "the play that went through left an earlier failure up")
-        XCTAssertNil(model.busy)
-    }
-
-    /// Playing and turning the recorder on, asked while the recorder is being made sure of, wait for that answer:
-    /// when the check meets silence nothing is sent, and what is said is the check's. A power request the
-    /// recorder turns down leaves the offer to turn it on where it was, and says why.
-    func testPlaybackAndPowerWaitForTheCheckAndAPowerRequestTurnedDownKeepsTheOffer() async throws {
-        let (_, recorder, model, subjects) = try await settled()
-        for row in [Funnelled.play, .power] {
-            leaveALine(on: model)
-            let count = await recorder.heard.count
-            let (there, _) = try await duringACheck(by: model, of: recorder, endingIn: .silence, row.name,
-                                                    waitingFor: { model.busy == row.line }) {
-                await row.ask(model, subjects)
-            }
-            XCTAssertFalse(there, row.name)
-            expectEqual(await recorder.heard(since: count), [Kind.description],
-                        "\(row.name) was sent, or sent a probe of its own, beside a check that met silence")
-            XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer, row.name)
-            XCTAssertTrue(model.gaveUp, row.name)
-            XCTAssertNil(model.busy, row.name)
-            await reconnect(model)
-        }
-
-        await recorder.answer(Kind.playback, with: .fault(880))
-        await playARecording(model, subjects.title, "stop")
-        XCTAssertTrue(model.needsPower, "the stop was meant to leave the offer up")
-        let before = await recorder.asked
-        await recorder.answer(Kind.power, with: .fault(402))
-        await turnTheRecorderOn(model)
-        expectEqual(await recorder.asked(Kind.power, since: before), 1)
-        XCTAssertEqual(model.problem(for: .recorder), Said.fault(402, Kind.power))
-        XCTAssertTrue(model.needsPower, "the offer went with a power request the recorder turned down")
-        XCTAssertTrue(model.connected)
-    }
 }
 
 /// The kinds of request the funnel's tests ask for, as the tests of the guide's refresh have them too.
@@ -1550,16 +550,11 @@ private struct Funnelled {
     let kind: String
     /// What the strip says while it is out.
     let line: String
-    /// Whether it is taken to change something on the recorder: silence then leaves that unknown.
-    var sends = false
     /// Whether it reads a list, or the guide: not made at all of a recorder known to be away, and made again by
     /// the screens, or by a connect, once the recorder is back.
     var reads = false
     /// What it asks the recorder before its own request, where it asks something first: nil for the others.
     var asksFirst: String?
-    /// Whether it tells the recorder to do something on the television -- play, pause, stop, the power -- whose
-    /// silence says so in its own sentence (`Said.instructionMayHaveArrived`).
-    var instructs = false
     /// Asks for it. What it returned, for the ones that say; nil for the others.
     let ask: @MainActor (AppModel, Subjects) async -> Bool?
     /// What the model holds once it has gone through.
@@ -1574,40 +569,35 @@ private struct Funnelled {
                                       line: RecorderDriver.conditionsLine, reads: true,
                                       ask: { model, _ in await model.loadRecorderRules(); return nil })
     static let protect = Funnelled(
-        name: "the protect", kind: Kind.changeRecording, line: RecorderDriver.protectingLine, sends: true,
+        name: "the protect", kind: Kind.changeRecording, line: RecorderDriver.protectingLine,
         ask: { model, subjects in await protectARecording(model, subjects.title, true) },
         holds: { model, subjects in model.titles.first { $0.id == subjects.title.id }?.protected == true })
     static let unprotect = Funnelled(
-        name: "the unprotect", kind: Kind.changeRecording, line: RecorderDriver.unprotectingLine, sends: true,
+        name: "the unprotect", kind: Kind.changeRecording, line: RecorderDriver.unprotectingLine,
         ask: { model, subjects in await protectARecording(model, subjects.title, false) },
         holds: { model, subjects in model.titles.first { $0.id == subjects.title.id }?.protected == false })
     static let delete = Funnelled(
-        name: "the delete", kind: Kind.deleteRecording, line: RecorderDriver.deletingTitleLine, sends: true,
+        name: "the delete", kind: Kind.deleteRecording, line: RecorderDriver.deletingTitleLine,
         asksFirst: Kind.details,
         ask: { model, subjects in await deleteARecording(model, subjects.spare) },
         holds: { model, subjects in !model.titles.contains { $0.id == subjects.spare.id } })
     static let play = Funnelled(name: "the play", kind: Kind.playback, line: RecorderDriver.playingLine,
-                                instructs: true,
                                 ask: { model, subjects in
                                     await playARecording(model, subjects.title, "play"); return nil })
     static let pause = Funnelled(name: "the pause", kind: Kind.playback, line: RecorderDriver.playingLine,
-                                 instructs: true,
                                  ask: { model, subjects in
                                      await playARecording(model, subjects.title, "pause"); return nil })
     static let stop = Funnelled(name: "the stop", kind: Kind.playback, line: RecorderDriver.stoppingLine,
-                                instructs: true,
                                 ask: { model, subjects in
                                     await playARecording(model, subjects.title, "stop"); return nil })
     static let power = Funnelled(name: "the power", kind: Kind.power, line: RecorderDriver.turningOnLine,
-                                 instructs: true,
                                  ask: { model, _ in await turnTheRecorderOn(model); return nil })
     static let add = Funnelled(
-        name: "the condition added", kind: Kind.addCondition, line: RecorderDriver.registeringLine, sends: true,
+        name: "the condition added", kind: Kind.addCondition, line: RecorderDriver.registeringLine,
         ask: { model, subjects in await addACondition(model, subjects.request) },
         holds: { model, subjects in model.recorderRules.contains { $0.keywords == subjects.request.keywords } })
     static let remove = Funnelled(
         name: "the condition removed", kind: Kind.removeCondition, line: RecorderDriver.removingConditionLine,
-        sends: true,
         asksFirst: Kind.conditions,
         ask: { model, subjects in await removeACondition(model, subjects.rule) },
         holds: { model, subjects in !model.recorderRules.contains { $0.id == subjects.rule.id } })
@@ -1617,6 +607,4 @@ private struct Funnelled {
     /// Every one, in an order in which each can follow the one before it on one recorder.
     static let all = [reservations, recordings, conditions, protect, unprotect, delete, play, pause, stop, power,
                       add, remove, guide]
-    /// The ones that are a SOAP action: all but the guide, whose failures are a test of their own.
-    static let bySOAP = all.filter { $0.kind.hasPrefix("X_") }
 }

@@ -302,10 +302,6 @@ let lineLeft = "前の操作が残した文"
 @MainActor
 func leaveALine(on model: AppModel) { model.recorderHost.problem = lineLeft }
 
-/// Leaves nothing there, for a test that looks at what is said over an empty line.
-@MainActor
-func clearTheLine(on model: AppModel) { model.recorderHost.problem = nil }
-
 /// Puts a line of the recorder's work up on the strip, as an operation on the recorder does: its token, for
 /// `endARecorderLine`.
 @MainActor
