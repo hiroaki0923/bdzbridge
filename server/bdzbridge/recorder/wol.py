@@ -1,7 +1,8 @@
 """Wake-on-LAN for a recorder that has dropped off the network (deep standby, after a firmware update, ...).
 
 The recorder's MAC addresses are asked of the recorder itself (X_GetPrivateIp, wired and Wi-Fi), and the host's
-ARP/neighbour table is the fallback, so nothing needs configuring; BDZBRIDGE_RECORDER_MAC overrides them.
+ARP/neighbour table is the fallback, so nothing needs configuring. A MAC set in BDZBRIDGE_RECORDER_MAC is
+woken as well, first, and nothing the recorder reports replaces it.
 """
 from __future__ import annotations
 
