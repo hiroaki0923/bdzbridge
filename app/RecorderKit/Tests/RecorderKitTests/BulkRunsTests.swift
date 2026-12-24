@@ -835,6 +835,40 @@ final class BulkRunsTests: XCTestCase {
         XCTAssertNil(runs.job?.stopped)
         XCTAssertTrue(said.lookedForDuplicates, "not looked for, after a scan that came to its end")
     }
+
+    /// A scan stopped by 中止 in the turn its recorder is let go of, as the app's host stops one when a check hears
+    /// another recorder answer: nothing stopped it on the recorder's account, and still the duplicates count as
+    /// looked for neither in what the recorder let go of said, which is on no screen by then, nor in what the
+    /// newcomer said, whose recordings it never looked at. Stopped in the turn it was asked for, and while it waits
+    /// for the app to come back; either way the recorder is asked nothing.
+    func testAScanStoppedAsItsRecorderIsLetGoOfCountsNothingAsLookedFor() async throws {
+        for waiting in [false, true] {
+            let when = waiting ? "while it waits for the app" : "in the turn it was asked for"
+            let (world, driver, recorder, store, said) = try await scene([Self.text("一")])
+            let newcomer = Said([recording("c1", title: Self.copied), recording("c2", title: Self.copied)])
+            away = waiting
+            runs.startScan(through: driver, store: store, said: said)
+            if waiting {
+                let waits = await eventually { self.runs.waitsForTheApp }
+                XCTAssertTrue(waits, "the scan never waited for the app to come back")
+            }
+            driver.link?.forgetTheDevice()
+            world.problem = nil
+            inPlayNow = newcomer
+            runs.cancel()
+            away = false
+            runs.appIsBack()
+            try await finished()
+
+            let job = try XCTUnwrap(runs.job, when)
+            XCTAssertTrue(job.cancelled, when)
+            XCTAssertNil(job.stopped, "\(when): the scan was meant to end by 中止 alone")
+            XCTAssertEqual(job.done, 0, when)
+            XCTAssertFalse(said.lookedForDuplicates, "\(when): looked for, in what the recorder let go of said")
+            XCTAssertFalse(newcomer.lookedForDuplicates, "\(when): looked for, in what the newcomer said")
+            expectEqual(await recorder.actions, [], "\(when): the recorder was asked something")
+        }
+    }
 }
 
 private func recording(_ id: String, title: String = "") -> RecordedTitle {

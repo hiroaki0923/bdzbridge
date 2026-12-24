@@ -1092,6 +1092,44 @@ final class RecorderRecordingsTests: RecorderDriverBench {
         XCTAssertFalse(link.session.unreachable, "the newcomer was given up on")
     }
 
+    /// The same two moments of a play turning the recorder on -- its first request answered 880, and its wait for
+    /// the power answered on -- with the newcomer heard on the client the play goes by, as a waking's attach hears
+    /// one. That let-go keeps the client in hand, which is not retired and would send what it is given to whatever
+    /// answers at the address now; what stops the play is the driver's own look at the let-go, before the power and
+    /// before the play sent again. Nothing more is sent, the play says that another recorder answered, the line is
+    /// left alone, and no offer to turn anybody on is put up.
+    func testAPlayTurningTheRecorderOnSendsNothingMoreOnceAnotherIsHeardOnItsOwnClient() async throws {
+        let newcomer = try XCTUnwrap(Discovery.parseDescription(try Vectors.descriptionXML(udn: Self.anotherUDN),
+                                                                host: Stub.host, location: "", via: "test"))
+        let cases = [("X_PlayControlTitle", ["X_PlayControlTitle"]),
+                     ("X_GetPlayStatus", ["X_PlayControlTitle", "X_PowerControl", "X_GetPlayStatus"])]
+        for (held, asked) in cases {
+            let (world, driver, first) = try await Self.playing([
+                "X_PlayControlTitle": [Stub.fault("880"), Stub.soap("X_PlayControlTitle")],
+                "X_PowerControl": [Self.poweredOn],
+                "X_GetPlayStatus": [Stub.soap("X_GetPlayStatus", result: Self.playStatus("PowerOn"))],
+            ])
+            let link = try XCTUnwrap(driver.link)
+            addTeardownBlock { await first.letGo() }
+            await first.holdTheNext(held)
+            let title = try await Self.title()
+            let playing = Task { await driver.play(title, "play") }
+            try await first.whenHeld()
+            let inHand = try XCTUnwrap(link.client as? RecorderClient)
+            XCTAssertEqual(link.session.described(newcomer, heardBy: inHand), .another, held)
+            XCTAssertTrue(link.client === inHand && driver.canBeAsked,
+                          "\(held): set up wrong: the client in hand was meant to stay, and to be written to")
+            world.problem = Self.left
+            await first.letGo()
+            let came = await playing.value
+
+            XCTAssertEqual(came, .notDone(RecorderDriver.anotherAnswered), held)
+            expectEqual(await first.actions, asked, "\(held): something more was sent on the client in hand")
+            XCTAssertEqual(world.problem, Self.left, "\(held): the play wrote on the newcomer's line")
+            XCTAssertFalse(link.facts.needsPower, "\(held): an offer to turn the newcomer on was put up")
+        }
+    }
+
     // MARK: - the lists' reads, and the keyword conditions
 
     /// The recordings' list and the conditions', read by themselves, put up their own lines and clear the line an

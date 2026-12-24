@@ -4,9 +4,10 @@ import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
 
-/// 番組表を更新 as the guide's tab and the settings press it (`GuideRefreshPress`): refused while it is held, and what a
-/// refresh that failed had to say put up as the screen's one report until it is closed. The title and the body are
-/// compared with the constants whose words `SettingsWordsTests` and `TVDriverTests` type.
+/// 番組表を更新 as the guide's tab and the settings press it (`GuideRefreshPress`), by whichever device gives the
+/// guide: refused while it is held, and what a refresh that failed had to say put up as the screen's one report
+/// until it is closed. The title and the body are compared with the constants whose words `SettingsWordsTests`
+/// and `TVDriverTests` type.
 @MainActor
 final class GuideRefreshPressTests: XCTestCase {
     /// Held for want of a recorder to talk to: a press asks the recorder nothing and puts up no report.
@@ -71,5 +72,31 @@ final class GuideRefreshPressTests: XCTestCase {
         XCTAssertEqual(files, ["EPG_TRDEPG_FILE.dat", "EPG_BSEPG_FILE.dat", "EPG_CSEPG_FILE.dat",
                                "EPG_ADVBSDEPG_FILE.dat"], "the press did not fetch every type")
         XCTAssertNil(press.asked, "a refresh that went through put up a report")
+    }
+
+    /// The press in the settings with the recorder giving the guide: it fetches every type from the recorder and
+    /// puts up nothing; met by the recorder's silence at the first file, it puts up the report on the settings,
+    /// saying that the recorder did not answer, and nothing on the guide's tab.
+    func testThePressInTheSettingsFetchesFromTheRecorderAndReportsItsSilence() async throws {
+        let (_, recorder, model) = try await connectedHome()
+        XCTAssertEqual(model.guideSource, .recorder, "set up wrong: the recorder does not give the guide")
+        let guide = GuideState(model: model)
+        let settings = GuideSettingsState(model: model)
+        XCTAssertFalse(settings.refresh.held, "set up wrong: 番組表を更新 was held")
+        let heard = await recorder.heard.count
+
+        await settings.refresh.press()
+        let files = await recorder.heard.dropFirst(heard).filter { Ask.guide.contains($0) }
+        XCTAssertEqual(files, Ask.guide, "the press did not fetch every type from the recorder")
+        XCTAssertNil(settings.refresh.asked, "a refresh that went through put up a report")
+
+        await recorder.goQuiet(on: Ask.guide[0])
+        await settings.refresh.press()
+        let report = try XCTUnwrap(settings.refresh.asked,
+                                   "a refresh the recorder did not answer put up no report")
+        XCTAssertEqual(report.title, GuideWords.refreshFailedTitle)
+        // The read's sentence, ended as a report's body ends it.
+        XCTAssertEqual(report.message, Said.noAnswer.asABody)
+        XCTAssertNil(guide.refresh.asked, "the settings' report was put up on the guide's tab")
     }
 }

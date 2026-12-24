@@ -17,6 +17,8 @@ final class RecorderReservingTests: XCTestCase {
     private static let create = "X_CreateRecordSchedule"
     private static let clashes = "X_GetConflictList"
     private static let whoItIs = "description.xml"
+    /// What an attach reads the USB slot by, last.
+    private static let slot = "X_GetMediaInfo"
     /// A line an earlier operation left on the screen.
     private static let left = "left by the request before"
     private static let busy = RecorderError.busy(action: "description.xml").explanation
@@ -289,6 +291,42 @@ final class RecorderReservingTests: XCTestCase {
         }
     }
 
+    /// The same let-go, the check then met by silence, busy through the client's tries, or a fault, with what the
+    /// host is told watched: the reservation writes no row on the way, even for a moment, and never tells the host
+    /// that the queue changed. Silence and busy end the check as the let-go's. A fault, answered by the recorder,
+    /// lets the reservation through the check to its look at whether anything may be sent, which turns it away
+    /// there for the recorder let go of, with the line the let-go left as it was and not the fault on it. A row
+    /// kept and taken out again would stand on the reservations' list as waiting in between, and a sending to
+    /// whichever recorder answers next could take it.
+    func testAReservationWhoseRecorderIsLetGoOfDuringItsCheckWritesNoRowOnTheWay() async throws {
+        let said = "the host's word as it let go"
+        for (name, answer) in [("silent", { (recorder: PlayingRecorder) in await recorder.sayNothingOfWhoItIs() }),
+                               ("busy", { (recorder: PlayingRecorder) in await recorder.beBusyWhenAskedWhoItIs() }),
+                               ("a fault", { (recorder: PlayingRecorder) in await recorder.faultWhenAskedWhoItIs() })] {
+            let scene = try await connected()
+            var told = 0
+            scene.world.onQueueWritten = { told += 1 }
+            await scene.recorder.holdTheNext(Self.whoItIs)
+            let check = Task { await scene.link.ensureUp(evenIfRecent: true) }
+            try await scene.recorder.whenHeld()
+            let asking = Task { await self.reserve(scene.driver) }
+            await eventually { scene.world.line == RecorderDriver.reservingLine }
+            XCTAssertEqual(scene.world.line, RecorderDriver.reservingLine, "\(name): its line never went up")
+            await aThousandTurns()
+            scene.link.forgetTheDevice()
+            scene.world.problem = said
+            await answer(scene.recorder)
+            await scene.recorder.letGo()
+            _ = await check.value
+
+            let came = try await within(10, "\(name): the reservation never came back") { await asking.value }
+            XCTAssertEqual(came.reserved, .notDone(said), name)
+            XCTAssertEqual(scene.world.problem, said, "\(name): the line the let-go left was written over")
+            XCTAssertEqual(told, 0, "\(name): a row was kept, and the host told the queue had changed")
+            expectEqual(try await scene.store.pendingReservations(), [], "\(name): kept for the recorder let go of")
+        }
+    }
+
     /// Another recorder describing itself while the create is out, on the client the link holds, as a waking's
     /// attach hears it. Taken, the reservation is made on the recorder it was asked of, and no list is handed back:
     /// the one read after it is the recorder's let go of. Met by silence, it may have been made there: the result
@@ -434,6 +472,121 @@ final class RecorderReservingTests: XCTestCase {
         let came = try await within(10, "the clash check never came back") { await asking.value }
         XCTAssertNil(came, "a clash check beside a check that met silence handed back an answer")
         expectEqual(await scene.recorder.actions, [Self.whoItIs], "the clash check was asked")
+    }
+
+    /// A clash check of a recorder not heard from lately makes sure of it before the question: here the client in
+    /// hand, attached, has had no answer at all, which the rule of when to make sure (`LinkRules.needsCheck`) takes
+    /// as it takes one older than the doze. The recorder is asked who answers first, and is silent; with a MAC
+    /// kept, it is woken, and asked again, and the attach takes it up on that client. The question goes then,
+    /// once, as the last thing asked, and its answer is handed back.
+    func testAClashCheckMakesSureOfARecorderNotHeardFromLatelyAndWakesItFirst() async throws {
+        let scene = try await connected()
+        XCTAssertTrue(scene.link.session.remember(mac: DeviceLinkTests.mac), "set up wrong: the MAC was not kept")
+        let quiet = scene.driver.makeClient(for: scene.link)
+        scene.link.client = quiet
+        scene.link.attachedClient = quiet
+        XCTAssertTrue(scene.driver.canBeAsked, "set up wrong: the client in hand was meant to be the attached one")
+        scene.world.events = []
+        await scene.recorder.holdTheNext(Self.whoItIs)
+        let asking = Task { await self.clashes(scene.driver) }
+        // Who answers, met by silence.
+        try await scene.recorder.whenHeld()
+        await scene.recorder.sayNothingOfWhoItIs()
+        await scene.recorder.holdTheNext(Self.whoItIs)
+        await scene.recorder.letGo()
+        // The waking's ask, answered.
+        try await scene.recorder.whenHeld()
+        await scene.recorder.sayWhoItIs()
+        await scene.recorder.letGo()
+
+        let came = try await within(10, "the clash check never came back") { await asking.value }
+        expectEqual(came, [], "the question was not answered once the recorder was back")
+        let asked = await scene.recorder.actions
+        XCTAssertEqual(Array(asked.prefix(3)), [Self.whoItIs, Self.whoItIs, Self.whoItIs],
+                       "the recorder was not asked who answers, woken and taken up before the question: \(asked)")
+        XCTAssertEqual(asked.filter { $0 == Self.clashes }, [Self.clashes], "the question did not go once")
+        XCTAssertEqual(asked.last, Self.clashes, "the question did not go once the recorder was back: \(asked)")
+        XCTAssertGreaterThanOrEqual(scene.world.events.filter { $0.hasPrefix("packet") }.count, 2,
+                                    "the recorder was not woken after the check's own packet: \(scene.world.events)")
+        XCTAssertTrue(scene.link.clientIsAttached && !scene.link.offline, "the recorder was not taken up again")
+    }
+
+    /// A clash check asked while a check is out, which is silent to it, wakes the recorder and is then turned away
+    /// by the waking's attach, hearing it busy as it asks which it is: the check said no, and that alone turns the
+    /// question away. The recorder no longer counts as away, something having answered the attach, and the client
+    /// in hand is the one it was attached on, which would let the question through, once no check is out, by
+    /// everything else the clash check looks at. Nothing is handed back, nothing but who answers is asked, and
+    /// what the attach said is left on the line.
+    ///
+    /// The looks of the clash check's own wait for a check out are held until that check has ended, as the app's
+    /// wait outlasts a check of a recorder that answers.
+    func testAClashCheckBesideAWakingTurnedAwayAsksNothing() async throws {
+        let world = LinkWorld()
+        let recorder = try ScriptedRecorder(at: Stub.host, udn: DeviceLinkTests.udn, world: world)
+        await recorder.keep(RecorderReservations([], guide: Data()))
+        world.devices[Stub.host] = recorder
+        let driver = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0)
+        let link = DeviceLink(host: Stub.host, session: SessionState(mac: DeviceLinkTests.mac), driver: driver,
+                              environment: world.environment)
+        link.owner = world
+        await link.connect()
+        XCTAssertTrue(driver.canBeAsked, world.problem ?? "no reason given")
+        let looks = Latch()
+        link.environment.pauseBetweenLooks = { _ in await looks.wait() }
+        // The probe, the waking's ask, and the attach's with the two tries a client makes after a 503.
+        await recorder.hold()
+        await recorder.answerNext(.silence, .itself, .busy, .busy, .busy)
+        let check = Task { await link.ensureUp(evenIfRecent: true) }
+        try await RecorderDriverBench.whenHeld(recorder)
+        world.events = []
+        let noted = Noted()
+        let asking = Task {
+            noted.begun = true
+            return await self.clashes(driver)
+        }
+        await eventually { noted.begun }
+        // Turns for it to have reached the check.
+        await aThousandTurns()
+        await recorder.letGo()
+        expectFalse(await check.value, "the check was meant to be turned away")
+        await looks.open()
+
+        let came = try await within(10, "the clash check never came back") { await asking.value }
+        XCTAssertNil(came, "a clash check beside a check that was turned away handed back an answer")
+        XCTAssertTrue(!link.offline && link.clientIsAttached,
+                      "set up wrong: the recorder was meant not to be away, on the client attached before")
+        XCTAssertEqual(world.problem, Self.busy, "the clash check wrote over what the attach said")
+        XCTAssertEqual(world.events.filter { $0.hasPrefix("ask") && !$0.hasPrefix("ask description.xml") }, [],
+                       "something was asked")
+    }
+
+    /// A clash check asked while a connect is under way, its ask of who answers held: the check before the
+    /// question lets it through at once, the connect being at it, and the question waits for the connect's own
+    /// client to be attached. That client is attached, and the connect then meets silence as it reads the USB slot:
+    /// the recorder is away, though the client in hand is still the attached one, and that the recorder is away
+    /// alone turns the question away. Nothing is handed back and the question is not asked.
+    ///
+    /// The looks of the clash check's wait are held until the connect has ended, as the app's wait outlasts an
+    /// attach that answers.
+    func testAClashCheckWaitingForAConnectThatMetSilenceAsksNothing() async throws {
+        let scene = try await connected()
+        let looks = Latch()
+        scene.link.environment.pauseBetweenLooks = { _ in await looks.wait() }
+        await scene.recorder.holdTheNext(Self.whoItIs)
+        let connecting = Task { await scene.link.connect() }
+        try await scene.recorder.whenHeld()
+        let asking = Task { await self.clashes(scene.driver) }
+        await looks.whenWaiting()
+        await scene.recorder.sayNothing(to: Self.slot)
+        await scene.recorder.letGo()
+        try await within(10, "the connect never came back") { await connecting.value }
+        XCTAssertTrue(scene.link.session.unreachable && scene.link.clientIsAttached,
+                      "set up wrong: the connect was meant to attach its client and then meet silence")
+        await looks.open()
+
+        let came = try await within(10, "the clash check never came back") { await asking.value }
+        XCTAssertNil(came, "a clash check of a recorder that went silent handed back an answer")
+        expectFalse(await scene.recorder.actions.contains(Self.clashes), "the question was asked")
     }
 
     // MARK: - the scene

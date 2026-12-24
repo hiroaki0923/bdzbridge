@@ -326,8 +326,9 @@ final class FunnelGateTests: FunnelGateBench {
     /// left as they were; and so it is with the reservations and the recordings, whose reads are not made then and
     /// say nothing. Last, with no recorder in hand at all, the reason is that the app is not connected, with nothing
     /// asked. What a read that was asked gives as its reason -- a silence the line does not say among it -- is the
-    /// driver's, held in the package (`RecorderRecordingsTests`), and so is the reason while the local network
-    /// permission is waited for (`RecorderDriverTests`).
+    /// driver's, held in the package (`RecorderRecordingsTests`). While the local network permission is waited for,
+    /// the reason's words are the driver's (`RecorderDriverTests`), and the screen says them
+    /// (`LocalNetworkPermissionWaitTests`).
     func testTheConditionsReasonIsTheLineOrThatTheAppIsNotConnected() async throws {
         let (_, recorder, model) = try await connectedHome(guide: false)
 
