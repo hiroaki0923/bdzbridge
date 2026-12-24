@@ -147,12 +147,120 @@ class RecorderDriverBench: XCTestCase {
 
     /// A keyword condition as a client reads it from the recorder's list of the vectors.
     static func rule() async throws -> RecorderRule {
+        let rules = try await rules()
+        return try XCTUnwrap(rules.first, "the vectors list no condition")
+    }
+
+    /// The keyword conditions as a client reads them from the recorder's list of the vectors.
+    static func rules() async throws -> [RecorderRule] {
         let list = try Vectors.load("xsrs.json").dictionary("recorder_rules").string("list_result")
         let client = RecorderClient(host: Stub.host, transport: StubTransport(always: Stub.soap(
             "X_GetPrefRecSettingList", result: list)))
-        let rules = try await client.recorderRules()
-        return try XCTUnwrap(rules.first, "the vectors list no condition")
+        return try await client.recorderRules()
     }
+
+    /// What the single writes are asked with: a recording that can be written to, the vectors' condition, and a
+    /// condition to add.
+    static func subjects() async throws -> WriteSubjects {
+        WriteSubjects(title: try await title(), rule: try await rule())
+    }
+
+    /// What the recorder answers to `X_GetTitleDetail`: what the recording is about.
+    static let detail = Stub.soap("X_GetTitleDetail", result: "<detail><summary>あらすじ</summary></detail>")
+
+    /// What a recorder answers each request of a single operation when every one goes through: a protect, the
+    /// question a delete asks first and the delete, playback, the power, the conditions' list of the vectors, a
+    /// condition added and one deleted, and a list of the recordings holding one.
+    static func everythingAnswered() throws -> [String: [HTTPResponse]] {
+        let rules = try Vectors.load("xsrs.json").dictionary("recorder_rules").string("list_result")
+        let recordings = "<xsrs>" + listed("0x1", protected: false, recording: false) + "</xsrs>"
+        return [
+            "X_UpdateTitle": [Stub.soap("X_UpdateTitle")],
+            "X_GetTitleDetail": [detail],
+            "X_DeleteTitle": [Stub.soap("X_DeleteTitle")],
+            "X_PlayControlTitle": [Stub.soap("X_PlayControlTitle")],
+            "X_PowerControl": [poweredOn],
+            "X_GetPrefRecSettingList": [Stub.soap("X_GetPrefRecSettingList", result: rules)],
+            "X_CreatePrefRecSetting": [Stub.soap("X_CreatePrefRecSetting")],
+            "X_DeletePrefRecSetting": [Stub.soap("X_DeletePrefRecSetting")],
+            "X_GetTitleList": [Stub.soap("X_GetTitleList", result: recordings, totalMatches: 1)],
+        ]
+    }
+}
+
+/// What the single writes are asked with (`SingleWrite`).
+struct WriteSubjects {
+    /// A recording neither protected nor being recorded.
+    let title: RecordedTitle
+    /// A condition the recorder lists.
+    let rule: RecorderRule
+    /// A condition to add, to the internal disk.
+    let request = RecorderRuleRequest(keywords: ["サンプル"], qualityCode: 220)
+}
+
+/// How often a step handed the app something to keep (`keep`), and the lists of conditions among it.
+@MainActor
+final class TimesKept {
+    var count = 0
+    var conditions: [[RecorderRule]?] = []
+}
+
+/// One of the eight single writes to the recorder, as a screen asks it of the driver: a protect, a delete, a play,
+/// a pause, a stop, the power, a condition added and one removed. Its name, the action it sends to change something,
+/// and the line it puts up in a home with the recorder alone.
+@MainActor
+struct SingleWrite {
+    let name: String
+    let action: String
+    let line: String
+    /// Asks it, counting in `kept` each time it hands the app something to keep. What it came to, and whether the
+    /// recordings are to be read again: false for the writes that do not say.
+    let ask: @MainActor (RecorderDriver, WriteSubjects, TimesKept) async -> (altered: Altered, readAgain: Bool)
+
+    static let protect = SingleWrite(name: "the protect", action: "X_UpdateTitle",
+                                     line: RecorderDriver.protectingLine) { driver, subjects, kept in
+        let came = await driver.protect(subjects.title, true) { kept.count += 1 }
+        return (came.altered, came.readAgain)
+    }
+    static let delete = SingleWrite(name: "the delete", action: "X_DeleteTitle",
+                                    line: RecorderDriver.deletingTitleLine) { driver, subjects, kept in
+        let came = await driver.delete(subjects.title) { kept.count += 1 }
+        return (came.altered, came.readAgain)
+    }
+    static let play = SingleWrite(name: "the play", action: "X_PlayControlTitle",
+                                  line: RecorderDriver.playingLine) { driver, subjects, _ in
+        (await driver.play(subjects.title, "play"), false)
+    }
+    static let pause = SingleWrite(name: "the pause", action: "X_PlayControlTitle",
+                                   line: RecorderDriver.playingLine) { driver, subjects, _ in
+        (await driver.play(subjects.title, "pause"), false)
+    }
+    static let stop = SingleWrite(name: "the stop", action: "X_PlayControlTitle",
+                                  line: RecorderDriver.stoppingLine) { driver, subjects, _ in
+        (await driver.play(subjects.title, "stop"), false)
+    }
+    static let power = SingleWrite(name: "the power", action: "X_PowerControl",
+                                   line: RecorderDriver.turningOnLine) { driver, _, _ in
+        (await driver.powerOn(), false)
+    }
+    static let add = SingleWrite(name: "the condition added", action: "X_CreatePrefRecSetting",
+                                 line: RecorderDriver.registeringLine) { driver, subjects, kept in
+        (await driver.addRule(subjects.request) { read in
+            kept.count += 1
+            kept.conditions.append(read.list)
+        }, false)
+    }
+    static let remove = SingleWrite(name: "the condition removed", action: "X_DeletePrefRecSetting",
+                                    line: RecorderDriver.removingConditionLine) { driver, subjects, kept in
+        (await driver.removeRule(subjects.rule) { read in
+            kept.count += 1
+            kept.conditions.append(read.list)
+        }, false)
+    }
+
+    static let eight = [protect, delete, play, pause, stop, power, add, remove]
+    /// The four that change a recording or the conditions, and are not about the television.
+    static let toTheLists = [protect, delete, add, remove]
 }
 
 /// What a test's own tasks and closures noted, for a test that sets something going and looks afterwards at

@@ -9,10 +9,10 @@ import RecorderKitTesting
 /// drivers on links of each test's own, in a world with a recorder at one address and the same one at another
 /// (`PlayingRecorder`), or with a television (`DemoTV`).
 ///
-/// The other sides of it are held where the lists' own tests are: the recordings and the conditions asked for twice
-/// of the same recorder on the same client, and another recorder's connect, by the model's (`FunnelGateTests`,
-/// `ReservationGateTests`); a read asked for afresh by `RecorderUSBTitlesTests`; and a television's second asker by
-/// `TVDriverTests` and `TVDriverRecordingsTests`.
+/// The other sides of it are held where the lists' own tests are: what the screens are left with when another
+/// recorder connects while a read is out, by the model's (`FunnelGateTests`, `ReservationGateTests`); the read after
+/// a keyword condition's write, by `RecorderRecordingsTests`; a read asked for afresh by `RecorderUSBTitlesTests`; and
+/// a television's second asker by `TVDriverTests` and `TVDriverRecordingsTests`.
 @MainActor
 final class OneReadTests: XCTestCase {
     /// The recorder's lists, by the action each is asked with.
@@ -161,6 +161,25 @@ final class OneReadTests: XCTestCase {
             expectFalse(await out.value, "\(list): what was read for the recorder let go of was handed over")
             expectTrue(await after.value, "\(list) was not read for the newcomer")
             XCTAssertEqual(scene.first.heard.count(list.rawValue), 2, "\(list)")
+        }
+    }
+
+    /// The recordings or the keyword conditions asked for a second time while a read of them is out for the same
+    /// recorder on the same client -- the tab, a pull-down and the search come together -- are read once: the second
+    /// asker is handed what the read out came to, and no second request is sent.
+    func testASecondReadOfTheRecordingsOrTheConditionsOnTheSameClientJoinsTheOneOut() async throws {
+        for list in [List.recordings, .conditions] {
+            let scene = try await connected(to: list)
+            await scene.first.holdTheNext(list.rawValue)
+            let out = Task { await read(list, through: scene.driver) }
+            try await scene.first.whenHeld()
+
+            let second = await asked { await self.read(list, through: scene.driver) }
+            await scene.first.letGo()
+
+            expectTrue(await out.value, "\(list)")
+            expectTrue(await second.value, "\(list): the second asker was not handed what the read out came to")
+            XCTAssertEqual(scene.first.heard.count(list.rawValue), 1, "\(list) was read twice")
         }
     }
 
