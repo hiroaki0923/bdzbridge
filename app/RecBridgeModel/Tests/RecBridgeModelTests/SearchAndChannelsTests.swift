@@ -196,7 +196,7 @@ final class SearchAndChannelsTests: XCTestCase {
         let report = try XCTUnwrap(channels.asked)
         XCTAssertEqual(report.subject, "書けませんでした")
         XCTAssertEqual(report.key, "failed-書けませんでした")
-        XCTAssertEqual(report.title, "保存できませんでした")
+        XCTAssertEqual(report.title, ChannelsState.failureTitle)
         XCTAssertEqual(report.message, "書けませんでした。")
         XCTAssertNil(report.action)
         XCTAssertEqual(report.closing, "OK")

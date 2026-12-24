@@ -121,7 +121,7 @@ final class RunGateTests: XCTestCase {
         XCTAssertEqual(model.job?.changed, [deleted.id])
         XCTAssertEqual(model.job?.skipped, [skip(writing, Said.stillRecording),
                                             skip(guarded, Said.protectedCannotBeDeleted),
-                                            skip(gone, "すでに削除されています"),
+                                            skip(gone, ItemCame.alreadyGone),
                                             skip(refused, Said.fault(402, Ask.deleteRecording))])
         XCTAssertEqual(model.job?.done, 5)
         XCTAssertEqual(model.job?.outcome, "1 件を削除しました（4 件はスキップ）")
@@ -1363,7 +1363,7 @@ final class RunGateTests: XCTestCase {
         await model.returnedToForeground()
         try await untilTheRunEnds(model)
         XCTAssertEqual(model.job?.changed, [idle[0].id])
-        XCTAssertEqual(model.job?.skipped, [skip(idle[1], "一覧に見つかりません")])
+        XCTAssertEqual(model.job?.skipped, [skip(idle[1], RecorderDriver.notInTheList)])
         expectEqual(await recorder.asked(Ask.details, since: afterTheDelete), 1,
                     "the run asked about a recording that had left the list, or not about the one still there")
         expectEqual(await recorder.asked(Ask.deleteRecording, since: afterTheDelete), 1,

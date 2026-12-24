@@ -73,9 +73,9 @@ final class PendingQueueTests: XCTestCase {
         let reasons = try await store.pendingReservations().reduce(into: [String: String]()) {
             $0[$1.request.title] = $1.problem
         }
-        XCTAssertEqual(reasons["USBに録る番組"], "レコーダーがこの録画先への予約を受け付けませんでした。"
-                           + "この予約を消して、別の録画先で予約し直してください (402: X_CreateRecordSchedule)")
-        XCTAssertEqual(reasons["本体に録る番組"], "レコーダーがこの要求を受け付けませんでした (402: X_CreateRecordSchedule)",
+        let refused = RecorderError.soap(action: "X_CreateRecordSchedule", status: 500, code: "402", body: "")
+        XCTAssertEqual(reasons["USBに録る番組"], RecorderDisk.waitingRowTurnedDown(refused, sentTo: RecorderDisk.usbID))
+        XCTAssertEqual(reasons["本体に録る番組"], refused.explanation,
                        "the internal disk")
         XCTAssertEqual(reasons["受信できない局の番組"], "このチャンネルは受信できないため、番組を指定した予約はできません。"
                            + "契約状況やアンテナの設定を確かめてください (831: X_CreateRecordSchedule)",

@@ -70,6 +70,6 @@ final class TutorialWindowTests: WindowTestCase {
         let after = await devices.read()
         XCTAssertFalse(after.done)
         XCTAssertFalse(after.choosing)
-        XCTAssertEqual(after.closeLabel, "閉じる")
+        XCTAssertEqual(after.closeLabel, SheetWords.close)
     }
 }

@@ -22,16 +22,15 @@ final class StripTests: XCTestCase {
     /// again, and none while something is under way, while the permission is in the way and for the disk away.
     func testEachLineSaysWhatTheStripHasAlwaysSaidWithItsButton() {
         let lines: [(line: AppModel.Strip, says: String, offer: AppModel.Offer?)] = [
-            (.busy("予約一覧を取得中"), "予約一覧を取得中", nil),
-            (.anotherTookOver, "別のレコーダーが応答したため、一覧を読み直しました。操作の途中だった場合は、確かめてからやり直してください。",
-             .close),
+            (.busy(RecorderDriver.readingLine), RecorderDriver.readingLine, nil),
+            (.anotherTookOver, Said.anotherTookOver, .close),
             (.report("「朝の番組」を送信しました", inFull: true), "「朝の番組」を送信しました", .close),
             (.demo, "サンプルデータを表示しています", .leaveDemo),
             (.blocked, "ローカルネットワークが許可されていません", nil),
             (.recorderGaveUp, "レコーダーの応答がありません", .reconnect),
             (.tvNeedsPairing, "テレビの登録が必要です", .registerTV),
             (.tvGaveUp, "テレビの応答がありません", .reconnectTV),
-            (.tvDiskAway, "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません", nil),
+            (.tvDiskAway, TVDriver.diskNotFound, nil),
         ]
         for (line, says, offer) in lines {
             XCTAssertEqual(line.says, says, "\(line)")
@@ -70,8 +69,8 @@ final class StripTests: XCTestCase {
         let report = AppModel.Strip.report("「朝の番組」を送信しました", inFull: false)
         XCTAssertEqual(model.strip(), .anotherTookOver)
 
-        let others: [AppModel.Strip] = [.busy("予約一覧を取得中"), .demo, .blocked, .recorderGaveUp, .tvNeedsPairing,
-                                        .tvGaveUp, .tvDiskAway]
+        let others: [AppModel.Strip] = [.busy(RecorderDriver.readingLine), .demo, .blocked, .recorderGaveUp,
+                                        .tvNeedsPairing, .tvGaveUp, .tvDiskAway]
         for other in others { model.close(other) }
         XCTAssertEqual(model.strip(), .anotherTookOver, "closing another line took this one down")
 

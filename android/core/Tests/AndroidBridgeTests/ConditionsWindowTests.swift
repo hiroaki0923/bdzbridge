@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import RecBridgeModel
+@testable import RecBridgeModel
 import RecorderKit
 import RecorderKitTesting
 import XCTest
@@ -23,7 +23,7 @@ final class ConditionsWindowTests: WindowTestCase {
         await conditions.load()
         // Once the recorder's work after the connect is done: while it works, adding and deleting are held.
         let listed = await until(conditions.read) { !$0.rows.isEmpty && !$0.addHeld && !$0.deleteHeld }
-        XCTAssertEqual(listed.title, "おまかせ・まる録")
+        XCTAssertEqual(listed.title, RecorderRulesState.title)
         XCTAssertNil(listed.listSays)
         XCTAssertFalse(listed.addHeld)
         XCTAssertTrue(listed.footer.hasPrefix("レコーダー本体が番組を自動で探して録画する条件です。"))
@@ -51,7 +51,7 @@ final class ConditionsWindowTests: WindowTestCase {
         XCTAssertFalse(blank.mayRemoveKeyword)
         XCTAssertTrue(blank.registerHeld, "a condition with no keyword nor genre could be sent")
         XCTAssertEqual(blank.keywordFooter, "キーワードかジャンルを指定してください。")
-        XCTAssertEqual(blank.genres.first?.label, "指定しない")
+        XCTAssertEqual(blank.genres.first?.label, RecorderRuleSheetState.anyGenreLabel)
         XCTAssertTrue(blank.subGenres.isEmpty)
         // The demo's recorder has a USB disk: 録画先 is a choice, starting on the internal disk.
         XCTAssertGreaterThan(blank.disks.count, 1)
@@ -71,7 +71,7 @@ final class ConditionsWindowTests: WindowTestCase {
         let genre = try XCTUnwrap(combined.genres.dropFirst().first)
         await form.chooseGenre(genre.code)
         let narrowed = await until(form.read) { $0.genre == genre.code }
-        XCTAssertEqual(narrowed.subGenres.first?.label, "すべて")
+        XCTAssertEqual(narrowed.subGenres.first?.label, RecorderRuleSheetState.allSubGenresLabel)
         await form.removeKeyword(two.keywords[1].id)
         _ = await until(form.read) { $0.keywords.count == 1 }
 
@@ -105,7 +105,7 @@ final class ConditionsWindowTests: WindowTestCase {
         let refused = await until(form.read) { $0.asked != nil }
         XCTAssertFalse(refused.done)
         XCTAssertEqual(refused.asked?.key, "failed-USBHDD2 はいま使えません。別の録画先を選んでください。")
-        XCTAssertEqual(refused.asked?.title, "エラー")
+        XCTAssertEqual(refused.asked?.title, RecorderRuleSheetState.failureTitle)
         XCTAssertEqual(refused.asked?.message, "USBHDD2 はいま使えません。別の録画先を選んでください。")
         XCTAssertEqual(refused.asked?.action, "")
         XCTAssertEqual(refused.asked?.closing, "OK")

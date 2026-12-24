@@ -42,8 +42,8 @@ final class DemoWindowTests: WindowTestCase {
         _ = await until(devices.read) { !$0.demo }
         let guide = await until(app.guide().read) { $0.shows == .noRecorder }
         XCTAssertEqual(guide.noRecorder.kind, .notAdded)
-        XCTAssertEqual(guide.noRecorder.search.label, "レコーダーを探す")
-        XCTAssertEqual(guide.noRecorder.reconnect.label, "再接続")
+        XCTAssertEqual(guide.noRecorder.search.label, AppModel.Offer.search.label)
+        XCTAssertEqual(guide.noRecorder.reconnect.label, AppModel.Offer.reconnect.label)
     }
 
     @MainActor

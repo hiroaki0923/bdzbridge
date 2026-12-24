@@ -1,5 +1,5 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
@@ -210,8 +210,8 @@ final class PullDownConnectsTests: SessionRuleBench {
         for what in ["the recordings", "the conditions"] {
             for busy in [false, true] {
                 let how = "\(what), \(busy ? "after a reconnect answered busy" : "during a reconnect")"
-                let (list, line) = what == "the recordings" ? ("X_GetTitleList", "録画一覧を取得中")
-                    : ("X_GetPrefRecSettingList", "おまかせ・まる録の設定を取得中")
+                let (list, line) = what == "the recordings" ? ("X_GetTitleList", RecorderDriver.titlesLine)
+                    : ("X_GetPrefRecSettingList", RecorderDriver.conditionsLine)
                 let bench = try aBench()
                 let recorder = NamedRecorder(1)
                 let model = try await started(bench, recorder: recorder)

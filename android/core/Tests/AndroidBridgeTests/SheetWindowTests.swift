@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import RecBridgeModel
+@testable import RecBridgeModel
 import RecorderKit
 import RecorderKitTesting
 import XCTest
@@ -43,7 +43,8 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertTrue(asked.asked?.message.contains(row.station) == true)
         await sheet.act(asked.asked?.key ?? "")
         let made = await until(sheet.read) { $0.done || $0.asked != nil }
-        XCTAssertTrue(made.done || made.asked?.title.contains("エラー") != true, "made: \(made.asked?.message ?? "")")
+        XCTAssertTrue(made.done || made.asked?.title.contains(SheetWords.failureTitle) != true,
+                      "made: \(made.asked?.message ?? "")")
 
         let marked = await until(guide.read) { shown in shown.programmes.contains { $0.id == row.id && $0.mark == "予約" } }
         XCTAssertNotNil(marked.programmes.first { $0.id == row.id })
@@ -120,8 +121,7 @@ final class SheetWindowTests: WindowTestCase {
         _ = await until(deleting.read) { !$0.buttonsHeld }
         await deleting.delete()
         let question = await until(deleting.read) { $0.asked != nil }
-        XCTAssertEqual(question.asked?.title, "この予約を削除しますか？")
-        XCTAssertEqual(question.asked?.action, "削除する")
+        XCTAssertEqual(question.asked?.title, SheetWords.deleteReservationQuestion)
         XCTAssertEqual([question.asked?.action, question.asked?.closing],
                        [SheetWords.confirmDeleteLabel, SheetWords.cancelLabel])
         await deleting.confirmDelete("not the question shown")
@@ -191,7 +191,7 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertEqual(unprotected.whyNotDeleted, "")
         await sheet.delete()
         let question = await until(sheet.read) { $0.asked != nil }
-        XCTAssertEqual(question.asked?.title, "この録画を削除しますか？")
+        XCTAssertEqual(question.asked?.title, SheetWords.deleteRecordingQuestion)
         XCTAssertEqual([question.asked?.action, question.asked?.closing],
                        [SheetWords.confirmDeleteLabel, SheetWords.cancelLabel])
         await sheet.act(question.asked?.key ?? "")
@@ -451,7 +451,6 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertEqual(question.asked?.message, "")
         XCTAssertEqual([question.asked?.action, question.asked?.closing],
                        [ProgramSheetState.switchOnLabel, SheetWords.cancelLabel])
-        XCTAssertEqual(question.asked?.action, "電源を入れる")
         XCTAssertEqual(question.asked?.destructive, false)
         XCTAssertFalse(question.held, "the sheet was held under the question")
         await sheet.watch()
@@ -604,7 +603,6 @@ final class SheetWindowTests: WindowTestCase {
                        + ProgramSheetState.reserveToWatchMessage)
         XCTAssertEqual([question.asked?.action, question.asked?.closing],
                        [ProgramSheetState.reserveToWatchAction, SheetWords.cancelLabel])
-        XCTAssertEqual(question.asked?.action, "予約する")
         XCTAssertEqual(question.asked?.destructive, false)
         XCTAssertFalse(question.held, "the sheet was held under the question")
         await sheet.reserveToWatch()
@@ -838,7 +836,7 @@ final class SheetWindowTests: WindowTestCase {
 
         await sheet.deleteWaiting("viewing")
         let question = await until(sheet.read) { $0.asked != nil }
-        XCTAssertEqual(question.asked?.title, "送信待ちの予約を削除しますか？")
+        XCTAssertEqual(question.asked?.title, SheetWords.deletePendingQuestion)
         XCTAssertEqual([question.asked?.action, question.asked?.closing],
                        [SheetWords.confirmDeleteLabel, SheetWords.cancelLabel])
         XCTAssertTrue(question.asked?.message.hasPrefix("\(Format.dateTime.string(from: program.start)) ") == true,

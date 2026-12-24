@@ -239,11 +239,10 @@ final class TVNoScreenTests: XCTestCase {
         watching.kind = .viewing
         begun.kind = .viewing
         let cutShort = "途中でテレビの応答がなくなったため、残りは次につながったときに送ります"
-        let theDisk = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
+        let theDisk = TVDriver.diskNotFound
         let notAnswering = "テレビが応答しないため送っていません。次にテレビにつながったときに送ります"
         let toRegister = "テレビへの登録が必要です。設定の「テレビ」から登録してください"
-        let metSilence = "送信の途中でテレビの応答がなくなりました。届いている場合もあるため、"
-            + "送り直していません。次にテレビにつながったときに一覧で確かめ、届いていなければ送ります。"
+        let metSilence = TVDriver.createMetSilence
 
         let cases: [(String, NoScreenSending, String?)] = [
             ("nothing waiting", await send(try await home()), nil),
@@ -573,7 +572,7 @@ final class TVNoScreenTests: XCTestCase {
         let morning = row("サンプル天気", 50103, at: 420)
         let disk = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv,
                                                              stopped: .cannotRecord(reason: TVDriver.diskNotFound)))
-        let theDisk = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
+        let theDisk = TVDriver.diskNotFound
         let went = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv, sent: [morning]))
         let unread = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv, stopped: .saysNothing))
         let unregistered = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv, stopped: .needsPairing))
@@ -599,10 +598,10 @@ final class TVNoScreenTests: XCTestCase {
               Run(name: "the disk after nothing that reads", sending: disk, waiting: waits)])
         let another = tell([Run(name: "the disk", sending: disk, waiting: waits, queue: theDisk),
                             Run(name: "another television", sending: .anotherAnswered, waiting: waits,
-                                queue: "追加したテレビとは別の機器が応答しました。設定の「テレビ」で「テレビを外す」を選んでから、もう一度追加してください。")])
+                                queue: TVDriver.anotherAnswered)])
         XCTAssertEqual(another, ToldOnce(stop: .another))
         tell([Run(name: "no registration", sending: unregistered, waiting: waits,
-                  queue: "テレビへの登録が必要です。設定の「テレビ」から登録してください"),
+                  queue: ScalarError.notRegistered.explanation),
               Run(name: "no registration again", sending: unregistered, waiting: waits)])
         tell([Run(name: "silent", sending: .unreachable, waiting: waits),
               Run(name: "silent again", sending: .unreachable, waiting: waits)])
@@ -622,8 +621,7 @@ final class TVNoScreenTests: XCTestCase {
               Run(name: "passed over, then silent", sending: passedOverThenSilent, waiting: waits),
               Run(name: "the disk after passed over, then silent", sending: disk, waiting: waits, queue: theDisk)])
 
-        let metSilence = "送信の途中でテレビの応答がなくなりました。届いている場合もあるため、"
-            + "送り直していません。次にテレビにつながったときに一覧で確かめ、届いていなければ送ります。"
+        let metSilence = TVDriver.createMetSilence
         tell([Run(name: "silent at the first create",
                   sending: .sent(PendingQueue.Outcome(slot: .tv, stopped: .silent(afterSending: true))),
                   waiting: waits, queue: metSilence),
@@ -645,10 +643,10 @@ final class TVNoScreenTests: XCTestCase {
         let theatre = row("サンプル劇場", 50101, at: 60), morning = row("サンプル天気", 50103, at: 420)
         let unregistered = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv, stopped: .needsPairing))
         let asked = Run(name: "no registration", sending: unregistered, waiting: [morning],
-                        queue: "テレビへの登録が必要です。設定の「テレビ」から登録してください")
+                        queue: ScalarError.notRegistered.explanation)
         let disk = NoScreenSending.sent(PendingQueue.Outcome(slot: .tv,
                                                              stopped: .cannotRecord(reason: TVDriver.diskNotFound)))
-        let theDisk = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
+        let theDisk = TVDriver.diskNotFound
 
         tell([asked, Run(name: "nothing waiting", sending: .nothingWaiting, waiting: [], withdrawsQueue: true)])
         tell([asked, Run(name: "a row passed over, with nothing of its own to say",
@@ -739,7 +737,7 @@ final class TVNoScreenTests: XCTestCase {
     func testALateRowIsToldOnceWithWhatStandsInItsWay() {
         let theatre = row("サンプル劇場", 50101, at: 60), journey = row("サンプル紀行", 50102, at: 210)
         let notYet = "テレビにまだ届いていない予約があります（「サンプル劇場」21:00 から）。"
-        let notAnswering = "テレビが応答しないため送っていません。次にテレビにつながったときに送ります"
+        let notAnswering = TVDriver.notAnsweringWithNoScreen
 
         tell([Run(name: "late, the television silent", sending: .unreachable, waiting: [theatre],
                   notYet: notYet + notAnswering),
@@ -750,14 +748,13 @@ final class TVNoScreenTests: XCTestCase {
                   notYet: "テレビにまだ届いていない予約があります（「サンプル深夜便」1:30 から）。" + notAnswering)])
         tell([Run(name: "late, no registration",
                   sending: .sent(PendingQueue.Outcome(slot: .tv, stopped: .needsPairing)), waiting: [theatre],
-                  notYet: notYet + "テレビへの登録が必要です。設定の「テレビ」から登録してください")])
+                  notYet: notYet + ScalarError.notRegistered.explanation)])
         tell([Run(name: "late, nothing that reads",
                   sending: .sent(PendingQueue.Outcome(slot: .tv, stopped: .saysNothing)), waiting: [theatre],
-                  notYet: notYet + "テレビの応答を読み取れなかったため、テレビへの予約は送っていません")])
+                  notYet: notYet + TVDriver.unreadWithNoScreen)])
         tell([Run(name: "late, silent at a create",
                   sending: .sent(PendingQueue.Outcome(slot: .tv, stopped: .silent(afterSending: true))),
-                  waiting: [theatre], notYet: notYet + "送信の途中でテレビの応答がなくなりました。届いている場合もあるため、"
-                    + "送り直していません。次にテレビにつながったときに一覧で確かめ、届いていなければ送ります。")])
+                  waiting: [theatre], notYet: notYet + TVDriver.createMetSilence)])
         tell([Run(name: "late, passed over", sending: .sent(PendingQueue.Outcome(slot: .tv, deferred: [theatre])),
                   waiting: [theatre], notYet: notYet + "アプリを開くと送ります")])
         tell([Run(name: "on air", sending: .unreachable, waiting: [row("サンプル中継", 50107, at: -30, for: 3600)],
@@ -781,7 +778,7 @@ final class TVNoScreenTests: XCTestCase {
     /// told. What is told reads back from its JSON as it was.
     func testTheLateNoticeIsTakenAwayOnceNoneOfItsRowsWaits() throws {
         let theatre = row("サンプル劇場", 50101, at: 60), journey = row("サンプル紀行", 50102, at: 210)
-        let notAnswering = "テレビが応答しないため送っていません。次にテレビにつながったときに送ります"
+        let notAnswering = TVDriver.notAnsweringWithNoScreen
         let both = tell([
             Run(name: "two late", sending: .unreachable, waiting: [theatre, journey],
                 notYet: "テレビにまだ届いていない予約があります（「サンプル劇場」21:00 から、ほか 1 件）。" + notAnswering),

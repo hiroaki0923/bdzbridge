@@ -5,8 +5,8 @@ import XCTest
 @testable import RecBridgeModel
 
 /// 番組表を更新 as the guide's tab and the settings press it (`GuideRefreshPress`): refused while it is held, and what a
-/// refresh that failed had to say put up as the screen's one report until it is closed. The title, the body and the
-/// closing word are literals.
+/// refresh that failed had to say put up as the screen's one report until it is closed. The title and the body are
+/// compared with the constants whose words `SettingsWordsTests` and `TVDriverTests` type.
 @MainActor
 final class GuideRefreshPressTests: XCTestCase {
     /// Held for want of a recorder to talk to: a press asks the recorder nothing and puts up no report.
@@ -46,11 +46,11 @@ final class GuideRefreshPressTests: XCTestCase {
 
         await settings.refresh.press()
         let report = try XCTUnwrap(settings.refresh.asked, "a refresh that failed put up no report")
-        XCTAssertEqual(report.title, "番組表を取得できませんでした")
-        XCTAssertEqual(report.message, "テレビに接続していません。テレビの電源とネットワーク接続を確かめてください。")
+        XCTAssertEqual(report.title, GuideWords.refreshFailedTitle)
+        XCTAssertEqual(report.message, TVDriver.notConnected)
         XCTAssertNil(report.action)
         XCTAssertEqual(report.closing, "OK")
-        XCTAssertEqual(report.key, "failed-テレビに接続していません。テレビの電源とネットワーク接続を確かめてください。")
+        XCTAssertEqual(report.key, "failed-\(TVDriver.notConnected)")
         XCTAssertNil(guide.refresh.asked, "the settings' report was put up on the guide's tab")
 
         await settings.refresh.press()

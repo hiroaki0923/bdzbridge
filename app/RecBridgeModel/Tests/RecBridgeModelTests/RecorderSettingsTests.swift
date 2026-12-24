@@ -177,8 +177,8 @@ final class RecorderSettingsTests: XCTestCase {
     /// is said on the recorder's page: given up on, or not letting this device in.
     func testTheRecordersRowSaysItsModelAndHowItsLinkStands() async throws {
         let none = RecorderSettingsState(model: try aBench().modelWithNoRecorder())
-        XCTAssertEqual(none.summary, DeviceSummary(standing: "未設定", troubled: false))
-        XCTAssertEqual(none.summary.text, "未設定")
+        XCTAssertEqual(none.summary, DeviceSummary(standing: RecorderSettingsState.notSetUp, troubled: false))
+        XCTAssertEqual(none.summary.text, RecorderSettingsState.notSetUp)
 
         let silent = try aBench().model(recorders: [:])
         let unheard = RecorderSettingsState(model: silent)

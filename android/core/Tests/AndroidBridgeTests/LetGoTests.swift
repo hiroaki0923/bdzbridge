@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import RecBridgeModel
+@testable import RecBridgeModel
 import RecorderKit
 import RecorderKitTesting
 import XCTest
@@ -91,7 +91,7 @@ final class LetGoTests: WindowTestCase {
         let row = try XCTUnwrap(listed.rows.first { $0.title == Self.aRecording })
         await recordings.delete(row.id)
         let asking = await until(recordings.read) { $0.asked != nil }
-        XCTAssertEqual(asking.asked?.title, "この録画を削除しますか？")
+        XCTAssertEqual(asking.asked?.title, SheetWords.deleteRecordingQuestion)
         return recordings
     }
 
@@ -120,7 +120,7 @@ final class LetGoTests: WindowTestCase {
         _ = await until(recording.read, within: 20) { !$0.deleteHeld }
         await recording.delete()
         let asking = await until(recording.read) { $0.asked != nil }
-        XCTAssertEqual(asking.asked?.title, "この録画を削除しますか？")
+        XCTAssertEqual(asking.asked?.title, SheetWords.deleteRecordingQuestion)
 
         await recordings.chooseMode("groups")
         let grouped = await until(recordings.read) { !$0.groups.isEmpty }
@@ -151,7 +151,7 @@ final class LetGoTests: WindowTestCase {
         let reservations = await reservationsListing([Self.recordersRow], app)
         await reservations.delete(Self.recordersRow)
         let reservation = await until(reservations.read) { $0.asked != nil }
-        XCTAssertEqual(reservation.asked?.title, "この予約を削除しますか？")
+        XCTAssertEqual(reservation.asked?.title, SheetWords.deleteReservationQuestion)
         XCTAssertEqual(reservation.asked?.key, "confirm-0x00000000000a9436")
 
         let recordings = try await recordingsAsking(app)
@@ -184,7 +184,7 @@ final class LetGoTests: WindowTestCase {
         _ = await until(sheet.read, within: 20) { $0.recorders?.deleteHeld == false && !$0.held }
         await sheet.delete("recorder")
         let asking = await until(sheet.read) { $0.asked != nil }
-        XCTAssertEqual(asking.asked?.title, "この予約を削除しますか？")
+        XCTAssertEqual(asking.asked?.title, SheetWords.deleteReservationQuestion)
 
         await endTheDemo(app)
         let after = await until(sheet.read) { $0.asked == nil }
@@ -229,10 +229,10 @@ final class LetGoTests: WindowTestCase {
         // The clashes answered go in the same step that would take the question, so that the question is read after
         // the sheet has let go of the recorder's lists, whichever of the two changes the sheet on the USB disk took.
         let internalAfter = await until(onInternal.read) { shown in
-            shown.conflictsLine.isEmpty && shown.asked?.title == "この番組を送信待ちにしますか？"
+            shown.conflictsLine.isEmpty && shown.asked?.title == RecorderDriver.keepingTitle
         }
         XCTAssertNotNil(internalAfter.asked, "the question naming the internal disk went")
-        XCTAssertEqual(internalAfter.asked?.title, "この番組を送信待ちにしますか？")
+        XCTAssertEqual(internalAfter.asked?.title, RecorderDriver.keepingTitle)
         XCTAssertFalse(internalAfter.done)
     }
 
@@ -246,7 +246,7 @@ final class LetGoTests: WindowTestCase {
         let sheet = try XCTUnwrap(opening)
         defer { Task { await sheet.closed() } }
         let asked = await until(sheet.read, within: 20) { !$0.checking && !$0.conflictsLine.isEmpty }
-        XCTAssertEqual(asked.conflictsLine, "時間が重なる予約はありません")
+        XCTAssertEqual(asked.conflictsLine, RecorderDriver.noClashes)
 
         await endTheDemo(app)
         let letGo = await until(sheet.read) { $0.conflictsLine.isEmpty }
@@ -256,7 +256,7 @@ final class LetGoTests: WindowTestCase {
         _ = await until(devices.read) { $0.canChoose }
         await devices.enterDemo()
         let again = await until(sheet.read, within: 20) { !$0.checking && !$0.conflictsLine.isEmpty }
-        XCTAssertEqual(again.conflictsLine, "時間が重なる予約はありません")
+        XCTAssertEqual(again.conflictsLine, RecorderDriver.noClashes)
     }
 
     /// What is open over the television's rows is let go of with the television as it is taken away: a reservation's
@@ -282,7 +282,7 @@ final class LetGoTests: WindowTestCase {
         _ = await until(programme.read, within: 20) { $0.televisions?.deleteHeld == false && !$0.held }
         await programme.delete("tv")
         let asking = await until(programme.read) { $0.asked != nil }
-        XCTAssertEqual(asking.asked?.title, "この予約を削除しますか？")
+        XCTAssertEqual(asking.asked?.title, SheetWords.deleteReservationQuestion)
 
         await takeTheTelevisionAway(app)
         let closed = await until(reservation.read) { $0.done }
@@ -329,11 +329,11 @@ final class LetGoTests: WindowTestCase {
         XCTAssertEqual(listed.asked?.key, "confirm-0x00000000000a9436")
         let recordingsAfter = await recordings.read()
         XCTAssertNotNil(recordingsAfter.asked, "the recorder's recording picked went with the television")
-        XCTAssertEqual(recordingsAfter.asked?.title, "この録画を削除しますか？")
+        XCTAssertEqual(recordingsAfter.asked?.title, SheetWords.deleteRecordingQuestion)
         XCTAssertTrue(recordingsAfter.asked?.message.hasPrefix(Self.aRecording) == true,
                       recordingsAfter.asked?.message ?? "")
         let programmeAfter = await programme.read()
         XCTAssertNotNil(programmeAfter.asked, "the recorder's reservation picked went with the television")
-        XCTAssertEqual(programmeAfter.asked?.title, "この予約を削除しますか？")
+        XCTAssertEqual(programmeAfter.asked?.title, SheetWords.deleteReservationQuestion)
     }
 }

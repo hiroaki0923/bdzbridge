@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import RecBridgeModel
+@testable import RecBridgeModel
 import RecorderKit
 import RecorderKitTesting
 import XCTest
@@ -117,11 +117,11 @@ final class RemoteWindowTests: WindowTestCase {
 
         await window.press("home")
         let asking = await until(window.read) { $0.asked != nil }
-        XCTAssertEqual(asking.asked?.title, "レコーダーの電源を入れますか？")
-        XCTAssertEqual(asking.asked?.message, "電源が入ってから、押したボタンを送ります。")
-        XCTAssertEqual(asking.asked?.action, "電源を入れる")
+        XCTAssertEqual(asking.asked?.title, RemoteState.askTitle)
+        XCTAssertEqual(asking.asked?.message, RemoteState.askMessage)
+        XCTAssertEqual(asking.asked?.action, RemoteState.confirmLabel)
         XCTAssertEqual(asking.asked?.destructive, false, "電源を入れる was drawn as a delete")
-        XCTAssertEqual(asking.asked?.closing, "キャンセル")
+        XCTAssertEqual(asking.asked?.closing, SheetWords.cancelLabel)
         await window.askClosed()
         let declined = await window.read()
         XCTAssertNil(declined.asked)

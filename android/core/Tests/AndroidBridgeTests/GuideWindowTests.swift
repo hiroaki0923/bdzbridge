@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import RecBridgeModel
+@testable import RecBridgeModel
 import RecorderKit
 import RecorderKitTesting
 import XCTest
@@ -156,8 +156,8 @@ final class GuideWindowTests: WindowTestCase {
         await guide.refreshByHand()
         let failed = await guide.read()
         XCTAssertNotNil(failed.asked, "a refresh that failed put up no report")
-        XCTAssertEqual(failed.asked?.title, "番組表を取得できませんでした")
-        XCTAssertEqual(failed.asked?.message, "テレビに接続していません。テレビの電源とネットワーク接続を確かめてください。")
+        XCTAssertEqual(failed.asked?.title, GuideWords.refreshFailedTitle)
+        XCTAssertEqual(failed.asked?.message, TVDriver.notConnected)
         XCTAssertEqual(failed.asked?.action, "")
         XCTAssertEqual(failed.asked?.closing, "OK")
         let besideIt = await settings.read()
@@ -169,9 +169,8 @@ final class GuideWindowTests: WindowTestCase {
         await settings.refreshGuide()
         let inTheSettings = await settings.read()
         XCTAssertNotNil(inTheSettings.asked, "a refresh that failed put up no report")
-        XCTAssertEqual(inTheSettings.asked?.title, "番組表を取得できませんでした")
-        XCTAssertEqual(inTheSettings.asked?.message,
-                       "テレビに接続していません。テレビの電源とネットワーク接続を確かめてください。")
+        XCTAssertEqual(inTheSettings.asked?.title, GuideWords.refreshFailedTitle)
+        XCTAssertEqual(inTheSettings.asked?.message, TVDriver.notConnected)
         XCTAssertEqual(inTheSettings.asked?.closing, "OK")
         await settings.refreshFailureClosed()
         let closedThere = await settings.read()

@@ -58,11 +58,11 @@ final class ReservationsStateTests: XCTestCase {
         state.delete(row)
         XCTAssertEqual(shown(state), "confirm")
         let value = try XCTUnwrap(state.asked)
-        XCTAssertEqual(value.title, "この予約を削除しますか？")
+        XCTAssertEqual(value.title, SheetWords.deleteReservationQuestion)
         XCTAssertEqual(value.message, "\(Format.dateTime.string(from: row.start)) \(row.title)\n"
                        + "レコーダーから削除されます。")
-        XCTAssertEqual(value.action, .init(label: "削除する", destructive: true, held: false))
-        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.action, .init(label: SheetWords.confirmDeleteLabel, destructive: true, held: false))
+        XCTAssertEqual(value.closing, SheetWords.cancelLabel)
         XCTAssertEqual(value.key, "confirm-\(row.listKey)")
 
         try press(state, acting: false)
@@ -90,7 +90,7 @@ final class ReservationsStateTests: XCTestCase {
         try press(state, acting: true)
         try await until("the refusal was never said") { self.shown(state) == "failed" }
         let report = try XCTUnwrap(state.asked)
-        XCTAssertEqual(report.title, "エラー")
+        XCTAssertEqual(report.title, SheetWords.failureTitle)
         XCTAssertTrue(report.message.hasSuffix("。"), "the reason is not said as a body")
         XCTAssertNil(report.action, "a report was given a button that does something")
         XCTAssertEqual(report.closing, "OK")
@@ -116,7 +116,7 @@ final class ReservationsStateTests: XCTestCase {
         let state = ReservationsState(model: model)
 
         state.delete(row)
-        XCTAssertEqual(state.asked?.title, "この予約を削除しますか？")
+        XCTAssertEqual(state.asked?.title, SheetWords.deleteReservationQuestion)
         let televisionLetGo = model.tvTimesForgotten
         expectEqual(await model.registerTV(at: Bench.tvHost, pin: nil), .registered)
         XCTAssertEqual(model.tvTimesForgotten, televisionLetGo + 1, "set up wrong: the television's lists stayed")
@@ -158,12 +158,12 @@ final class ReservationsStateTests: XCTestCase {
         state.deleteWaiting(refused)
         XCTAssertEqual(shown(state), "confirm pending")
         let value = try XCTUnwrap(state.asked)
-        XCTAssertEqual(value.title, "送信待ちの予約を削除しますか？")
+        XCTAssertEqual(value.title, SheetWords.deletePendingQuestion)
         XCTAssertEqual(value.message,
                        "\(Format.dateTime.string(from: refused.request.start)) \(refused.request.title)\n"
                        + "この端末から削除し、レコーダーには送りません。")
-        XCTAssertEqual(value.action, .init(label: "削除する", destructive: true, held: false))
-        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.action, .init(label: SheetWords.confirmDeleteLabel, destructive: true, held: false))
+        XCTAssertEqual(value.closing, SheetWords.cancelLabel)
         let (recorderLetGo, televisionLetGo) = (model.timesForgotten, model.tvTimesForgotten)
         expectEqual(await model.registerTV(at: Bench.tvHost, pin: nil), .registered)
         try await untilTheTelevisionIsConnected(model)
@@ -172,7 +172,7 @@ final class ReservationsStateTests: XCTestCase {
         XCTAssertEqual([model.timesForgotten, model.tvTimesForgotten], [recorderLetGo + 1, televisionLetGo + 1],
                        "set up wrong: a device's lists stayed")
         XCTAssertEqual(shown(state), "confirm pending", "a let-go took the reader's own row out of the question")
-        XCTAssertEqual(state.asked?.title, "送信待ちの予約を削除しますか？")
+        XCTAssertEqual(state.asked?.title, SheetWords.deletePendingQuestion)
 
         try press(state, acting: true)
         try await until("the waiting row was never deleted") { !model.pending.contains { $0.id == refused.id } }

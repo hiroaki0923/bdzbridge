@@ -1,5 +1,5 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
@@ -1036,7 +1036,7 @@ final class NoScreenGateTests: XCTestCase {
         let (recorder, store, _) = try await home()
         let morning = waiting("朝の番組", startingIn: 120, programme: 4321)
         try await store.queue(morning)
-        let left = "途中でレコーダーの応答がなくなりました。送信待ちの予約はそのまま残しています。"
+        let left = RecorderDriver.cutShortWithNoScreen
 
         await recorder.goQuiet(on: Ask.reservations)
         var came = await action(on: recorder, store)
@@ -1087,7 +1087,7 @@ final class NoScreenGateTests: XCTestCase {
         "レコーダーにまだ届いていない予約があります（「\(title)」12:33 から）。"
     }
 
-    private static let notAnswering = "レコーダーが応答しないため送っていません。次にレコーダーにつながったときに送ります"
+    private static let notAnswering = RecorderDriver.notAnsweringWithNoScreen
 
     /// The overnight run handed what was told before and when the next is asked for, as the app's entry hands
     /// them on: what it told, and what it asked of the recorder. With `kind`, its next request of that kind is

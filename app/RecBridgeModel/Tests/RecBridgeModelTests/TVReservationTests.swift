@@ -1,5 +1,5 @@
 import Foundation
-import RecorderKit
+@testable import RecorderKit
 import RecorderKitTesting
 import XCTest
 @testable import RecBridgeModel
@@ -135,18 +135,19 @@ final class TVReservationTests: XCTestCase {
 
         let own = ReservationSheetState(reservation: viewing, model: model)
         XCTAssertTrue(own.isViewing)
-        XCTAssertEqual(own.title, "視聴予約")
-        XCTAssertEqual(own.deleteLabel, "視聴予約を削除")
+        XCTAssertEqual(own.title, SheetWords.viewingName)
+        XCTAssertEqual(own.deleteLabel, SheetWords.deleteViewingLabel)
         XCTAssertEqual(own.televisionsRepeats, [])
         XCTAssertFalse(own.changed)
         XCTAssertNil(own.qualityLabel)
         XCTAssertNil(own.howItRecords, "something of how it records was said of a viewing reservation")
         own.delete()
-        XCTAssertEqual(own.asked?.title, "この視聴予約を削除しますか？")
+        XCTAssertEqual(own.asked?.title, SheetWords.deleteViewingQuestion)
         let list = ReservationsState(model: model)
         list.delete(viewing)
-        XCTAssertEqual(list.asked?.title, "この視聴予約を削除しますか？")
-        XCTAssertEqual(ReservationSheetState(reservation: recording, model: model).title, "予約")
+        XCTAssertEqual(list.asked?.title, SheetWords.deleteViewingQuestion)
+        XCTAssertEqual(ReservationSheetState(reservation: recording, model: model).title,
+                       ReservationSheetState.sheetTitle)
     }
 
     // MARK: - each row to its own device
@@ -277,7 +278,7 @@ final class TVReservationTests: XCTestCase {
         let changed = try XCTUnwrap(model.reservations.first { $0.id == recorders.id })
         expectTrue(await deleteAReservation(model, changed), model.problem(for: .recorder) ?? "no reason given")
         expectEqual(await model.change(changed, quality: "DR", repeating: "none"),
-                    .notDone("この予約はレコーダーの予約一覧に見つかりませんでした。一覧を更新しました。"))
+                    .notDone(RecorderDriver.notInList))
         let another = try aRecordersReservation(model)
         expectEqual(await model.change(another, quality: "知らない画質", repeating: "none"),
                     .notDone(Said.notInTheTables))
@@ -638,7 +639,7 @@ final class TVReservationTests: XCTestCase {
         let model = bench.model(recorder: SilentRecorder(), television: DemoTV(), credentials: MemoryTVCredentials())
         let host = try XCTUnwrap(model.tvHost)
         // The first line of a model that has not been started, so the first number its list gives out.
-        let mine = beginARecorderLine("録画一覧を取得中", on: model)
+        let mine = beginARecorderLine(RecorderDriver.titlesLine, on: model)
         XCTAssertTrue(model.isBusy(for: .recorder))
         XCTAssertFalse(model.isBusy(for: .tv), "the recorder's work holds a button of the television's back")
         model.removeTV()
@@ -646,9 +647,11 @@ final class TVReservationTests: XCTestCase {
         let line = host.beginActivity(TVDriver.deletingLine)
         XCTAssertEqual(line, mine, "the two lines carry different numbers, and nothing is tried by this test")
         host.updateActivity(line, to: TVDriver.readingLine)
-        XCTAssertEqual(model.busy, "録画一覧を取得中", "a host the app let go of changed a line of the model's")
+        XCTAssertEqual(model.busy, RecorderDriver.titlesLine,
+                       "a host the app let go of changed a line of the model's")
         host.endActivity(line)
-        XCTAssertEqual(model.busy, "録画一覧を取得中", "a host the app let go of took a line of the model's down")
+        XCTAssertEqual(model.busy, RecorderDriver.titlesLine,
+                       "a host the app let go of took a line of the model's down")
 
         endARecorderLine(mine, on: model)
         XCTAssertNil(model.busy)

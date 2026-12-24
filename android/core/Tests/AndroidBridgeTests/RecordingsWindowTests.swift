@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import RecBridgeModel
+@testable import RecBridgeModel
 import RecorderKit
 import RecorderKitTesting
 import XCTest
@@ -17,7 +17,7 @@ final class RecordingsWindowTests: WindowTestCase {
         let recordings = await app.recordings()
         await recordings.load()
         let listed = await until(recordings.read) { !$0.rows.isEmpty && $0.subtitle == "\($0.rows.count) 件" }
-        XCTAssertEqual(listed.modes.map(\.label), ["一覧", "まとめ", "重複"])
+        XCTAssertEqual(listed.modes.map(\.label), RecordingsState.Mode.allCases.map(\.label))
         XCTAssertEqual(listed.modes.map(\.code), [RecordingsMode.list, .groups, .dups].map(\.rawValue))
         XCTAssertEqual(listed.mode, .list)
         XCTAssertTrue(listed.groups.isEmpty, "the programmes were worked out with the list on")
@@ -59,9 +59,9 @@ final class RecordingsWindowTests: WindowTestCase {
         let going = try XCTUnwrap(listed.rows.first { $0.swipe == .delete && !$0.held })
         await recordings.delete(going.id)
         let asking = await until(recordings.read) { $0.asked != nil }
-        XCTAssertEqual(asking.asked?.title, "この録画を削除しますか？")
+        XCTAssertEqual(asking.asked?.title, SheetWords.deleteRecordingQuestion)
         XCTAssertTrue(asking.asked?.message.hasPrefix(going.title) == true)
-        XCTAssertEqual(asking.asked?.action, "削除する")
+        XCTAssertEqual(asking.asked?.action, SheetWords.confirmDeleteLabel)
         XCTAssertFalse(asking.actionHeld)
         await recordings.act("another question")
         await recordings.closeAsked(asking.asked?.key ?? "")
@@ -104,7 +104,7 @@ final class RecordingsWindowTests: WindowTestCase {
         XCTAssertEqual(first.name, programme.name)
         XCTAssertEqual(first.rows.count, programme.count)
         XCTAssertFalse(first.selecting)
-        XCTAssertEqual(first.selectLabel, "選択")
+        XCTAssertEqual(first.selectLabel, GroupSheetState.beginSelectingLabel)
         XCTAssertFalse(first.offersActions)
         XCTAssertFalse(first.done)
 
@@ -144,7 +144,7 @@ final class RecordingsWindowTests: WindowTestCase {
         _ = await until(page.read) { shown in shown.rows.contains { $0.row.id == going.row.id && !$0.row.held } }
         await page.delete(going.row.id)
         let one = await until(page.read) { $0.asked != nil }
-        XCTAssertEqual(one.asked?.title, "この録画を削除しますか？")
+        XCTAssertEqual(one.asked?.title, SheetWords.deleteRecordingQuestion)
         await page.act(one.asked?.key ?? "")
         let fewer = await until(page.read) { shown in
             !shown.rows.contains { $0.row.id == going.row.id } && !shown.requestOut
@@ -210,7 +210,7 @@ final class RecordingsWindowTests: WindowTestCase {
         let asking = await until(duplicates.read) { $0.asked != nil }
         XCTAssertTrue(asking.asked?.title.hasPrefix("重複した ") == true, asking.asked?.title ?? "")
         XCTAssertTrue(asking.asked?.action.hasSuffix(" 件を削除する") == true, asking.asked?.action ?? "")
-        XCTAssertEqual(asking.asked?.closing, "キャンセル")
+        XCTAssertEqual(asking.asked?.closing, SheetWords.cancelLabel)
         XCTAssertEqual(asking.asked?.destructive, true, "the delete was not drawn as one")
         XCTAssertFalse(asking.actionHeld, "the delete was held with the recorder at rest")
         await duplicates.act("another question")
@@ -232,7 +232,7 @@ final class RecordingsWindowTests: WindowTestCase {
         let all = await until(recordings.read) { !$0.rows.isEmpty && $0.subtitle == "\($0.rows.count) 件" }
         XCTAssertFalse(all.filtering)
         XCTAssertEqual(all.genre, "")
-        XCTAssertTrue(all.genres.first?.label.hasPrefix("すべて") ?? false)
+        XCTAssertTrue(all.genres.first?.label.hasPrefix(ListWords.allLabel) ?? false)
         XCTAssertEqual(Set(all.sorts.map(\.code)), Set(AppModel.TitleSort.allCases.map(\.rawValue)))
         let genre = try XCTUnwrap(all.genres.dropFirst().first)
 

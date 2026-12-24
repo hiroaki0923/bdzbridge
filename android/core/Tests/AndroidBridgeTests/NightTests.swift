@@ -154,7 +154,8 @@ final class NightTests: XCTestCase {
         XCTAssertTrue(app.model.defaults === defaults, "the run and the screens would have two defaults objects")
         let settings = await app.settings()
         let before = await settings.read()
-        XCTAssertFalse(before.guide.contains { $0.label == "最終自動更新" }, "said before any run")
+        XCTAssertFalse(before.guide.contains { $0.label == SettingsWords.lastOvernightRefreshLabel },
+                       "said before any run")
         let recorder = Heard(), reached = Reached()
         let began = Date()
 
@@ -172,7 +173,7 @@ final class NightTests: XCTestCase {
         XCTAssertTrue(fetched >= began.addingTimeInterval(-1) && fetched <= Date(), "\(written)")
         let said = try XCTUnwrap(app.model.lastOvernightRefresh)
         let after = await settings.read()
-        XCTAssertEqual(after.guide.last?.label, "最終自動更新")
+        XCTAssertEqual(after.guide.last?.label, SettingsWords.lastOvernightRefreshLabel)
         XCTAssertEqual(after.guide.last?.value, said)
     }
 
@@ -218,16 +219,17 @@ final class NightTests: XCTestCase {
         var shown = await settings.read()
         try await until("the settings never said when the guide was fetched") {
             shown = await settings.read()
-            return shown.guide.contains { $0.label == "最終更新" }
+            return shown.guide.contains { $0.label == SettingsWords.lastRefreshLabel }
         }
         let refreshed = try XCTUnwrap(app.model.counts["td"]?.refreshed)
-        XCTAssertEqual(shown.guide.last?.label, "最終更新")
+        XCTAssertEqual(shown.guide.last?.label, SettingsWords.lastRefreshLabel)
         await expectSaidByTheClock({ Format.when(stored: refreshed) }) { await settings.read().guide.last?.value }
 
         defaults.set(RecorderTime.format(Date(timeIntervalSince1970: 1_700_000_000)),
                      forKey: DefaultsKey.lastBackgroundRefresh)
         let after = await settings.read()
-        XCTAssertEqual(after.guide.suffix(2).map(\.label), ["最終更新", "最終自動更新"])
+        XCTAssertEqual(after.guide.suffix(2).map(\.label),
+                       [SettingsWords.lastRefreshLabel, SettingsWords.lastOvernightRefreshLabel])
         XCTAssertEqual(after.guide.last?.value, "11/15(水) 07:13")
     }
 }

@@ -351,7 +351,7 @@ final class RecorderDiskTests: XCTestCase {
                            "a waiting row, \(code)")
         }
 
-        let plain = "レコーダーがこの要求を受け付けませんでした (402: X_CreateRecordSchedule)"
+        let plain = fault("402").explanation
         XCTAssertEqual(RecorderDisk.turnedDown(fault("402"), sentTo: "HDD", usb: usb), plain, "the internal disk")
         XCTAssertEqual(RecorderDisk.waitingRowTurnedDown(fault("402"), sentTo: "HDD"), plain,
                        "a waiting row on the internal disk")

@@ -666,7 +666,10 @@ final class RemoteStateTests: XCTestCase {
         XCTAssertTrue(remote.subdued, "the keys held were not subdued")
         try press("back", on: remote)
         try await until("the recorder's line was never said") { remote.progress != nil }
-        XCTAssertTrue(remote.progress?.contains("電源を入れています") == true, remote.progress ?? "")
+        // The line as the power is asked for, or the one of the wait for it, which counts the seconds.
+        let waiting = RecorderDriver.poweringOnLine(0).components(separatedBy: "0")[0]
+        XCTAssertTrue(remote.progress == RecorderDriver.turningOnLine || remote.progress?.hasPrefix(waiting) == true,
+                      remote.progress ?? "")
         try await until("the recorder never answered") { !remote.holdsKeys }
 
         XCTAssertNil(remote.progress)
@@ -696,10 +699,10 @@ final class RemoteStateTests: XCTestCase {
         XCTAssertEqual([RemoteState.askTitle, RemoteState.askMessage, RemoteState.confirmLabel, SheetWords.cancelLabel],
                        ["レコーダーの電源を入れますか？", "電源が入ってから、押したボタンを送ります。", "電源を入れる", "キャンセル"])
         let value = try XCTUnwrap(remote.asked)
-        XCTAssertEqual(value.title, "レコーダーの電源を入れますか？")
-        XCTAssertEqual(value.message, "電源が入ってから、押したボタンを送ります。")
-        XCTAssertEqual(value.action, .init(label: "電源を入れる", destructive: false, held: false))
-        XCTAssertEqual(value.closing, "キャンセル")
+        XCTAssertEqual(value.title, RemoteState.askTitle)
+        XCTAssertEqual(value.message, RemoteState.askMessage)
+        XCTAssertEqual(value.action, .init(label: RemoteState.confirmLabel, destructive: false, held: false))
+        XCTAssertEqual(value.closing, SheetWords.cancelLabel)
         XCTAssertEqual(value.key, "key-HOME")
         remote.askClosed()
         XCTAssertFalse(remote.isAsking)
@@ -801,7 +804,7 @@ final class RemoteStateTests: XCTestCase {
         let remote = RemoteState(model: model)
         await remote.opened()
 
-        let line = beginARecorderLine("録画一覧を取得中", on: model)
+        let line = beginARecorderLine(RecorderDriver.titlesLine, on: model)
         XCTAssertNil(remote.progress, "the line of other work was said with nothing of the sheet's out")
 
         await recorder.hold(Self.key)

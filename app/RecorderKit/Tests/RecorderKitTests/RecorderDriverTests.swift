@@ -230,23 +230,27 @@ final class RecorderDriverTests: XCTestCase {
             (RecorderDriver.changingLine, "予約を変更中", "レコーダーの予約を変更中"),
             (RecorderDriver.reservingLine, "予約を送信中", "レコーダーに予約を送信中"),
             (RecorderDriver.sendingLine, "送信待ちの予約を送信中", "レコーダーに送信待ちの予約を送信中"),
+            (RecorderDriver.titlesLine, "録画一覧を取得中", "レコーダーの録画一覧を取得中"),
+            (RecorderDriver.protectingLine, "保護中", "レコーダーの録画を保護中"),
+            (RecorderDriver.unprotectingLine, "保護を解除中", "レコーダーの録画の保護を解除中"),
+            (RecorderDriver.deletingTitleLine, "削除中", "レコーダーの録画を削除中"),
         ]
         for (line, bare, named) in lines {
             XCTAssertEqual(line, bare)
             XCTAssertEqual(RecorderDriver.line(line, withATelevisionSaved: false), bare)
             XCTAssertEqual(RecorderDriver.line(line, withATelevisionSaved: true), named)
         }
-        let recordings = [
-            ("録画一覧を取得中", "レコーダーの録画一覧を取得中"), ("保護中", "レコーダーの録画を保護中"),
-            ("保護を解除中", "レコーダーの録画の保護を解除中"), ("削除中", "レコーダーの録画を削除中"),
-        ]
-        for (bare, named) in recordings {
-            XCTAssertEqual(RecorderDriver.line(bare, withATelevisionSaved: false), bare)
-            XCTAssertEqual(RecorderDriver.line(bare, withATelevisionSaved: true), named)
-        }
         XCTAssertEqual(RecorderDriver.line(RecorderDriver.guideLine, withATelevisionSaved: true), "番組表を取得中")
-        for alone in ["再生を指示中", "停止中", "電源を入れています", "おまかせ・まる録の設定を取得中"] {
-            XCTAssertEqual(RecorderDriver.line(alone, withATelevisionSaved: true), alone)
+        let recordersAlone = [
+            (RecorderDriver.playingLine, "再生を指示中"), (RecorderDriver.stoppingLine, "停止中"),
+            (RecorderDriver.turningOnLine, "電源を入れています"),
+            (RecorderDriver.conditionsLine, "おまかせ・まる録の設定を取得中"),
+            (RecorderDriver.registeringLine, "レコーダーに登録中"),
+            (RecorderDriver.removingConditionLine, "レコーダーから削除中"),
+        ]
+        for (alone, letters) in recordersAlone {
+            XCTAssertEqual(alone, letters)
+            XCTAssertEqual(RecorderDriver.line(alone, withATelevisionSaved: true), letters)
         }
 
         for saved in [false, true] {
@@ -343,6 +347,14 @@ final class RecorderDriverTests: XCTestCase {
             (RecorderDriver.conditionNotInList,
              "この条件はレコーダーのおまかせ・まる録の一覧に見つかりませんでした。レコーダーで変更された場合も含みます。一覧を更新しました。"),
             (RecorderDriver.notInTheList, "一覧に見つかりません"),
+            (RecorderDriver.heldAfterSilence,
+             "予約の登録中にレコーダーの応答がなくなりました。届いている場合もあるため、自動では送り直しません。"
+                + "予約一覧で確かめ、届いていなければ「もう一度送る」を選んでください。"),
+            (RecorderDriver.anotherAnsweredWithNoScreen,
+             "これまでとは別のレコーダーが応答したため、送信待ちの予約はそのまま残しています。アプリを開いて確かめてください。"),
+            (RecorderDriver.cutShortWithNoScreen, "途中でレコーダーの応答がなくなりました。送信待ちの予約はそのまま残しています。"),
+            (RecorderDriver.notAnsweringWithNoScreen,
+             "レコーダーが応答しないため送っていません。次にレコーダーにつながったときに送ります"),
         ]
         for (said, letters) in sentences { XCTAssertEqual(said, letters) }
     }

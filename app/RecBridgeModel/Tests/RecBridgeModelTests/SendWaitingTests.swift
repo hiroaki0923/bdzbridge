@@ -22,7 +22,7 @@ final class SendWaitingTests: XCTestCase {
         XCTAssertEqual(sending, .nothingWaiting)
         let asked = await recorder.asked
         XCTAssertEqual(asked, 0, "the recorder was asked with nothing to send it")
-        XCTAssertEqual(BackgroundWork.saying(sending), "送信待ちの予約はありません。")
+        XCTAssertEqual(BackgroundWork.saying(sending), ActionWords.nothingWaiting)
     }
 
     /// A reservation queued away from home goes to the recorder once it answers, and leaves the queue.

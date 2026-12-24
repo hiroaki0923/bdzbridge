@@ -14,7 +14,7 @@ final class RecorderRemoteTests: RecorderDriverBench {
     private static let taken = Stub.soap("X_InputRemoteKey")
     private static let key = "X_InputRemoteKey", status = "X_GetPlayStatus", power = "X_PowerControl"
     /// The line while the recorder is switched on, and the line the wait for it says, with the seconds.
-    private static let turningOn = "電源を入れています"
+    private static let turningOn = RecorderDriver.turningOnLine
 
     /// The key sent in each request for a key that `recorder` was asked, by its name.
     private static func keysSent(to recorder: PlayingRecorder) async -> [String] {

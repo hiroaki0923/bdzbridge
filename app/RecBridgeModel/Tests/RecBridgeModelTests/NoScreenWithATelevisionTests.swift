@@ -57,8 +57,8 @@ final class NoScreenWithATelevisionTests: QueueWithATelevisionBench {
         let diskAway = await sendToTheTelevision(with: model.surroundings.tvCredentials)
 
         let made = (recorder: Said.sent("朝の番組", naming: "レコーダー"), tv: Said.sent("サンプル劇場", naming: "テレビ"))
-        let nothing = "送信待ちの予約はありません。"
-        let notAnswering = "テレビが応答しないため送っていません。次にテレビにつながったときに送ります。"
+        let nothing = ActionWords.nothingWaiting
+        let notAnswering = TVDriver.notAnsweringWithNoScreen + "。"
         for sending in [recorders, .nothingWaiting, .unreachable, .anotherRecorder, .noRecorder, .demo] {
             XCTAssertEqual(BackgroundWork.saying(sending, beside: nil, televisionSaved: false),
                            BackgroundWork.saying(sending, televisionSaved: false), "\(sending)")
@@ -71,19 +71,17 @@ final class NoScreenWithATelevisionTests: QueueWithATelevisionBench {
             ("both made", recorders, televisions, made.recorder + "。" + made.tv + "。"),
             ("nothing in the recorder's round", nothingForTheRecorder, televisions, made.tv + "。"),
             ("the recorder's round cut short", recorderCutShort, televisions,
-             "途中でレコーダーの応答がなくなりました。送信待ちの予約はそのまま残しています。" + made.tv + "。"),
+             RecorderDriver.cutShortWithNoScreen + made.tv + "。"),
             ("the recorder's round silent at a create", recorderHeld, televisions,
              Said.heldAfterSilence + made.tv + "。"),
-            ("the recorder away", .unreachable, .nothingWaiting, "レコーダーに接続できませんでした。送信待ちの予約はそのまま残しています。"),
+            ("the recorder away", .unreachable, .nothingWaiting, RecorderDriver.notReachedWithNoScreen),
             ("the television away", .nothingWaiting, .unreachable, notAnswering),
             ("another of each", .anotherRecorder, .anotherAnswered,
-             "これまでとは別のレコーダーが応答したため、送信待ちの予約はそのまま残しています。アプリを開いて確かめてください。"
-                + "追加したテレビとは別の機器が応答しました。設定の「テレビ」で「テレビを外す」を選んでから、"
-                + "もう一度追加してください。"),
+             RecorderDriver.anotherAnsweredWithNoScreen + TVDriver.anotherAnswered),
             ("the television's disk away", .nothingWaiting, diskAway,
-             "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません。"),
+             TVDriver.diskNotFound + "。"),
             ("no registration kept", .nothingWaiting, unregistered,
-             "テレビへの登録が必要です。設定の「テレビ」から登録してください。"),
+             ScalarError.notRegistered.explanation + "。"),
             ("a television alone, made", .noRecorder, televisions, made.tv + "。"),
             ("a television alone, away", .noRecorder, .unreachable, notAnswering),
             ("a television alone, nothing waiting", .noRecorder, .nothingWaiting, nothing),
@@ -91,7 +89,7 @@ final class NoScreenWithATelevisionTests: QueueWithATelevisionBench {
         for (name, recorders, television, said) in cases {
             XCTAssertEqual(BackgroundWork.saying(recorders, beside: television, televisionSaved: true), said, name)
         }
-        XCTAssertEqual(BackgroundWork.saying(.demo, beside: nil, televisionSaved: true), "サンプルデータの表示中は送りません。")
+        XCTAssertEqual(BackgroundWork.saying(.demo, beside: nil, televisionSaved: true), ActionWords.inTheDemo)
     }
 
     /// The screens and a run with no screen sending at once -- the app open as the action runs on arriving
@@ -170,7 +168,7 @@ final class NoScreenWithATelevisionTests: QueueWithATelevisionBench {
 
         XCTAssertEqual(silent.notices, NoScreenNotices(notYet: "テレビにまだ届いていない予約があります（「サンプル紀行」"
                                                   + "\(startInJapan(late)) から）。"
-                                                  + "テレビが応答しないため送っていません。次にテレビにつながったときに送ります"))
+                                                  + TVDriver.notAnsweringWithNoScreen))
         let again = await run(from: silent.told)
         XCTAssertEqual(again.notices, NoScreenNotices(), "told a second time")
     }

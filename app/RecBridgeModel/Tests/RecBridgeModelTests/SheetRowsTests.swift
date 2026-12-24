@@ -181,7 +181,7 @@ final class SheetRowsTests: XCTestCase {
         let model = try aModel(television: true)
         let sheet = ProgramSheetState(program: program, model: model)
         XCTAssertEqual(sheet.waitingRow(viewing), ProgramSheetState.WaitingRow(
-            heading: "視聴予約は送信待ちです", quality: nil, repeating: nil, disk: nil, refusal: nil,
+            heading: ProgramSheetState.viewingWaitingLine, quality: nil, repeating: nil, disk: nil, refusal: nil,
             notYet: PendingQueue.notYetAt(.tv), offersSendingAgain: false,
             sendingAgainHeld: sheet.holdsSendingAgain(viewing), deletingHeld: sheet.holdsDeletingWaiting(viewing)))
         XCTAssertEqual(sheet.waitingRow(viewing).heading, ProgramSheetState.viewingWaitingLine)

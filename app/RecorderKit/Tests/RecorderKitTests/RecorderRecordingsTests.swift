@@ -81,7 +81,7 @@ final class RecorderRecordingsTests: RecorderDriverBench {
         let begun = world.begun.count
         var kept = 0
 
-        let recording = "録画中のため削除できません。番組が終わるまでお待ちください。"
+        let recording = RecorderDriver.stillRecording
         for (name, title, why) in [("being recorded", titles.recording, recording),
                                    ("protected", titles.protected, RecorderDriver.protectedCannotBeDeleted)] {
             let came = await driver.delete(title) { kept += 1 }
@@ -185,7 +185,8 @@ final class RecorderRecordingsTests: RecorderDriverBench {
         XCTAssertTrue(bodies[4].contains("<Operation>play</Operation>"), bodies[4])
         // The seconds are the clock's, which a machine that stands still moves on: held is the line once for
         // each look at the status, with seconds counted up from nothing and never past what the play took.
-        let saying = "レコーダーの電源を入れています（", seconds = " 秒）"
+        let around = RecorderDriver.poweringOnLine(0).components(separatedBy: "0")
+        let saying = around[0], seconds = around[1]
         let said = world.updated.map { line in
             line.hasPrefix(saying) && line.hasSuffix(seconds)
                 ? Int(line.dropFirst(saying.count).dropLast(seconds.count)) : nil
