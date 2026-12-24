@@ -6,8 +6,9 @@ from types import SimpleNamespace
 import httpx
 from fastapi.testclient import TestClient
 
-from bdzbridge.api.app import create_app
+from bdzbridge.api.app import REFUSAL_STATUS, create_app
 from bdzbridge.config import PLACEHOLDER_TOKEN, Settings
+from bdzbridge.errors import BridgeError
 from bdzbridge.recorder import discovery, wol
 from bdzbridge.recorder.xsrs import Disk, XsrsError
 from bdzbridge.services import session, usb
@@ -412,6 +413,13 @@ async def test_a_configured_recorder_that_does_not_answer_is_logged_with_why(tmp
         ["configured recorder unreachable: no recorder answered at 192.0.2.10: connection refused"]
     assert bridge.recorder is None
     await bridge.close()
+
+
+def test_every_refusal_of_the_servers_own_has_its_status():
+    """A refusal the table does not name would leave the handler with no status to answer."""
+    def below(cls):
+        return {sub for direct in cls.__subclasses__() for sub in {direct} | below(direct)}
+    assert set(REFUSAL_STATUS) == below(BridgeError)
 
 
 def test_a_wake_with_no_mac_known_says_where_to_set_one(client):
