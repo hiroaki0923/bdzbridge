@@ -4,20 +4,18 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import httpx
 
-from ..api import schemas as S
-from ..api.serializers import title_out
 from ..errors import NotNow
 from ..jobs import Job
 from ..recorder.epg import JST
 from ..recorder.series import same_title_key, series_key, series_name, summary_key
 from ..recorder.xsrs import RecordedTitle as XTitle
 from ..recorder.xsrs import XsrsError, build_title_update_elements
-from ..store import Store
 from . import usb
 
 if TYPE_CHECKING:
@@ -157,13 +155,25 @@ def _confidence(title_key: str, key: str, fixed: set[tuple[str, str]]) -> str:
     return "high"
 
 
-def duplicate_sets(candidates: list[list[XTitle]], summaries: dict[str, str], store: Store | None = None,
-                   fixed: set[tuple[str, str]] = frozenset()) -> list[dict]:
+@dataclass(frozen=True)
+class DuplicateSet:
+    """Recordings that are copies of one broadcast, in broadcast order, and which of them is worth keeping."""
+    title: str
+    confidence: str  # high, boilerplate or low, as duplicate_sets says
+    size_mb: int
+    members: list[XTitle]
+    keep: str  # the id of the copy worth keeping
+    suggest_delete: list[str]
+    reasons: dict[str, str]  # per id, why it is kept or offered up
+
+
+def duplicate_sets(candidates: list[list[XTitle]], summaries: dict[str, str],
+                   fixed: set[tuple[str, str]] = frozenset()) -> list[DuplicateSet]:
     """The sets themselves, once each candidate's programme text is known. Recordings whose text matches are
     the same broadcast for certain ("high"), unless the text is one the programme carries every time
     ("boilerplate": shorter than FIXED_BLURB_CHARS, or among `fixed`, from fixed_blurbs); with no text at all
     only the title and the length agree ("low")."""
-    sets: list[dict] = []
+    sets: list[DuplicateSet] = []
     for members in candidates:
         title_key = same_title_key(members[0].title)  # a candidate is made of one title key
         keys = {t.id: summary_key(summaries.get(t.id, "")) for t in members}
@@ -172,8 +182,8 @@ def duplicate_sets(candidates: list[list[XTitle]], summaries: dict[str, str], st
             by_summary.setdefault(keys[t.id], []).append(t)
         for k, same in by_summary.items():
             if len(same) > 1:
-                sets.append(duplicate_set(store, same, _confidence(title_key, k, fixed)))
-    return sorted(sets, key=lambda s: s["size_mb"], reverse=True)
+                sets.append(duplicate_set(same, _confidence(title_key, k, fixed)))
+    return sorted(sets, key=lambda s: s.size_mb, reverse=True)
 
 
 def _summary_key(bridge, t: XTitle) -> str:
@@ -182,12 +192,13 @@ def _summary_key(bridge, t: XTitle) -> str:
     return f"{bridge.titles_disk.registered}:{t.id}" if t.destination == USB and bridge.titles_disk else t.id
 
 
-async def scan_duplicates(bridge, job: Job) -> None:
+async def scan_duplicates(bridge, job: Job) -> list[DuplicateSet]:
     """Group recordings that look like copies of one broadcast (same title and length, then the same programme
     text, which the recorder is asked for one title at a time and cached; the guide tells a text that is the same
     every time). Only a text that was read is kept, an empty one among them: a recording whose read failed is
     left out of the comparison and counted, and asked for again next time, and one the recorder no longer has
-    (820) leaves the list. Result: {"sets": [...], "unread": n}."""
+    (820) leaves the list. The sets are handed back, for whoever started the job to put in its result in the shape
+    it answers them in. Result: {"unread": n}."""
     rec = bridge.recorder
     bridge.store.clear_blank_summaries_once()
     titles = [t for t in await all_titles(bridge) if not (t.destination == USB and t.recording)]
@@ -217,7 +228,7 @@ async def scan_duplicates(bridge, job: Job) -> None:
     job.result["unread"] = sum(len(c) for c in candidates) - sum(len(m) for m in read) - len(gone)
     read = [members for members in read if len(members) > 1]
     fixed = fixed_blurbs(bridge.store.guide_blurbs(), {same_title_key(members[0].title) for members in read})
-    job.result["sets"] = duplicate_sets(read, summaries, bridge.store, fixed)
+    return duplicate_sets(read, summaries, fixed)
 
 
 async def protect_titles(bridge, job: Job, ids: list[str], protected: bool) -> None:
@@ -281,7 +292,7 @@ async def delete_titles(bridge, job: Job, ids: list[str]) -> None:
         forget_titles(bridge)
 
 
-def duplicate_set(store: Store | None, members: list[XTitle], confidence: str) -> dict:
+def duplicate_set(members: list[XTitle], confidence: str) -> DuplicateSet:
     members = sorted(members, key=lambda t: t.start)  # broadcast order, so the copy to keep is normally the first row
 
     def rank(t: XTitle):  # smaller is better to keep
@@ -315,19 +326,33 @@ def duplicate_set(store: Store | None, members: list[XTitle], confidence: str) -
             reasons[t.id] = "低画質"
         else:
             reasons[t.id] = "同じ内容"
-    return {"title": members[0].title, "confidence": confidence,
-            "size_mb": sum(t.size_mb or 0 for t in members),
-            "items": [title_out(t, store).model_dump(mode="json") for t in members],
-            "keep": keep.id,
-            "suggest_delete": [t.id for t in members if t.id != keep.id and not t.protected and not t.recording],
-            "reasons": reasons}
+    return DuplicateSet(title=members[0].title, confidence=confidence,
+                        size_mb=sum(t.size_mb or 0 for t in members), members=members, keep=keep.id,
+                        suggest_delete=[t.id for t in members
+                                        if t.id != keep.id and not t.protected and not t.recording],
+                        reasons=reasons)
 
-async def groups(bridge: Bridge, genre: int | None = None) -> list[S.TitleGroup]:
+
+@dataclass(frozen=True)
+class TitleGroup:
+    """The recordings of one programme, put together by their names."""
+    key: str  # series_key
+    name: str  # the name most of them are recorded under
+    count: int
+    size_mb: int
+    latest: datetime
+    earliest: datetime
+    last_end: datetime  # when the last of them to end ends: the far side of the span the group covers
+    protected_count: int
+    new_count: int
+
+
+async def groups(bridge: Bridge, genre: int | None = None) -> list[TitleGroup]:
     """Recorded titles grouped into programmes by their names, newest group first."""
     return group_titles(await all_titles(bridge), genre)
 
 
-def group_titles(titles: list[XTitle], genre: int | None = None) -> list[S.TitleGroup]:
+def group_titles(titles: list[XTitle], genre: int | None = None) -> list[TitleGroup]:
     """The grouping itself, over a plain list, so it can be checked without a recorder (docs/port/titles.json)."""
     groups: dict[str, dict] = {}
     for t in titles:
@@ -347,8 +372,8 @@ def group_titles(titles: list[XTitle], genre: int | None = None) -> list[S.Title
         g["last_end"] = max(g["last_end"], end)
         g["protected"] += int(t.protected)
         g["new"] += int(t.is_new)
-    out = [S.TitleGroup(key=k, name=max(g["names"], key=g["names"].get), count=g["count"], size_mb=g["size_mb"],
-                        latest=g["latest"], earliest=g["earliest"], last_end=g["last_end"],
-                        protected_count=g["protected"], new_count=g["new"])
+    out = [TitleGroup(key=k, name=max(g["names"], key=g["names"].get), count=g["count"], size_mb=g["size_mb"],
+                      latest=g["latest"], earliest=g["earliest"], last_end=g["last_end"],
+                      protected_count=g["protected"], new_count=g["new"])
            for k, g in groups.items()]
     return sorted(out, key=lambda g: g.latest, reverse=True)

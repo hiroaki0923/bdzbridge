@@ -33,3 +33,11 @@ def test_only_the_api_knows_http():
     api/app.py."""
     outside = [p for p in PACKAGE.rglob("*.py") if PACKAGE / "api" not in p.parents]
     assert importing(outside, "fastapi") == []
+
+
+def test_what_the_api_stands_on_does_not_import_it():
+    """The services, the recorder, the store, the state, the jobs and the errors give their own values,
+    which the API shapes for itself."""
+    under = [p for part in ("services", "recorder", "store") for p in (PACKAGE / part).rglob("*.py")]
+    under += [PACKAGE / name for name in ("state.py", "jobs.py", "errors.py")]
+    assert importing(under, "bdzbridge.api") == []

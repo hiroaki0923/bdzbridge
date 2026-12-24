@@ -5,6 +5,7 @@ import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from ...jobs import Job
 from ...recorder.client import RecorderClient
 from ...recorder.series import series_key
 from ...recorder.xsrs import (
@@ -15,7 +16,7 @@ from ...services import session
 from ...services import titles as svc
 from .. import schemas as S
 from ..deps import auth, bridge_of
-from ..serializers import title_out
+from ..serializers import duplicate_set_out, title_group_out, title_out
 
 router = APIRouter(prefix="/api/v1", tags=["titles"], dependencies=[Depends(auth)])
 
@@ -40,7 +41,7 @@ async def title_groups(request: Request, genre: int | None = Query(None, descrip
     b = bridge_of(request)
     if refresh:
         svc.forget_titles(b)
-    return await svc.groups(b, genre)
+    return [title_group_out(g) for g in await svc.groups(b, genre)]
 
 @router.post("/titles/delete", response_model=S.Job, status_code=202)
 async def titles_delete(request: Request, req: S.TitlesDelete):
@@ -66,7 +67,11 @@ async def titles_duplicates(request: Request):
     """Start looking for recordings that are copies of one broadcast; poll GET /jobs/{id} for the sets."""
     b = bridge_of(request)
     b.require_recorder()
-    return b.jobs.start("duplicates", lambda job: svc.scan_duplicates(b, job), result={"sets": []}).to_dict()
+
+    async def scan(job: Job) -> None:
+        """The scan, and its sets as the API answers them: shaped once, as the job ends."""
+        job.result["sets"] = [duplicate_set_out(s, b.store) for s in await svc.scan_duplicates(b, job)]
+    return b.jobs.start("duplicates", scan, result={"sets": []}).to_dict()
 
 
 def _playback(st: dict) -> S.PlaybackStatus:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime, timedelta
+from typing import Any
 
 from ..recorder import codes
 from ..recorder.client import RecorderClient
@@ -12,6 +13,7 @@ from ..recorder.xsrs import Disk
 from ..recorder.xsrs import RecordedTitle as XTitle
 from ..recorder.xsrs import RecorderRule as XRecorderRule
 from ..recorder.xsrs import Reservation as XReservation
+from ..services.titles import DuplicateSet, TitleGroup
 from ..store import ProgramRow, Store
 from . import schemas as S
 
@@ -77,6 +79,19 @@ def title_out(t: XTitle, store: Store | None = None) -> S.RecordedTitle:
                            dlna_id=RecorderClient.cds_id(t.id, t.destination), genres=_genres_from_code(t.genre_code),
                            series=series_key(t.title), last_played=t.last_played, resume_sec=t.resume_sec,
                            watch_state="unwatched" if t.is_new else ("partway" if (t.resume_sec or 0) > 0 else "watched"))
+
+
+def title_group_out(g: TitleGroup) -> S.TitleGroup:
+    return S.TitleGroup(key=g.key, name=g.name, count=g.count, size_mb=g.size_mb, latest=g.latest,
+                        earliest=g.earliest, last_end=g.last_end, protected_count=g.protected_count,
+                        new_count=g.new_count)
+
+
+def duplicate_set_out(s: DuplicateSet, store: Store | None) -> dict[str, Any]:
+    """A set as a duplicate scan's result gives it, its recordings as the list gives them."""
+    return {"title": s.title, "confidence": s.confidence, "size_mb": s.size_mb,
+            "items": [title_out(t, store).model_dump(mode="json") for t in s.members],
+            "keep": s.keep, "suggest_delete": s.suggest_delete, "reasons": s.reasons}
 
 
 def _data_url(png: bytes | None) -> str | None:
