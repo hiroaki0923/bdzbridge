@@ -4,20 +4,93 @@ import XCTest
 import RecorderKitTesting
 
 /// What the recorder's driver does with a run over many recordings (a bulk delete, a bulk protect, the scan for
-/// duplicates): when it begins and goes on, what it asks for one recording, why it stops, and the free space as it
-/// ends.
+/// duplicates): when it begins and goes on, what it asks for one recording, why it stops, what the run's job says
+/// once it has stopped, and the free space as it ends.
 @MainActor
 final class RecorderRunDriverTests: RecorderDriverBench {
     // MARK: - a run over many recordings
 
-    /// What a run of each kind does, in the letters its job shows while it runs (「削除中 3 / 12」). The app's
-    /// tests read the three that change recordings in what a job says once it has stopped; the scan's is shown
-    /// by a view alone.
+    /// What a run of each kind does, in the letters its job shows while it runs (「削除中 3 / 12」). The three that
+    /// change recordings are read in what a job says once it has stopped as well (below); the scan's is shown by a
+    /// view alone.
     func testWhatARunOfEachKindDoesInTheLettersItsJobShows() {
         XCTAssertEqual(RecorderDriver.verb(of: .delete), "削除")
         XCTAssertEqual(RecorderDriver.verb(of: .protecting(true)), "保護")
         XCTAssertEqual(RecorderDriver.verb(of: .protecting(false)), "保護解除")
         XCTAssertEqual(RecorderDriver.verb(of: .scanning), "重複の検出")
+    }
+
+    /// What a job says once it has stopped, letter for letter: how many recordings it changed, or a scan how many
+    /// it looked at, whether it came to its end or was stopped before it, and how many it passed over. One the
+    /// recorder's silence stopped says that the recorder stopped answering, whether the silence met something
+    /// sent or something asked, and whether or not 中止 was tapped as well. One stopped for anything else on the
+    /// recorder's account -- a door, a check that said no -- says only that it was stopped, in the letters of one
+    /// stopped by 中止, and has the stop's own sentence for the line under that; silence has none, and nor has
+    /// a run nothing stopped.
+    func testWhatAJobSaysOnceItHasStoppedLetterForLetter() {
+        typealias Job = BulkJob
+        func job(_ kind: Job.Kind, cancelled: Bool = false, stopped: RunStop? = nil, skipped: Int = 0) -> Job {
+            var job = Job(kind: kind, total: 5)
+            job.done = 3
+            job.changed = ["a", "b"]
+            job.skipped = (0..<skipped).map { Job.Skip(id: "\($0)", reason: "") }
+            job.cancelled = cancelled
+            job.stopped = stopped
+            job.finished = true
+            return job
+        }
+        func said(_ kind: Job.Kind, cancelled: Bool = false, stopped: RunStop? = nil, skipped: Int = 0) -> String {
+            job(kind, cancelled: cancelled, stopped: stopped, skipped: skipped).outcome
+        }
+        let noAnswer = RecorderError.transport("").explanation
+        let busy = RecorderError.busy(action: "description.xml").explanation
+        let silences = [RunStop.silent(afterSending: true), .silent(afterSending: false)]
+        let turnedAway = [RunStop.said(RecorderDriver.notConnected), .said(noAnswer), .said(busy), .said(Self.left)]
+
+        for (kind, verb) in [(Job.Kind.delete, "削除"), (.protecting(true), "保護"), (.protecting(false), "保護解除")] {
+            XCTAssertEqual(said(kind), "2 件を\(verb)しました")
+            XCTAssertEqual(said(kind, skipped: 1), "2 件を\(verb)しました（1 件はスキップ）")
+            XCTAssertEqual(said(kind, cancelled: true), "2 件を\(verb)したところで中止しました")
+            XCTAssertEqual(said(kind, cancelled: true, skipped: 2), "2 件を\(verb)したところで中止しました（2 件はスキップ）")
+            for silence in silences {
+                XCTAssertEqual(said(kind, stopped: silence), "2 件を\(verb)したところで、レコーダーの応答がなくなったため中止しました")
+                XCTAssertEqual(said(kind, stopped: silence, skipped: 1),
+                               "2 件を\(verb)したところで、レコーダーの応答がなくなったため中止しました（1 件はスキップ）")
+                XCTAssertEqual(said(kind, cancelled: true, stopped: silence),
+                               "2 件を\(verb)したところで、レコーダーの応答がなくなったため中止しました")
+            }
+            for stop in turnedAway {
+                XCTAssertEqual(said(kind, stopped: stop), "2 件を\(verb)したところで中止しました", "\(stop)")
+                XCTAssertEqual(said(kind, stopped: stop, skipped: 1), "2 件を\(verb)したところで中止しました（1 件はスキップ）",
+                               "\(stop)")
+                XCTAssertEqual(said(kind, cancelled: true, stopped: stop), "2 件を\(verb)したところで中止しました", "\(stop)")
+            }
+        }
+        XCTAssertEqual(said(.scanning), "3 件の確認が完了しました")
+        XCTAssertEqual(said(.scanning, skipped: 1), "3 件の確認が完了しました（1 件は番組内容を取得できず、比べていません）")
+        XCTAssertEqual(said(.scanning, cancelled: true), "3 件まで調べて中止しました")
+        XCTAssertEqual(said(.scanning, cancelled: true, skipped: 2),
+                       "3 件まで調べて中止しました（2 件は番組内容を取得できず、比べていません）")
+        for silence in silences {
+            XCTAssertEqual(said(.scanning, stopped: silence), "3 件まで調べたところで、レコーダーの応答がなくなったため中止しました")
+            XCTAssertEqual(said(.scanning, stopped: silence, skipped: 1),
+                           "3 件まで調べたところで、レコーダーの応答がなくなったため中止しました（1 件は番組内容を取得できず、比べていません）")
+            XCTAssertEqual(said(.scanning, cancelled: true, stopped: silence),
+                           "3 件まで調べたところで、レコーダーの応答がなくなったため中止しました")
+        }
+        for stop in turnedAway {
+            XCTAssertEqual(said(.scanning, stopped: stop), "3 件まで調べて中止しました", "\(stop)")
+            XCTAssertEqual(said(.scanning, stopped: stop, skipped: 1),
+                           "3 件まで調べて中止しました（1 件は番組内容を取得できず、比べていません）", "\(stop)")
+            XCTAssertEqual(said(.scanning, cancelled: true, stopped: stop), "3 件まで調べて中止しました", "\(stop)")
+        }
+
+        // The line under it.
+        XCTAssertEqual(turnedAway.map { job(.delete, stopped: $0).stopped?.said },
+                       [RecorderDriver.notConnected, noAnswer, busy, Self.left])
+        XCTAssertEqual(silences.map { job(.delete, stopped: $0).stopped?.said }, [nil, nil],
+                       "silence has a sentence of its own under what the job says of it")
+        XCTAssertNil(job(.delete, cancelled: true).stopped?.said)
     }
 
     /// A run begins only with a recorder's client in hand. With no link, and with a link that has made no
@@ -202,6 +275,34 @@ final class RecorderRunDriverTests: RecorderDriverBench {
         expectEqual(await busyOne.actions, ["description.xml"], "the run's own check asked more than who answers")
         XCTAssertTrue(ofTheBusy.link?.session.unreachable == true,
                       "silence to the run's check did not lose the recorder")
+    }
+
+    /// A check that heard a fault in place of the recorder saying which it is -- an answer that is no recorder's
+    /// description -- keeps a run from going on as one that heard the recorder busy does. The check takes the
+    /// address for one that answered and writes nothing on the line; the run then asks who answers itself,
+    /// however lately the recorder answered, hears the fault again, and stops with what it heard, which goes on the
+    /// line as well, the recorder kept. Once the recorder says which it is, the run goes on.
+    func testARunAfterACheckThatHeardAFaultAsksAgainAndStopsWithWhatItHeard() async throws {
+        let fault = RecorderError.notARecorder(host: Stub.host).explanation
+        let (world, driver, recorder) = try await Self.playing([:])
+        let link = try XCTUnwrap(driver.link)
+        let run = try driver.beginRun(.delete).get()
+        await recorder.faultWhenAskedWhoItIs()
+        expectTrue(await link.ensureUp(evenIfRecent: true), "something that answered was taken for gone")
+        XCTAssertEqual(world.problem, Self.left, "the recorder's check was meant to write nothing on the line")
+        await recorder.forget()
+
+        expectEqual(await driver.mayGoOn(run), .said(fault))
+        XCTAssertEqual(world.problem, fault, "what the check heard is not on the line")
+        expectEqual(await recorder.actions, ["description.xml"],
+                    "the run did not ask again who answers after a check that heard a fault, or asked more")
+        XCTAssertTrue(link.session.connected, "a recorder that answered with a fault was let go of")
+        XCTAssertFalse(link.session.unreachable, "a recorder that answered with a fault was lost")
+
+        await recorder.sayWhoItIs()
+        await recorder.forget()
+        expectEqual(await driver.mayGoOn(run), nil)
+        expectEqual(await recorder.actions, ["description.xml"])
     }
 
     /// A recording of a run is asked for as a single write is. After a check that heard the recorder busy with

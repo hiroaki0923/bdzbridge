@@ -6,9 +6,10 @@ import RecorderKitTesting
 /// A recorder that says who it is as the vectors' recorder does, and answers each SOAP action with the answers a
 /// test gives for it, in turn and the last again once they run out; an action the test names as met by silence
 /// with nothing at all; anything else with a 500, as a recorder that refuses what an attach reads besides its
-/// description. It can be told to say nothing when asked who it is, or that it is busy with somebody else; to
-/// say nothing to one more action from then on, at once or once it has answered it so many times; and to hold the
-/// next request for one action until it is let go. It can also say it is another product than the vectors' one.
+/// description. It can be told to say nothing when asked who it is, that it is busy with somebody else, or to
+/// answer with a fault; to say nothing to one more action from then on, at once or once it has answered it so many
+/// times; and to hold the next request for one action, or the next ask of who it is, until it is let go. It can
+/// also say it is another product than the vectors' one.
 /// It puts down everything it was asked, answered or not: each action with its body, and an ask of who it is by
 /// its file's name with an empty body, so that a test that counts what was asked, or finds nothing asked, counts
 /// a look at who is there as well.
@@ -22,6 +23,7 @@ actor PlayingRecorder: HTTPTransport {
     private(set) var bodies: [String] = []
     private var saysWhoItIs = true
     private var busyWhenAsked = false
+    private var faultWhenAsked = false
     private var holdsTheNext: String?
     private var held: CheckedContinuation<Void, Never>?
     /// The actions answered so far, in the order they were answered: what a test can look at without a turn on
@@ -57,10 +59,17 @@ actor PlayingRecorder: HTTPTransport {
         busyWhenAsked = true
     }
 
+    /// Answers with a fault from now on whenever it is asked who it is: a bare 500, which is no recorder's
+    /// description.
+    func faultWhenAskedWhoItIs() {
+        faultWhenAsked = true
+    }
+
     /// Says who it is again from now on.
     func sayWhoItIs() {
         saysWhoItIs = true
         busyWhenAsked = false
+        faultWhenAsked = false
     }
 
     /// Says nothing to `action` from now on.
@@ -73,7 +82,8 @@ actor PlayingRecorder: HTTPTransport {
         silentAfter[action] = answers
     }
 
-    /// The next request for `action` gets no answer until `letGo`, and then whatever it would get.
+    /// The next request for `action` gets no answer until `letGo`, and then whatever it would get. An ask of who
+    /// it is is held by its file's name, `description.xml`.
     func holdTheNext(_ action: String) { holdsTheNext = action }
 
     /// Whether a request is being held now.
@@ -97,8 +107,13 @@ actor PlayingRecorder: HTTPTransport {
         guard request.url.lastPathComponent != "description.xml" else {
             actions.append("description.xml")
             bodies.append("")
+            if holdsTheNext == "description.xml" {
+                holdsTheNext = nil
+                await withCheckedContinuation { held = $0 }
+            }
             guard saysWhoItIs else { throw TransportError.transport("timed out") }
             guard !busyWhenAsked else { return HTTPResponse(statusCode: 503) }
+            guard !faultWhenAsked else { return HTTPResponse(statusCode: 500) }
             return HTTPResponse(statusCode: 200, body: Data(description.utf8))
         }
         let action = String((request.headers["SOAPACTION"] ?? "").split(separator: "#").last ?? "")
