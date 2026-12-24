@@ -1,19 +1,20 @@
 # What was only run by hand before a merge: the server's tests and lint (which include the freshness tests of the
-# generated documents, docs/api.md, docs/openapi.json and docs/port), the web app's tests and build, the two Swift
-# packages' tests on a Mac, the Android bridge's tests on a Mac, and the iOS app's project and its unit tests.
-# android.yml and helper.yml check the rest of the Android side.
+# generated documents, docs/api.md, docs/openapi.json and docs/port), the web app's tests and build, and the Android
+# bridge's tests on a Mac. android.yml and helper.yml check the rest of the Android side.
 #
-# The iOS app's UI tests (BDBridgeUITests) are not run here: they take minutes each, and the screenshots among them
-# need a simulator set up by hand. Only the few unit tests that need the app (BDBridgeTests) are.
+# The iOS app and the two Swift packages under it are not checked here. Xcode Cloud runs the packages' tests
+# (app/ci_scripts/ci_pre_xcodebuild.sh) and the few unit tests that need the app, for a pull request, and the
+# packages' again before main's archive; android.yml runs the packages' tests on Android. That the committed Xcode
+# project is what app/project.yml generates is held by the pre-commit hook alone. The iOS app's UI tests are run by
+# hand: they take minutes each, and the screenshots among them need a simulator set up by hand.
 #
 # Every job runs for every pull request and goes no further, passing, when nothing it is built or checked from has
 # changed, as android.yml does, so that any of them can become a check a merge waits for.
 #
-# On a push to main, the server's and the web app's jobs run in full, and the three on a Mac do not run: a pull
-# request is checked as its merge, so that they would test the same again, and Macs are at times not to be had,
-# which leaves main failed with nothing run. What they would add is main having moved between a pull request's
-# checks and its merge; for a change to app/, Xcode Cloud's build of main runs the two packages' tests again. On a
-# manual run, everything runs.
+# On a push to main, the server's and the web app's jobs run in full, and the bridge's does not run: a pull request
+# is checked as its merge, so that it would test the same again, and Macs are at times not to be had, which leaves
+# main failed with nothing run. What it would add is main having moved between a pull request's checks and its merge.
+# On a manual run, everything runs.
 name: Checks
 
 on:
@@ -34,7 +35,7 @@ defaults:
     shell: bash
 
 env:
-  # The Xcode the jobs on a Mac choose.
+  # The Xcode the bridge's job chooses.
   XCODE_VERSION: "27.2"
 
 jobs:
@@ -129,66 +130,6 @@ jobs:
         working-directory: web
         run: npm run build
 
-  packages:
-    name: RecorderKit and RecBridgeModel on a Mac
-    if: github.event_name != 'push'
-    runs-on: xcode-27
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: See whether the packages changed
-        id: changed
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
-              git diff --quiet HEAD^1 HEAD -- app/RecorderKit app/RecBridgeModel docs/port \
-                  .github/workflows/checks.yml; then
-            echo "packages=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "packages=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # The Xcode the app is developed with, by its version and not the image's default: the sources need its
-      # Swift (6.4), an older one refusing them, and a default that moves would change what a pull request is
-      # checked with. An image that has dropped this Xcode fails here.
-      - name: Choose the Xcode and show the toolchain
-        if: steps.changed.outputs.packages == 'true'
-        run: |
-          sudo xcode-select -s "/Applications/Xcode_$XCODE_VERSION.app"
-          swift --version
-          xcodebuild -version
-
-      # Each run's output is shown as it comes and kept, for the step below that picks out what failed.
-      - name: Test RecorderKit
-        if: steps.changed.outputs.packages == 'true'
-        working-directory: app/RecorderKit
-        run: swift test 2>&1 | tee "$RUNNER_TEMP/recorderkit.log"
-
-      # On a worker for each core, each test in a process of its own: most of their time is spent waiting. What is
-      # printed is a line for each test as it is done, and then the whole output of each one that failed.
-      - name: Test RecBridgeModel
-        if: steps.changed.outputs.packages == 'true'
-        working-directory: app/RecBridgeModel
-        run: swift test --parallel 2>&1 | tee "$RUNNER_TEMP/recbridgemodel.log"
-
-      # What the pre-commit hook shows of a failed run: the lines that say error first, then the end, since a
-      # failing test's own line is in the middle of the output and the last lines say only how many failed.
-      - name: What failed
-        if: failure() && steps.changed.outputs.packages == 'true'
-        run: |
-          for log in recorderkit recbridgemodel; do
-            [ -f "$RUNNER_TEMP/$log.log" ] || continue
-            echo "::group::$log: lines with error:"
-            grep 'error:' "$RUNNER_TEMP/$log.log" | head -n 40 || true
-            echo "::endgroup::"
-            echo "::group::$log: the end"
-            tail -n 15 "$RUNNER_TEMP/$log.log"
-            echo "::endgroup::"
-          done
-
   bridge:
     name: Android bridge on a Mac
     if: github.event_name != 'push'
@@ -211,6 +152,9 @@ jobs:
             echo "bridge=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The Xcode the app is developed with, by its version and not the image's default: the sources need its
+      # Swift (6.4), an older one refusing them, and a default that moves would change what a pull request is
+      # checked with. An image that has dropped this Xcode fails here.
       - name: Choose the Xcode and show the toolchain
         if: steps.changed.outputs.bridge == 'true'
         run: |
@@ -235,11 +179,14 @@ jobs:
 
       # Kotlin's listeners need Java, which swift-java compiles with Gradle as the package is built: that is
       # why the build is let out of SwiftPM's sandbox and given a JDK (android/README.md, Building and testing).
+      # Its output is shown as it comes and kept, for the step below that picks out what failed.
       - name: Test the bridge
         if: steps.changed.outputs.bridge == 'true'
         working-directory: android/core
         run: JAVA_HOME="$JAVA_HOME_17_arm64" swift test --disable-sandbox 2>&1 | tee "$RUNNER_TEMP/bridge.log"
 
+      # What the pre-commit hook shows of a failed run: the lines that say error first, then the end, since a
+      # failing test's own line is in the middle of the output and the last lines say only how many failed.
       - name: What failed
         if: failure() && steps.changed.outputs.bridge == 'true'
         run: |
@@ -249,89 +196,4 @@ jobs:
           echo "::endgroup::"
           echo "::group::the end"
           tail -n 15 "$RUNNER_TEMP/bridge.log"
-          echo "::endgroup::"
-
-  app:
-    name: iOS app project and unit tests
-    if: github.event_name != 'push'
-    runs-on: xcode-27
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: See whether the app changed
-        id: changed
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
-              git diff --quiet HEAD^1 HEAD -- app docs/port .github/workflows/checks.yml; then
-            echo "app=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "app=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # A build for a simulator needs no team, so nothing of signing is set up here.
-      - name: Choose the Xcode and install XcodeGen
-        if: steps.changed.outputs.app == 'true'
-        run: |
-          sudo xcode-select -s "/Applications/Xcode_$XCODE_VERSION.app"
-          brew install xcodegen
-          xcodegen --version
-          xcodebuild -version
-
-      # The Xcode project is generated from project.yml and committed all the same, so the two have to agree:
-      # this is the pre-commit hook's comparison, which regenerates in place because XcodeGen writes paths
-      # relative to where it put the project. One group's identifier is random on every run, which is why the
-      # lines with TEMP_ are left out.
-      - name: See that the committed project is what project.yml generates
-        if: steps.changed.outputs.app == 'true'
-        run: |
-          (cd app && xcodegen generate)
-          if ! git diff --ignore-matching-lines=TEMP_ --quiet -- app/BDBridge.xcodeproj app/BDBridge/Info.plist; then
-            echo "app/BDBridge.xcodeproj or app/BDBridge/Info.plist no longer matches app/project.yml;" \
-                 "run 'xcodegen generate' in app/ and commit them" >&2
-            git diff --ignore-matching-lines=TEMP_ -- app/BDBridge.xcodeproj app/BDBridge/Info.plist
-            exit 1
-          fi
-
-      # An iPhone simulator of the newest iOS the image has, by its id, so that no name a later image may drop is
-      # relied on.
-      - name: Choose a simulator
-        if: steps.changed.outputs.app == 'true'
-        run: |
-          udid=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
-          for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=True):
-              if "iOS" not in runtime:
-                  continue
-              for device in devices:
-                  if device["name"].startswith("iPhone") and device["isAvailable"]:
-                      print(device["udid"])
-                      sys.exit(0)
-          sys.exit(1)
-          ')
-          echo "simulator: $udid"
-          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
-
-      # Signed as Xcode signs for a simulator by itself: with signing switched off, the Keychain answers the app
-      # nothing, and the tests of what the app keeps there fail.
-      - name: Build and run the unit tests that need the app
-        if: steps.changed.outputs.app == 'true'
-        working-directory: app
-        run: |
-          xcodebuild test -project BDBridge.xcodeproj -scheme BDBridge \
-              -destination "id=$SIMULATOR_UDID" -only-testing:BDBridgeTests \
-              -collect-test-diagnostics never 2>&1 | tee "$RUNNER_TEMP/app.log"
-
-      - name: What failed
-        if: failure() && steps.changed.outputs.app == 'true'
-        run: |
-          [ -f "$RUNNER_TEMP/app.log" ] || exit 0
-          echo "::group::lines with error:"
-          grep -E 'error:|\*\* TEST FAILED' "$RUNNER_TEMP/app.log" | head -n 40 || true
-          echo "::endgroup::"
-          echo "::group::the end"
-          tail -n 20 "$RUNNER_TEMP/app.log"
           echo "::endgroup::"
