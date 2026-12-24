@@ -425,6 +425,7 @@ final class PendingQueueTests: XCTestCase {
         XCTAssertEqual(left.count, 1)
         XCTAssertEqual(left.first?.problem, RecorderDriver.heldAfterSilence,
                        "the row whose create met silence is not held for the reader with the recorder's sentence")
+        XCTAssertEqual(left.first?.hold, .afterSilence, "the row is not held as one whose create met silence")
         XCTAssertTrue(outcome.refused.isEmpty, "not refused: the recorder said nothing of it")
     }
 
@@ -461,7 +462,7 @@ final class PendingQueueTests: XCTestCase {
             let sent = stop == nil
             let store = try temporaryStore()
             let row = pending("確かめてから送る番組", eventID: 1, start: now.addingTimeInterval(3600),
-                              problem: RecorderDriver.heldAfterSilence)
+                              problem: RecorderDriver.heldAfterSilence, hold: .afterSilence)
             try await store.queue(row)
             let transport = StubTransport { request, _ in
                 request.headers["SOAPACTION"]?.contains("#X_GetRecordScheduleList") == true ? answer : Self.created

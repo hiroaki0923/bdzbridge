@@ -57,7 +57,8 @@ enum Said {
     /// What the strip says while another recorder has taken the last one's place and the app is connected.
     static let anotherTookOver = "別のレコーダーが応答したため、一覧を読み直しました。"
         + "操作の途中だった場合は、確かめてからやり直してください。"
-    /// Written on the rows of the phone's queue, and counted by being equal to this.
+    /// Written on the rows of the phone's queue, beside the hold it says (`.forAnotherRecorder`), by which they
+    /// are counted.
     static let heldForAnotherRecorder = "別のレコーダーに切り替わったため、送らずに残しています。"
         + "「もう一度送る」を選ぶと、いまのレコーダーに送ります。"
     /// Written on a row of the phone's queue whose create met silence, which holds it for the reader.

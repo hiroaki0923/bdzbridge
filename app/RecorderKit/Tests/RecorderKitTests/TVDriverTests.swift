@@ -1049,7 +1049,7 @@ final class TVDriverTests: TVDriverBench {
             + TVDriver.sendAgainToMakeIt
         let held = PendingReservation(request: request, serviceName: DemoTV.Station().name,
                                       queuedAt: Date(timeIntervalSince1970: 2_013_147_200), problem: reason,
-                                      target: .tv)
+                                      hold: .forWhatItWouldStop, target: .tv)
         try await store.queue(held)
         XCTAssertEqual(driver.whyNotConnected, TVDriver.notConnected)
 
@@ -1344,7 +1344,7 @@ final class TVDriverTests: TVDriverBench {
             DemoTV.Schedule(id: "recording.22", serviceID: 1040, station: "サンプル放送2", title: "サンプル音楽館",
                             start: start),
         ]
-        clashing.problem = TVDriver.wouldStop(naming: [holding[0].row])
+        (clashing.problem, clashing.hold) = (TVDriver.wouldStop(naming: [holding[0].row]), .forWhatItWouldStop)
         let cases: [(String, queued: [PendingReservation], came: PendingQueue.Outcome?, left: [PendingReservation])] = [
             ("nothing waiting", [], nil, []),
             ("the recorder's rows alone", recorders, nil, recorders),
@@ -2209,7 +2209,7 @@ final class TVDriverTests: TVDriverBench {
         let driver = TVDriver(credentials: MemoryTVCredentials(), nickname: "RecBridge", inFront: { true })
         let row = waiting("サンプル劇場", 50101), other = waiting("サンプル紀行", 50102, in: 3)
         var clashing = row, unlisted = row, daily = row
-        clashing.problem = TVDriver.wouldStop(naming: [Self.weather.row])
+        (clashing.problem, clashing.hold) = (TVDriver.wouldStop(naming: [Self.weather.row]), .forWhatItWouldStop)
         unlisted.problem = TVDriver.rowStationNotListed
         daily.request.repeatCode = "d"
         let remark = "「サンプル劇場」はほかの予約と重なっていて、録画されないことがあります"
@@ -2310,6 +2310,7 @@ final class TVDriverTests: TVDriverBench {
 
         var kept = try await clashing.store.pendingReservations()
         XCTAssertEqual(kept.map(\.problem), [TVDriver.wouldStop(naming: [holding[0].row])])
+        XCTAssertEqual(kept.map(\.hold), [.forWhatItWouldStop], "not held as for what it would stop")
         XCTAssertEqual(held.reserved, kept.first.map { Reserved.wouldStop($0) })
         XCTAssertNil(held.list)
         expectEqual(Array(await clashing.gate.asked.dropFirst(before)), Array(Self.round.prefix(4)))
@@ -2324,6 +2325,7 @@ final class TVDriverTests: TVDriverBench {
 
         kept = try await silent.store.pendingReservations()
         XCTAssertEqual(kept.map(\.problem), [nil])
+        XCTAssertEqual(kept.map(\.hold), [nil])
         XCTAssertEqual(waits.reserved, kept.first.map { Reserved.waiting($0, saying: Self.metSilence) })
         XCTAssertNil(waits.list)
         expectEqual(Array(await silent.gate.asked.dropFirst(before)), Array(Self.round.dropLast()))
@@ -2349,7 +2351,8 @@ final class TVDriverTests: TVDriverBench {
             + "視聴予約「サンプル番組」（サンプルテレビ 10/23 21:00）。"
         let tail = TVDriver.sendAgainToMakeIt
         var held = waiting("サンプル劇場", 50101)
-        held.problem = TVDriver.wouldStop(naming: [Self.weather.row, Self.reminder.row])
+        (held.problem, held.hold) = (TVDriver.wouldStop(naming: [Self.weather.row, Self.reminder.row]),
+                                     .forWhatItWouldStop)
         XCTAssertEqual(held.problem, named + tail)
         XCTAssertEqual(TVDriver.asks(of: held), named)
 
@@ -2358,9 +2361,11 @@ final class TVDriverTests: TVDriverBench {
         held.problem = TVDriver.wouldStop(naming: [titled.row])
         XCTAssertEqual(TVDriver.asks(of: held), "\(TVDriver.wouldStop): 「\(tail)」（サンプル放送 10/23 22:00）。")
 
-        held.problem = TVDriver.rowStationNotListed
+        (held.problem, held.hold) = (TVDriver.rowStationNotListed, nil)
         XCTAssertNil(TVDriver.asks(of: held), "a row held for its station")
-        held.problem = nil
+        (held.problem, held.hold) = (named + tail, nil)
+        XCTAssertNil(TVDriver.asks(of: held), "a row whose sentence reads as the clash's, held for no such thing")
+        (held.problem, held.hold) = (nil, nil)
         XCTAssertNil(TVDriver.asks(of: held), "a row with no reason")
 
         XCTAssertEqual(TVDriver.confirming, "テレビに予約を送ります。テレビが応答しないときはこの端末に保存し、"
@@ -2593,8 +2598,8 @@ final class TVDriverTests: TVDriverBench {
                             start: film.request.start),
         ]
         var clashing = film, stale = film
-        clashing.problem = TVDriver.wouldStop(naming: [holding[0].row])
-        stale.problem = TVDriver.wouldStop(naming: [holding[1].row])
+        (clashing.problem, clashing.hold) = (TVDriver.wouldStop(naming: [holding[0].row]), .forWhatItWouldStop)
+        (stale.problem, stale.hold) = (TVDriver.wouldStop(naming: [holding[1].row]), .forWhatItWouldStop)
         return Clash(film: film, clashing: clashing, stale: stale, holding: holding)
     }
 

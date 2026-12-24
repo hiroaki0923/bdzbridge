@@ -1254,19 +1254,22 @@ final class GuideStoreTests: XCTestCase {
         _ = try GuideStore(path: path)
 
         XCTAssertEqual(try queueColumns(db), once)
-        XCTAssertEqual(once.count, 15)
+        XCTAssertEqual(once.count, 16)
         XCTAssertEqual(once.filter { $0 == "target" }.count, 1)
         XCTAssertEqual(once.filter { $0 == "destination" }.count, 1)
         XCTAssertEqual(once.filter { $0 == "kind" }.count, 1)
+        XCTAssertEqual(once.filter { $0 == "hold" }.count, 1)
         // As they are declared: never empty, the recorder's unless a row says otherwise, to its own disk unless a
         // row says otherwise, and a recording unless a row says otherwise, which is what an earlier version's
-        // rows and its queueing both rely on.
+        // rows and its queueing both rely on; and held for nothing it names unless a row says otherwise, as a row
+        // an earlier version queues is.
         let declared = try db.query("PRAGMA table_info(pending_reservations)") {
             [$0.string("name"), $0.string("type"), String($0.int("notnull")), $0.string("dflt_value")]
         }
         XCTAssertEqual(declared.first { $0[0] == "target" }, ["target", "TEXT", "1", "'recorder'"])
         XCTAssertEqual(declared.first { $0[0] == "destination" }, ["destination", "TEXT", "1", "'HDD'"])
         XCTAssertEqual(declared.first { $0[0] == "kind" }, ["kind", "TEXT", "1", "'recording'"])
+        XCTAssertEqual(declared.first { $0[0] == "hold" }, ["hold", "TEXT", "0", ""])
     }
 
     /// The update that has a row say whether it records or reminds meets a queue filled before it, by the

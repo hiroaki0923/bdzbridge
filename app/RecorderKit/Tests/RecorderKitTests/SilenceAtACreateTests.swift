@@ -38,6 +38,7 @@ final class SilenceAtACreateTests: XCTestCase {
         XCTAssertEqual(left.map(\.id), [recorders[1].id, recorders[2].id])
         XCTAssertEqual(left.map(\.problem), [RecorderDriver.heldAfterSilence, nil],
                        "the row whose create met silence is not held with the sentence, or another row was written")
+        XCTAssertEqual(left.map(\.hold), [.afterSilence, nil], "the row is not held as one whose create met silence")
 
         let television = DemoTV(stations: [DemoTV.Station(serviceID: 0x428)])
         await television.knows("BDBridge:test", cookie: "kept")

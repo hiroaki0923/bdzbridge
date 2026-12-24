@@ -9,7 +9,9 @@ extension TVDriver {
     /// that the television cannot receive it: all that is known is that its list has no such station.
     nonisolated static let rowStationNotListed = "テレビのチャンネル一覧にこの局が見つかりませんでした。"
     /// What the reason for a reservation that would stop others from recording begins with, whichever they
-    /// are: a row held for that is known by it, so it is not to change. A reminder to watch named under it
+    /// are. A row held for that is known by its hold (`PendingReservation.Hold.forWhatItWouldStop`), written
+    /// with the reason, and not by these words; a cache from before the hold was kept has its rows known by
+    /// the words as 0.4 to 0.6 wrote them, once, as the column is added. A reminder to watch named under it
     /// would read as a reservation that "is not recorded", which a reminder never is: what it would lose is
     /// the viewing. No television has named one.
     nonisolated static let wouldStop = "この予約を入れると、次の予約は録画されません"
@@ -76,9 +78,10 @@ extension TVDriver {
         return held.recordsOnce ? reservedOnceOnly : reservedOnFewerDays
     }
 
-    /// The reason written on a reservation that would stop `named` from recording: the sentence that never
-    /// changes, the rows the television named, each by its name (`name(of:)`) and in the order it named
-    /// them, and how to make the reservation all the same.
+    /// The reason written on a reservation that would stop `named` from recording: the words every such
+    /// reason begins with (`wouldStop`), the rows the television named, each by its name (`name(of:)`) and in
+    /// the order it named them, and how to make the reservation all the same. Written with its hold
+    /// (`PendingReservation.Hold.forWhatItWouldStop`), and kept as written: it names what it was written for.
     ///
     /// It says which reservations by more than their titles, since it is also what the reader consents to:
     /// it is made of the rows named and of nothing else, so the same sentence a second time is the same
@@ -86,10 +89,6 @@ extension TVDriver {
     nonisolated static func wouldStop(naming named: [TVScheduleRow]) -> String {
         "\(wouldStop): \(named.map(name(of:)).joined(separator: "、"))。\(sendAgainToMakeIt)"
     }
-
-    /// Whether `reason`, written on a waiting reservation, is the one for what it would stop from recording
-    /// (`wouldStop(naming:)`): the only reason that is also a consent once the reader sends the row again.
-    nonisolated static func holdsForWhatItWouldStop(_ reason: String) -> Bool { reason.hasPrefix(wouldStop + ": ") }
 
     /// How a row of the television's list is said in a sentence: its title as the television has it, and in
     /// brackets its station and the day and the time it starts. The start tells one reservation of a

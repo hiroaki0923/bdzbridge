@@ -106,6 +106,11 @@ public struct PendingReservation: Sendable, Equatable, Identifiable {
     /// What the recorder said last time this was tried, if it has been tried and refused. While it is set the
     /// queue does not send this again (`PendingQueue.flush`); clearing it is how the reader asks for another try.
     public var problem: String?
+    /// What the row is held for, where something is decided by it, beside the sentence that says so (`problem`):
+    /// nil for a row held for any other reason -- a refusal's -- and for one not held. Written with its sentence
+    /// and taken off with it, so that a sentence never carries another reason's hold. Nothing is decided by the
+    /// sentence's letters, which are free to be reworded.
+    public var hold: Hold?
     /// The device it waits for, settled when it is queued.
     public var target: DeviceSlot
     /// A recording, or a viewing reservation (視聴予約), which only a television is sent. Settled when it is
@@ -131,14 +136,49 @@ public struct PendingReservation: Sendable, Equatable, Identifiable {
     /// seen: it might switch at once, lighting a panel nobody asked to light.
     public var lapses: Date { kind == .viewing ? request.start : request.end }
 
+    /// A hold is kept only beside a sentence: with no `problem`, `hold` is dropped.
     public init(request: ReservationRequest, serviceName: String, queuedAt: Date = Date(), problem: String? = nil,
-                target: DeviceSlot = .recorder, kind: Reservation.Kind = .recording) {
+                hold: Hold? = nil, target: DeviceSlot = .recorder, kind: Reservation.Kind = .recording) {
         self.request = request
         self.serviceName = serviceName
         self.queuedAt = queuedAt
         self.problem = problem
+        self.hold = problem == nil ? nil : hold
         self.target = target
         self.kind = kind
+    }
+}
+
+public extension PendingReservation {
+    /// Why a waiting row is held, where something is decided by why: the three holds whose rows are told apart
+    /// from a refusal's. Kept in the cache beside the row's sentence (`GuideStore`), under these names, which
+    /// every cache has them under and which do not change.
+    enum Hold: String, Sendable, CaseIterable {
+        /// Held for the recorder it was made for, when another took its place (`GuideStore.claim`): counted for
+        /// the strip (`RecorderDriver.heldBack`), left out of the look a recorder's round opens with
+        /// (`RecorderClient.openRound`), and not made by the newcomer's list at its delete
+        /// (`RecorderDriver.deleteWaiting`).
+        case forAnotherRecorder = "another_recorder"
+        /// Held after silence at its create (`QueueTarget.heldAfterSilence`), which may have made it: sending it
+        /// again is the reader's consent to send it once more (`RecorderDriver.resend`), and a round with no
+        /// screen counts it (`RecorderDriver.tells`).
+        case afterSilence = "after_silence"
+        /// Held for what it would stop from recording, by the sentence that names those reservations
+        /// (`TVDriver.wouldStop(naming:)`): a question for the reader, whose sending it again is the consent to
+        /// that sentence (`TVDriver.resend`).
+        case forWhatItWouldStop = "would_stop"
+
+        /// The sentence every row held so says, in today's wording, where it is one sentence for all of them: a
+        /// row kept by an earlier build in another wording is brought to this one as the cache is opened
+        /// (`GuideStore`). Nil for what a row would stop, whose sentence names the reservations and stays as
+        /// it was written: the consent is to that sentence.
+        var sentence: String? {
+            switch self {
+            case .forAnotherRecorder: RecorderDriver.heldForAnotherRecorder
+            case .afterSilence: RecorderDriver.heldAfterSilence
+            case .forWhatItWouldStop: nil
+            }
+        }
     }
 }
 

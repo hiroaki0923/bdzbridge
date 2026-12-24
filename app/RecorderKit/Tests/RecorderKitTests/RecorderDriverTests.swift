@@ -76,7 +76,7 @@ final class RecorderDriverTests: XCTestCase {
         let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         let tomorrow = now.addingTimeInterval(24 * 3600)
         let held = pending("サンプル劇場", eventID: 0x3121, start: tomorrow,
-                           problem: RecorderDriver.heldForAnotherRecorder)
+                           problem: RecorderDriver.heldForAnotherRecorder, hold: .forAnotherRecorder)
         let refused = pending("サンプル紀行", eventID: 0x3122, start: tomorrow.addingTimeInterval(3600),
                               problem: "前に断られた理由")
         let over = pending("サンプル天気", eventID: 0x3123, start: now.addingTimeInterval(-7200))
@@ -320,11 +320,10 @@ final class RecorderDriverTests: XCTestCase {
     }
 
     /// What the recorder's driver says, letter for letter. The other tests compare with these constants, so that a
-    /// rewording of one is an edit in two places, the constant and here, and a slip in one is caught here. For one
-    /// of them the letters are more than wording: `heldForAnotherRecorder` is stored on the waiting rows of the
-    /// phones that have the app, and a row is known for one held for another recorder by its sentence being equal
-    /// to this (`heldBack`, `RecorderClient.openRound`). Reworded, the rows kept by an earlier version would be
-    /// neither counted nor passed over.
+    /// rewording of one is an edit in two places, the constant and here, and a slip in one is caught here. Two of
+    /// them are stored on the waiting rows of the phones that have the app, `heldForAnotherRecorder` and
+    /// `heldAfterSilence`, beside the hold each says, which is what the rows are known by: reworded, the rows kept
+    /// in the earlier words are brought to the new ones as the cache opens.
     func testWhatTheDriverSaysLetterForLetter() {
         let sentences = [
             (RecorderDriver.heldForAnotherRecorder,

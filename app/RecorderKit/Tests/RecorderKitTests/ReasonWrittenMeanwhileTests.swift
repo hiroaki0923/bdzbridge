@@ -21,7 +21,8 @@ final class ReasonWrittenMeanwhileTests: XCTestCase {
                                              ("a row sent with the reader's consent, held meanwhile", true, true)] {
             let store = try temporaryStore()
             let row = pending("断られる番組", eventID: 1, start: now.addingTimeInterval(3600),
-                              problem: consented ? RecorderDriver.heldAfterSilence : nil)
+                              problem: consented ? RecorderDriver.heldAfterSilence : nil,
+                              hold: consented ? .afterSilence : nil)
             try await store.queue(row)
             let device = TurnsTheCreateDown(store, holdingItMeanwhile: meanwhile)
 
@@ -35,6 +36,10 @@ final class ReasonWrittenMeanwhileTests: XCTestCase {
             XCTAssertNotEqual(refusal, RecorderDriver.heldForAnotherRecorder, name)
             expectEqual(try await store.pendingReservations().map(\.problem),
                         [meanwhile ? RecorderDriver.heldForAnotherRecorder : refusal], name)
+            // The kind goes with the sentence it was written with: a refusal is held as no kind of hold.
+            XCTAssertNil(outcome.refused.first?.hold, name)
+            expectEqual(try await store.pendingReservations().map(\.hold),
+                        [meanwhile ? .forAnotherRecorder : nil], name)
         }
     }
 
@@ -73,7 +78,9 @@ final class ReasonWrittenMeanwhileTests: XCTestCase {
             }
             for row in rows { try await store.queue(row) }
             let device = WritesMeanwhile<Slot>(.whileTheFirstRowIsBeingMade) {
-                for index in held { try await store.setPendingProblem(rows[index].id, reason) }
+                for index in held {
+                    try await store.setPendingProblem(rows[index].id, reason, holding: .forAnotherRecorder)
+                }
                 for index in gone { try await store.removePending(rows[index].id) }
             }
 
@@ -84,7 +91,7 @@ final class ReasonWrittenMeanwhileTests: XCTestCase {
             // The first was sent, whatever was written on it since: it is in none of these.
             let stillHeld = held.filter { $0 > 0 }.map { index in
                 var row = rows[index]
-                row.problem = reason
+                (row.problem, row.hold) = (reason, .forAnotherRecorder)
                 return row
             }
             XCTAssertEqual(outcome.held, stillHeld, "\(name): what the round counts as held, as it stands now")
@@ -106,10 +113,13 @@ final class ReasonWrittenMeanwhileTests: XCTestCase {
             let name = rewritten ? "its reason rewritten as the round opened" : "its reason as it was"
             let store = try temporaryStore()
             let row = pending("朝の番組", eventID: 1, start: now.addingTimeInterval(3600),
-                              problem: RecorderDriver.heldAfterSilence)
+                              problem: RecorderDriver.heldAfterSilence, hold: .afterSilence)
             try await store.queue(row)
             let device = WritesMeanwhile<Recorders>(.asTheRoundOpens) {
-                if rewritten { try await store.setPendingProblem(row.id, RecorderDriver.heldForAnotherRecorder) }
+                if rewritten {
+                    try await store.setPendingProblem(row.id, RecorderDriver.heldForAnotherRecorder,
+                                                      holding: .forAnotherRecorder)
+                }
             }
 
             let outcome = await PendingQueue.flush(client: device, store: store,
@@ -117,7 +127,7 @@ final class ReasonWrittenMeanwhileTests: XCTestCase {
                                                    only: row.id, now: now)
 
             var held = row
-            held.problem = RecorderDriver.heldForAnotherRecorder
+            (held.problem, held.hold) = (RecorderDriver.heldForAnotherRecorder, .forAnotherRecorder)
             expectEqual(await device.sent, rewritten ? [] : ["朝の番組"], name)
             expectEqual(await device.consentedTo, rewritten ? [] : ["朝の番組"], name)
             XCTAssertEqual(outcome.sent, rewritten ? [] : [row], name)
@@ -161,14 +171,18 @@ final class ReasonWrittenMeanwhileTests: XCTestCase {
                                  target: Slot.slot)
             for row in [first, second] { try await store.queue(row) }
             let device = WritesMeanwhile<Slot>(.whileTheFirstRowIsBeingMade, finding: ["昼の番組"]) {
-                if held { for row in [first, second] { try await store.setPendingProblem(row.id, reason) } }
+                if held {
+                    for row in [first, second] {
+                        try await store.setPendingProblem(row.id, reason, holding: .forAnotherRecorder)
+                    }
+                }
                 if gone { try await store.removePending(second.id) }
             }
 
             let outcome = await PendingQueue.flush(client: device, store: store, now: now)
 
             var left = second
-            left.problem = reason
+            (left.problem, left.hold) = (reason, .forAnotherRecorder)
             expectEqual(await device.sent, ["朝の番組"], name)
             XCTAssertEqual(outcome.sent, [first], name)
             XCTAssertEqual(outcome.alreadyThere, held || gone ? [] : [second],
@@ -210,14 +224,14 @@ final class ReasonWrittenMeanwhileTests: XCTestCase {
             let toGo = pending("昼の番組", eventID: 2, start: now.addingTimeInterval(7200), target: Slot.slot)
             for row in [passed, toGo] { try await store.queue(row) }
             let device = WritesMeanwhile<Slot>(.asTheRoundOpens, finding: there ? ["朝の番組"] : []) {
-                if rewritten { try await store.setPendingProblem(passed.id, reason) }
+                if rewritten { try await store.setPendingProblem(passed.id, reason, holding: .forAnotherRecorder) }
                 if gone { try await store.removePending(passed.id) }
             }
 
             let outcome = await PendingQueue.flush(client: device, store: store, now: now)
 
             var left = passed
-            if rewritten { left.problem = reason }
+            if rewritten { (left.problem, left.hold) = (reason, .forAnotherRecorder) }
             let waits = rewritten || !there ? [left] : []
             expectEqual(await device.sent, ["昼の番組"], name)
             XCTAssertEqual(outcome.sent, [toGo], name)
@@ -315,7 +329,8 @@ private actor TurnsTheCreateDown: ReservationTarget {
         creates += 1
         if holding {
             for row in try await store.pendingReservations() {
-                try await store.setPendingProblem(row.id, RecorderDriver.heldForAnotherRecorder)
+                try await store.setPendingProblem(row.id, RecorderDriver.heldForAnotherRecorder,
+                                                  holding: .forAnotherRecorder)
             }
         }
         throw RecorderError.soap(action: "X_CreateRecordSchedule", status: 500, code: "831", body: "")

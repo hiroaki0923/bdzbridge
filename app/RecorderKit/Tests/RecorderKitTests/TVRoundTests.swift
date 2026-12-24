@@ -60,7 +60,8 @@ final class TVRoundTests: XCTestCase {
     /// start unless said. `service` and `type` put it on a channel that is none of the stations'.
     private func row(_ title: String, _ programme: Int?, on station: Int = 0, at offset: TimeInterval = 0,
                      for durationSec: Int = 3600, repeating: String = "1", reason: String? = nil,
-                     service: Int? = nil, type: Int? = nil) -> PendingReservation {
+                     holding hold: PendingReservation.Hold? = nil, service: Int? = nil,
+                     type: Int? = nil) -> PendingReservation {
         let chosen = Self.stations[station]
         let kind = TVScheduleRow.schemes[chosen.scheme].flatMap { Codes.broadcasting[$0] } ?? 0
         let request = ReservationRequest(title: title, start: Self.start + offset, durationSec: durationSec,
@@ -68,7 +69,8 @@ final class TVRoundTests: XCTestCase {
                                          serviceID: service ?? chosen.serviceID, qualityCode: 100,
                                          eventID: programme)
         return PendingReservation(request: request, serviceName: chosen.name,
-                                  queuedAt: Date(timeIntervalSince1970: 1_793_000_000), problem: reason, target: .tv)
+                                  queuedAt: Date(timeIntervalSince1970: 1_793_000_000), problem: reason, hold: hold,
+                                  target: .tv)
     }
 
     /// Something the household has on its television: a recording, or a reminder when its id says so, on the
@@ -321,14 +323,17 @@ final class TVRoundTests: XCTestCase {
         let wouldStop = TVDriver.wouldStop(naming: [household[0].row])
         let untouched = ["recording.21 notOverlapped", "recording.22 notOverlapped"]
         let cases: [(name: String, consent: Bool, comes: Came, holds: [String])] = [
-            ("no consent", false, Came(.refused(reason: wouldStop), asked: [Self.kind, Self.question]), untouched),
+            ("no consent", false,
+             Came(.refused(reason: wouldStop, holding: .forWhatItWouldStop), asked: [Self.kind, Self.question]),
+             untouched),
             ("consent to that sentence", true, Came(.made(saying: nil), asked: whole),
              ["recording.21 fullyOverlapped", "recording.22 notOverlapped", "recording.23 notOverlapped"]),
         ]
         for (name, consent, comes, holds) in cases {
             let bench = await self.bench(holding: household)
             var round = try await open(bench).round
-            expectEqual(await send(row("サンプル劇場", 50101, on: 0, at: begun, reason: consent ? wouldStop : nil),
+            expectEqual(await send(row("サンプル劇場", 50101, on: 0, at: begun, reason: consent ? wouldStop : nil,
+                                       holding: consent ? .forWhatItWouldStop : nil),
                                    consented: consent, in: &round, on: bench), comes, name)
             expectEqual(await held(bench), holds, name)
         }
@@ -543,16 +548,14 @@ final class TVRoundTests: XCTestCase {
         let elsewhere = TVDriver.wouldStop(naming: [owned("recording.24", on: 2, "サンプル紀行").row])
         let asking = [Self.kind, Self.question]
         let untouched = ["recording.21 notOverlapped", "recording.22 notOverlapped"]
+        let heldFor = Came(.refused(reason: reason, holding: .forWhatItWouldStop), asked: asking)
         let cases: [(name: String, consented: Bool, written: String?, comes: Came, holds: [String])] = [
-            ("no consent", false, nil, Came(.refused(reason: reason), asked: asking), untouched),
-            ("consent, and nothing on the row", true, nil, Came(.refused(reason: reason), asked: asking), untouched),
-            ("consent to another reservation", true, other, Came(.refused(reason: reason), asked: asking), untouched),
-            ("consent to the same title on another day", true, nextDay,
-             Came(.refused(reason: reason), asked: asking), untouched),
-            ("consent to the same title at the same minute on another station", true, elsewhere,
-             Came(.refused(reason: reason), asked: asking), untouched),
-            ("consent on a row held for its station", true, TVDriver.rowStationNotListed,
-             Came(.refused(reason: reason), asked: asking), untouched),
+            ("no consent", false, nil, heldFor, untouched),
+            ("consent, and nothing on the row", true, nil, heldFor, untouched),
+            ("consent to another reservation", true, other, heldFor, untouched),
+            ("consent to the same title on another day", true, nextDay, heldFor, untouched),
+            ("consent to the same title at the same minute on another station", true, elsewhere, heldFor, untouched),
+            ("consent on a row held for its station", true, TVDriver.rowStationNotListed, heldFor, untouched),
             ("consent to exactly that", true, reason,
              Came(.made(saying: nil), asked: asking + [Self.create, Self.list]),
              ["recording.21 fullyOverlapped", "recording.22 notOverlapped", "recording.23 notOverlapped"]),
@@ -561,17 +564,19 @@ final class TVRoundTests: XCTestCase {
             let bench = await bench(holding: household)
             var round = try await open(bench).round
 
-            expectEqual(await send(row("サンプル劇場", 50101, on: 0, reason: written), consented: consented,
-                                   in: &round, on: bench), comes, name)
+            let hold: PendingReservation.Hold? = written == TVDriver.rowStationNotListed || written == nil
+                ? nil : .forWhatItWouldStop
+            expectEqual(await send(row("サンプル劇場", 50101, on: 0, reason: written, holding: hold),
+                                   consented: consented, in: &round, on: bench), comes, name)
             expectEqual(await held(bench), holds, name)
         }
-        XCTAssertTrue(reason.hasPrefix(TVDriver.wouldStop + ": "), "a row held for the clash is known by this")
 
         // The reservation the reader consented to losing has gone since, and nothing would be stopped now:
         // the television is still asked, and the create goes.
         let bench = await bench(holding: [household[1]])
         var round = try await open(bench).round
-        expectEqual(await send(row("サンプル劇場", 50101, on: 0, reason: reason), consented: true, in: &round, on: bench),
+        expectEqual(await send(row("サンプル劇場", 50101, on: 0, reason: reason, holding: .forWhatItWouldStop),
+                               consented: true, in: &round, on: bench),
                     Came(.made(saying: nil), asked: asking + [Self.create, Self.list]))
     }
 
@@ -590,18 +595,19 @@ final class TVRoundTests: XCTestCase {
         let held = await bench(holding: [reminder], faults: named)
         var round = try await open(held).round
         expectEqual(await send(row("サンプル劇場", 50101, on: 0), in: &round, on: held),
-                    Came(.refused(reason: reason), asked: asking))
+                    Came(.refused(reason: reason, holding: .forWhatItWouldStop), asked: asking))
         expectEqual(await held.television.schedules, [reminder])
 
         let consented = await bench(holding: [reminder], faults: named)
         round = try await open(consented).round
-        expectEqual(await send(row("サンプル劇場", 50101, on: 0, reason: reason), consented: true, in: &round,
-                               on: consented).asked, asking + [Self.create, Self.list])
+        expectEqual(await send(row("サンプル劇場", 50101, on: 0, reason: reason, holding: .forWhatItWouldStop),
+                               consented: true, in: &round, on: consented).asked, asking + [Self.create, Self.list])
 
         for consent in [false, true] {
             let bench = await bench(faults: ["\(Self.question) 0": .answered(Self.unreadable)])
             round = try await open(bench).round
-            expectEqual(await send(row("サンプル劇場", 50101, on: 0, reason: consent ? reason : nil), consented: consent,
+            expectEqual(await send(row("サンプル劇場", 50101, on: 0, reason: consent ? reason : nil,
+                                       holding: consent ? .forWhatItWouldStop : nil), consented: consent,
                                    in: &round, on: bench), Came(.passedOver, asked: asking), "consent: \(consent)")
             expectEqual(await bench.television.schedules, [], "consent: \(consent)")
         }
@@ -760,7 +766,8 @@ final class TVRoundTests: XCTestCase {
             ("one found there in between", [.unknownAtTheCreate, .foundThere, .unknownAtTheCreate],
              [.passedOver, .alreadyThere, .passedOver]),
             ("one held for what it would stop in between",
-             [.unknownAtTheCreate, .wouldStopAnother, .unknownAtTheCreate], [.passedOver, held(clash), .passedOver]),
+             [.unknownAtTheCreate, .wouldStopAnother, .unknownAtTheCreate],
+             [.passedOver, .refused(reason: clash, holding: .forWhatItWouldStop), .passedOver]),
             ("one turned down by a code in between", [.unknownAtTheCreate, .turnedDown, .unknownAtTheCreate],
              [.passedOver, held(TVDriver.refusals[7] ?? ""), .passedOver]),
             ("one taken and not listed in between", [.unknownAtTheCreate, .takenAndNotListed, .unknownAtTheCreate],

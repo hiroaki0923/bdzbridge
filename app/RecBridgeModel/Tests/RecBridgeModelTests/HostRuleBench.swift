@@ -10,13 +10,15 @@ import XCTest
 @MainActor
 class HostRuleBench: XCTestCase {
     /// A reservation waiting for `device`, of the test's own making: half an hour on the demo's first channel, in
-    /// DR and not repeated, starting so many minutes from now, with `problem` as its reason when one is given.
+    /// DR and not repeated, starting so many minutes from now, with `problem` as its reason when one is given,
+    /// for the hold `hold` names.
     func waiting(_ title: String, startingIn minutes: Double, programme: Int,
-                         for device: DeviceSlot = .recorder, problem: String? = nil) -> PendingReservation {
+                         for device: DeviceSlot = .recorder, problem: String? = nil,
+                         holding hold: PendingReservation.Hold? = nil) -> PendingReservation {
         let request = ReservationRequest(title: title, start: Date().addingTimeInterval(minutes * 60),
                                          durationSec: 1800, repeatCode: "1", broadcastingType: 2, serviceID: 1024,
                                          qualityCode: 100, eventID: programme)
-        var row = PendingReservation(request: request, serviceName: "サンプルテレビ", problem: problem)
+        var row = PendingReservation(request: request, serviceName: "サンプルテレビ", problem: problem, hold: hold)
         row.target = device
         return row
     }

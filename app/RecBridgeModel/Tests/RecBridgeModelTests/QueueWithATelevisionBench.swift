@@ -117,10 +117,11 @@ class QueueWithATelevisionBench: XCTestCase {
     }
 
     /// The same reservation as its device turned it down before: with a reason on it, which is what offers
-    /// 「もう一度送る」 on its row.
-    func turnedDown(_ row: PendingReservation, for reason: String) -> PendingReservation {
+    /// 「もう一度送る」 on its row, held for the hold `hold` names where one is.
+    func turnedDown(_ row: PendingReservation, for reason: String,
+                    holding hold: PendingReservation.Hold? = nil) -> PendingReservation {
         var row = row
-        row.problem = reason
+        (row.problem, row.hold) = (reason, hold)
         return row
     }
 

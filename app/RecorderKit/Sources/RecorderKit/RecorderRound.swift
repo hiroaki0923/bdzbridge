@@ -43,7 +43,7 @@ extension RecorderClient: QueueTarget {
     /// The recorder's list, read once, and the rows it holds already: each that a reservation in it answers for
     /// (`ByProgram.lists`), the rows with a reason on them as well, leave the queue unsent, as a television's do.
     /// So not a row whose listed reservation falls short of it, nor one only the recorder's own reservation holds:
-    /// those are sent as they wait. Nor a row held for another recorder (`RecorderDriver.heldForAnotherRecorder`),
+    /// those are sent as they wait. Nor a row held for another recorder (`PendingReservation.Hold.forAnotherRecorder`),
     /// which is left out of the look: it is not this recorder's until the reader sends it again, and taken out as
     /// there it would be gone with nothing said to the reader who held it back.
     ///
@@ -83,7 +83,7 @@ extension RecorderClient: QueueTarget {
         }
         let whole = read.returned < asked && (read.total.map { $0 <= read.returned } ?? true)
         let there = waiting.filter { row in
-            row.problem != RecorderDriver.heldForAnotherRecorder && ByProgram.lists(row, in: read.reservations)
+            row.hold != .forAnotherRecorder && ByProgram.lists(row, in: read.reservations)
         }
         return .open(RecorderRound(knowsADisk: knowsADisk, listIsWhole: whole, listRead: true),
                      alreadyThere: Set(there.map(\.id)))

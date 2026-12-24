@@ -22,8 +22,9 @@ public enum RowSent: Sendable, Equatable {
     /// The device held it already. The row leaves the queue, and is not said to have been sent.
     case alreadyThere
     /// Not to go as it stands, and asking again would get the same: the reason is written on the row, which
-    /// waits for the reader.
-    case refused(reason: String)
+    /// waits for the reader, with the hold it is where it is one (`PendingReservation.Hold`), none for a
+    /// refusal.
+    case refused(reason: String, holding: PendingReservation.Hold? = nil)
     /// Nothing is known against the row: it stays as it was, with no reason written on it, to go at the next
     /// chance, and the queue goes on to the next.
     case passedOver
@@ -90,10 +91,11 @@ public protocol QueueTarget: DeviceEndpoint {
     /// client, and nowhere else: the queue takes its rows by it, so a client cannot be handed the rows that
     /// wait for another device.
     static var slot: DeviceSlot { get }
-    /// The reason written on a row whose create met silence (`SendingStop.silent(afterSending: true)`), which
-    /// holds it for the reader as a refusal does: it may have been made, and the device's way is not to send it
-    /// again by itself. Nil for a device whose row goes again by itself, the round leaving it as it was, as a
-    /// television's does: its next round looks for it on the television first.
+    /// The reason written on a row whose create met silence (`SendingStop.silent(afterSending: true)`), with its
+    /// hold (`PendingReservation.Hold.afterSilence`), which holds the row for the reader as a refusal does: it may
+    /// have been made, and the device's way is not to send it again by itself. Nil for a device whose row goes
+    /// again by itself, the round leaving it as it was, as a television's does: its next round looks for it on the
+    /// television first.
     static var heldAfterSilence: String? { get }
     /// Reads what the device has to be read for before any of `waiting` is sent. Asked once in a round, and
     /// only when the round has a row to send; `waiting` is every row of the round whose programme is not over:

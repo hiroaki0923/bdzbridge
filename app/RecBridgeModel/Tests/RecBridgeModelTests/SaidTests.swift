@@ -41,7 +41,9 @@ final class SaidTests: XCTestCase {
     /// The ones with a count or a title in them: what waits held for another recorder, a row a sending made before
     /// its delete, and what became of the queue -- one row and three, with no device named and with one.
     func testEverySentenceOfTheBenchWithACountOrATitleIsTheAppsOwn() {
-        let held = ["朝の番組", "昼の番組"].map { Self.waiting($0, reason: Said.heldForAnotherRecorder) }
+        let held = ["朝の番組", "昼の番組"].map {
+            Self.waiting($0, reason: Said.heldForAnotherRecorder, holding: .forAnotherRecorder)
+        }
         XCTAssertEqual(Said.heldBack(2), RecorderDriver.heldBack(in: held))
         let row = Self.waiting("朝の番組")
         XCTAssertEqual(Said.madeBeforeItsDelete("朝の番組"), RecorderDriver.madeBeforeItsDelete(row, naming: nil))
@@ -66,10 +68,11 @@ final class SaidTests: XCTestCase {
         }
     }
 
-    private static func waiting(_ title: String, reason: String? = nil) -> PendingReservation {
+    private static func waiting(_ title: String, reason: String? = nil,
+                                holding hold: PendingReservation.Hold? = nil) -> PendingReservation {
         PendingReservation(request: ReservationRequest(title: title, start: Date(timeIntervalSince1970: 1_790_000_000),
                                                        durationSec: 3600, repeatCode: "1", broadcastingType: 2,
                                                        serviceID: 0x428, qualityCode: 240, eventID: 1),
-                           serviceName: "サンプルテレビ", problem: reason)
+                           serviceName: "サンプルテレビ", problem: reason, hold: hold)
     }
 }

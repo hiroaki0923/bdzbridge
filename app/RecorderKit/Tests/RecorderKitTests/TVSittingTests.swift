@@ -1457,9 +1457,9 @@ final class TVSittingTests: XCTestCase {
             change(&outcome)
             return outcome
         }
-        func held(_ reason: String?) -> PendingQueue.Outcome {
+        func held(_ reason: String?, holding hold: PendingReservation.Hold? = nil) -> PendingQueue.Outcome {
             var held = row
-            held.problem = reason
+            (held.problem, held.hold) = (reason, hold)
             return outcome { $0.refused = [held] }
         }
         let cases: [(PendingQueue.Outcome, String, Bool)] = [
@@ -1469,7 +1469,7 @@ final class TVSittingTests: XCTestCase {
                 $0.remarks = [TVDriver.leftMarked("サンプル劇場", [Self.owners[1].row])]
             }, Self.round(sent: 1, remarks: 1), false),
             (outcome { $0.alreadyThere = [row] }, Self.round(there: 1), true),
-            (held(TVDriver.wouldStop(naming: [Self.owners[1].row])),
+            (held(TVDriver.wouldStop(naming: [Self.owners[1].row]), holding: .forWhatItWouldStop),
              Self.round(held: 1, "it would stop another from recording"), true),
             (held(TVDriver.rowStationNotListed), Self.round(held: 1, "its station is not in the television's list"),
              true),

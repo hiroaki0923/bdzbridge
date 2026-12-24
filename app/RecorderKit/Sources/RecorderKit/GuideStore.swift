@@ -172,6 +172,7 @@ public actor GuideStore {
                        [.text(Self.currentSearchTextVersion)])
         }
         try Self.addColumnsTheQueueLacks(db)
+        try Self.bringTheHeldRowsToTodaysWords(db)
         // An earlier build kept a failed read as an empty text, so an empty row from before may be a failure
         // rather than a recording with no text. Those are thrown away once and asked about again at the next
         // scan; an empty text read since is a real answer. A schema change does not rebuild the summaries.
@@ -189,11 +190,13 @@ public actor GuideStore {
     /// added. A table made today gets them the same way, so that there is one path and every cache has been
     /// down it. An earlier version names the columns it knows, and goes on reading and writing a table that
     /// has more. Each default is what a row from before the column was going to be: for the recorder, to its
-    /// own disk, and a recording, as nothing else could be asked for then.
+    /// own disk, and a recording, as nothing else could be asked for then. A row from before the hold was kept
+    /// is held for what the words on it say, once, as the column is added (`recogniseTheReleasedHolds`).
     private static let columnsTheQueueHasGained = [
         (name: "target", declaration: "TEXT NOT NULL DEFAULT '\(DeviceSlot.recorder.rawValue)'"),
         (name: "destination", declaration: "TEXT NOT NULL DEFAULT '\(RecorderDisk.internalID)'"),
         (name: "kind", declaration: "TEXT NOT NULL DEFAULT '\(Reservation.Kind.recording.rawValue)'"),
+        (name: "hold", declaration: "TEXT"),
     ]
 
     private static func columnsTheQueueLacks(_ db: Sqlite) throws -> [(name: String, declaration: String)] {
@@ -209,8 +212,58 @@ public actor GuideStore {
     private static func addColumnsTheQueueLacks(_ db: Sqlite) throws {
         guard try !columnsTheQueueLacks(db).isEmpty else { return }
         try db.transaction {
-            for column in try columnsTheQueueLacks(db) {
+            let lacking = try columnsTheQueueLacks(db)
+            for column in lacking {
                 try db.execute("ALTER TABLE pending_reservations ADD COLUMN \(column.name) \(column.declaration)")
+            }
+            if lacking.contains(where: { $0.name == "hold" }) { try recogniseTheReleasedHolds(db) }
+        }
+    }
+
+    /// The words the released builds wrote on a waiting row for each hold, and the device whose rows they
+    /// wrote them on: 0.4 to 0.6, each in one wording, which no build changed; none before 0.4 wrote any of
+    /// them. Typed as those builds wrote them, and not taken from today's sentences, which may be reworded.
+    /// A television's reason for what a row would stop names the recordings after these words, and is known
+    /// by beginning with them (`whole` false).
+    private static let releasedHolds: [(hold: PendingReservation.Hold, target: DeviceSlot, words: String,
+                                         whole: Bool)] = [
+        (.forAnotherRecorder, .recorder,
+         "別のレコーダーに切り替わったため、送らずに残しています。「もう一度送る」を選ぶと、いまのレコーダーに送ります。", true),
+        (.afterSilence, .recorder,
+         "予約の登録中にレコーダーの応答がなくなりました。届いている場合もあるため、自動では送り直しません。"
+             + "予約一覧で確かめ、届いていなければ「もう一度送る」を選んでください。", true),
+        (.forWhatItWouldStop, .tv, "この予約を入れると、次の予約は録画されません: ", false),
+    ]
+
+    /// Gives the rows of a queue from before the hold was kept the hold their words say, as the released builds
+    /// wrote them (`releasedHolds`); every other row with a reason is held for a refusal's sentence. Once, in
+    /// the turn that adds the column: from then on the hold is written with every sentence.
+    private static func recogniseTheReleasedHolds(_ db: Sqlite) throws {
+        for held in releasedHolds {
+            let words = held.whole ? "problem = ?" : "instr(problem, ?) = 1"
+            try db.run("UPDATE pending_reservations SET hold = ? WHERE target = ? AND \(words)",
+                       [.text(held.hold.rawValue), .text(held.target.rawValue), .text(held.words)])
+        }
+    }
+
+    /// Writes today's words (`PendingReservation.Hold.sentence`) on each row held for another recorder or after
+    /// silence that says it in other words, as a rewording leaves the rows kept before it: the reader is shown
+    /// today's, and what compares a row's reason to a sentence, letter for letter, finds the one it compares
+    /// with. A television's reason for what a row would stop names the recordings, and stays as it was written.
+    /// A row with no reason is left with none, whatever its hold. Looked for first with nothing held, as the
+    /// columns are, so that an opening with nothing to write does not wait behind another connection's write.
+    private static func bringTheHeldRowsToTodaysWords(_ db: Sqlite) throws {
+        let todays = PendingReservation.Hold.allCases.compactMap { hold in hold.sentence.map { (hold, $0) } }
+        let otherwise = "hold = ? AND problem <> '' AND problem <> ?"
+        let behind = try todays.contains { hold, words in
+            try db.count("SELECT COUNT(*) FROM pending_reservations WHERE \(otherwise)",
+                         [.text(hold.rawValue), .text(words)]) > 0
+        }
+        guard behind else { return }
+        try db.transaction {
+            for (hold, words) in todays {
+                try db.run("UPDATE pending_reservations SET problem = ? WHERE \(otherwise)",
+                           [.text(words), .text(hold.rawValue), .text(words)])
             }
         }
     }
@@ -719,8 +772,9 @@ public actor GuideStore {
                 try Self.takeOffTheMarks(of: .allBut(kept), rowsToo: true, in: db)
                 try db.run("DELETE FROM meta WHERE key=?", [.text(Self.knownUSBDiskKey)])
                 if let reason {
-                    try db.run("UPDATE pending_reservations SET problem = ? WHERE target = ?",
-                               [.text(reason), .text(DeviceSlot.recorder.rawValue)])
+                    try db.run("UPDATE pending_reservations SET problem = ?, hold = ? WHERE target = ?",
+                               [.text(reason), .text(PendingReservation.Hold.forAnotherRecorder.rawValue),
+                                .text(DeviceSlot.recorder.rawValue)])
                 }
             }
             // It has a name to write: one without is the first or the same, and did not get here.
@@ -764,12 +818,12 @@ public actor GuideStore {
         try db.run("""
         INSERT OR REPLACE INTO pending_reservations
           (id, title, start, duration_sec, repeat_code, bt, service_id, service_name, quality_code, event_id,
-           queued_at, problem, target, destination, kind)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+           queued_at, problem, target, destination, kind, hold)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, values(for: pending))
     }
 
-    /// Built a piece at a time: as one literal of fifteen mixed values the type checker gives up. The disk is
+    /// Built a piece at a time: as one literal of sixteen mixed values the type checker gives up. The disk is
     /// kept by the recorder's id as it will be sent, and by no name: the recorder records to the slot, not to a
     /// disk, and a name kept now could name a disk no longer in it when the row is sent.
     private func values(for pending: PendingReservation) -> [SqlValue] {
@@ -788,6 +842,7 @@ public actor GuideStore {
         out.append(.text(pending.target.rawValue))
         out.append(.text(r.destination))
         out.append(.text(pending.kind.rawValue))
+        out.append(Self.held(pending.hold, by: pending.problem))
         return out
     }
 
@@ -807,8 +862,10 @@ public actor GuideStore {
             let problem = row.string("problem")
             // The device is read as it is written: a name this version does not know is kept, and nothing
             // here sends it. A kind it does not know is read as a recording, as a row from before the kind was.
+            // A hold it does not know is read as none, the row held for a refusal's sentence.
             return PendingReservation(request: request, serviceName: row.string("service_name"),
                                       queuedAt: queued, problem: problem.isEmpty ? nil : problem,
+                                      hold: PendingReservation.Hold(rawValue: row.string("hold")),
                                       target: DeviceSlot(rawValue: row.string("target")),
                                       kind: Reservation.Kind(rawValue: row.string("kind")) ?? .recording)
         }
@@ -826,34 +883,46 @@ public actor GuideStore {
 
     /// Records why the recorder refused, so the row can say so instead of silently waiting for ever, and so
     /// that it is not sent again until the reader asks. nil clears it, which is that ask.
-    public func setPendingProblem(_ id: String, _ problem: String?) throws {
-        try db.run("UPDATE pending_reservations SET problem = ? WHERE id = ?",
-                   [SqlValue(problem), .text(id)])
+    ///
+    /// Each write of a reason writes its hold with it (`PendingReservation.Hold`), none for a refusal's, and a
+    /// reason taken off takes its hold with it, in the one statement: a sentence is never left with another
+    /// reason's hold.
+    public func setPendingProblem(_ id: String, _ problem: String?,
+                                  holding hold: PendingReservation.Hold? = nil) throws {
+        try db.run("UPDATE pending_reservations SET problem = ?, hold = ? WHERE id = ?",
+                   [SqlValue(problem), Self.held(hold, by: problem), .text(id)])
     }
 
     /// Writes `problem` on the row only while it has none: a reason written meanwhile -- another recorder's
     /// arrival, holding every row for the one before -- stands.
-    public func setPendingProblemIfNone(_ id: String, _ problem: String) throws {
-        try db.run("UPDATE pending_reservations SET problem = ? WHERE id = ? AND problem IS NULL",
-                   [.text(problem), .text(id)])
+    public func setPendingProblemIfNone(_ id: String, _ problem: String,
+                                        holding hold: PendingReservation.Hold? = nil) throws {
+        try db.run("UPDATE pending_reservations SET problem = ?, hold = ? WHERE id = ? AND problem IS NULL",
+                   [.text(problem), Self.held(hold, by: problem), .text(id)])
     }
 
     /// Writes `problem` on the row only while its reason is still `current`, letter for letter, nil for none: a
     /// reason written meanwhile -- another recorder's arrival, holding every row for the one before -- stands.
-    public func setPendingProblem(_ id: String, _ problem: String, ifItIs current: String?) throws {
+    public func setPendingProblem(_ id: String, _ problem: String, holding hold: PendingReservation.Hold? = nil,
+                                  ifItIs current: String?) throws {
         if let current {
-            try db.run("UPDATE pending_reservations SET problem = ? WHERE id = ? AND problem = ?",
-                       [.text(problem), .text(id), .text(current)])
+            try db.run("UPDATE pending_reservations SET problem = ?, hold = ? WHERE id = ? AND problem = ?",
+                       [.text(problem), Self.held(hold, by: problem), .text(id), .text(current)])
         } else {
-            try setPendingProblemIfNone(id, problem)
+            try setPendingProblemIfNone(id, problem, holding: hold)
         }
     }
 
     /// Takes the reason off the row only while it is still `problem`, letter for letter: a reason written
     /// meanwhile -- another recorder's arrival, holding every row for the one before -- stands.
     public func clearPendingProblem(_ id: String, ifItIs problem: String) throws {
-        try db.run("UPDATE pending_reservations SET problem = NULL WHERE id = ? AND problem = ?",
+        try db.run("UPDATE pending_reservations SET problem = NULL, hold = NULL WHERE id = ? AND problem = ?",
                    [.text(id), .text(problem)])
+    }
+
+    /// The hold as a row keeps it beside `problem`: none for a row with no reason.
+    private static func held(_ hold: PendingReservation.Hold?, by problem: String?) -> SqlValue {
+        SqlValue(problem == nil ? nil : hold?.rawValue)
     }
 
     // MARK: - what a recording is about

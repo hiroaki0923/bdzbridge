@@ -35,7 +35,7 @@ final class OneRowTests: XCTestCase {
         let unconfirmed = RecorderDriver.couldNotBeConfirmed
         var refused = row, silent = row, daily = row
         refused.problem = refusal
-        silent.problem = silence
+        (silent.problem, silent.hold) = (silence, .afterSilence)
         daily.request.repeatCode = "d"
         let listed = [Self.reservation(for: row)], without = [Self.reservation(for: other)]
         let itsOwn = [Self.reservation(for: row, creator: "1100")]
@@ -102,14 +102,14 @@ final class OneRowTests: XCTestCase {
         let tomorrow = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + 86_400).rounded(.down))
         let row = pending("サンプル劇場", eventID: 0x3121, start: tomorrow)
         var held = row
-        held.problem = RecorderDriver.heldAfterSilence
+        (held.problem, held.hold) = (RecorderDriver.heldAfterSilence, .afterSilence)
         let listed = [Self.reservation(for: row)], empty = PendingQueue.Outcome(slot: .recorder)
 
         expectEqual(await driver.came(row, (nil, nil), from: store), .waiting(row, saying: Self.keptUnsent))
         expectEqual(await driver.came(row, (empty, listed), from: store), .made(saying: nil), "gone from the queue")
         try await store.queue(row)
         expectEqual(await driver.came(row, (empty, listed), from: store), .waiting(row, saying: Self.keptUnsent))
-        try await store.setPendingProblem(row.id, held.problem)
+        try await store.setPendingProblem(row.id, held.problem, holding: held.hold)
         expectEqual(await driver.came(row, (empty, listed), from: store),
                     .waiting(held, saying: driver.whyNotConnected))
     }

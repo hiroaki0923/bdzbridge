@@ -303,10 +303,10 @@ public enum PendingQueue {
             case .alreadyThere:
                 try? await store.removePending(pending.id)
                 outcome.alreadyThere.append(pending)
-            case .refused(let reason):
-                try? await store.setPendingProblem(pending.id, reason, ifItIs: pending.problem)
+            case .refused(let reason, let hold):
+                try? await store.setPendingProblem(pending.id, reason, holding: hold, ifItIs: pending.problem)
                 var refused = pending
-                refused.problem = reason
+                (refused.problem, refused.hold) = (reason, hold)
                 outcome.refused.append(refused)
             case .passedOver:
                 outcome.deferred.append(pending)
@@ -316,7 +316,7 @@ public enum PendingQueue {
                 // Only on a row with no reason yet: one another recorder's arrival held while the create was
                 // out stays held for the recorder before, and counted so.
                 if stop == .silent(afterSending: true), let held = Target.heldAfterSilence {
-                    try? await store.setPendingProblemIfNone(pending.id, held)
+                    try? await store.setPendingProblemIfNone(pending.id, held, holding: .afterSilence)
                 }
                 if passedOver { outcome.deferred.append(pending) }
                 outcome.stopped = stop
@@ -331,11 +331,11 @@ public enum PendingQueue {
 
     /// How a row the round read stands in the queue in the turn the round acts on it (`flush`).
     private enum Standing {
-        /// As it was read: with the reason it had, or with none still.
+        /// As it was read: with the reason it had, and what it was held for, or with none still.
         case asRead
         /// Not there any more, or nothing is known of it: the queue could not be read.
         case gone
-        /// Carrying another reason than it was read with: the row as it stands.
+        /// Carrying another reason than it was read with, or held for another thing: the row as it stands.
         case rewritten(PendingReservation)
     }
 
@@ -343,7 +343,7 @@ public enum PendingQueue {
     /// queue that could not be read.
     private static func standing(of row: PendingReservation, in queue: [PendingReservation]?) -> Standing {
         guard let now = queue?.first(where: { $0.id == row.id }) else { return .gone }
-        return now.problem == row.problem ? .asRead : .rewritten(now)
+        return now.problem == row.problem && now.hold == row.hold ? .asRead : .rewritten(now)
     }
 }
 

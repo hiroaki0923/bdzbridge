@@ -328,7 +328,7 @@ final class QueueGateTests: XCTestCase {
         let store = try GuideStore(path: bench.guidePath)
         let programmes = try await programmesNotReserved(model, 3)
         let there = try waiting(for: programmes[0])
-        let held = try waiting(for: programmes[1], problem: Said.heldForAnotherRecorder)
+        let held = try waiting(for: programmes[1], problem: Said.heldForAnotherRecorder, holding: .forAnotherRecorder)
         var daily = try waiting(for: programmes[2])
         daily.request.repeatCode = "d"
         // One of the demo's reservations of the recorder's own, still to start.
@@ -372,8 +372,8 @@ final class QueueGateTests: XCTestCase {
         let (bench, recorder, model) = try await connectedHome()
         let store = try GuideStore(path: bench.guidePath)
         let programmes = try await programmesNotReserved(model, 2)
-        let row = try waiting(for: programmes[0], problem: Said.heldAfterSilence)
-        let found = try waiting(for: programmes[1], problem: Said.heldAfterSilence)
+        let row = try waiting(for: programmes[0], problem: Said.heldAfterSilence, holding: .afterSilence)
+        let found = try waiting(for: programmes[1], problem: Said.heldAfterSilence, holding: .afterSilence)
         try await store.queue(row)
         try await store.queue(found)
         await model.loadPending()
@@ -426,7 +426,7 @@ final class QueueGateTests: XCTestCase {
         let (bench, recorder, model) = try await connectedHome()
         let store = try GuideStore(path: bench.guidePath)
         let program = try await programmesNotReserved(model, 1)[0]
-        let row = try waiting(for: program, problem: Said.heldAfterSilence)
+        let row = try waiting(for: program, problem: Said.heldAfterSilence, holding: .afterSilence)
         try await store.queue(row)
         await model.loadPending()
         await recorder.goQuiet(for: 1)
@@ -454,7 +454,7 @@ final class QueueGateTests: XCTestCase {
         await model.start()
         try await untilGivenUp(model)
         let store = try GuideStore(path: bench.guidePath)
-        let row = try waiting(for: try await aProgramme(model), problem: Said.heldAfterSilence)
+        let row = try waiting(for: try await aProgramme(model), problem: Said.heldAfterSilence, holding: .afterSilence)
         try await store.queue(row)
         await model.loadPending()
 
@@ -479,7 +479,8 @@ final class QueueGateTests: XCTestCase {
         let (bench, recorder, model) = try await connectedHome()
         addTeardownBlock { await recorder.letGo() }
         let store = try GuideStore(path: bench.guidePath)
-        let row = try waiting(for: try await programmesNotReserved(model, 1)[0], problem: Said.heldAfterSilence)
+        let row = try waiting(for: try await programmesNotReserved(model, 1)[0], problem: Said.heldAfterSilence,
+                              holding: .afterSilence)
         try await store.queue(row)
         await model.loadPending()
         let before = await recorder.asked
@@ -527,7 +528,8 @@ final class QueueGateTests: XCTestCase {
             let (bench, recorder, model) = try await connectedHome()
             addTeardownBlock { await recorder.letGo() }
             let store = try GuideStore(path: bench.guidePath)
-            let row = try waiting(for: try await programmesNotReserved(model, 1)[0], problem: reason)
+            let row = try waiting(for: try await programmesNotReserved(model, 1)[0], problem: reason,
+                                  holding: reason == Said.heldAfterSilence ? .afterSilence : nil)
             try await store.queue(row)
             await model.loadPending()
             let before = await recorder.asked
@@ -927,7 +929,8 @@ final class QueueGateTests: XCTestCase {
     func testADeleteOfAWaitingRowHeldForAnotherRecorderIsNotTakenForTheNewcomersReservation() async throws {
         let (bench, recorder, model) = try await connectedHome()
         let store = try GuideStore(path: bench.guidePath)
-        let held = try waiting(for: try await programmesNotReserved(model, 1)[0], problem: Said.heldForAnotherRecorder)
+        let held = try waiting(for: try await programmesNotReserved(model, 1)[0], problem: Said.heldForAnotherRecorder,
+                               holding: .forAnotherRecorder)
         try await store.queue(held)
         try await aClient(of: recorder).create(held.request)
         await model.loadPending()
@@ -986,16 +989,13 @@ final class QueueGateTests: XCTestCase {
 
     // MARK: - what the strip says
 
-    /// How many reservations the strip says are held for another recorder is the number of waiting rows whose
-    /// reason is one sentence, letter for letter -- and that sentence is in the phone's database, where a build
-    /// that words it otherwise would no longer find what an earlier one wrote. So it is written here as it
-    /// reads: a row an earlier launch left in those words is counted at the first connect, and a row with any
-    /// other reason is not; they are the words another recorder's arrival writes on every row; the strip's own
+    /// How many reservations the strip says are held for another recorder is the number of waiting rows held
+    /// for that (`PendingReservation.Hold.forAnotherRecorder`), as the phone's database keeps it beside the
+    /// sentence: a row an earlier launch left so is counted at the first connect, and a row with any other
+    /// reason is not; another recorder's arrival writes those words and that hold on every row; the strip's own
     /// sentence carries the count, comes first, and is joined to what was sent with a full stop; and one the
     /// reader asks for again goes to the recorder in play.
-    ///
-    /// The sentence on the rows is never to change. The strip's own may be reworded.
-    func testWhatIsHeldForAnotherRecorderIsCountedByTheSentenceWrittenOnIt() async throws {
+    func testWhatIsHeldForAnotherRecorderIsCountedByWhatTheRowsAreHeldFor() async throws {
         let bench = try aBench()
         try await bench.cacheAGuide()
         let store = try GuideStore(path: bench.guidePath)
@@ -1004,11 +1004,13 @@ final class QueueGateTests: XCTestCase {
         // Held until the reservations are in the queue, so that the first connect finds them waiting.
         await recorder.hold()
         await model.start()
-        let written = [Said.heldForAnotherRecorder, Said.heldForAnotherRecorder, "受信できないチャンネルです"]
+        let written: [(String, PendingReservation.Hold?)] = [(Said.heldForAnotherRecorder, .forAnotherRecorder),
+                                                             (Said.heldForAnotherRecorder, .forAnotherRecorder),
+                                                             ("受信できないチャンネルです", nil)]
         var picked: [GuideProgramRow] = []
-        for (skipping, reason) in written.enumerated() {
+        for (skipping, (reason, hold)) in written.enumerated() {
             picked.append(try await aProgramme(model, skipping: skipping))
-            try await store.queue(waiting(for: picked[skipping], problem: reason))
+            try await store.queue(waiting(for: picked[skipping], problem: reason, holding: hold))
         }
         await recorder.letGo()
         try await untilConnected(model)
@@ -1025,6 +1027,9 @@ final class QueueGateTests: XCTestCase {
         expectEqual(try await store.pendingReservations().map(\.problem),
                     Array(repeating: Said.heldForAnotherRecorder, count: written.count),
                     "another recorder's arrival did not write the sentence on every row")
+        expectEqual(try await store.pendingReservations().map(\.hold),
+                    Array(repeating: .forAnotherRecorder, count: written.count),
+                    "another recorder's arrival did not hold every row for the one before")
         XCTAssertEqual(model.flushReport, Said.heldBack(3))
         expectEqual(await recorder.asked(Kind.create), 0, "what waited for the first recorder went to the second")
 
@@ -1047,10 +1052,12 @@ final class QueueGateTests: XCTestCase {
 
     // MARK: - what the tests put in the queue
 
-    /// A reservation of `program` as the app queues one, turned down before when `problem` is given.
-    private func waiting(for program: GuideProgramRow, problem: String? = nil) throws -> PendingReservation {
+    /// A reservation of `program` as the app queues one, held with `problem` when one is given, for the hold
+    /// `hold` names, or turned down before where none is named.
+    private func waiting(for program: GuideProgramRow, problem: String? = nil,
+                         holding hold: PendingReservation.Hold? = nil) throws -> PendingReservation {
         let request = try XCTUnwrap(ReservationRequest(program: program, quality: "DR", repeating: "none"))
-        return PendingReservation(request: request, serviceName: program.serviceName, problem: problem)
+        return PendingReservation(request: request, serviceName: program.serviceName, problem: problem, hold: hold)
     }
 
     /// One of the test's own making, for where there is no guide to take a programme from: half an hour on the
