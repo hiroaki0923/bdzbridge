@@ -75,11 +75,8 @@ async def reservation_check(request: Request, req: S.ReservationCreate):
     rec = b.require_recorder()
     el, _ = _elements(b, req)
     await usb.require(b, req.destination)
-    try:
-        async with rec.lock:
-            conflicts = await rec.xsrs.conflicts(el)
-    except XsrsError as e:
-        raise HTTPException(502, e.explanation)
+    async with rec.lock:
+        conflicts = await rec.xsrs.conflicts(el)
     return S.ConflictReport(conflicts=[reservation_out(c, b.store) for c in conflicts], ok=not conflicts)
 
 @router.post("/reservations", response_model=S.ReservationCreated, status_code=201)
@@ -89,16 +86,13 @@ async def reservation_create(request: Request, req: S.ReservationCreate):
     rec = b.require_recorder()
     el, _ = _elements(b, req)
     await usb.require(b, req.destination)
-    try:
-        async with rec.lock:
-            conflicts = await rec.xsrs.conflicts(el)
-            if conflicts and not req.force:
-                raise HTTPException(409, {"message": "conflicts with existing reservations",
-                                          "conflicts": [reservation_out(c, b.store).model_dump(mode="json") for c in conflicts]})
-            new_id = await rec.xsrs.create_reservation(el)
-            items = await rec.xsrs.list_reservations()
-    except XsrsError as e:
-        raise HTTPException(502, e.explanation)
+    async with rec.lock:
+        conflicts = await rec.xsrs.conflicts(el)
+        if conflicts and not req.force:
+            raise HTTPException(409, {"message": "conflicts with existing reservations",
+                                      "conflicts": [reservation_out(c, b.store).model_dump(mode="json") for c in conflicts]})
+        new_id = await rec.xsrs.create_reservation(el)
+        items = await rec.xsrs.list_reservations()
     created = next((r for r in items if r.id == new_id), None)
     if created is None:
         raise HTTPException(502, f"recorder returned id {new_id} but it is not in the list")
@@ -110,31 +104,28 @@ async def reservation_update(request: Request, reservation_id: str, req: S.Reser
     """Change quality or repeat (and, for time-based reservations, title, start and duration), or move it to another disk. 409 while it records, once it has ended, or when the USB disk cannot be had."""
     b = bridge_of(request)
     rec = b.require_recorder()
-    try:
-        async with rec.lock:
-            current = next((r for r in await rec.xsrs.list_reservations() if r.id == reservation_id), None)
-        if current is None:
-            raise HTTPException(404, "reservation not found")
-        if why := _why_not_changing(current, b.clock()):
-            raise HTTPException(409, why)
-        destination = req.destination or current.destination
-        await usb.require(b, destination)
-        quality = req.quality or codes.QUALITY_BY_CODE.get(current.quality_code, b.settings.default_quality)
-        repeat = req.repeat or codes.REPEAT_BY_CODE.get(current.repeat_code, "none")
-        start = req.start or current.start
-        if start.tzinfo is None:
-            start = start.replace(tzinfo=JST)
-        _check_weekday(repeat, start)
-        el = build_update_elements(reservation_id, title=req.title or current.title, start=start,
-                                   duration_sec=req.duration_sec or current.duration_sec,
-                                   repeat_code=codes.REPEAT[repeat], broadcasting_type=current.broadcasting_type,
-                                   service_id=current.service_id, quality_code=codes.QUALITY_CODE[quality],
-                                   event_id=current.event_id, destination=destination)
-        async with rec.lock:
-            await rec.xsrs.update_reservation(el)
-            updated = next((r for r in await rec.xsrs.list_reservations() if r.id == reservation_id), None)
-    except XsrsError as e:
-        raise HTTPException(502, e.explanation)
+    async with rec.lock:
+        current = next((r for r in await rec.xsrs.list_reservations() if r.id == reservation_id), None)
+    if current is None:
+        raise HTTPException(404, "reservation not found")
+    if why := _why_not_changing(current, b.clock()):
+        raise HTTPException(409, why)
+    destination = req.destination or current.destination
+    await usb.require(b, destination)
+    quality = req.quality or codes.QUALITY_BY_CODE.get(current.quality_code, b.settings.default_quality)
+    repeat = req.repeat or codes.REPEAT_BY_CODE.get(current.repeat_code, "none")
+    start = req.start or current.start
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=JST)
+    _check_weekday(repeat, start)
+    el = build_update_elements(reservation_id, title=req.title or current.title, start=start,
+                               duration_sec=req.duration_sec or current.duration_sec,
+                               repeat_code=codes.REPEAT[repeat], broadcasting_type=current.broadcasting_type,
+                               service_id=current.service_id, quality_code=codes.QUALITY_CODE[quality],
+                               event_id=current.event_id, destination=destination)
+    async with rec.lock:
+        await rec.xsrs.update_reservation(el)
+        updated = next((r for r in await rec.xsrs.list_reservations() if r.id == reservation_id), None)
     if updated is None:
         raise HTTPException(502, "reservation disappeared after update")
     return reservation_out(updated, b.store)
@@ -150,6 +141,8 @@ async def reservation_delete(request: Request, reservation_id: str):
         # 804 is the recorder saying it has no such reservation, which happens on its own: it renumbers the
         # ones its automatic recording made, all of them at once (docs/xsrs-api.md). The id a client is
         # holding goes stale without anything looking different, so this is a 404, not a bad gateway.
-        raise HTTPException(502 if e.code not in ("701", "801", "804") else 404, e.explanation)
+        if e.code in ("701", "801", "804"):
+            raise HTTPException(404, e.explanation)
+        raise
 
 # --- keyword auto-reservation ---

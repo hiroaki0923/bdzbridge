@@ -80,11 +80,8 @@ async def recorder_rules(request: Request):
     """The keyword conditions held by the recorder itself (おまかせ・まる録). These record without this server. The channel narrowing set on the recorder's screen is not reported."""
     b = bridge_of(request)
     rec = b.require_recorder()
-    try:
-        async with rec.lock:
-            rules = await rec.xsrs.list_recorder_rules()
-    except XsrsError as e:
-        raise HTTPException(502, e.explanation)
+    async with rec.lock:
+        rules = await rec.xsrs.list_recorder_rules()
     return [recorder_rule_out(r) for r in rules]
 
 @router.post("/recorder-rules", response_model=S.RecorderRule, status_code=201)
@@ -98,12 +95,9 @@ async def recorder_rule_create(request: Request, req: S.RecorderRuleCreate):
                                       quality_code=codes.QUALITY[req.quality or b.settings.default_quality],
                                       destination=req.destination)
     await usb.require(b, req.destination)
-    try:
-        async with rec.lock:
-            new_id = await rec.xsrs.create_recorder_rule(el)
-            rules = await rec.xsrs.list_recorder_rules()
-    except XsrsError as e:
-        raise HTTPException(502, e.explanation)
+    async with rec.lock:
+        new_id = await rec.xsrs.create_recorder_rule(el)
+        rules = await rec.xsrs.list_recorder_rules()
     made = next((r for r in rules if r.id == new_id), None)
     if made is None:
         raise HTTPException(502, f"recorder returned id {new_id} but it is not in the list")
@@ -119,7 +113,9 @@ async def recorder_rule_delete(request: Request, rule_id: str):
             await rec.xsrs.delete_recorder_rule(rule_id)
     except XsrsError as e:
         # 892 is the recorder saying it has no such condition: gone, or renumbered by an edit on its own screen.
-        raise HTTPException(404 if e.code == "892" else 502, e.explanation)
+        if e.code == "892":
+            raise HTTPException(404, e.explanation)
+        raise
 
 
 @router.post("/monitor/run", response_model=S.MonitorResult)
