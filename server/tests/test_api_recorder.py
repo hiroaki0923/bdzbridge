@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 
 import httpx
@@ -382,19 +383,35 @@ def test_with_no_recorder_chosen_what_needs_one_says_how_to_choose_it(tmp_path):
         assert (r.status_code, r.json()["detail"]) == (503, sentence)
 
 
+class Silent:
+    """A recorder's client at an address where nothing answers."""
+    def __init__(self, host):
+        self.host = host
+
+    async def discover(self):
+        raise httpx.ConnectError("connection refused")
+
+    async def close(self):
+        pass
+
+
 def test_an_address_where_no_recorder_answers_is_a_bad_request(client, monkeypatch):
-    class Silent:
-        def __init__(self, host):
-            self.host = host
-
-        async def discover(self):
-            raise httpx.ConnectError("connection refused")
-
-        async def close(self):
-            pass
     monkeypatch.setattr(session, "RecorderClient", Silent)
     r = client.put("/api/v1/recorder", headers=H, json={"host": "192.0.2.10"})
     assert (r.status_code, r.json()["detail"]) == (400, "no recorder answered at 192.0.2.10: connection refused")
+
+
+async def test_a_configured_recorder_that_does_not_answer_is_logged_with_why(tmp_path, monkeypatch, caplog):
+    settings = Settings(recorder_host="192.0.2.10", api_token=TOKEN, db_path=str(tmp_path / "c.sqlite3"),
+                        epg_refresh_on_start=False)
+    bridge = Bridge(settings, None, Store(settings.db_path))
+    monkeypatch.setattr(session, "RecorderClient", Silent)
+    with caplog.at_level(logging.WARNING, logger="bdzbridge.session"):
+        await session.resolve_recorder(bridge)
+    assert [r.getMessage() for r in caplog.records if r.name == "bdzbridge.session"] == \
+        ["configured recorder unreachable: no recorder answered at 192.0.2.10: connection refused"]
+    assert bridge.recorder is None
+    await bridge.close()
 
 
 def test_a_wake_with_no_mac_known_says_where_to_set_one(client):

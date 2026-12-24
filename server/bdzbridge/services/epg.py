@@ -5,8 +5,8 @@ import asyncio
 import logging
 
 import httpx
-from fastapi import HTTPException
 
+from ..errors import NoAnswer
 from ..recorder import codes
 from ..recorder.xsrs import NOT_REGISTERED
 from . import session
@@ -55,7 +55,7 @@ async def refresh_epg(bridge) -> dict:
     async with bridge.refresh_lock:
         if not await _awake(bridge):
             bridge.last_error = NO_ANSWER
-            raise HTTPException(503, NO_ANSWER)
+            raise NoAnswer(NO_ANSWER)
         recorder = bridge.recorder  # a recorder that moved has a new client
         result = {}
         # the types that failed stay in last_error, for the settings screen, until a refresh has none

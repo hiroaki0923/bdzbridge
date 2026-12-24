@@ -9,8 +9,8 @@ import logging
 import time
 
 import httpx
-from fastapi import HTTPException
 
+from ..errors import NotNow
 from ..recorder.xsrs import Disk, XsrsError
 
 log = logging.getLogger("bdzbridge.usb")
@@ -121,4 +121,4 @@ async def usable(bridge, destination: str) -> bool:
 
 async def require(bridge, destination: str) -> None:
     if not await usable(bridge, destination):
-        raise HTTPException(409, why_not_usable(bridge))
+        raise NotNow(why_not_usable(bridge))

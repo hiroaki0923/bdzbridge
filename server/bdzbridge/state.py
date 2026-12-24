@@ -6,9 +6,9 @@ import asyncio
 from datetime import datetime
 
 import httpx
-from fastapi import HTTPException
 
 from .config import Settings
+from .errors import NotConfigured
 from .jobs import Jobs
 from .recorder.client import RecorderClient
 from .recorder.epg import JST
@@ -39,7 +39,8 @@ class Bridge:
 
     def require_recorder(self) -> RecorderClient:
         if self.recorder is None:
-            raise HTTPException(503, "recorder not configured: call GET /api/v1/recorders/discover, then PUT /api/v1/recorder")
+            raise NotConfigured("recorder not configured: call GET /api/v1/recorders/discover, "
+                                "then PUT /api/v1/recorder")
         return self.recorder
 
     async def close(self) -> None:

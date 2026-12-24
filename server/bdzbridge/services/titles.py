@@ -8,10 +8,10 @@ from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import httpx
-from fastapi import HTTPException
 
 from ..api import schemas as S
 from ..api.serializers import title_out
+from ..errors import NotNow
 from ..jobs import Job
 from ..recorder.epg import JST
 from ..recorder.series import same_title_key, series_key, series_name, summary_key
@@ -83,11 +83,11 @@ async def why_not_altering(bridge, t: XTitle) -> str | None:
 
 
 async def row_or_refuse(bridge, title_id: str, playing: bool = False) -> XTitle | None:
-    """The row of a recording about to be written to, or a 409 that says why it is not to be. None for an id not in
-    the list, which goes on to the recorder as it always has."""
+    """The row of a recording about to be written to, or a refusal that says why it is not to be. None for
+    an id not in the list, which goes on to the recorder as it always has."""
     t = next((x for x in await all_titles(bridge) if x.id == title_id), None)
     if t is not None and (why := await why_not_altering(bridge, t)):
-        raise HTTPException(409, NOT_PLAYED_WHILE_RECORDING if playing and why == RECORDING_ON_USB else why)
+        raise NotNow(NOT_PLAYED_WHILE_RECORDING if playing and why == RECORDING_ON_USB else why)
     return t
 
 

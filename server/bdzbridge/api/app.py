@@ -1,4 +1,5 @@
-"""The FastAPI application: lifespan, routers, and the built web app."""
+"""The FastAPI application: lifespan, routers, the built web app, and the one place where a recorder's error
+and the server's own refusals become answers."""
 from __future__ import annotations
 
 import asyncio
@@ -11,6 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..config import Settings
+from ..errors import BridgeError, NoAnswer, NoRecorderThere, NotConfigured, NotNow
 from ..recorder.xsrs import XsrsError
 from ..services import epg as epg_service
 from ..services import session
@@ -24,6 +26,16 @@ log = logging.getLogger("bdzbridge")
 async def _recorder_error(request: Request, e: XsrsError) -> JSONResponse:
     """A recorder's error that no route reads as something else: a bad gateway, in the words the web app shows."""
     return JSONResponse({"detail": e.explanation}, status_code=502)
+
+
+# The status each of the server's own refusals is answered with.
+REFUSAL_STATUS: dict[type[BridgeError], int] = {NotConfigured: 503, NoAnswer: 503, NotNow: 409,
+                                                 NoRecorderThere: 400}
+
+
+async def _refusal(request: Request, e: BridgeError) -> JSONResponse:
+    """A refusal of the server's own: its class's status, and its sentence."""
+    return JSONResponse({"detail": str(e)}, status_code=REFUSAL_STATUS[type(e)])
 
 
 def create_app(settings: Settings | None = None, bridge: Bridge | None = None) -> FastAPI:
@@ -54,6 +66,7 @@ def create_app(settings: Settings | None = None, bridge: Bridge | None = None) -
 
     app = FastAPI(title="bdzbridge", version="0.1.0", lifespan=lifespan)
     app.add_exception_handler(XsrsError, _recorder_error)
+    app.add_exception_handler(BridgeError, _refusal)
     for r in (recorder, guide, reservations, rules, titles, jobs):
         app.include_router(r.router)
 
