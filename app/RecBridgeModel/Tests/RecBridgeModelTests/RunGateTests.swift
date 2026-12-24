@@ -5,20 +5,24 @@ import XCTest
 @testable import RecBridgeModel
 
 /// The recorder's work over many recordings, each run asked for as a screen asks for it -- the bulk delete, the
-/// bulk protect and the scan for duplicates: what a run asks of the recorder for each recording and in which
-/// order, what its job says while it runs and once it has ended, and what silence, 中止, leaving the app, a check
-/// beside it and another recorder's arrival each do to it.
+/// bulk protect and the scan for duplicates -- where what is tried is the model's part: one way through each, and
+/// through the job bar's 中止 and ✕, from the screen to what the screens read of it (the job, the strip, the list,
+/// the free space, the cache);
+/// when a run is started and when it is held off; the background task a step is held under as the reader leaves
+/// the app; and what becomes of a run, its job and what it read when another recorder answers in place of its
+/// own or that recorder is let go of.
 ///
 /// They were written as gates, as `FunnelGateTests` was and for the same kind of move: each pinned what the app
 /// did, so that a run's steps could move out of the model and into RecorderKit with the test's body unchanged
 /// (`RecorderDriver.beginRun`, `mayGoOn`, `delete(_:in:)`, `protect(_:_:in:)`, `text(of:in:)`, `end`), and each
-/// change made on purpose afterwards rewrote the tests it changed. They hold the rules a run keeps now, which
-/// are a single write's: why a run stopped is its job's to say; nothing of it goes to a recorder that has not
-/// said which it is, after a check that heard it busy, or once it was let go of; silence is said once, on the
-/// line; and the free space read after a run that deleted something is a step of it. When that is read, and that
-/// the recordings of a run leave the line of what went wrong as it was, are held in the package
-/// (`RecorderRunDriverTests`). A test asks only what a screen asks and reads only what a screen reads, with the
-/// bench's own words for the rest (`Said`, `Ask`, `makeSure`).
+/// change made on purpose afterwards rewrote the tests it changed. The rules of a run itself are held in the
+/// package: the loop of a bulk run and of the scan -- what it asks for each recording and in which order, what
+/// stops it and what it keeps, 中止 and the wait while the app is away -- in `BulkRunsTests`, and what a run asks
+/// of the recorder for one recording, whether it may go on, what its job says and when the free space is read,
+/// in `RecorderRunDriverTests`. A few tests here hold some of those rules again, through the whole app: a bulk
+/// protect to its end, a run that heard a check out, a run on a client that has not heard which recorder
+/// answers, and one that cannot begin. A test asks only what a screen asks and reads only what a screen reads,
+/// with the bench's own words for the rest (`Said`, `Ask`, `makeSure`).
 ///
 /// The last section is not about a run but about what the screens go by for their buttons while one is under
 /// way or the recorder works (`AppModel.canStartARun`, `RecorderHost.canAlterARecording`, `scannedForDuplicates`): the
@@ -32,12 +36,10 @@ final class RunGateTests: XCTestCase {
     /// At home with the first recorder (`connectedHome`), nothing in the cache, and its recordings read as their
     /// screen reads them. `idle` are the recordings a run can write to, neither being recorded nor protected, in
     /// the list's order. `withACopy` puts one broadcast on the recorder's disk twice before the list is read
-    /// (`NamedRecorder.haveACopy`), for a scan to find; `wakeable` saves the MAC the recorder's UDN carries, so
-    /// that a check which meets silence wakes it. `storeBusyTimeout` is `connectedHome`'s.
-    private func settled(wakeable: Bool = false, withACopy: Bool = false, storeBusyTimeout: Int32? = nil) async throws
+    /// (`NamedRecorder.haveACopy`), for a scan to find.
+    private func settled(withACopy: Bool = false) async throws
         -> (bench: Bench, recorder: NamedRecorder, model: AppModel, idle: [RecordedTitle]) {
-        let (bench, recorder, model) = try await connectedHome(guide: false, wakeable: wakeable,
-                                                               storeBusyTimeout: storeBusyTimeout)
+        let (bench, recorder, model) = try await connectedHome(guide: false)
         if withACopy { await recorder.haveACopy() }
         await model.loadTitles()
         let idle = model.titles.filter { !$0.recording && !$0.protected }
@@ -81,89 +83,33 @@ final class RunGateTests: XCTestCase {
 
     // MARK: - a bulk delete and a bulk protect to their ends
 
-    /// A bulk delete asks the recorder about each recording and then deletes it, one request at a time and each
-    /// once, with nothing on the strip, and reads the free space once when it has ended. What it does not delete
-    /// it lists with why: a recording still being recorded and a protected one, neither of which the recorder
-    /// is asked about, each in the sentence a single delete's door says of it; one the recorder says it no
-    /// longer holds as it is asked about it (820), which leaves the list and is not sent for; one whose delete
-    /// the recorder refuses, in the recorder's words, which stays. Every recording counts as done, deleted or
-    /// not, and the job says how many went and how many did not.
-    ///
-    /// A recording the recorder would not be asked about -- busy with somebody else through every try, or
-    /// answering with a fault that is not "no such recording" -- is not sent to be deleted: whether it is still
-    /// there is not known, and the recorder answers a delete of one it no longer holds as done. It is listed as
-    /// passed over in the recorder's words and stays in the list, and the run goes on to the next.
-    ///
-    /// The free space is read only after a run that deleted something: one that passed its recordings over, or
-    /// had none it could ask about, asks nothing once it has ended.
-    func testABulkDeleteAsksAboutEachRecordingDeletesItAndListsWhatItPassedOver() async throws {
+    /// One way through a bulk delete, as its screen starts one: it puts no line on the strip, its job stands with
+    /// every recording it was asked for, the recording it deleted leaves the list the screens show and the one it
+    /// passed over stays there, and the room the delete made is shown once the run has ended. What a run asks of
+    /// the recorder for each recording, and what it does with each answer, are the package's (`BulkRunsTests`,
+    /// `RecorderRunDriverTests`).
+    func testABulkDeleteFromItsScreenTakesWhatItDeletedOutOfTheListShownAndShowsTheRoomItMade() async throws {
         let (_, recorder, model, idle) = try await settled()
-        let writing = try XCTUnwrap(model.titles.first { $0.recording }, "the demo was meant to be recording")
         let guarded = try XCTUnwrap(model.titles.first { $0.protected }, "the demo was meant to protect a recording")
         let room = try XCTUnwrap(model.storage?.free, "the recorder never said how much room it has")
-        let (deleted, gone, refused, notAsked, after, faulted) = (idle[0], idle[1], idle[2], idle[3], idle[4], idle[5])
+        let deleted = idle[0]
 
-        // The second recording it is asked about has left it, and the second delete it turns down.
-        await recorder.answer(Ask.details, with: .fault(820), after: 1)
-        await recorder.answer(Ask.deleteRecording, with: .fault(402), after: 1)
         await recorder.holdTheNext(Ask.details)
-        var count = await recorder.heard.count
-        model.startBulk(.delete, ids: [writing.id, guarded.id, deleted.id, gone.id, refused.id])
-        try await until("the run never asked about a recording") { await recorder.heard.count == count + 1 }
+        let before = await recorder.asked
+        model.startBulk(.delete, ids: [guarded.id, deleted.id])
+        try await until("the run never asked about a recording") { await recorder.asked(Ask.details, since: before) == 1 }
         XCTAssertNil(model.busy, "a run put a line on the strip")
-        XCTAssertEqual(model.job?.total, 5)
+        XCTAssertEqual(model.job?.total, 2)
         await recorder.letGo()
         try await untilTheRunEnds(model)
 
-        expectEqual(await recorder.heard(since: count),
-                    [Ask.details, Ask.deleteRecording, Ask.details, Ask.details, Ask.deleteRecording, Ask.freeSpace],
-                    "each recording asked about and then deleted, once, and the free space once after")
+        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 1)
         XCTAssertEqual(model.job?.changed, [deleted.id])
-        XCTAssertEqual(model.job?.skipped, [skip(writing, Said.stillRecording),
-                                            skip(guarded, Said.protectedCannotBeDeleted),
-                                            skip(gone, ItemCame.alreadyGone),
-                                            skip(refused, Said.fault(402, Ask.deleteRecording))])
-        XCTAssertEqual(model.job?.done, 5)
-        XCTAssertEqual(model.job?.outcome, "1 件を削除しました（4 件はスキップ）")
-        let listed = Set(model.titles.map(\.id))
-        XCTAssertFalse(listed.contains(deleted.id), "the recording deleted is still listed")
-        XCTAssertFalse(listed.contains(gone.id), "a recording the recorder no longer holds is still listed")
-        XCTAssertTrue(listed.isSuperset(of: [writing.id, guarded.id, refused.id]),
-                      "a recording passed over left the list")
+        XCTAssertEqual(model.job?.skipped, [skip(guarded, Said.protectedCannotBeDeleted)])
+        XCTAssertFalse(model.titles.contains { $0.id == deleted.id }, "the recording deleted is still listed")
+        XCTAssertTrue(model.titles.contains { $0.id == guarded.id }, "a recording passed over left the list")
         XCTAssertGreaterThan(model.storage?.free ?? 0, room, "the room the deleted recording took is not shown")
         XCTAssertNil(model.busy)
-
-        // Busy with somebody else as it is asked about a recording, through both tries after the first.
-        await recorder.beBusy(with: Ask.details)
-        count = await recorder.heard.count
-        try await run(model, .delete, [notAsked.id, after.id])
-        expectEqual(await recorder.heard(since: count),
-                    [Ask.details, Ask.details, Ask.details, Ask.details, Ask.deleteRecording, Ask.freeSpace],
-                    "a recording the recorder was too busy to be asked about was sent to be deleted, or ended the run")
-        XCTAssertEqual(model.job?.changed, [after.id])
-        XCTAssertEqual(model.job?.skipped, [skip(notAsked, Said.busy(Ask.details))])
-        XCTAssertEqual(model.job?.done, 2)
-        XCTAssertEqual(model.job?.outcome, "1 件を削除しました（1 件はスキップ）")
-        XCTAssertTrue(model.titles.contains { $0.id == notAsked.id }, "a recording passed over left the list")
-
-        // Asked about, the recorder answers with a fault that says nothing of whether it holds the recording.
-        await recorder.answer(Ask.details, with: .fault(402))
-        let before = await recorder.asked
-        try await run(model, .delete, [faulted.id])
-        expectEqual(await recorder.asked(Ask.details, since: before), 1,
-                    "a recording the recorder would not be asked about was asked about again")
-        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 0,
-                    "a recording the recorder would not be asked about was sent to be deleted")
-        XCTAssertEqual(model.job?.changed, [])
-        XCTAssertEqual(model.job?.skipped, [skip(faulted, Said.fault(402, Ask.details))])
-        XCTAssertEqual(model.job?.outcome, "0 件を削除しました（1 件はスキップ）")
-        XCTAssertTrue(model.titles.contains { $0.id == faulted.id }, "a recording passed over left the list")
-
-        // Nothing to delete.
-        count = await recorder.heard.count
-        try await run(model, .delete, [guarded.id])
-        expectEqual(await recorder.heard(since: count), [], "the free space was read after a run that deleted nothing")
-        XCTAssertEqual(model.job?.outcome, "0 件を削除しました（1 件はスキップ）")
     }
 
     /// A bulk protect, and one that takes the protection off, change each recording with one request and nothing
@@ -195,78 +141,6 @@ final class RunGateTests: XCTestCase {
                                             skip(open, "保護されていません")])
         XCTAssertEqual(model.job?.outcome, "1 件を保護解除しました（2 件はスキップ）")
         XCTAssertEqual(protected(), [guarded.id, second.id], "the flag came off a row the recorder kept protected")
-    }
-
-    /// What a job says once it has stopped, letter for letter: how many recordings it changed, or a scan how many
-    /// it looked at, whether it came to its end or was stopped before it, and how many it passed over. One the
-    /// recorder's silence stopped says that the recorder stopped answering, whether the silence met something
-    /// sent or something asked, and whether or not 中止 was tapped as well. One stopped for anything else on the
-    /// recorder's account -- a door, a check that said no -- says only that it was stopped, in the letters of one
-    /// stopped by 中止, and has the stop's own sentence for the line under that; silence has none, and nor has
-    /// a run nothing stopped.
-    func testWhatAJobSaysOnceItHasStoppedLetterForLetter() {
-        typealias Job = BulkJob
-        func job(_ kind: Job.Kind, cancelled: Bool = false, stopped: RunStop? = nil, skipped: Int = 0) -> Job {
-            var job = Job(kind: kind, total: 5)
-            job.done = 3
-            job.changed = ["a", "b"]
-            job.skipped = (0..<skipped).map { Job.Skip(id: "\($0)", reason: "") }
-            job.cancelled = cancelled
-            job.stopped = stopped
-            job.finished = true
-            return job
-        }
-        func said(_ kind: Job.Kind, cancelled: Bool = false, stopped: RunStop? = nil, skipped: Int = 0) -> String {
-            job(kind, cancelled: cancelled, stopped: stopped, skipped: skipped).outcome
-        }
-        let silences = [RunStop.silent(afterSending: true), .silent(afterSending: false)]
-        let turnedAway = [RunStop.said(Said.notConnected), .said(Said.noAnswer), .said(Said.busy(Ask.description)),
-                          .said(lineLeft)]
-
-        for (kind, verb) in [(Job.Kind.delete, "削除"), (.protecting(true), "保護"), (.protecting(false), "保護解除")] {
-            XCTAssertEqual(said(kind), "2 件を\(verb)しました")
-            XCTAssertEqual(said(kind, skipped: 1), "2 件を\(verb)しました（1 件はスキップ）")
-            XCTAssertEqual(said(kind, cancelled: true), "2 件を\(verb)したところで中止しました")
-            XCTAssertEqual(said(kind, cancelled: true, skipped: 2), "2 件を\(verb)したところで中止しました（2 件はスキップ）")
-            for silence in silences {
-                XCTAssertEqual(said(kind, stopped: silence), "2 件を\(verb)したところで、レコーダーの応答がなくなったため中止しました")
-                XCTAssertEqual(said(kind, stopped: silence, skipped: 1),
-                               "2 件を\(verb)したところで、レコーダーの応答がなくなったため中止しました（1 件はスキップ）")
-                XCTAssertEqual(said(kind, cancelled: true, stopped: silence),
-                               "2 件を\(verb)したところで、レコーダーの応答がなくなったため中止しました")
-            }
-            for stop in turnedAway {
-                XCTAssertEqual(said(kind, stopped: stop), "2 件を\(verb)したところで中止しました", "\(stop)")
-                XCTAssertEqual(said(kind, stopped: stop, skipped: 1), "2 件を\(verb)したところで中止しました（1 件はスキップ）",
-                               "\(stop)")
-                XCTAssertEqual(said(kind, cancelled: true, stopped: stop), "2 件を\(verb)したところで中止しました", "\(stop)")
-            }
-        }
-        XCTAssertEqual(said(.scanning), "3 件の確認が完了しました")
-        XCTAssertEqual(said(.scanning, skipped: 1), "3 件の確認が完了しました（1 件は番組内容を取得できず、比べていません）")
-        XCTAssertEqual(said(.scanning, cancelled: true), "3 件まで調べて中止しました")
-        XCTAssertEqual(said(.scanning, cancelled: true, skipped: 2),
-                       "3 件まで調べて中止しました（2 件は番組内容を取得できず、比べていません）")
-        for silence in silences {
-            XCTAssertEqual(said(.scanning, stopped: silence), "3 件まで調べたところで、レコーダーの応答がなくなったため中止しました")
-            XCTAssertEqual(said(.scanning, stopped: silence, skipped: 1),
-                           "3 件まで調べたところで、レコーダーの応答がなくなったため中止しました（1 件は番組内容を取得できず、比べていません）")
-            XCTAssertEqual(said(.scanning, cancelled: true, stopped: silence),
-                           "3 件まで調べたところで、レコーダーの応答がなくなったため中止しました")
-        }
-        for stop in turnedAway {
-            XCTAssertEqual(said(.scanning, stopped: stop), "3 件まで調べて中止しました", "\(stop)")
-            XCTAssertEqual(said(.scanning, stopped: stop, skipped: 1),
-                           "3 件まで調べて中止しました（1 件は番組内容を取得できず、比べていません）", "\(stop)")
-            XCTAssertEqual(said(.scanning, cancelled: true, stopped: stop), "3 件まで調べて中止しました", "\(stop)")
-        }
-
-        // The line under it.
-        XCTAssertEqual(turnedAway.map { job(.delete, stopped: $0).stopped?.said },
-                       [Said.notConnected, Said.noAnswer, Said.busy(Ask.description), lineLeft])
-        XCTAssertEqual(silences.map { job(.delete, stopped: $0).stopped?.said }, [nil, nil],
-                       "silence has a sentence of its own under what the job says of it")
-        XCTAssertNil(job(.delete, cancelled: true).stopped?.said)
     }
 
     // MARK: - a job from the turn it is asked for
@@ -414,84 +288,7 @@ final class RunGateTests: XCTestCase {
         expectEqual(await recorder.asked(Ask.details, since: before), 0, "a run beside the connect asked the recorder")
     }
 
-    // MARK: - silence
-
-    /// Silence at a recording of a run stops the run there: the request is not sent again -- a write that met
-    /// silence may have arrived all the same -- nothing after it is asked, the free space is not read, and the
-    /// app is left given up on the recorder. The job says how far it got and that the recorder stopped
-    /// answering. So it is at a delete, at the question a delete asks first, and at a protect.
-    ///
-    /// The silence is said on the line of what went wrong, once, as a single delete's is: after a delete or a
-    /// protect, that it may have arrived and was not sent again; after the question, which changes nothing, what
-    /// a read's silence says. And the recordings are marked unread, to be read again once the recorder answers,
-    /// only after silence on a delete or a protect: at the question nothing had been sent for the recording, and
-    /// the list stays as read.
-    func testSilenceAtARecordingStopsTheRunIsSaidOnTheLineAndMarksTheRecordingsUnreadOnlyAfterAWrite() async throws {
-        let (_, recorder, model, _) = try await settled()
-        let lost = "したところで、レコーダーの応答がなくなったため中止しました"
-        let rows: [(name: String, kind: BulkJob.Kind, silent: String, heard: [String], outcome: String,
-                    said: String, unread: Bool)] = [
-            ("the second delete", .delete, Ask.deleteRecording,
-             [Ask.details, Ask.deleteRecording, Ask.details, Ask.deleteRecording], "1 件を削除" + lost,
-             Said.mayHaveArrived, true),
-            ("the second recording asked about", .delete, Ask.details,
-             [Ask.details, Ask.deleteRecording, Ask.details], "1 件を削除" + lost, Said.noAnswer, false),
-            ("the second protect", .protecting(true), Ask.changeRecording,
-             [Ask.changeRecording, Ask.changeRecording], "1 件を保護" + lost, Said.mayHaveArrived, true),
-        ]
-        for row in rows {
-            let three = model.titles.filter { !$0.recording && !$0.protected }.prefix(3).map(\.id)
-            guard three.count == 3 else {
-                return XCTFail("the demo was meant to hold three recordings to write to before \(row.name)")
-            }
-            XCTAssertTrue(model.titlesLoaded, row.name)
-            leaveALine(on: model)
-            await recorder.answer(row.silent, with: .silence, after: 1)
-            let count = await recorder.heard.count
-            try await run(model, row.kind, three)
-
-            expectEqual(await recorder.heard(since: count), row.heard,
-                        "silence at \(row.name): sent again, or something asked after it")
-            XCTAssertTrue(model.gaveUp, "silence at \(row.name) did not leave the app given up")
-            XCTAssertEqual(model.problem(for: .recorder), row.said, "silence at \(row.name) is not said on the line")
-            XCTAssertEqual(model.titlesLoaded, !row.unread,
-                           row.unread ? "silence at \(row.name) left the recordings as read"
-                               : "silence at \(row.name) marked the recordings unread, nothing having been sent")
-            XCTAssertEqual(model.job?.changed, [three[0]], row.name)
-            XCTAssertEqual(model.job?.done, 1, row.name)
-            XCTAssertEqual(model.job?.outcome, row.outcome, row.name)
-            await reconnect(model)
-            await model.loadTitles()
-        }
-    }
-
-    /// Silence at a recording whose request is out as the reader leaves the app ends the run there and then, as
-    /// it does in front. The run does not go round to wait for the app to come back, its job still running and
-    /// the recorder kept to it all the while: it is over in the turn of the silence, the app left given up on
-    /// the recorder, with nothing asked after the request that met it.
-    func testSilenceAtARecordingThatIsOutAsTheAppLeavesEndsTheRunAndDoesNotWaitForItsReturn() async throws {
-        let (_, recorder, model, idle) = try await settled()
-        await recorder.hold(only: Ask.details)
-        let before = await recorder.asked
-        let count = await recorder.heard.count
-        model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
-        try await until("the run never asked about its first recording") {
-            await recorder.asked(Ask.details, since: before) == 1
-        }
-        model.wentToBackground()
-        await recorder.answer(Ask.deleteRecording, with: .silence)
-        await recorder.letGo()
-        try await until("the run neither ended nor waited for the app to come back") {
-            !model.jobRunning || model.jobWaitsForTheApp
-        }
-
-        XCTAssertFalse(model.jobRunning, "a run that met silence while the app was away waits for its return")
-        XCTAssertFalse(model.jobWaitsForTheApp, "a run that met silence while the app was away waits for its return")
-        XCTAssertTrue(model.gaveUp, "silence at a delete while the app was away did not leave the app given up")
-        expectEqual(await recorder.heard(since: count), [Ask.details, Ask.deleteRecording],
-                    "something was asked after the silence")
-        XCTAssertEqual(model.job?.outcome, "0 件を削除したところで、レコーダーの応答がなくなったため中止しました")
-    }
+    // MARK: - the free space after a run
 
     /// The free space after a bulk delete is a request like a recording's: it is read under a background task,
     /// as a step of the run is, so that one that is out as the reader leaves the app is finished and not frozen
@@ -513,85 +310,6 @@ final class RunGateTests: XCTestCase {
     }
 
     // MARK: - the check before a recording
-
-    /// A run makes sure of the recorder before its first recording, as anything the reader asks for does, and
-    /// one started while a check is out waits for that check's answer before it asks anything itself.
-    ///
-    /// With the recorder known to be away the run does not begin, at a door, as a single delete does not:
-    /// nothing is asked, the line of what went wrong is left as it was, and the job says that it was stopped and,
-    /// under that, that the app is not connected. With a check that meets silence nothing is asked but the
-    /// check's own ask: the run ends with nothing sent, and the job says under what it came to what the check
-    /// said on the line.
-    ///
-    /// Beside a check that heard the recorder busy with somebody else as it was asked who it is -- which says
-    /// nothing of which recorder answered -- nothing of the run is sent either, the recorder being busy still
-    /// as the run then asks who answers for itself: the job says that it was stopped and, under that, what was
-    /// heard, which is on the line as well, the recorder still there and the app connected. The run pressed
-    /// next asks who answers again, however lately the recorder answered, and its recording goes once the
-    /// recorder has said.
-    func testARunMakesSureOfTheRecorderBeforeItsFirstRecordingAndWaitsForACheckThatIsOut() async throws {
-        let (_, recorder, model, idle) = try await settled()
-        let notBegun = "0 件を削除したところで中止しました"
-
-        // The recorder known to be away.
-        await recorder.goQuiet(for: 1)
-        expectFalse(await makeSure(model))
-        XCTAssertTrue(model.gaveUp, "the recorder was meant to be known to be away")
-        leaveALine(on: model)
-        var count = await recorder.heard.count
-        try await run(model, .delete, [idle[0].id])
-        expectEqual(await recorder.heard(since: count), [], "a recorder known to be away was asked")
-        XCTAssertEqual(model.problem(for: .recorder), lineLeft, "a run turned away at its door wrote on the line")
-        XCTAssertEqual(model.job?.outcome, notBegun)
-        XCTAssertEqual(model.job?.stopped, .said(Said.notConnected))
-        await reconnect(model)
-
-        // Beside a check that meets silence.
-        leaveALine(on: model)
-        count = await recorder.heard.count
-        let silent = try await duringACheck(by: model, of: recorder, endingIn: .silence, "the run",
-                                            waitingFor: { model.jobRunning }) {
-            model.startBulk(.delete, ids: [idle[0].id])
-        }
-        try await untilTheRunEnds(model)
-        XCTAssertFalse(silent.there)
-        expectEqual(await recorder.heard(since: count), [Ask.description],
-                    "a recording was sent, or a probe of the run's own, beside a check that met silence")
-        XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer)
-        XCTAssertEqual(model.job?.outcome, notBegun)
-        XCTAssertEqual(model.job?.stopped, .said(Said.noAnswer))
-        await reconnect(model)
-
-        // Beside a check that hears it busy with somebody else, through both tries after the first.
-        leaveALine(on: model)
-        var before = await recorder.asked
-        let busy = try await duringACheck(by: model, of: recorder, endingIn: .busy, "the run",
-                                          waitingFor: { model.jobRunning }) {
-            model.startBulk(.delete, ids: [idle[0].id])
-        }
-        try await untilTheRunEnds(model)
-        XCTAssertTrue(busy.there, "a recorder that answered busy was taken for gone")
-        expectEqual(await recorder.asked(Ask.details, since: before), 0,
-                    "a recording was asked about after a check that heard the recorder busy")
-        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 0,
-                    "a recording was sent to be deleted after a check that heard the recorder busy")
-        XCTAssertEqual(model.job?.outcome, notBegun)
-        XCTAssertEqual(model.job?.stopped, .said(Said.busy(Ask.description)))
-        XCTAssertEqual(model.problem(for: .recorder), Said.busy(Ask.description),
-                       "what the check heard is not on the line")
-        XCTAssertTrue(model.connected, "a recorder that answered busy was let go of")
-        XCTAssertFalse(model.gaveUp)
-
-        // The run pressed next, the recorder free again: it is asked who it is once more, and the recording goes.
-        await recorder.comeFree()
-        before = await recorder.asked
-        try await run(model, .delete, [idle[0].id])
-        expectEqual(await recorder.asked(Ask.description, since: before), 1,
-                    "the run after one a busy check stopped did not ask again who answers, or asked more than once")
-        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 1)
-        XCTAssertEqual(model.job?.outcome, "1 件を削除しました")
-        XCTAssertNil(model.job?.stopped)
-    }
 
     /// A run that has heard a check out asks who answers for itself after one that heard the recorder busy with
     /// somebody else, as a run pressed a moment later does: it is not handed the answer of the check it waited
@@ -636,120 +354,6 @@ final class RunGateTests: XCTestCase {
             XCTAssertEqual(model.problem(for: .recorder), freeAgain ? lineLeft : Said.busy(Ask.description), what)
             XCTAssertTrue(model.connected, "a recorder that answered busy was let go of: \(what)")
         }
-    }
-
-    /// A run started beside a check that woke the recorder and was then turned away -- silent to the check's own
-    /// ask, answering the waking, and busy with somebody else as the waking's attach asks who it is -- sends none
-    /// of its recordings: the recorder is there, and the app is not connected to it.
-    ///
-    /// The job says that it was stopped and, under that, what the waking's attach left on the line: that the
-    /// recorder is busy with somebody else.
-    ///
-    /// Nor is the free space read once the run has stopped: nothing was deleted, and the recorder has not said
-    /// which it is.
-    func testARunBesideACheckTurnedAwayAfterAWakingSendsNoRecording() async throws {
-        let (_, recorder, model, idle) = try await settled(wakeable: true)
-        let count = await recorder.heard.count
-        _ = try await duringACheckTurnedAwayAfterAWaking(by: model, of: recorder, waitingFor: { model.jobRunning }) {
-            model.startBulk(.delete, ids: [idle[0].id])
-        }
-        try await untilTheRunEnds(model)
-
-        expectEqual(await recorder.heard(since: count).filter { $0 != Ask.description }, [],
-                    "a recording was sent to a recorder that turned the attach away, or its free space read")
-        XCTAssertEqual(model.job?.changed, [])
-        XCTAssertEqual(model.job?.outcome, "0 件を削除したところで中止しました")
-        XCTAssertEqual(model.job?.stopped, .said(Said.busy(Ask.description)))
-        XCTAssertEqual(model.problem(for: .recorder), Said.busy(Ask.description),
-                       "the job says another reason than the waking left on the line")
-    }
-
-    /// A run in front, between two recordings, hears out a check that is waking the recorder. The check's own ask
-    /// came between the two requests of the first recording and met silence, and the first ask of the waking that
-    /// follows is held: while the recorder is being woken the second recording is not asked about. Once the same
-    /// recorder answers, the run goes on to it and comes to its end, and the line of what went wrong is as the
-    /// waking left it, which is with nothing on it: a waking clears the line as it begins, and its attach again.
-    ///
-    /// Nothing is looked at of the first recording while the waking is out, and what became of it is held only
-    /// once the run has ended: where its delete stands at that moment is not this test's to say.
-    func testARunInFrontHearsOutACheckThatIsWakingTheRecorderBeforeItsNextRecording() async throws {
-        let (_, recorder, model, idle) = try await settled(wakeable: true)
-        let two = [idle[0].id, idle[1].id]
-        leaveALine(on: model)
-        await recorder.holdTheNext(Ask.details)
-        await recorder.hold(only: Ask.description)
-        let before = await recorder.asked
-        model.startBulk(.delete, ids: two)
-        try await until("the run never asked about its first recording") {
-            await recorder.asked(Ask.details, since: before) == 1
-        }
-        // The check's ask waits its turn behind the question about the first recording, and is silent.
-        let check = Task { await makeSure(model) }
-        try await until("the recorder was never made sure of") { isMakingSure(model) }
-        await recorder.letGo(only: Ask.details)
-        try await until("the check never asked who answers") {
-            await recorder.asked(Ask.description, since: before) == 1
-        }
-        await recorder.goQuiet(on: Ask.description)
-        await recorder.letTheFirstGo(of: Ask.description)
-        try await until("the recorder was never being woken") {
-            await recorder.asked(Ask.description, since: before) == 2
-        }
-
-        XCTAssertTrue(model.waking, "the recorder was meant to be being woken")
-        expectEqual(await recorder.asked(Ask.details, since: before), 1,
-                    "the run asked about its next recording while the recorder was being woken")
-
-        await recorder.letGo()
-        expectTrue(await check.value, "the recorder was meant to answer once woken")
-        try await untilTheRunEnds(model)
-        XCTAssertEqual(model.job?.changed, two, "the run did not go on once the recorder had answered")
-        XCTAssertEqual(model.job?.done, 2)
-        XCTAssertEqual(model.job?.outcome, "2 件を削除しました")
-        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 2)
-        XCTAssertNil(model.problem(for: .recorder), "the line is not as the waking left it")
-    }
-
-    /// A run in front, the delete of its first recording out, when the network changes and the recorder is asked
-    /// whether it is still there: the ask waits its turn behind that delete and meets silence. The run hears the
-    /// check out before its next recording, and that one is not sent.
-    func testARunInFrontSendsNoMoreAfterALookAtTheNetworkThatMetSilence() async throws {
-        let (bench, recorder, model, idle) = try await settled()
-        await recorder.hold(only: Ask.deleteRecording)
-        let before = await recorder.asked
-        model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
-        try await until("the run never came to its first delete") {
-            await recorder.asked(Ask.deleteRecording, since: before) == 1
-        }
-        bench.network = "away"
-        // The order this fixes: the run comes to its door and waits for the check, and only then does the check
-        // end, in silence. Ended before the run arrived, the same look would stop it at a door shut for a recorder
-        // known to be away, with another sentence (rule 2 of `RecorderDriver.mayGoOn`): the model's rule as well,
-        // and the subject of other tests, but not this one's. So the check's own request is held when it comes, as
-        // the delete is, and goes only once the delete has been let go and counted.
-        let looking = await recorder.asked(Ask.description)
-        await recorder.holdTheNext(Ask.description)
-        let check = Task { await lookAtTheNetwork(model) }
-        try await until("the recorder was never made sure of") { isMakingSure(model) }
-        await recorder.letGo(only: Ask.deleteRecording)
-        try await until("the run never counted its first recording") { model.job?.done == 1 }
-        try await until("the check's request never went out") {
-            await recorder.asked(Ask.description) == looking + 1
-        }
-        // Its arrival at the door has no sign of its own: from there to its wait for the check the run has no
-        // other wait, as in the test above that waits for the check with a run begun (`startBulk`).
-        await aThousandTurns()
-        XCTAssertTrue(model.jobRunning && isMakingSure(model), "the run was meant to be waiting for the check")
-        await recorder.goQuiet(on: Ask.description)
-        await recorder.letGo()
-        _ = await check.value
-        try await untilTheRunEnds(model)
-
-        XCTAssertTrue(model.gaveUp, "the look at the network was meant to lose the recorder")
-        expectEqual(await recorder.asked(Ask.details, since: before), 1,
-                    "the run went on to its next recording after a check that met silence")
-        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 1)
-        XCTAssertEqual(model.job?.changed, [idle[0].id])
     }
 
     /// A reconnect the recorder answered busy with somebody else leaves the app connected from the attach
@@ -820,86 +424,6 @@ final class RunGateTests: XCTestCase {
         XCTAssertTrue(model.connected)
     }
 
-    /// Nothing of a run is sent after a check that heard something in place of the recorder saying which it is,
-    /// and the job says that it was stopped and, under that, what the check heard, which is on the line too.
-    ///
-    /// A scan started beside a check that hears the recorder busy with somebody else reads no text: what it
-    /// reads is kept, so it stops as a run that writes does.
-    ///
-    /// A bulk delete whose question about its first recording is out when such a check comes in behind it: the
-    /// run hears the check out before it hands the delete over, and the delete is not sent. The recording is
-    /// neither counted nor listed as passed over, the next is not asked about, and the recordings stay as read,
-    /// nothing having been sent that changes one.
-    ///
-    /// And a run after a check that heard something which is no recorder's answer asks who answers itself,
-    /// however lately the address answered, and stops on what it hears then.
-    func testNothingOfARunIsSentAfterACheckThatHeardTheRecorderBusyOrAFault() async throws {
-        let (_, recorder, model, idle) = try await settled(withACopy: true)
-        let busy = Said.busy(Ask.description)
-
-        // A scan, beside the check.
-        leaveALine(on: model)
-        var before = await recorder.asked
-        let heard = try await duringACheck(by: model, of: recorder, endingIn: .busy, "the scan",
-                                           waitingFor: { model.jobRunning }) {
-            model.startDuplicateScan()
-        }
-        try await untilTheRunEnds(model, "the scan never ended")
-        XCTAssertTrue(heard.there, "a recorder that answered busy was taken for gone")
-        expectEqual(await recorder.asked(Ask.details, since: before), 0,
-                    "a text was read after a check that heard the recorder busy")
-        XCTAssertEqual(model.job?.done, 0)
-        XCTAssertEqual(model.job?.outcome, "0 件まで調べて中止しました")
-        XCTAssertEqual(model.job?.stopped, .said(busy))
-        XCTAssertEqual(model.problem(for: .recorder), busy, "what the check heard is not on the line")
-        XCTAssertTrue(model.summaries.isEmpty)
-        await recorder.comeFree()
-        expectTrue(await makeSure(model), "the recorder was meant to say which it is again")
-
-        // A bulk delete, the check coming in behind the question about its first recording.
-        leaveALine(on: model)
-        await recorder.hold(only: Ask.details)
-        before = await recorder.asked
-        model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
-        try await until("the run never asked about its first recording") {
-            await recorder.asked(Ask.details, since: before) == 1
-        }
-        let check = Task { await makeSure(model) }
-        try await until("the recorder was never made sure of") { isMakingSure(model) }
-        await recorder.busyAtTheDoor()
-        await recorder.letGo()
-        expectTrue(await check.value, "a recorder that answered busy was taken for gone")
-        try await untilTheRunEnds(model)
-        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 0,
-                    "the delete was sent after a check that heard the recorder busy")
-        expectEqual(await recorder.asked(Ask.details, since: before), 1, "the run went on to its next recording")
-        XCTAssertEqual(model.job?.changed, [], "a recording whose delete was not sent is counted")
-        XCTAssertEqual(model.job?.skipped, [], "a recording the run stopped at is listed as passed over")
-        XCTAssertEqual(model.job?.done, 0)
-        XCTAssertEqual(model.job?.outcome, "0 件を削除したところで中止しました")
-        XCTAssertEqual(model.job?.stopped, .said(busy))
-        XCTAssertEqual(model.problem(for: .recorder), busy, "what the check heard is not on the line")
-        XCTAssertTrue(model.titles.contains { $0.id == idle[0].id }, "a recording not deleted left the list")
-        XCTAssertTrue(model.titlesLoaded, "the recordings are marked unread though nothing was sent that changes one")
-        await recorder.comeFree()
-        expectTrue(await makeSure(model), "the recorder was meant to say which it is again")
-
-        // A check hears something that is no recorder's answer, and so does the run's own ask after it.
-        let fault = RecorderError.notARecorder(host: Bench.host).explanation
-        await recorder.answer(Ask.description, with: .status(500), times: 2)
-        expectTrue(await makeSure(model), "something that answered was taken for gone")
-        leaveALine(on: model)
-        before = await recorder.asked
-        try await run(model, .delete, [idle[0].id])
-        expectEqual(await recorder.asked(Ask.description, since: before), 1,
-                    "the run did not ask again who answers after a check that heard a fault")
-        expectEqual(await recorder.asked(Ask.details, since: before), 0,
-                    "a recording was asked about after a check that heard a fault")
-        XCTAssertEqual(model.job?.outcome, "0 件を削除したところで中止しました")
-        XCTAssertEqual(model.job?.stopped, .said(fault))
-        XCTAssertEqual(model.problem(for: .recorder), fault, "what the check heard is not on the line")
-    }
-
     // MARK: - why a run stopped
 
     /// A run that cannot begin is a job all the same, one that has ended in the turn it was asked for: nothing is
@@ -954,91 +478,20 @@ final class RunGateTests: XCTestCase {
         expectEqual(await recorder.heard(since: count), [], "a recorder the app could not ask was asked")
     }
 
-    /// What stopped a run is kept with its job, silence apart from everything else. A run stopped before its next
-    /// recording because something else lost the recorder and said so -- a look at the network that met silence,
-    /// taken while the first recording's delete was out -- says that it was stopped and, under that, the look's
-    /// own sentence, as it stands on the line. A run stopped by silence at a request of its own has no sentence
-    /// under what it says, which says it; what its job keeps is whether that request was one that changes the
-    /// recorder -- a delete, a protect -- or one that only asks.
-    func testWhatStoppedARunIsKeptWithItsJobAndSilenceHasNoSentenceUnderIt() async throws {
-        let (bench, recorder, model, idle) = try await settled(withACopy: true)
-        // Not the two copies, which the scan below is to find still there.
-        let copies = try copies(model)
-        let spare = idle.map(\.id).filter { $0 != copies.first && $0 != copies.second }
-        guard spare.count >= 3 else { return XCTFail("the demo was meant to hold three recordings beside the copies") }
+    // MARK: - 中止, and leaving the app
 
-        // Before its next recording, the recorder lost by a look at the network.
+    /// One way through 中止 and the job bar's ✕, as the bar asks for them: 中止 tapped while a recording's request
+    /// is out stops the run once that recording is done, the next not sent and left in the list, and the job says
+    /// that it was stopped. Until the run has stopped its job cannot be taken off the screen, and afterwards it
+    /// can. What a run stopped so asks and counts is the package's (`BulkRunsTests`).
+    func testStoppingARunFromItsBarStopsItAndItsJobIsTakenAwayOnlyOnceItHasStopped() async throws {
+        let (_, recorder, model, idle) = try await settled()
         await recorder.hold(only: Ask.deleteRecording)
         let before = await recorder.asked
-        model.startBulk(.delete, ids: [spare[0], spare[1]])
+        model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
         try await until("the run never came to its first delete") {
             await recorder.asked(Ask.deleteRecording, since: before) == 1
         }
-        bench.network = "away"
-        // The order this fixes: the run comes to its door and waits for the check, and only then does the check
-        // end, in silence. Ended before the run arrived, the same look would stop it at a door shut for a recorder
-        // known to be away, with another sentence (rule 2 of `RecorderDriver.mayGoOn`): the model's rule as well,
-        // and the subject of other tests, but not this one's. So the check's own request is held when it comes, as
-        // the delete is, and goes only once the delete has been let go and counted.
-        let looking = await recorder.asked(Ask.description)
-        await recorder.holdTheNext(Ask.description)
-        let check = Task { await lookAtTheNetwork(model) }
-        try await until("the recorder was never made sure of") { isMakingSure(model) }
-        await recorder.letGo(only: Ask.deleteRecording)
-        try await until("the run never counted its first recording") { model.job?.done == 1 }
-        try await until("the check's request never went out") {
-            await recorder.asked(Ask.description) == looking + 1
-        }
-        // Its arrival at the door has no sign of its own: from there to its wait for the check the run has no
-        // other wait, as in the test above that waits for the check with a run begun (`startBulk`).
-        await aThousandTurns()
-        XCTAssertTrue(model.jobRunning && isMakingSure(model), "the run was meant to be waiting for the check")
-        await recorder.goQuiet(on: Ask.description)
-        await recorder.letGo()
-        _ = await check.value
-        try await untilTheRunEnds(model)
-        XCTAssertEqual(model.job?.outcome, "1 件を削除したところで中止しました")
-        XCTAssertEqual(model.job?.stopped, .said(Said.noAnswer))
-        XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer,
-                       "the job says another reason than the look left on the line")
-        await reconnect(model)
-        await model.loadTitles()
-
-        // Silence at a request of the run's own.
-        let lost = "したところで、レコーダーの応答がなくなったため中止しました"
-        let rows: [(name: String, kind: BulkJob.Kind?, silent: String, afterSending: Bool, outcome: String)] = [
-            ("a delete", .delete, Ask.deleteRecording, true, "0 件を削除" + lost),
-            ("the question a delete asks first", .delete, Ask.details, false, "0 件を削除" + lost),
-            ("a protect", .protecting(true), Ask.changeRecording, true, "0 件を保護" + lost),
-            ("a text of a scan", nil, Ask.details, false, "0 件まで調べたところで、レコーダーの応答がなくなったため中止しました"),
-        ]
-        for row in rows {
-            await recorder.answer(row.silent, with: .silence)
-            if let kind = row.kind {
-                try await run(model, kind, [spare[2]])
-            } else {
-                try await scan(model)
-            }
-            XCTAssertEqual(model.job?.stopped, .silent(afterSending: row.afterSending), "silence at \(row.name)")
-            XCTAssertNil(model.job?.stopped?.said, "silence at \(row.name) has a sentence under what the job says")
-            XCTAssertEqual(model.job?.outcome, row.outcome, "silence at \(row.name)")
-            await reconnect(model)
-            await model.loadTitles()
-        }
-    }
-
-    // MARK: - 中止, and leaving the app
-
-    /// 中止 stops a run before its next recording. Tapped while a recording's request is out, that recording is
-    /// finished and counted, the next is not asked about, and the job says it was stopped and how far it got;
-    /// the free space is still read, something having been deleted. Until the run has stopped its job cannot be
-    /// taken off the screen, and afterwards it can.
-    func testStoppingARunCountsTheRecordingThatIsOutAndSendsNoOther() async throws {
-        let (_, recorder, model, idle) = try await settled()
-        await recorder.hold(only: Ask.deleteRecording)
-        let count = await recorder.heard.count
-        model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
-        try await until("the run never came to its first delete") { await recorder.heard.count == count + 2 }
 
         model.cancelBulk()
         model.clearJob()
@@ -1047,10 +500,9 @@ final class RunGateTests: XCTestCase {
         await recorder.letGo()
         try await untilTheRunEnds(model)
 
-        expectEqual(await recorder.heard(since: count), [Ask.details, Ask.deleteRecording, Ask.freeSpace],
-                    "a recording after 中止 was asked about, or the free space was not read")
-        XCTAssertEqual(model.job?.changed, [idle[0].id])
-        XCTAssertEqual(model.job?.done, 1)
+        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 1, "a recording after 中止 was sent")
+        XCTAssertTrue(model.titles.contains { $0.id == idle[1].id }, "the recording 中止 kept from the run left the list")
+        XCTAssertEqual(model.job?.cancelled, true)
         XCTAssertEqual(model.job?.outcome, "1 件を削除したところで中止しました")
         model.clearJob()
         XCTAssertNil(model.job, "a job that has stopped could not be taken off the screen")
@@ -1059,7 +511,8 @@ final class RunGateTests: XCTestCase {
     /// A run takes no new step while the app is away: iOS suspends it soon after, and a request frozen with it
     /// comes back as a failure. The step that is out as the reader leaves is finished, under a background task
     /// of its own, and counted; the run then waits between two recordings, under no background task, and goes on
-    /// when the app is back. A bulk delete, and a scan for duplicates.
+    /// when the app is back. One way through, a bulk delete, from the app's leaving and return to the background
+    /// task the model holds; the scan's wait is the package's (`BulkRunsTests`).
     func testARunFinishesTheStepThatIsOutAsTheAppLeavesAndWaitsForItsReturnBeforeTheNext() async throws {
         /// Leaves while the first question of a run is out, held, and comes back once the run is waiting.
         func leaveAndComeBack(_ model: AppModel, _ recorder: NamedRecorder, _ what: String,
@@ -1084,326 +537,14 @@ final class RunGateTests: XCTestCase {
 
         let (_, recorder, model, idle) = try await settled()
         await recorder.hold(only: Ask.details)
-        var before = await recorder.asked
+        let before = await recorder.asked
         model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
         try await leaveAndComeBack(model, recorder, "the bulk delete", since: before)
         expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 2)
         XCTAssertEqual(model.job?.outcome, "2 件を削除しました")
-
-        let (_, withACopy, scanning, _) = try await settled(withACopy: true)
-        await withACopy.hold(only: Ask.details)
-        before = await withACopy.asked
-        scanning.startDuplicateScan()
-        try await leaveAndComeBack(scanning, withACopy, "the scan", since: before)
-        XCTAssertEqual(scanning.summaries.count, 2)
-        XCTAssertEqual(scanning.job?.outcome, "2 件の確認が完了しました")
     }
 
-    /// A run waiting for the app to come back, beside a check that is waking the recorder: back in front, it
-    /// hears that check out before it makes sure of the recorder itself -- until the waking is over the app
-    /// counts the recorder as not answering. The recorder answers after the return, the run's recording goes,
-    /// and the line of what went wrong is as the waking left it, with nothing on it.
-    func testARunWaitingForTheAppToComeBackHearsOutACheckThatIsWakingTheRecorder() async throws {
-        let (_, recorder, model, idle) = try await settled(wakeable: true)
-        model.wentToBackground()
-        model.startBulk(.delete, ids: [idle[0].id])
-        try await until("the run never waited for the app to come back") { model.jobWaitsForTheApp }
-        // A check whose own ask meets silence, and the first ask of its waking held.
-        leaveALine(on: model)
-        await recorder.hold(only: Ask.description)
-        let before = await recorder.asked
-        let check = Task { await makeSure(model) }
-        try await until("the check never asked who answers") {
-            await recorder.asked(Ask.description, since: before) == 1
-        }
-        await recorder.goQuiet(on: Ask.description)
-        await recorder.letTheFirstGo(of: Ask.description)
-        try await until("the recorder was never being woken") {
-            await recorder.asked(Ask.description, since: before) == 2
-        }
-        XCTAssertTrue(model.waking, "the recorder was meant to be being woken")
-
-        await model.returnedToForeground()
-        expectEqual(await recorder.asked(Ask.details, since: before), 0)
-        await recorder.letGo()
-        expectTrue(await check.value, "the recorder was meant to answer once woken")
-        try await untilTheRunEnds(model)
-
-        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 1,
-                    "the run did not go on once the recorder being woken had answered")
-        XCTAssertEqual(model.job?.outcome, "1 件を削除しました")
-        XCTAssertNil(model.problem(for: .recorder), "the line is not as the waking left it")
-    }
-
-    /// 中止 is heeded before the recorder is made sure of. A run stopped while it waits for the app to come back
-    /// asks nothing at all once it is back, not even who answers -- and here it would have asked: a look at the
-    /// network taken while the app was away heard the recorder busy with somebody else as it was asked who it is,
-    /// after which whatever is asked next asks again, however lately the recorder answered. A run that has been
-    /// stopped is not worth that ask, nor the waking of a recorder gone to sleep meanwhile. The job says that it
-    /// was stopped, with no reason of the recorder's under it. A bulk delete, and a scan for duplicates.
-    ///
-    /// A bulk delete that had deleted a recording before it waited asks nothing either once it is back, the
-    /// free space no more than who answers: that read makes no check of its own, and is not made after a check
-    /// that heard something in place of the recorder saying which it is.
-    ///
-    /// And a scan stopped in the very turn it was asked for, after such a look, asks nothing either: it makes
-    /// sure of the recorder once before its first candidate, and not when it has been stopped by then.
-    func testARunStoppedByTheReaderIsNotMadeSureOfBeforeItEnds() async throws {
-        /// A look at the network that hears the recorder busy with somebody else, which is then free again.
-        func hearItBusy(_ bench: Bench, _ recorder: NamedRecorder, _ model: AppModel, _ what: String) async {
-            await recorder.busyAtTheDoor()
-            let before = await recorder.asked
-            bench.network = "away"
-            await lookAtTheNetwork(model)
-            expectEqual(await recorder.asked(Ask.description, since: before), 3,
-                        "\(what): the look was meant to ask who answers, through the client's tries")
-            XCTAssertTrue(model.connected, "\(what): a recorder that answered busy was taken for gone")
-            await recorder.comeFree()
-        }
-
-        for scanning in [false, true] {
-            let what = scanning ? "the scan" : "the bulk delete"
-            let (bench, recorder, model, idle) = try await settled(withACopy: scanning)
-            model.wentToBackground()
-            if scanning {
-                model.startDuplicateScan()
-            } else {
-                model.startBulk(.delete, ids: [idle[0].id])
-            }
-            try await until("\(what) never waited for the app to come back") { model.jobWaitsForTheApp }
-            await hearItBusy(bench, recorder, model, what)
-
-            model.cancelBulk()
-            let count = await recorder.heard.count
-            await model.returnedToForeground()
-            try await untilTheRunEnds(model, "\(what) never ended once the app was back")
-            expectEqual(await recorder.heard(since: count), [],
-                        "\(what), stopped while the app was away, asked the recorder something once it was back")
-            XCTAssertEqual(model.job?.outcome, scanning ? "0 件まで調べて中止しました" : "0 件を削除したところで中止しました")
-            XCTAssertNil(model.job?.stopped, "\(what) stopped by 中止 says a reason of the recorder's")
-        }
-
-        // A bulk delete that had deleted a recording before it waited for the app.
-        do {
-            let (bench, recorder, model, idle) = try await settled()
-            await recorder.hold(only: Ask.deleteRecording)
-            let before = await recorder.asked
-            model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
-            try await until("the run never came to its first delete") {
-                await recorder.asked(Ask.deleteRecording, since: before) == 1
-            }
-            model.wentToBackground()
-            await recorder.letGo()
-            try await until("the run never waited for the app to come back") { model.jobWaitsForTheApp }
-            XCTAssertEqual(model.job?.changed, [idle[0].id])
-            await hearItBusy(bench, recorder, model, "a bulk delete that had deleted one")
-
-            model.cancelBulk()
-            let count = await recorder.heard.count
-            await model.returnedToForeground()
-            try await untilTheRunEnds(model, "the bulk delete never ended once the app was back")
-            expectEqual(await recorder.heard(since: count), [],
-                        "a bulk delete that had deleted one, stopped while the app was away, asked something once back")
-            XCTAssertEqual(model.job?.outcome, "1 件を削除したところで中止しました")
-            XCTAssertNil(model.job?.stopped, "a run stopped by 中止 says a reason of the recorder's")
-        }
-
-        // A scan stopped in the turn it was asked for.
-        let (bench, recorder, model, _) = try await settled(withACopy: true)
-        await hearItBusy(bench, recorder, model, "a scan stopped at once")
-        let count = await recorder.heard.count
-        model.startDuplicateScan()
-        model.cancelBulk()
-        try await untilTheRunEnds(model, "the scan never ended")
-        expectEqual(await recorder.heard(since: count), [],
-                    "a scan stopped in the turn it was asked for asked the recorder something")
-        XCTAssertEqual(model.job?.outcome, "0 件まで調べて中止しました")
-        XCTAssertNil(model.job?.stopped)
-    }
-
-    /// 中止 is looked at again once the recorder has been made sure of, since that can take a while: tapped while
-    /// a run back from waiting for the app hears out a check that is waking the recorder, it is heeded when the
-    /// recorder answers, and the recording the run was about to ask for is not asked about, nor sent. The job
-    /// says that it was stopped, with no reason of the recorder's under it. A bulk delete, and a scan.
-    func testStoppingARunWhileItHearsOutACheckThatIsWakingTheRecorderSendsNothingOnceItAnswers() async throws {
-        for scanning in [false, true] {
-            let what = scanning ? "the scan" : "the bulk delete"
-            let (_, recorder, model, idle) = try await settled(wakeable: true, withACopy: scanning)
-            model.wentToBackground()
-            if scanning {
-                model.startDuplicateScan()
-            } else {
-                model.startBulk(.delete, ids: [idle[0].id])
-            }
-            try await until("\(what) never waited for the app to come back") { model.jobWaitsForTheApp }
-            // A check whose own ask meets silence, and the first ask of its waking held.
-            await recorder.hold(only: Ask.description)
-            let before = await recorder.asked
-            let check = Task { await makeSure(model) }
-            try await until("the check never asked who answers") {
-                await recorder.asked(Ask.description, since: before) == 1
-            }
-            await recorder.goQuiet(on: Ask.description)
-            await recorder.letTheFirstGo(of: Ask.description)
-            try await until("the recorder was never being woken") {
-                await recorder.asked(Ask.description, since: before) == 2
-            }
-            XCTAssertTrue(model.waking, "the recorder was meant to be being woken")
-
-            // Back in front the run is not stopped yet, and hears the check out; 中止 comes meanwhile.
-            await model.returnedToForeground()
-            model.cancelBulk()
-            await recorder.letGo()
-            expectTrue(await check.value, "the recorder was meant to answer once woken")
-            try await untilTheRunEnds(model, "\(what) never ended")
-            expectEqual(await recorder.asked(Ask.details, since: before), 0,
-                        "\(what) asked about a recording after 中止, tapped while the recorder was being woken")
-            expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 0)
-            XCTAssertEqual(model.job?.outcome, scanning ? "0 件まで調べて中止しました" : "0 件を削除したところで中止しました")
-            XCTAssertNil(model.job?.stopped, "\(what) stopped by 中止 says a reason of the recorder's")
-        }
-    }
-
-    /// A bulk delete stopped by 中止 beside a recorder that was lost meanwhile asks nothing as it ends, the free
-    /// space no more than who answers. Its first recording is deleted as the reader leaves; while it waits for
-    /// the app, a look at the network meets silence and 中止 is tapped. Back in front it ends as stopped by the
-    /// reader, with no reason of the recorder's under what it says, and reads no free space of a recorder known
-    /// to be away, which would only wait out the read's timeout.
-    func testARunStoppedByTheReaderBesideARecorderLostMeanwhileReadsNoFreeSpace() async throws {
-        let (bench, recorder, model, idle) = try await settled()
-        await recorder.hold(only: Ask.deleteRecording)
-        let before = await recorder.asked
-        model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
-        try await until("the run never came to its first delete") {
-            await recorder.asked(Ask.deleteRecording, since: before) == 1
-        }
-        model.wentToBackground()
-        await recorder.letGo()
-        try await until("the run never waited for the app to come back") { model.jobWaitsForTheApp }
-        XCTAssertEqual(model.job?.changed, [idle[0].id])
-        bench.network = "away"
-        await recorder.goQuiet(for: 1)
-        await lookAtTheNetwork(model)
-        XCTAssertTrue(model.gaveUp, "the look at the network was meant to lose the recorder")
-
-        model.cancelBulk()
-        let count = await recorder.heard.count
-        await model.returnedToForeground()
-        try await untilTheRunEnds(model)
-        expectEqual(await recorder.heard(since: count), [], "a recorder known to be away was asked as the run ended")
-        XCTAssertEqual(model.job?.outcome, "1 件を削除したところで中止しました")
-        XCTAssertNil(model.job?.stopped, "a run stopped by 中止 says a reason of the recorder's")
-    }
-
-    /// A run the reader stops on the way out of the app has ended by the time they are back. 中止 tapped while
-    /// a recording's delete is out, and the app left before the recorder answers: the delete is finished under
-    /// its background task and counted, and the run ends there, in the turn after it, the free space read once
-    /// -- the recorder answered a moment ago, and no check is out that the read would wait behind. It does not
-    /// go round to wait for the app to come back, its job still running and the recorder kept to it all the
-    /// while, only to say then that it was stopped.
-    func testARunStoppedAsTheAppLeavesEndsThereAndDoesNotWaitForItsReturn() async throws {
-        let (_, recorder, model, idle) = try await settled()
-        await recorder.hold(only: Ask.deleteRecording)
-        let before = await recorder.asked
-        let count = await recorder.heard.count
-        model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
-        try await until("the run never came to its first delete") {
-            await recorder.asked(Ask.deleteRecording, since: before) == 1
-        }
-        model.cancelBulk()
-        model.wentToBackground()
-        await recorder.letGo()
-        try await until("the run neither ended nor waited for the app to come back") {
-            !model.jobRunning || model.jobWaitsForTheApp
-        }
-
-        XCTAssertFalse(model.jobRunning, "a run stopped as the app left waits for its return")
-        XCTAssertFalse(model.jobWaitsForTheApp, "a run stopped as the app left waits for its return")
-        expectEqual(await recorder.heard(since: count), [Ask.details, Ask.deleteRecording, Ask.freeSpace],
-                    "a recording after 中止 was asked about, or the free space was not read once")
-        XCTAssertEqual(model.job?.changed, [idle[0].id])
-        XCTAssertEqual(model.job?.outcome, "1 件を削除したところで中止しました")
-        XCTAssertNil(model.job?.stopped, "a run stopped by 中止 says a reason of the recorder's")
-        XCTAssertFalse(model.holdsAStep, "the background task was kept once the run had ended")
-    }
-
-    // MARK: - the list under a run
-
-    /// A run looks each recording up in the list as it is when the run comes to it, not as it was when the run
-    /// began, and puts a change on the row of that number in the list as it is when the recorder has answered.
-    /// The list changes under the run while the run waits between two steps for the app to come back: a run is
-    /// not started beside the recorder's work, and the views hold a recording's own buttons while a run is under
-    /// way, so what is held here is the run's own look-up, with the model asked directly.
-    ///
-    /// A recording deleted from its own sheet meanwhile is passed over as not in the list, with nothing asked.
-    /// One protected so is passed over with nothing asked: held here by its number among those passed over, not
-    /// by the letters of why. And the list read again as the run goes on, a bulk protect's request waiting behind
-    /// the read -- a list that has lost a row above the recording, deleted on the recorder's own screen, so that
-    /// every row below has moved up one -- leaves the flag on the recording protected and on no other.
-    func testARunLooksEachRecordingUpInTheListAsItIsWhenItComesToIt() async throws {
-        let (_, recorder, model, idle) = try await settled()
-        addTeardownBlock { await recorder.letGo() }
-        let guarded = Set(model.titles.filter(\.protected).map(\.id))
-        /// A run started with the app away, waiting before its first step for the app to come back.
-        func waiting(_ kind: BulkJob.Kind, _ ids: [String]) async throws {
-            model.wentToBackground()
-            XCTAssertTrue(model.startBulk(kind, ids: ids), "the run was not started")
-            try await until("the run never waited for the app to come back") { model.jobWaitsForTheApp }
-        }
-
-        // Deleted from its sheet meanwhile.
-        var before = await recorder.asked
-        try await waiting(.delete, [idle[0].id, idle[1].id])
-        expectTrue(await deleteARecording(model, idle[1]), model.problem(for: .recorder) ?? "no reason given")
-        // The run still waits for the app's return, and has asked nothing.
-        expectEqual(await recorder.asked(Ask.details, since: before), 1,
-                    "the single delete did not ask first, or asked twice")
-        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 1, "the single delete's own")
-        let afterTheDelete = await recorder.asked
-        await model.returnedToForeground()
-        try await untilTheRunEnds(model)
-        XCTAssertEqual(model.job?.changed, [idle[0].id])
-        XCTAssertEqual(model.job?.skipped, [skip(idle[1], RecorderDriver.notInTheList)])
-        expectEqual(await recorder.asked(Ask.details, since: afterTheDelete), 1,
-                    "the run asked about a recording that had left the list, or not about the one still there")
-        expectEqual(await recorder.asked(Ask.deleteRecording, since: afterTheDelete), 1,
-                    "the run's first, and no other")
-
-        // Protected from its sheet meanwhile.
-        before = await recorder.asked
-        try await waiting(.delete, [idle[2].id, idle[3].id])
-        expectTrue(await protectARecording(model, idle[3], true), model.problem(for: .recorder) ?? "no reason given")
-        await model.returnedToForeground()
-        try await untilTheRunEnds(model)
-        XCTAssertEqual(model.job?.changed, [idle[2].id])
-        XCTAssertEqual(model.job?.skipped.map(\.id), [idle[3].id])
-        expectEqual(await recorder.asked(Ask.details, since: before), 1,
-                    "the run asked about a recording protected since it began")
-        expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 1)
-
-        // The list read again under a protect, one row shorter above the recording.
-        let (above, subject) = (idle[4], idle[5])
-        XCTAssertNotEqual(model.titles.last?.id, subject.id, "the recording was meant to have a row below it")
-        try await aClient(of: recorder).deleteTitle(id: above.id)
-        try await waiting(.protecting(true), [subject.id])
-        before = await recorder.asked
-        await recorder.holdTheNext(Ask.recordings)
-        let reading = Task { await model.recorderHost.loadTitles(force: true) }
-        try await until("the recordings were never asked for again") {
-            await recorder.asked(Ask.recordings, since: before) == 1
-        }
-        let back = Task { await model.returnedToForeground() }
-        // The run goes on from its wait for the app, and its step waits for the read out (`afterTheListRead`).
-        try await until("the run never left its wait for the app") { !model.jobWaitsForTheApp }
-        await recorder.letGo()
-        try await within(10, "the recordings were never read again") { await reading.value }
-        try await within(10, "the return to the app never ended") { await back.value }
-        try await untilTheRunEnds(model)
-        XCTAssertFalse(model.titles.contains { $0.id == above.id }, "the list read again was meant to be a row shorter")
-        XCTAssertEqual(model.job?.changed, [subject.id])
-        XCTAssertEqual(Set(model.titles.filter(\.protected).map(\.id)), guarded.union([idle[3].id, subject.id]),
-                       "the flag is on another row than the recording protected")
-    }
+    // MARK: - the list under a single write
 
     /// A recording protected, and another deleted, from their own sheets while the list is being read again: each is
     /// sent once that read has handed its list over (`RecorderDriver.afterTheListRead`), and the list it brought,
@@ -1432,34 +573,17 @@ final class RunGateTests: XCTestCase {
         XCTAssertFalse(model.titles.contains { $0.id == deleting.id }, "the list read before the delete put it back")
     }
 
-    /// The sets of copies on screen were worked out from recordings that a bulk delete may have taken away, so
-    /// they are worked out again when one has ended: the copy ticked, deleted by a run, leaves its set with one
-    /// recording, which is no set, and nothing is left ticked.
-    func testTheSetsOfCopiesAreWorkedOutAgainOnceABulkDeleteHasEnded() async throws {
-        let (_, _, model, _) = try await settled(withACopy: true)
-        try await scan(model)
-        XCTAssertEqual(model.duplicates.count, 1, "the two copies were not found as one set")
-        let ticked = try XCTUnwrap(model.duplicatePicks.first, "neither copy came up ticked")
-
-        try await run(model, .delete, [ticked])
-        XCTAssertEqual(model.job?.changed, [ticked])
-        XCTAssertTrue(model.duplicates.isEmpty, "a set of one copy is still shown")
-        XCTAssertTrue(model.duplicatePicks.isEmpty)
-    }
-
     // MARK: - the scan for duplicates
 
-    /// A scan asks the recorder what each candidate is about, once, with nothing on the strip, and keeps what
-    /// it said in memory and in the cache, where it stays for the next scan; the job says how many it looked at.
-    /// A candidate the recorder says it no longer holds (820) leaves the list. One whose text the recorder would
-    /// not give is listed as passed over in the recorder's words and nothing is kept of it, in memory or in the
-    /// cache -- two failures kept as empty texts would agree with each other and come up as copies -- and the job
-    /// says that it was not compared.
-    func testAScanReadsEachCandidatesTextOnceAndKeepsOnlyWhatTheRecorderSaid() async throws {
+    /// One way through a scan, as its screen starts one: it puts no line on the strip, its job stands with the
+    /// candidates it is to look at, what the recorder said of each is in the model's memory as it is in the
+    /// model's cache, and the set the copies make is found. What a scan asks and keeps of each candidate, and
+    /// what stops it, are the package's (`BulkRunsTests`).
+    func testAScanFromItsScreenKeepsWhatItReadInTheModelsCacheAndFindsTheSet() async throws {
         let (bench, recorder, model, _) = try await settled(withACopy: true)
         let (first, second) = try copies(model)
         await recorder.holdTheNext(Ask.details)
-        var before = await recorder.asked
+        let before = await recorder.asked
         model.startDuplicateScan()
         try await until("the scan never asked what its first candidate is about") {
             await recorder.asked(Ask.details, since: before) == 1
@@ -1469,153 +593,12 @@ final class RunGateTests: XCTestCase {
         await recorder.letGo()
         try await untilTheRunEnds(model, "the scan never ended")
 
-        expectEqual(await recorder.asked(Ask.details, since: before), 2, "each candidate is asked about once")
         XCTAssertEqual(Set(model.summaries.keys), [first, second])
         XCTAssertFalse(model.summaries.values.contains(""), "the demo was meant to say what each is about")
         expectEqual(try await GuideStore(path: bench.guidePath).titleSummaries([first, second]), model.summaries,
                     "what the recorder said is not in the cache as it is in memory")
-        XCTAssertEqual(model.job?.done, 2)
-        XCTAssertEqual(model.job?.skipped, [])
-        XCTAssertEqual(model.job?.outcome, "2 件の確認が完了しました")
         XCTAssertEqual(model.duplicates.count, 1, "the two copies were not found as one set")
         XCTAssertNil(model.busy)
-
-        // On another phone: the second candidate's text refused, and then that candidate gone.
-        let (other, refusing, another, _) = try await settled(withACopy: true)
-        let cache = try GuideStore(path: other.guidePath)
-        await refusing.answer(Ask.details, with: .fault(402), after: 1)
-        before = await refusing.asked
-        try await scan(another)
-        expectEqual(await refusing.asked(Ask.details, since: before), 2)
-        XCTAssertEqual(Array(another.summaries.keys), [first])
-        expectEqual(try await cache.titleSummaries([first, second]), another.summaries,
-                    "something is kept in the cache of a text the recorder would not give")
-        XCTAssertEqual(another.job?.skipped, [.init(id: second, reason: Said.fault(402, Ask.details))])
-        XCTAssertEqual(another.job?.outcome, "2 件の確認が完了しました（1 件は番組内容を取得できず、比べていません）")
-
-        await refusing.answer(Ask.details, with: .fault(820))
-        before = await refusing.asked
-        try await scan(another)
-        expectEqual(await refusing.asked(Ask.details, since: before), 1, "a text already read was asked for again")
-        XCTAssertFalse(another.titles.contains { $0.id == second },
-                       "a recording the recorder no longer holds is listed")
-        XCTAssertTrue(another.titles.contains { $0.id == first })
-        XCTAssertEqual(Array(another.summaries.keys), [first])
-        expectEqual(try await cache.titleSummaries([first, second]), another.summaries)
-        XCTAssertEqual(another.job?.skipped, [])
-        XCTAssertEqual(another.job?.outcome, "2 件の確認が完了しました")
-    }
-
-    /// What the cache holds of a recording is not asked for: a scan asks the recorder only about the candidates
-    /// whose text was never read, and one that has every text asks nothing. Such a scan needs no recorder: with
-    /// the recorder known to be away it still comes to its end, says so, and leaves the line of what went wrong
-    /// as it was -- it is made sure of only for what the cache does not hold.
-    func testAScanAsksTheRecorderForNoTextTheCacheHolds() async throws {
-        let (bench, recorder, model, _) = try await settled(withACopy: true)
-        let (first, second) = try copies(model)
-        try await GuideStore(path: bench.guidePath).setTitleSummary(second, "前に読んだ番組内容")
-        var count = await recorder.heard.count
-        try await scan(model)
-        expectEqual(await recorder.heard(since: count), [Ask.details], "a text the cache holds was asked for")
-        XCTAssertEqual(model.summaries[second], "前に読んだ番組内容")
-        XCTAssertNotNil(model.summaries[first])
-
-        count = await recorder.heard.count
-        try await scan(model)
-        expectEqual(await recorder.heard(since: count), [], "a scan with every text read asked the recorder")
-        XCTAssertEqual(model.job?.outcome, "2 件の確認が完了しました")
-
-        // The recorder known to be away.
-        await recorder.goQuiet(for: 1)
-        expectFalse(await makeSure(model))
-        XCTAssertTrue(model.gaveUp, "the recorder was meant to be known to be away")
-        leaveALine(on: model)
-        count = await recorder.heard.count
-        try await scan(model)
-        expectEqual(await recorder.heard(since: count), [], "a recorder known to be away was asked")
-        XCTAssertEqual(model.job?.done, 2)
-        XCTAssertEqual(model.job?.outcome, "2 件の確認が完了しました")
-        XCTAssertEqual(model.problem(for: .recorder), lineLeft, "a scan that needed no recorder wrote on the line")
-    }
-
-    /// Silence at a candidate of a scan stops the scan there: no candidate after it is asked about, the app is
-    /// left given up on the recorder, and nothing is kept for that candidate -- silence says nothing of what it
-    /// is about. What was read before it stays, and the job says how far it got and that the recorder stopped
-    /// answering. The recordings stay as read: a scan changes nothing on the recorder. And the silence is said
-    /// on the line of what went wrong, as any read's is.
-    func testSilenceAtAScansCandidateStopsItAndKeepsNothingForThatRecording() async throws {
-        let (bench, recorder, model, _) = try await settled(withACopy: true)
-        let (first, second) = try copies(model)
-        let cache = try GuideStore(path: bench.guidePath)
-        let lost = "調べたところで、レコーダーの応答がなくなったため中止しました"
-
-        // At the first of the two, and then, once the recorder is back, at the second.
-        for (silent, read) in [(1, [String]()), (2, [first])] {
-            leaveALine(on: model)
-            await recorder.answer(Ask.details, with: .silence, after: silent - 1)
-            let before = await recorder.asked
-            try await scan(model)
-
-            expectEqual(await recorder.asked(Ask.details, since: before), silent,
-                        "silence at candidate \(silent): asked again, or the scan went on")
-            XCTAssertTrue(model.gaveUp, "silence at candidate \(silent) did not leave the app given up")
-            XCTAssertEqual(model.summaries.keys.sorted(), read, "candidate \(silent)")
-            expectEqual(try await cache.titleSummaries([first, second]).keys.sorted(), read, "candidate \(silent)")
-            XCTAssertEqual(model.job?.outcome, "\(silent - 1) 件まで" + lost)
-            XCTAssertTrue(model.titlesLoaded, "silence in a scan marked the recordings unread")
-            XCTAssertEqual(model.problem(for: .recorder), Said.noAnswer, "silence in a scan is not said on the line")
-            await reconnect(model)
-        }
-    }
-
-    /// 中止 stops a scan before its next candidate, and what it has read stays read. Tapped while a text is out,
-    /// that text is kept and counted, the next candidate is not asked about, and the job says how far the scan got
-    /// and that it was stopped. Nor is a candidate counted after 中止 whose text the cache already holds: with the
-    /// second candidate's text there beforehand, a scan stopped at the first says one, not two. And a scan
-    /// stopped while it waits for the app to come back asks about nothing once it is back.
-    func testStoppingAScanKeepsWhatWasReadAndLooksAtNoMore() async throws {
-        let (bench, recorder, model, _) = try await settled(withACopy: true)
-        let (first, second) = try copies(model)
-        await recorder.hold(only: Ask.details)
-        var before = await recorder.asked
-        model.startDuplicateScan()
-        try await until("the scan never asked what its first candidate is about") {
-            await recorder.asked(Ask.details, since: before) == 1
-        }
-        model.cancelBulk()
-        await recorder.letGo()
-        try await untilTheRunEnds(model, "the scan never ended")
-        expectEqual(await recorder.asked(Ask.details, since: before), 1, "a candidate after 中止 was asked about")
-        XCTAssertEqual(Array(model.summaries.keys), [first], "the text that was out as 中止 was tapped is not kept")
-        expectEqual(try await GuideStore(path: bench.guidePath).titleSummaries([first, second]), model.summaries)
-        XCTAssertEqual(model.job?.outcome, "1 件まで調べて中止しました")
-
-        // Waiting for the app to come back, before the candidate still unread.
-        model.wentToBackground()
-        before = await recorder.asked
-        model.startDuplicateScan()
-        try await until("the scan never waited for the app to come back") { model.jobWaitsForTheApp }
-        model.cancelBulk()
-        await model.returnedToForeground()
-        try await untilTheRunEnds(model, "the scan never ended")
-        expectEqual(await recorder.asked(Ask.details, since: before), 0,
-                    "a scan stopped while the app was away asked about a candidate once it was back")
-        XCTAssertEqual(model.job?.outcome, "1 件まで調べて中止しました")
-
-        // On another phone, whose cache holds the second candidate's text already.
-        let (other, holding, another, _) = try await settled(withACopy: true)
-        try await GuideStore(path: other.guidePath).setTitleSummary(second, "前に読んだ番組内容")
-        await holding.hold(only: Ask.details)
-        before = await holding.asked
-        another.startDuplicateScan()
-        try await until("the scan never asked what its first candidate is about") {
-            await holding.asked(Ask.details, since: before) == 1
-        }
-        another.cancelBulk()
-        await holding.letGo()
-        try await untilTheRunEnds(another, "the scan never ended")
-        XCTAssertEqual(another.job?.done, 1, "a candidate was counted after 中止, its text being in the cache")
-        XCTAssertEqual(another.job?.outcome, "1 件まで調べて中止しました")
     }
 
     /// Another recorder heard by the check before an operation while a scan is in front, a text out: the scan is
@@ -1772,163 +755,6 @@ final class RunGateTests: XCTestCase {
         }
     }
 
-    /// What the cache holds of a scan's candidates is put into memory as the scan begins, and only for the
-    /// recorder the scan was asked for. The cache is kept busy -- a write of the app's waits behind another
-    /// connection's, and the scan's read of its texts behind that write -- while a look at the network hears
-    /// another recorder at the address, which empties what memory held of the last one. Once the cache answers,
-    /// the texts it had are the last recorder's: they are not put into memory, where the newcomer's recordings,
-    /// numbered as the last one's were, would be compared on them and not asked about.
-    func testAScanPutsNoTextOfTheCacheIntoMemoryOnceItsRecorderWasLetGoOf() async throws {
-        // The cache's writes wait half a minute for another connection's, which a machine that stands still for
-        // seconds does not use up: the writer below, and not a clock, says when the scan's read is answered.
-        let (bench, recorder, model, _) = try await settled(withACopy: true, storeBusyTimeout: 30_000)
-        let (first, second) = try copies(model)
-        let store = try XCTUnwrap(model.store, "the model was meant to have opened its cache")
-        try await store.setTitleSummary(first, "前に読んだ番組内容")
-        try await store.setTitleSummary(second, "前に読んだ番組内容")
-
-        let writer = Writer(to: bench.guidePath)
-        let waiting = Task { try? await store.setTitleSummary("0x0", "") }
-        model.startDuplicateScan()
-        await recorder.become(2)
-        bench.network = "another"
-        await lookAtTheNetwork(model)
-        XCTAssertEqual(model.problem(for: .recorder), Said.anotherAnswered,
-                       "the look at the network was meant to hear another recorder, and say so")
-        XCTAssertTrue(model.jobRunning, "the scan was meant to be waiting for the cache still")
-        XCTAssertTrue(model.summaries.isEmpty, "the cache was meant not to have answered the scan yet")
-        writer.letGo()
-        _ = await waiting.value
-        try await until("the newcomer was never taken up", within: 20) {
-            model.info?.udn == NamedRecorder.udn(2) && !isConnecting(model) && model.busy == nil && !model.jobRunning
-        }
-
-        XCTAssertTrue(model.summaries.isEmpty,
-                      "texts the cache held for the last recorder are in memory over the newcomer")
-        XCTAssertNil(model.job, "what the scan came to is shown over a recorder it was not about")
-    }
-
-    /// What a scan works out as it ends goes on what the recorder said as the scan began, and nowhere else: the
-    /// fixed blurbs the guide shows for its candidates -- here a programme of the copies' title with one text on
-    /// two days -- are not put on what the newcomer said, where the newcomer's own next scan, should it fail to
-    /// read the guide, would judge its copies by them. The scan is held on the cache as it begins, as above,
-    /// while a look at the network hears another recorder at the address.
-    func testAScanEndsOnWhatItsRecorderSaidOnceThatRecorderWasLetGoOf() async throws {
-        // The cache's writes wait half a minute for another connection's, which a machine that stands still for
-        // seconds does not use up: the writer below, and not a clock, says when the scan's read is answered.
-        let (bench, recorder, model, _) = try await settled(withACopy: true, storeBusyTimeout: 30_000)
-        let (first, second) = try copies(model)
-        let title = try XCTUnwrap(model.titles.first { $0.id == first }?.title)
-        let store = try XCTUnwrap(model.store, "the model was meant to have opened its cache")
-        try await store.setTitleSummary(first, "前に読んだ番組内容")
-        try await store.setTitleSummary(second, "前に読んだ番組内容")
-        // Two broadcast days a week apart, fixed: what makes a blurb fixed is the days, not the hour.
-        let day = Date(timeIntervalSince1970: 1_900_000_000)
-        let programmes = [0, 7].map { days in
-            GuideProgram(serviceID: 1024, eventID: 0xf000 + days, start: day.addingTimeInterval(Double(days) * 86_400),
-                         end: day.addingTimeInterval(Double(days) * 86_400 + 1800), title: title,
-                         summary: "毎回同じ番組紹介の文です。")
-        }
-        try await store.replace([GuideService(serviceID: 1024, name: "サンプルテレビ", programs: programmes)],
-                                broadcasting: "td")
-        expectFalse(try await store.fixedBlurbs(among: [Series.sameTitleKey(title)]).isEmpty,
-                    "the guide was meant to show the copies' title with one text on two days")
-
-        let writer = Writer(to: bench.guidePath)
-        let waiting = Task { try? await store.setTitleSummary("0x0", "") }
-        model.startDuplicateScan()
-        await recorder.become(2)
-        bench.network = "another"
-        await lookAtTheNetwork(model)
-        XCTAssertEqual(model.problem(for: .recorder), Said.anotherAnswered,
-                       "the look at the network was meant to hear another recorder, and say so")
-        XCTAssertTrue(model.jobRunning, "the scan was meant to be waiting for the cache still")
-        writer.letGo()
-        _ = try await within(10, "the write held behind the other connection never ended") { await waiting.value }
-        try await until("the newcomer was never taken up", within: 20) {
-            model.info?.udn == NamedRecorder.udn(2) && !isConnecting(model) && model.busy == nil && !model.jobRunning
-        }
-
-        XCTAssertTrue(model.fixedBlurbs.isEmpty,
-                      "a scan of the recorder let go of put its fixed blurbs on what the newcomer said")
-    }
-
-    /// A scan whose recorder is let go of while it is held on the cache stops before its next candidate, though
-    /// every candidate's text is in the cache and nothing would be asked for it: nothing is counted, and the job
-    /// says that it was stopped and why, as a single write says it then. The job stands: nothing let go of it.
-    func testAScanWhoseRecorderWasLetGoOfStopsThoughEveryTextIsCached() async throws {
-        let (bench, recorder, model, _) = try await settled(withACopy: true)
-        let (first, second) = try copies(model)
-        let store = try XCTUnwrap(model.store, "the model was meant to have opened its cache")
-        try await store.setTitleSummary(first, "前に読んだ番組内容")
-        try await store.setTitleSummary(second, "前に読んだ番組内容")
-        let before = await recorder.asked
-
-        let writer = Writer(to: bench.guidePath)
-        let waiting = Task { try? await store.setTitleSummary("0x0", "") }
-        model.startDuplicateScan()
-        model.forgetTheRecorder()
-        XCTAssertTrue(model.jobRunning, "the scan was meant to be waiting for the cache still")
-        writer.letGo()
-        _ = try await within(10, "the write held behind the other connection never ended") { await waiting.value }
-        try await untilTheRunEnds(model, "the scan never ended")
-
-        XCTAssertEqual(model.job?.done, 0, "a scan counted candidates of a recorder let go of")
-        XCTAssertEqual(model.job?.outcome, "0 件まで調べて中止しました")
-        XCTAssertEqual(model.job?.stopped, .said(Said.anotherAnswered))
-        expectEqual(await recorder.asked(Ask.details, since: before), 0)
-    }
-
-    /// A scan in front, waiting for a check that is out before its next candidate, when that check wakes the
-    /// recorder, finds another one answering, and cannot make the cache over to it: the app lets go of the
-    /// recorder it had, and nobody stops the scan as 中止 would. The scan stops all the same, on what the check
-    /// found: no further candidate is asked about at the address, and the job says that it was stopped and, under
-    /// that, why the app let go of the recorder, as the line says it.
-    func testAScanStopsBesideACheckThatLetGoOfTheRecorderOverItsCache() async throws {
-        let (bench, recorder, model) = try await settledOverACacheThatGivesUpSoon()
-        await recorder.hold(only: Ask.details)
-        let before = await recorder.asked
-        model.startDuplicateScan()
-        try await until("the scan never asked what its first candidate is about") {
-            await recorder.asked(Ask.details, since: before) == 1
-        }
-        // The check's ask is held as well, and the text let go alone: the scan has kept it, and waits for the
-        // check before its next candidate, by the time anything else happens.
-        await recorder.holdTheNext(Ask.description)
-        bench.network = "away"
-        let check = Task { await lookAtTheNetwork(model) }
-        try await until("the recorder was never made sure of") { isMakingSure(model) }
-        await recorder.letGo(only: Ask.details)
-        try await until("the scan never counted the text that was out") { model.job?.done == 1 }
-
-        let writer = Writer(to: bench.guidePath)
-        let freed = Task {
-            try await until("the cache was never said not to have been made over") {
-                model.problem(for: .recorder) == Said.cacheNotMadeOver
-            }
-            writer.letGo()
-        }
-        await recorder.become(2)
-        await recorder.goQuiet(on: Ask.description)
-        await recorder.letGo()
-        _ = await check.value
-        try await freed.value
-        try await untilTheRunEnds(model, "the scan never ended")
-
-        XCTAssertFalse(model.connected, "connected over a cache that is still the first recorder's")
-        expectEqual(await recorder.asked(Ask.details, since: before), 1,
-                    "the scan went on asking the address, by the numbers of the recorder let go of")
-        XCTAssertEqual(model.job?.done, 1)
-        XCTAssertEqual(model.job?.outcome, "1 件まで調べて中止しました")
-        XCTAssertEqual(model.job?.stopped, .said(Said.cacheNotMadeOver))
-        XCTAssertEqual(model.problem(for: .recorder), Said.cacheNotMadeOver)
-        // The scan ended over a list that went with the recorder, so nothing is left to count as unread: the
-        // duplicates do not count as looked for, or their screen would say that there are none.
-        XCTAssertTrue(model.titles.isEmpty, "the recordings of the recorder let go of are still listed")
-        XCTAssertEqual(model.unreadDuplicates, 0)
-        XCTAssertFalse(model.scannedForDuplicates, "looked for, after a scan stopped by a recorder let go of")
-    }
-
     // MARK: - what the screens go by for their buttons
 
     /// A run may be started only with the recorder at rest, and one recording deleted or protected only while
@@ -2038,64 +864,6 @@ final class RunGateTests: XCTestCase {
         try await until("the television's attach never ended") { model.tvHost?.isBusy == false }
         XCTAssertTrue(model.canStartARun)
         XCTAssertTrue(model.recorderHost.canAlterARecording)
-    }
-
-    /// The duplicates count as looked for, for their screen to say that none were found, only once a scan has
-    /// come to its end or 中止 has stopped one: either has worked the sets out from what it read. Not before any
-    /// scan, a bulk run having ended meanwhile or not; not while a scan is under way; and not after a scan the
-    /// recorder stopped -- silence at a candidate's text -- or one kept from reading its first text, the recorder
-    /// known to be away. Such a scan says why under what it came to, and its screen offers the scan as if none
-    /// had been made: the recorder may have been let go of under it, with nothing left to count as unread.
-    func testTheDuplicatesCountAsLookedForOnlyAfterAScanTheRecorderDidNotStop() async throws {
-        let (_, recorder, model, idle) = try await settled(withACopy: true)
-        addTeardownBlock { await recorder.letGo() }
-        let (first, second) = try copies(model)
-        let spare = try XCTUnwrap(idle.first { $0.id != first && $0.id != second },
-                                  "the demo was meant to hold a recording beside the copies")
-        XCTAssertFalse(model.scannedForDuplicates, "looked for before any scan")
-
-        // A bulk run that came to its end is not a scan: the recording is unprotected already, and nothing is sent.
-        try await run(model, .protecting(false), [spare.id])
-        XCTAssertEqual(model.job?.finished, true)
-        XCTAssertNil(model.job?.stopped)
-        XCTAssertFalse(model.scannedForDuplicates, "a bulk run that ended was taken for a scan")
-
-        // Silence at the first candidate's text.
-        await recorder.answer(Ask.details, with: .silence)
-        try await scan(model)
-        XCTAssertEqual(model.job?.stopped, .silent(afterSending: false), "the scan was meant to be stopped by silence")
-        XCTAssertFalse(model.scannedForDuplicates, "looked for, after a scan that silence stopped")
-
-        // The recorder known to be away since: the scan pressed next is kept from reading its first text.
-        XCTAssertTrue(model.gaveUp, "the recorder was meant to be known to be away")
-        var count = await recorder.heard.count
-        try await scan(model)
-        expectEqual(await recorder.heard(since: count), [], "a recorder known to be away was asked")
-        XCTAssertEqual(model.job?.stopped, .said(Said.notConnected))
-        XCTAssertFalse(model.scannedForDuplicates, "looked for, after a scan that read nothing")
-        await reconnect(model)
-
-        // A scan under way, its first text out, and 中止 tapped meanwhile.
-        await recorder.hold(only: Ask.details)
-        let before = await recorder.asked
-        model.startDuplicateScan()
-        try await until("the scan never asked what its first candidate is about") {
-            await recorder.asked(Ask.details, since: before) == 1
-        }
-        XCTAssertFalse(model.scannedForDuplicates, "looked for, with the scan still under way")
-        model.cancelBulk()
-        await recorder.letGo()
-        try await untilTheRunEnds(model, "the scan never ended")
-        XCTAssertEqual(model.job?.outcome, "1 件まで調べて中止しました")
-        XCTAssertNil(model.job?.stopped)
-        XCTAssertTrue(model.scannedForDuplicates, "not looked for, after a scan that 中止 stopped")
-
-        // And a scan that came to its end, reading the text still unread.
-        count = await recorder.heard.count
-        try await scan(model)
-        expectEqual(await recorder.heard(since: count), [Ask.details])
-        XCTAssertEqual(model.job?.outcome, "2 件の確認が完了しました")
-        XCTAssertTrue(model.scannedForDuplicates, "not looked for, after a scan that came to its end")
     }
 
     /// Once looked for, the duplicates count as looked for until the recorder is let go of, whatever job comes
