@@ -188,12 +188,10 @@ extension XCTestCase {
     /// way that leaves the recorder there and not connected to: silent to the check's own ask, answering the
     /// first ask of the waking that follows -- so that nothing waits a second for it to come up -- and then busy
     /// with somebody else, through both tries after the first, as the waking's attach asks who it is.
-    /// `something` has got as far as the check once the strip has a line, or once `begun` says so, for what
-    /// puts no line up. What `something` came to, and what the recorder was asked from the check on besides who
-    /// it is.
+    /// `something` has got as far as the check once the strip has a line. What `something` came to, and what the
+    /// recorder was asked from the check on besides who it is.
     @MainActor
     func duringACheckTurnedAwayAfterAWaking<T: Sendable>(by model: AppModel, of recorder: NamedRecorder,
-                                                         waitingFor begun: (@MainActor () -> Bool)? = nil,
                                                          _ something: @escaping @MainActor () async -> T)
         async throws -> (came: T, heard: [String]) {
         await recorder.hold(only: Ask.description)
@@ -204,7 +202,7 @@ extension XCTestCase {
             await recorder.asked(Ask.description, since: before) == 1
         }
         let asking = Task { await something() }
-        try await until("what was asked for was never begun") { begun?() ?? (model.busy != nil) }
+        try await until("what was asked for was never begun") { model.busy != nil }
         await recorder.goQuiet(on: Ask.description)
         await recorder.answer(Ask.description, with: .status(503), times: 3, after: 1)
         await recorder.letGo()
