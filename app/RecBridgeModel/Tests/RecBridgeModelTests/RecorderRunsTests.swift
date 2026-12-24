@@ -30,7 +30,7 @@ import XCTest
 ///
 /// The recorder is the bench's (`NamedRecorder`), told what to answer a request at a time.
 @MainActor
-final class RunGateTests: XCTestCase {
+final class RecorderRunsTests: XCTestCase {
     // MARK: - what the tests start from
 
     /// At home with the first recorder (`connectedHome`), nothing in the cache, and its recordings read as their

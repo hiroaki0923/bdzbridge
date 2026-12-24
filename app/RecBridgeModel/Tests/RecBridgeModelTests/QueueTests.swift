@@ -22,7 +22,7 @@ import XCTest
 /// there. With a television saved the sentences name the device (`QueueWithATelevisionTests`); here there is
 /// none, and they are the ones a home with a recorder alone has always read.
 @MainActor
-final class QueueGateTests: XCTestCase {
+final class QueueTests: XCTestCase {
     // MARK: - sending what waits
 
     /// What a pull-down and a row sent again leave on screen, the recorder connected. A pull-down with nothing

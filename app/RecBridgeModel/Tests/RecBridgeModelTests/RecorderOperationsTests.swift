@@ -31,7 +31,7 @@ import XCTest
 /// The recorder is the bench's (`NamedRecorder`), told what to answer a request at a time. It is told just
 /// before the operation that is to meet it, since a connect asks for some of the same things.
 @MainActor
-final class FunnelGateTests: FunnelGateBench {
+final class RecorderOperationsTests: RecorderOperationsBench {
     // MARK: - what the tests start from
 
     /// At home with the first recorder (`connectedHome`), its recordings and its keyword conditions read as
@@ -427,7 +427,7 @@ final class FunnelGateTests: FunnelGateBench {
 }
 
 /// The kinds of request the funnel's tests ask for, as the tests of the guide's refresh have them too.
-private typealias Kind = FunnelGateBench.Kind
+private typealias Kind = RecorderOperationsBench.Kind
 
 /// A recording to protect and to play, another to delete, a condition to remove and one to add: none being
 /// recorded, none protected, all of the demo's.

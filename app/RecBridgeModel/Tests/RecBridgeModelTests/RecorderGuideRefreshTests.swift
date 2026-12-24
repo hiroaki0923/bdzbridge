@@ -13,7 +13,7 @@ import XCTest
 /// cancelled does not stop it -- are the driver's, held in the package (`RecorderGuideDriverTests`,
 /// `GuideRefreshTests`).
 @MainActor
-final class GuideRefreshGateTests: FunnelGateBench {
+final class RecorderGuideRefreshTests: RecorderOperationsBench {
     /// What 番組表を更新 came to is handed back to the screen it was pressed on, which says it in an alert. The
     /// guide's tab shows the line of what went wrong only where it has no guide to show: over a guide, a type
     /// that failed was said where nobody reads it, and the press seemed to do nothing.
