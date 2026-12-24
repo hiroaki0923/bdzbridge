@@ -201,9 +201,9 @@ public protocol LinkDriver: AnyObject, Sendable {
     /// Sends the packet that wakes the device, when there is one to send.
     func sendPacket(_ link: DeviceLink)
     /// Reads what the device says about itself and what goes with it, and sends what waits. True when the
-    /// attempt reached it. `what` is the line on screen, nil inside something that has said what it is doing.
-    func attach(_ link: DeviceLink, client: any LinkClient, what: String?, timeout: TimeInterval?,
-                quiet: Bool) async -> Bool
+    /// attempt reached it. The line on screen meanwhile is the driver's own, which names its device where the
+    /// recorder's and the television's stand together.
+    func attach(_ link: DeviceLink, client: any LinkClient, timeout: TimeInterval?, quiet: Bool) async -> Bool
     /// Wakes the device and attaches once it answers.
     func wakeAndAttach(_ link: DeviceLink, client: any LinkClient) async -> Bool
     /// Looks for the device at another address and attaches there: nil when it answered there, `.silent` when
@@ -429,7 +429,7 @@ public final class DeviceLink {
                 self.session.tried(on: self.environment.networkSignature())
             },
             probe: {
-                await self.driver.attach(self, client: client, what: "接続中", timeout: self.driver.probeTimeout,
+                await self.driver.attach(self, client: client, timeout: self.driver.probeTimeout,
                                          quiet: self.driver.canWake(self)) ? nil : self.whyNotAttached
             },
             blocked: { await self.environment.lanIsBlocked(self.host) },

@@ -42,7 +42,7 @@ extension RecorderDriver {
                                        })
         }.value
         if outcome == .answered {
-            return await attach(link, client: client, what: Self.connectingLine, timeout: probeTimeout, quiet: false)
+            return await attach(link, client: client, timeout: probeTimeout, quiet: false)
         }
         // The client retired, or the time up with no probe since the let-go: the recorder was let go of, and
         // whatever let go of it has said why.
@@ -70,7 +70,7 @@ extension RecorderDriver {
         recorderHost(link.owner)?.macWasReadAt(moved.host)
         let found = makeClient(for: link)
         link.client = found
-        return await attach(link, client: found, what: Self.connectingLine, timeout: probeTimeout, quiet: false)
+        return await attach(link, client: found, timeout: probeTimeout, quiet: false)
             ? nil : link.whyNotAttached
     }
 

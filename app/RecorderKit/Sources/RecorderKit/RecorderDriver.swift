@@ -187,13 +187,12 @@ public final class RecorderDriver: LinkDriver {
     /// One that goes through clears the line.
     ///
     /// `quiet` keeps a failure off the screen, for a probe about to be answered with a magic packet.
-    public func attach(_ link: DeviceLink, client: any LinkClient, what: String? = connectingLine,
-                       timeout: TimeInterval? = nil, quiet: Bool = false) async -> Bool {
+    public func attach(_ link: DeviceLink, client: any LinkClient, timeout: TimeInterval? = nil,
+                       quiet: Bool = false) async -> Bool {
         guard let client = client as? RecorderClient else { return false }
         let owner = link.owner
         // A line of its own, and only that one taken away afterwards: this can run inside the waking.
-        var activity: Activities.Token?
-        if let what { activity = owner?.beginActivity(named(what, on: link)) }
+        let activity = owner?.beginActivity(named(Self.connectingLine, on: link))
         defer { if let activity { owner?.endActivity(activity) } }
         do {
             // A cache that is another recorder's and could not be made over to this one is no recorder to
