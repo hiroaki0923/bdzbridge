@@ -3,8 +3,9 @@ import XCTest
 @testable import RecorderKit
 import RecorderKitTesting
 
-/// The recorder's driver and the guide's refresh: what a refresh hands back and says on the line, the one turn of the
-/// guide, a refresh across a let-go, and the files asked for one after another.
+/// The recorder's driver and the guide's refresh: what a refresh hands back and says on the line, that it is not
+/// stopped by the task that asked for it, the press of 番組表を更新, the one turn of the guide and the asking once it
+/// has come, a refresh across a let-go, and the files asked for one after another.
 @MainActor
 final class RecorderGuideDriverTests: RecorderDriverBench {
     // MARK: - the guide's refresh
@@ -79,14 +80,14 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
     ///
     /// 番組表を更新 pressed there connects first. With the recorder busy still, that connect comes to no
     /// recorder that can be asked, and nothing is fetched after it: the press says what the connect left on
-    /// the line of what went wrong, that the recorder is busy, as after a check that said no. With the recorder
-    /// free, who answers is asked once, and then each file once. Pressed again, the recorder to be asked, it
-    /// fetches with no connect. Pressed with the recorder known to be away, it is turned away as a refresh is,
-    /// and makes no connect.
+    /// the line of what went wrong, that the recorder is busy, as after a check that said no, and leaves no line
+    /// up. With the recorder free, who answers is asked once, and then each file once. Pressed again, the
+    /// recorder to be asked, it fetches with no connect. Pressed with the recorder known to be away, it is turned
+    /// away as a refresh is, and makes no connect.
     ///
     /// And where the press's connect is answered by another recorder, which is taken up, the press fetches
-    /// nothing: the guide is the newcomer's connect's to fetch, and the press says that another recorder
-    /// answered.
+    /// nothing and leaves no line up: the guide is the newcomer's connect's to fetch, and the press says that
+    /// another recorder answered.
     ///
     /// Where the press's connect left nothing on the line, the press says that the app is not connected: here
     /// a connect is under way as it is pressed, its ask of who answers held at the recorder, so that the press's
@@ -129,6 +130,7 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
         expectEqual(await asksOfWhoAnswers(recorder), 3, "the press was meant to connect, busy through its tries")
         expectEqual(await files(recorder), 0, "a file was asked for after a connect the recorder answered busy")
         XCTAssertTrue(link.session.connected, "the attach before was meant to stand")
+        XCTAssertNil(world.line, "a press whose connect was answered busy left a line up")
 
         await recorder.sayWhoItIs()
         await recorder.forget()
@@ -165,6 +167,7 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
         XCTAssertEqual(answeredByAnother.said, RecorderDriver.anotherAnswered)
         expectEqual(await files(newcomer), 0, "the press fetched from a recorder it was not pressed for")
         expectEqual(await files(first), 0)
+        XCTAssertNil(home.line, "a press whose connect took another recorder up left a line up")
 
         // Pressed while a connect is under way, which leaves nothing on the line for the press to say.
         let (waiting, ofTheWaiting, toTheWaiting) = try Self.linked()
@@ -195,11 +198,13 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
     }
 
     /// A refresh that comes to fetch and finds nothing to -- every type answered for since the moment it was
-    /// asked with -- asks the recorder for no file. It went through, has nothing to say, and leaves the line of
-    /// what went wrong as it stands: nothing was asked that could have put right what the line says. With one
-    /// type's mark older than the moment, that type alone is asked for, and going through clears the line.
+    /// asked with, or, for the refresh a connect asks for, since the recorder last rebuilt its files -- asks the
+    /// recorder for no file. It went through, has nothing to say, and leaves the line of what went wrong as it
+    /// stands: nothing was asked that could have put right what the line says. With one type's mark older than
+    /// the moment, that type alone is asked for, and going through clears the line and has nothing to say.
     ///
-    /// The marks are the test's own, a day ahead of now and two days back.
+    /// The marks are the test's own, a day ahead of now and two days back: the hour the recorder rebuilds its
+    /// files at cannot fall between a mark and the look at it.
     func testAGuideRefreshThatFindsNothingToFetchLeavesTheLineAsItStands() async throws {
         let (world, driver, recorder) = try await Self.serving(["td": true])
         let cache = try temporaryStore()
@@ -217,12 +222,20 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
         XCTAssertEqual(world.problem, Self.left, "a refresh that asked the recorder for nothing cleared the line")
         XCTAssertNil(world.line, "the line was left up")
 
+        let nothingBehind = await driver.refreshGuide(.whatIsBehind) { world.put("stored \($0)") }
+        XCTAssertTrue(nothingBehind.wentThrough, "a connect's refresh with nothing behind was said not to have gone through")
+        XCTAssertNil(nothingBehind.said)
+        expectEqual(await recorder.requests.count, asked, "the recorder was asked, with nothing behind")
+        XCTAssertEqual(world.problem, Self.left, "a connect's refresh that asked the recorder for nothing cleared the line")
+        XCTAssertNil(world.line, "the line was left up")
+
         try await cache.noteNoGuide(broadcasting: "td", at: longAgo)
         let one = await driver.refreshGuide(.notAnsweredSince(Date())) { world.put("stored \($0)") }
         XCTAssertTrue(one.wentThrough, one.said ?? "nothing said")
         XCTAssertEqual(one.answered, ["td"])
         expectEqual(await Self.guideFiles(asked: recorder), ["td"], "the one type behind was meant to be asked for")
         XCTAssertNil(world.problem, "a refresh that fetched a type and went through left the line up")
+        XCTAssertNil(one.said, "a refresh that fetched a type and went through had something to say")
     }
 
     /// What a refresh of the guide says when the check before it said no, nothing having been asked for:
@@ -321,6 +334,36 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
         XCTAssertEqual(unsaid.said, ofTheLost.noAnswerLine)
         XCTAssertEqual(dark.problem, Self.left, "a refresh whose silence was not said cleared the line, or wrote on it")
         expectEqual(await Self.guideFiles(asked: quiet), ["td", "bs"])
+    }
+
+    /// A refresh of the guide is the app's rather than a screen's: the task that asked for it being cancelled -- a
+    /// pull-down's, as its screen goes away -- does not stop it before a file. Here the first file is out, held at
+    /// the recorder, when that task is cancelled; the file is then answered as one not built, and the refresh asks
+    /// for every type after it, once each, goes through, and hands back each type as failed. So it is for the
+    /// step a connect asks, and for 番組表を更新 with the recorder to be asked.
+    ///
+    /// Whatever comes to fetch the guide's types in turn has to say so by name if it lets the cancellation
+    /// through.
+    func testAGuideRefreshGoesOnThoughTheTaskThatAskedForItIsCancelled() async throws {
+        let files = GuideRefresh.broadcastingTypes.compactMap { Codes.epgFiles[$0] }
+        for byHand in [false, true] {
+            let entry = byHand ? "番組表を更新" : "the step"
+            let (world, driver, _, recorder) = try await holdingAFile()
+            let asking = Task {
+                byHand ? await driver.refreshGuideByHand { world.put("stored \($0)") }
+                    : await driver.refreshGuide(.all) { world.put("stored \($0)") }
+            }
+            expectTrue(await eventually { await recorder.isHolding }, "\(entry): the first file was meant to be out")
+            asking.cancel()
+            await recorder.letGo(with: .success(HTTPResponse(statusCode: 500)))
+            let refreshed = await asking.value
+
+            XCTAssertTrue(refreshed.wentThrough, "\(entry): \(refreshed.said ?? "nothing said")")
+            XCTAssertEqual(refreshed.failed.map(\.broadcasting), GuideRefresh.broadcastingTypes, entry)
+            expectEqual(await recorder.files, files,
+                        "\(entry): the refresh stopped as the task that asked for it was cancelled")
+            XCTAssertNil(world.line, "\(entry): the line was left up")
+        }
     }
 
     /// No guide is fetched after a check that heard something in place of the recorder saying which it is. The
@@ -520,6 +563,79 @@ final class RecorderGuideDriverTests: RecorderDriverBench {
         XCTAssertEqual(world.problem, lineOfTheNewcomer, "the newcomer's line was cleared or written")
         XCTAssertFalse(world.events.contains { $0.hasPrefix("stored") }, "a type was reported stored")
         XCTAssertNil(world.line, "the line was left up")
+    }
+
+    /// The recorder is made sure of once a refresh has its turn, and not before the wait for it, which can be as
+    /// long as the refresh in front. The turn is another refresh's here, of the test's own; a refresh is asked
+    /// for and waits under its line; and something else makes sure of the recorder meanwhile, before the turn is
+    /// given back.
+    ///
+    /// That check hears the recorder busy with somebody else as it asks who it is, through its tries, and leaves
+    /// the line as it stands. With the recorder busy still once the turn has come, the refresh asks again who
+    /// answers, however lately the recorder answered, hears busy through its own tries, and asks for no file: it
+    /// did not go through, and says what it heard, which goes on the line of what went wrong as well. With the
+    /// recorder free again by then, it asks once who answers, hears it, asks for each file, and goes through.
+    ///
+    /// That check meets silence instead, with nothing to wake the recorder with: the recorder is known to be away
+    /// by the time the turn comes, and nothing at all is asked of it. The refresh did not go through, the line is
+    /// as that check left it, that the recorder did not answer, and the refresh says what stands there.
+    func testAGuideThatWaitedItsTurnIsMadeSureOfOnceTheTurnHasCome() async throws {
+        let busy = RecorderError.busy(action: "description.xml").explanation
+        let whoAnswers = "description.xml"
+        for row in ["busy still", "free again", "silent"] {
+            let (world, driver, recorder) = try await Self.playing([:])
+            let link = try XCTUnwrap(driver.link)
+            world.cache = try temporaryStore()
+            let turn = try await holdingTheTurn()
+            let noted = Noted()
+            let refreshing = Task {
+                let came = await driver.refreshGuide(.all) { world.put("stored \($0)") }
+                noted.back = true
+                return came
+            }
+            try await Self.whenWaitingUnderItsLine(world)
+
+            if row == "silent" {
+                await recorder.sayNothingOfWhoItIs()
+                expectFalse(await link.ensureUp(evenIfRecent: true), "a recorder that said nothing was taken for one to ask")
+                XCTAssertTrue(link.session.unreachable, "the check was meant to have lost the recorder")
+                XCTAssertEqual(world.problem, driver.noAnswerLine, "the check was meant to say that nothing answered")
+            } else {
+                await recorder.beBusyWhenAskedWhoItIs()
+                expectTrue(await link.ensureUp(evenIfRecent: true), "a recorder that answered busy was taken for gone")
+                XCTAssertTrue(link.checksAgain, "the check was meant to have heard the recorder busy")
+                XCTAssertEqual(world.problem, Self.left, "the check that heard busy wrote on the line")
+            }
+            if row == "free again" { await recorder.sayWhoItIs() }
+            XCTAssertFalse(noted.back, "\(row): the refresh did not wait for the turn")
+            await recorder.forget()
+            await turn.giveBack()
+            let refreshed = await refreshing.value
+            let asked = await recorder.actions
+
+            switch row {
+            case "busy still":
+                XCTAssertFalse(refreshed.wentThrough, "a guide that waited its turn went through after a check that heard busy")
+                XCTAssertEqual(asked, [whoAnswers, whoAnswers, whoAnswers],
+                               "the refresh was meant to ask again who answers, through its tries, and for no file")
+                XCTAssertEqual(refreshed.said, busy, "the refresh does not say what it heard")
+                XCTAssertEqual(world.problem, busy, "what the refresh heard is not on the line")
+                XCTAssertTrue(link.session.connected, "a recorder that answered busy was given up on")
+            case "free again":
+                XCTAssertTrue(refreshed.wentThrough, refreshed.said ?? "nothing said")
+                // The files are put down with no name, and asked for after a look for their port.
+                XCTAssertEqual(asked.filter { $0 == whoAnswers || $0.isEmpty }, [whoAnswers, "", "", "", ""],
+                               "who answers was meant to be asked once more, and then each file once")
+                XCTAssertEqual(refreshed.failed.map(\.broadcasting), GuideRefresh.broadcastingTypes)
+                XCTAssertFalse(link.checksAgain)
+            default:
+                XCTAssertFalse(refreshed.wentThrough, "a guide that waited its turn went through for a recorder known to be away")
+                XCTAssertEqual(asked, [], "a recorder known to be away was asked once the turn came")
+                XCTAssertEqual(world.problem, driver.noAnswerLine, "the line is not as the check left it")
+                XCTAssertEqual(refreshed.said, driver.noAnswerLine, "the refresh does not say what the check left")
+            }
+            XCTAssertNil(world.line, "\(row): the line was left up")
+        }
     }
 
     /// A refresh whose turn comes while the recorder is being woken hears the waking out, as a run does, and
