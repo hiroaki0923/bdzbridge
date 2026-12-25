@@ -1,19 +1,29 @@
 package jp.hiroaki.bdbridge.helper
 
-import android.content.Context
-import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.TimeZone
+
+/**
+ * What the routes ask of the television the helper runs on, beside the copies and the registered phones: the
+ * helper's version, whether the guide may be read and the tuner is there, its clock, and the room left. Asked anew
+ * each time. On the television it is the platform's (Helper.television); a test gives answers of its own.
+ */
+interface Television {
+    val helperVersion: String
+    fun hasListingsPermission(): Boolean
+    fun tunerInstalled(): Boolean
+    fun now(): Long
+    fun timeZone(): String
+    fun bootedAt(): Long
+    fun startedAt(): Long?
+    fun freeSpace(): Long
+}
 
 /**
  * The helper's HTTP API. `/ping` and `POST /v1/pair` need no token; everything else needs
  * `Authorization: Bearer <token>` from a registration made on the TV screen.
  */
-class Api(private val context: Context) {
-    private val snapshots get() = Helper.snapshots(context)
-    private val devices get() = Helper.devices(context)
-
+class Api(private val snapshots: Snapshots, private val devices: Devices, private val television: Television) {
     fun handle(req: Request): Response {
         if (req.method != "GET" && req.method != "HEAD" && req.method != "POST") return Response.error(405, "methodNotAllowed")
         return when {
@@ -34,16 +44,16 @@ class Api(private val context: Context) {
     }
 
     private fun ping(): Response = Response.json(200, JSONObject()
-        .put("app", "recbridge-helper").put("api", JSONArray().put(Helper.API_VERSION)).put("version", BuildConfig.VERSION_NAME))
+        .put("app", "recbridge-helper").put("api", JSONArray().put(VERSION)).put("version", television.helperVersion))
 
     private fun pair(req: Request): Response {
         val body = try { JSONObject(String(req.body, Charsets.UTF_8)) } catch (e: Exception) { return Response.error(400, "badRequest") }
         val code = body.optString("code")
         val label = body.optString("label")
         if (code.length != 6 || !code.all { it.isDigit() }) return Response.error(400, "badRequest")
-        return when (val result = devices.redeem(code, label)) {
+        return when (val result = devices.redeem(code, label, television.now())) {
             is Pairing.Granted -> Response.json(200, JSONObject().put("token", result.token).put("deviceId", result.device.id)
-                .put("api", JSONArray().put(Helper.API_VERSION)).put("version", BuildConfig.VERSION_NAME))
+                .put("api", JSONArray().put(VERSION)).put("version", television.helperVersion))
             Pairing.NoCode -> Response.error(403, "noCode")
             Pairing.BadCode -> Response.error(403, "badCode")
             Pairing.Locked -> Response.error(429, "locked", mapOf("Retry-After" to (Devices.LOCK_MS / 1000).toString()))
@@ -53,28 +63,28 @@ class Api(private val context: Context) {
     private fun authenticate(req: Request): Device? {
         val value = req.header("authorization") ?: return null
         if (!value.startsWith("Bearer ", ignoreCase = true)) return null
-        return devices.authenticate(value.substring(7).trim())
+        return devices.authenticate(value.substring(7).trim(), television.now())
     }
 
     private fun info(): Response {
         val types = JSONObject()
         for ((bt, s) in snapshots.typeStates()) types.put(bt, s.toJson())
         val o = JSONObject()
-            .put("helperVersion", BuildConfig.VERSION_NAME)
-            .put("api", JSONArray().put(Helper.API_VERSION))
+            .put("helperVersion", television.helperVersion)
+            .put("api", JSONArray().put(VERSION))
             .put("features", JSONArray())
-            .put("listingsPermission", Helper.hasListingsPermission(context))
-            .put("tunerInstalled", Helper.tunerInstalled(context))
-            .put("now", System.currentTimeMillis())
-            .put("timeZone", TimeZone.getDefault().id)
-            .put("bootedAt", System.currentTimeMillis() - SystemClock.elapsedRealtime())
-            .put("startedAt", Helper.startedAt ?: JSONObject.NULL)
+            .put("listingsPermission", television.hasListingsPermission())
+            .put("tunerInstalled", television.tunerInstalled())
+            .put("now", television.now())
+            .put("timeZone", television.timeZone())
+            .put("bootedAt", television.bootedAt())
+            .put("startedAt", television.startedAt() ?: JSONObject.NULL)
             .put("building", snapshots.building)
             .put("lastBuildMs", snapshots.lastBuildMs ?: JSONObject.NULL)
             .put("lastBuildError", snapshots.lastBuildError ?: JSONObject.NULL)
             .put("tunerLastWrite", snapshots.tunerLastWrite ?: JSONObject.NULL)
             .put("storeRows", snapshots.storeRows?.toJson() ?: JSONObject.NULL)
-            .put("freeSpace", context.filesDir.usableSpace)
+            .put("freeSpace", television.freeSpace())
             .put("types", types)
         return Response.json(200, o)
     }
@@ -103,10 +113,15 @@ class Api(private val context: Context) {
 
     private fun notReady(): Response {
         val reason = when {
-            !Helper.hasListingsPermission(context) -> "noPermission"
-            !Helper.tunerInstalled(context) -> "noTuner"
+            !television.hasListingsPermission() -> "noPermission"
+            !television.tunerInstalled() -> "noTuner"
             else -> "building"
         }
         return Response.error(503, reason, mapOf("Retry-After" to "60"))
+    }
+
+    companion object {
+        /** The API's version: what `api` says in /ping, a pairing's answer and /v1/info. */
+        const val VERSION = 1
     }
 }

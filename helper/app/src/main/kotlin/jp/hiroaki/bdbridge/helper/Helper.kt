@@ -2,13 +2,14 @@ package jp.hiroaki.bdbridge.helper
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.util.Log
 import java.io.File
+import java.util.TimeZone
 
 /** What the service and the screen share: the copies and the registered phones. Made once per process. */
 object Helper {
     const val PORT = 8780
-    const val API_VERSION = 1
 
     @Volatile private var snapshotsField: Snapshots? = null
     @Volatile private var devicesField: Devices? = null
@@ -30,6 +31,18 @@ object Helper {
             devicesField?.let { return it }
             return Devices(File(context.applicationContext.filesDir, "devices.json")).also { devicesField = it }
         }
+    }
+
+    /** What the routes ask of the television (Api), from the platform, through the given context. */
+    fun television(context: Context): Television = object : Television {
+        override val helperVersion: String = BuildConfig.VERSION_NAME
+        override fun hasListingsPermission() = hasListingsPermission(context)
+        override fun tunerInstalled() = tunerInstalled(context)
+        override fun now() = System.currentTimeMillis()
+        override fun timeZone(): String = TimeZone.getDefault().id
+        override fun bootedAt() = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        override fun startedAt() = startedAt
+        override fun freeSpace() = context.filesDir.usableSpace
     }
 
     fun hasListingsPermission(context: Context): Boolean =
