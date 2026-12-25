@@ -3,6 +3,7 @@ package jp.hiroaki.bdbridge.helper
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
@@ -19,14 +20,20 @@ sealed class Pairing {
     object NoCode : Pairing()
     object BadCode : Pairing()
     object Locked : Pairing()
+    /**
+     * The right code, and the file of the registered devices did not take the registration: nothing is registered, and
+     * the code still holds.
+     */
+    object NotKept : Pairing()
 }
 
 /**
  * Registration by a 6-digit code: the TV screen shows one for five minutes; a phone posts it once and
  * gets a token. Five wrong codes end the code and lock registration for ten minutes. Tokens are random,
- * stored hashed, and revoked per device on the TV screen. Nothing else lets a client in.
+ * stored hashed, and revoked per device on the TV screen. Nothing else lets a client in. A registration is made
+ * once the file has taken it. What goes wrong is told to `warn`, which on the television writes it to the log.
  */
-class Devices(private val file: File) {
+class Devices(private val file: File, private val warn: (String) -> Unit) {
     private val random = SecureRandom()
     private val devices = ArrayList<Device>()
     private var code: String? = null
@@ -65,14 +72,16 @@ class Devices(private val file: File) {
             }
             return Pairing.BadCode
         }
-        code = null
-        failures = 0
         val bytes = ByteArray(32).also { random.nextBytes(it) }
         val token = Base64.encodeUrlSafe(bytes)
         val device = Device(newId(), label.take(64).ifBlank { "端末" }, hash(token), now, null)
+        // The file first: a registration it does not take is not made, and leaves the code, its time and the count of
+        // wrong codes as they were, so that the same code is taken once the file can be written.
+        if (!write(devices + device, "register")) return Pairing.NotKept
+        code = null
+        failures = 0
         devices.add(device)
         registered = device
-        save()
         return Pairing.Granted(token, device)
     }
 
@@ -123,6 +132,23 @@ class Devices(private val file: File) {
         // A file not renamed into place is not told: what changed holds until the next start, which reads the file as
         // it was.
         writeWhole(file, JSONObject().put("devices", arr).toString().toByteArray())
+    }
+
+    /**
+     * Writes `list` as the file, and says whether it is now the file: false where its bytes could not be written or
+     * not renamed into place (writeWhole), the file left as it was and what stopped it warned of, after `what`.
+     */
+    private fun write(list: List<Device>, what: String): Boolean {
+        val arr = JSONArray()
+        for (d in list) arr.put(d.toJson().put("tokenHash", d.tokenHash))
+        val written = try {
+            writeWhole(file, JSONObject().put("devices", arr).toString().toByteArray())
+        } catch (e: IOException) {
+            warn("$what: $e")
+            return false
+        }
+        if (!written) warn("$what: rename ${file.name}.tmp")
+        return written
     }
 
     companion object {

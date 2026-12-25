@@ -29,7 +29,7 @@ class ApiTest {
         store.programs = listOf(program(td, title = "a"))
         store.logos = mapOf(td.id to bytes(1, 2, 3))
         snapshots = Snapshots(File(folder.root, "snapshot"), store, {}, clock = { 0 })
-        devices = Devices(File(folder.root, "devices.json"))
+        devices = Devices(File(folder.root, "devices.json"), {})
         api = Api(snapshots, devices, tv)
     }
 
@@ -115,6 +115,21 @@ class ApiTest {
         assertEquals("居間の iPad", device.label)
         assertEquals(tv.clock, device.createdAt)
         assertEquals(200, get("/v1/info", json.getString("token")).status)
+    }
+
+    @Test
+    fun aPairingWithTheCodeShownThatTheFileDoesNotTakeIs500AndTheSameOnceItCanBeWrittenGivesAToken() {
+        // A folder where the file's bytes are written before they are renamed into place, so that they cannot be.
+        val beside = File(folder.root, "devices.json.tmp").apply { mkdirs() }
+        File(beside, "inside").writeText("x")
+        val code = devices.showCode(tv.clock)!!
+        val body = """{"code":"$code","label":"a"}"""
+        assertError(500, "internal", pair(body))
+        assertTrue(devices.list().isEmpty())
+        beside.deleteRecursively()
+        val answer = pair(body)
+        assertEquals(200, answer.status)
+        assertEquals(200, get("/v1/info", JSONObject(String(answer.body)).getString("token")).status)
     }
 
     @Test

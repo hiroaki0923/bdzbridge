@@ -29,7 +29,8 @@ object Helper {
         devicesField?.let { return it }
         synchronized(this) {
             devicesField?.let { return it }
-            return Devices(File(context.applicationContext.filesDir, "devices.json")).also { devicesField = it }
+            return Devices(File(context.applicationContext.filesDir, "devices.json"),
+                warn = { Log.w("HelperDevices", it) }).also { devicesField = it }
         }
     }
 
