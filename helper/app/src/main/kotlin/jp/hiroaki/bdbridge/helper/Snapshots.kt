@@ -1,7 +1,6 @@
 package jp.hiroaki.bdbridge.helper
 
 import android.content.ContentResolver
-import android.util.Base64
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -100,7 +99,7 @@ class Snapshots(private val dir: File, private val resolver: ContentResolver) {
                 for (ch in channels.filter { it.bt == bt }) {
                     val png = TvGuide.logo(resolver, ch.id) ?: continue
                     logos.put(JSONObject().put("sid", ch.sid).put("hash", etagOf(png).trim('"'))
-                        .put("png", Base64.encodeToString(png, Base64.NO_WRAP)))
+                        .put("png", Base64.encode(png)))
                 }
                 val logosBody = JSONObject().put("bt", bt).put("logos", logos).toString().toByteArray()
                 writeAtomic(File(dir, "logos-$bt.json"), logosBody)
@@ -118,7 +117,7 @@ class Snapshots(private val dir: File, private val resolver: ContentResolver) {
                     .put("serviceType", ch.serviceType ?: JSONObject.NULL).put("browsable", ch.browsable)
                     .put("hasPrograms", (programs[ch.bt]?.let { rows -> hasSid(rows, ch.sid) } ?: false))
                 if (ch.data != null) {
-                    o.put("data", Base64.encodeToString(ch.data, Base64.NO_WRAP))
+                    o.put("data", Base64.encode(ch.data))
                     val arrays = MsgPack.decode(ch.data).filterIsInstance<List<*>>()
                     if (arrays.isNotEmpty()) o.put("siblings", JSONArray(arrays[0]))
                 }

@@ -1,6 +1,5 @@
 package jp.hiroaki.bdbridge.helper
 
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -72,7 +71,7 @@ class Devices(private val file: File) {
         code = null
         failures = 0
         val bytes = ByteArray(32).also { random.nextBytes(it) }
-        val token = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        val token = Base64.encodeUrlSafe(bytes)
         val device = Device(newId(), label.take(64).ifBlank { "端末" }, hash(token), now, null)
         devices.add(device)
         registered = device

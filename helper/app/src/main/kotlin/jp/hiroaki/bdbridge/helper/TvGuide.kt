@@ -3,7 +3,6 @@ package jp.hiroaki.bdbridge.helper
 import android.content.ContentResolver
 import android.database.Cursor
 import android.net.Uri
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -127,7 +126,7 @@ object TvGuide {
                 if (!c.isNull(16)) row.put("recordingProhibited", c.getInt(16))
                 if (!c.isNull(15)) {
                     val blob = c.getBlob(15)
-                    row.put("data", Base64.encodeToString(blob, Base64.NO_WRAP))
+                    row.put("data", Base64.encode(blob))
                     val arrays = MsgPack.decode(blob).filterIsInstance<List<*>>()
                     if (arrays.isNotEmpty()) row.put("siblings", JSONArray(arrays[0]))
                     if (arrays.size >= 2) row.put("siblingEids", JSONArray(arrays[1]))
