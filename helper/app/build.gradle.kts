@@ -80,4 +80,5 @@ kotlin {
 // they run on the computer (./gradlew test) over the parts that are plain Kotlin (app/src/test).
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }
