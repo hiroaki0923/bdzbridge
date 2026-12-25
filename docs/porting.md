@@ -580,7 +580,7 @@ Android を配布する人向けの注意も一つ書いておきます。Play �
 
 ## 検証ベクタ（`docs/port/`）
 
-`uv run python -m bdzbridge.tools.portkit` が Python 実装から生成します（テストが鮮度を確認するので、手で直さないこと）。
+`helper.json` のほかは、`uv run python -m bdzbridge.tools.portkit` が Python 実装から生成します（テストが鮮度を確認するので、手で直さないこと）。
 移植側では次のようなテストを書きます。
 
 - `codes.json` — 定数の一致（コード表、ファイル名、ARIB 記号表、ロゴの共通カラーテーブル、名前空間、制御 URL）。
@@ -606,6 +606,11 @@ Android を配布する人向けの注意も一つ書いておきます。Play �
 - `titles.json` — 視聴状態（未視聴／途中／視聴済み）、番組ごとの「まとめ」（件数・容量・未視聴数・保護数）、
   重複の検出（候補の作り方、内容による分割、残す 1 本とその理由、`guide` から求める `fixed_blurbs` と定型文の組
   `boilerplate`）。**録画中のものは残す側に固定**され、削除候補には入りません。
+- `helper.json` — テレビのヘルパー（`helper/`）の各経路の答えの見本。これだけは手で保つもので、portkit は書かず、
+  鮮度も見ない。見本ごとに、ヘルパーに与えたもの（番組表ストアの行、テレビの答え、時計）と、ヘルパーの答え（状態コードと
+  JSON の本文）を持つ。ヘルパーのテスト（`ContractTest`）はその入力から同じ答えを作れることを、RecorderKit のテスト
+  （`TVGuideDecoderTests`・`TVHelperClientTests`・`TVHelperGuideTests`）はその答えを読めることを確かめる。ETag、ロゴの
+  ハッシュ、登録のトークンと端末 ID は答えに入れない（書き方とわけは先頭の `about`）。
 
 ## iOS アプリの現状
 
