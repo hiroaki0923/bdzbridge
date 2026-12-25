@@ -2,10 +2,16 @@ import XCTest
 @testable import RecorderKit
 import RecorderKitTesting
 
-/// The client of the helper on the television, against a stubbed helper.
+/// The client of the helper on the television, against a stubbed helper. What the helper answers is its samples
+/// (`HelperSamples`, docs/port/helper.json), which its own tests make; what it never gives is written here.
 final class TVHelperClientTests: XCTestCase {
     private func json(_ status: Int, _ object: Any) -> HTTPResponse {
         HTTPResponse(statusCode: status, body: try! JSONSerialization.data(withJSONObject: object))
+    }
+
+    /// The helper's registration, with a token of the test's own in place of the random one the sample leaves out.
+    private func paired() throws -> HTTPResponse {
+        try HelperSamples.answer("pairMade", adding: ["token": "secret", "deviceId": "d1"])
     }
 
     private func client(_ transport: StubTransport, token: String? = "tok") -> TVHelperClient {
@@ -13,7 +19,7 @@ final class TVHelperClientTests: XCTestCase {
     }
 
     func testPingSaysWhoAnswersAndProbeWantsTheHelper() async throws {
-        let helper = StubTransport(always: json(200, ["app": "recbridge-helper", "api": [1], "version": "0.1.0"]))
+        let helper = StubTransport(always: try HelperSamples.answer("ping"))
         let identity = try await client(helper).ping()
         XCTAssertEqual(identity, TVHelperIdentity(app: "recbridge-helper", api: [1], version: "0.1.0"))
         XCTAssertTrue(identity.isHelper)
@@ -40,7 +46,7 @@ final class TVHelperClientTests: XCTestCase {
 
     func testPairingKeepsTheTokenAndSaysWhyItWasRefused() async throws {
         let tokens = MemoryTVHelperToken()
-        let helper = StubTransport(always: json(200, ["token": "secret", "deviceId": "d1", "api": [1], "version": "0.1.0"]))
+        let helper = StubTransport(always: try paired())
         let client = TVHelperClient(host: Stub.host, transport: helper, tokens: tokens)
         XCTAssertFalse(client.isRegistered)
         try await client.pair(code: "123456", label: "iPhone")
@@ -53,8 +59,9 @@ final class TVHelperClientTests: XCTestCase {
         let body = try XCTUnwrap(request.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] })
         XCTAssertEqual(body, ["code": "123456", "label": "iPhone"])
 
-        for (status, code) in [(403, "badCode"), (403, "noCode"), (429, "locked")] {
-            let refusing = StubTransport(always: json(status, ["error": code]))
+        for (sample, code) in [("pairWithAnotherCode", "badCode"), ("pairWithNoCodeShown", "noCode"),
+                               ("pairWhileLocked", "locked")] {
+            let refusing = StubTransport(always: try HelperSamples.answer(sample))
             do {
                 try await TVHelperClient(host: Stub.host, transport: refusing, tokens: MemoryTVHelperToken()).pair(code: "000000", label: "x")
                 XCTFail("paired on \(code)")
@@ -70,7 +77,7 @@ final class TVHelperClientTests: XCTestCase {
     /// nothing -- is not answered as a registration: what the store holds is read back once the token is saved.
     /// So with nothing kept before, and with an older token kept before, which is left as it was.
     func testAPairingWhoseTokenTheDeviceCouldNotKeepIsNotAnsweredAsMade() async throws {
-        let helper = StubTransport(always: json(200, ["token": "secret", "deviceId": "d1", "api": [1], "version": "0.1.0"]))
+        let helper = StubTransport(always: try paired())
         let before: [(String, String?)] = [("nothing kept before", nil), ("an older token kept before", "older")]
         for (name, kept) in before {
             let tokens = KeepsNoToken(kept)
@@ -103,18 +110,11 @@ final class TVHelperClientTests: XCTestCase {
     }
 
     func testReadsCarryTheTokenAndReadTheAnswersForWhatTheySay() async throws {
-        let channelsAnswer = json(200, ["channels": [["bt": "td", "sid": 1024, "number": "011", "name": "一", "hasPrograms": true]]])
-        let guideAnswer = json(200, ["bt": "td", "programs": [
-            ["sid": 1024, "eid": 1, "startMs": 1_800_000_000_000, "endMs": 1_800_001_000_000, "title": "a"],
-        ]])
-        let noSuchType = json(404, ["error": "noSuchType"])
-        let logosAnswer = json(200, ["bt": "td", "logos": []])
-        let infoAnswer = json(200, [
-            "helperVersion": "0.1.0", "listingsPermission": true, "tunerInstalled": true, "building": false,
-            "tunerLastWrite": 1_800_000_000_000,
-            "types": ["td": ["etag": "x", "changedAt": 1_800_000_000_000, "snapshotAt": 1_800_000_500_000,
-                             "programs": 1, "channels": 1]],
-        ])
+        let channelsAnswer = try HelperSamples.answer("channels")
+        let guideAnswer = try HelperSamples.answer("guide")
+        let noSuchType = try HelperSamples.answer("guideOfATypeTheTelevisionHasNot")
+        let logosAnswer = try HelperSamples.answer("logos")
+        let infoAnswer = try HelperSamples.answer("info")
         let notFound = json(404, ["error": "notFound"])
         let helper = StubTransport { request, _ in
             XCTAssertEqual(request.headers["Authorization"], "Bearer tok")
@@ -129,20 +129,20 @@ final class TVHelperClientTests: XCTestCase {
         }
         let client = client(helper)
         let services = try await client.guide("td")
-        XCTAssertEqual(services?.map(\.serviceID), [1024])
-        XCTAssertEqual(services?.first?.name, "一")
-        XCTAssertEqual(services?.first?.programs.count, 1)
+        XCTAssertEqual(services?.map(\.serviceID), [1024, 1025])
+        XCTAssertEqual(services?.first?.name, "サンプル第一テレビ")
+        XCTAssertEqual(services?.first?.programs.count, 2)
         let none = try await client.guide("cs4k")
         XCTAssertNil(none)
         let logos = try await client.logos("td")
-        XCTAssertEqual(logos, [])
+        XCTAssertEqual(logos?.map(\.serviceID), [1024, 1032])
         let types = try await client.broadcastingTypes()
-        XCTAssertEqual(types, ["td"])
+        XCTAssertEqual(types, ["td", "bs"])
         let info = try await client.info()
         XCTAssertEqual(info.version, "0.1.0")
         XCTAssertTrue(info.listingsPermission)
-        XCTAssertEqual(info.types["td"]?.programs, 1)
-        XCTAssertEqual(info.types["td"]?.changedAt, Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(info.types["td"]?.programs, 4)
+        XCTAssertEqual(info.types["td"]?.changedAt, Date(timeIntervalSince1970: 1_800_000_600))
         XCTAssertEqual(info.tunerLastWrite, Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertFalse(info.showsNoProgrammes)
         // The channels were read once, for every type.
@@ -152,16 +152,18 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertEqual(atOnce, 1)
     }
 
-    func testWhatTheHelperSaysInsteadOfAnAnswer() async {
+    /// Asked of the channels: the helper answers 503 there while it has no copy, and for a type's guide and logos,
+    /// never for /v1/info, which it answers whatever the copies are.
+    func testWhatTheHelperSaysInsteadOfAnAnswer() async throws {
         for (answer, expected) in [
-            (json(401, ["error": "unauthorized"]), TVHelperError.unauthorized),
-            (json(503, ["error": "noPermission"]), .notReady("noPermission")),
-            (json(503, ["error": "building"]), .notReady("building")),
+            (try HelperSamples.answer("unauthorized"), TVHelperError.unauthorized),
+            (try HelperSamples.answer("notReadyWithNoPermission"), .notReady("noPermission")),
+            (try HelperSamples.answer("notReadyBuilding"), .notReady("building")),
             (HTTPResponse(statusCode: 500), .unexpected("HTTP 500")),
         ] {
             let helper = StubTransport(always: answer)
             do {
-                _ = try await client(helper).info()
+                _ = try await client(helper).channels()
                 XCTFail("read \(expected)")
             } catch let error as TVHelperError {
                 XCTAssertEqual(error, expected)
@@ -186,7 +188,7 @@ final class TVHelperClientTests: XCTestCase {
     /// channels, a type's guide, its logos, or what is no JSON at all. Channels that did not decode are not kept:
     /// they are asked for again.
     func testAnAnswerThatDoesNotDecodeIsTheHelpersErrorWithThePart() async throws {
-        let channels = json(200, ["channels": [["bt": "td", "sid": 1024, "name": "一", "hasPrograms": true]]])
+        let channels = try HelperSamples.answer("channels")
         let other = json(200, ["something": "else"])
         let page = HTTPResponse(statusCode: 200, body: Data("<html>".utf8))
 
@@ -221,7 +223,7 @@ final class TVHelperClientTests: XCTestCase {
     /// An address no URL can be built on is asked nothing, and reads as nobody there; an IPv6 address goes in
     /// brackets.
     func testTheAddressIsMadeAURLOfOrNothingIsSent() async throws {
-        let helper = StubTransport(always: json(200, ["app": "recbridge-helper", "api": [1], "version": "0.1.0"]))
+        let helper = StubTransport(always: try HelperSamples.answer("ping"))
         for host in ["", "192.0.2 10", "fe80::1%en0", "192.0.2.10/x", "テレビ"] {
             do {
                 _ = try await TVHelperClient(host: host, transport: helper, tokens: MemoryTVHelperToken()).ping()

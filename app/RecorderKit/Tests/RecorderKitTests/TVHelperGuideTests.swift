@@ -8,7 +8,9 @@ private let copiesChanged = Date(timeIntervalSince1970: 1_800_000_000)
 /// The television's guide through its helper (`TVHelperGuide`), against a stubbed helper and a cache in memory.
 @MainActor
 final class TVHelperGuideTests: XCTestCase {
-    /// What the stubbed helper has and how it answers, changed by a test between fetches.
+    /// What the stubbed helper has and how it answers, changed by a test between fetches. Its answers are the
+    /// helper's samples (`HelperSamples`, docs/port/helper.json) but for what it has, which a test sets: the types in
+    /// what it says it has, and the rows of a type's guide.
     private final class Helper: @unchecked Sendable {
         private let lock = NSLock()
         private var _programs: [String: Int] = ["td": 1, "bs": 1]
@@ -62,13 +64,11 @@ final class TVHelperGuideTests: XCTestCase {
                                                 "programs": count, "channels": 1]
                     return (type, state)
                 })
-                return Self.json(200, ["helperVersion": "0.1.0", "listingsPermission": true, "tunerInstalled": true,
-                                       "building": false, "types": types])
+                var info = try! HelperSamples.body("info")
+                info["types"] = types
+                return Self.json(200, info)
             case "/v1/channels":
-                return Self.json(200, ["channels": [
-                    ["bt": "td", "sid": 1024, "number": "011", "name": "一", "hasPrograms": true],
-                    ["bt": "bs", "sid": 101, "number": "101", "name": "二", "hasPrograms": true],
-                ]])
+                return Self.sample("channels")
             case "/v1/guide/td", "/v1/guide/bs":
                 let type = String(path.dropFirst("/v1/guide/".count))
                 let sid = type == "td" ? 1024 : 101
@@ -77,12 +77,14 @@ final class TVHelperGuideTests: XCTestCase {
                      "endMs": 1_800_001_000_000 + index * 1_000_000, "title": "番組"]
                 }
                 return Self.json(200, ["bt": type, "programs": listed])
-            case "/v1/logos/td", "/v1/logos/bs":
-                return Self.json(200, ["bt": String(path.dropFirst("/v1/logos/".count)), "logos": []])
+            case "/v1/logos/td":
+                return Self.sample("logos")
+            case "/v1/logos/bs":
+                return Self.sample("logosOfATypeWithNone")
             case "/ping":
-                return Self.json(200, ["app": "recbridge-helper", "api": [1], "version": "0.1.0"])
+                return Self.sample("ping")
             case "/v1/pair":
-                return Self.json(200, ["token": "secret", "deviceId": "d1", "api": [1], "version": "0.1.0"])
+                return Self.paired
             default:
                 return Self.json(404, ["error": "notFound"])
             }
@@ -91,6 +93,15 @@ final class TVHelperGuideTests: XCTestCase {
         static func json(_ status: Int, _ object: Any) -> HTTPResponse {
             HTTPResponse(statusCode: status, body: try! JSONSerialization.data(withJSONObject: object))
         }
+
+        /// The helper's sample `name`; a test that cannot read the samples stops there.
+        static func sample(_ name: String) -> HTTPResponse {
+            try! HelperSamples.answer(name)
+        }
+
+        /// The helper's registration, with the token the tests look for in place of the random one the sample
+        /// leaves out.
+        static let paired = try! HelperSamples.answer("pairMade", adding: ["token": "secret", "deviceId": "d1"])
     }
 
     private var helper = Helper()
@@ -504,8 +515,7 @@ final class TVHelperGuideTests: XCTestCase {
         await guide.fetch(into: store, on: link, stored: { _ in })
         XCTAssertTrue(guide.showsNoProgrammes, "a helper that could not be asked took it away")
 
-        helper.answer("/v1/info", with: Helper.json(200, ["helperVersion": "0.1.0", "listingsPermission": true,
-                                                          "tunerInstalled": true, "building": true, "types": [:]]))
+        helper.answer("/v1/info", with: Helper.sample("infoBeforeACopy"))
         await guide.fetch(into: store, on: link, stored: { _ in })
         XCTAssertFalse(guide.showsNoProgrammes, "a helper with no copy yet was taken to see channels")
 
@@ -790,7 +800,7 @@ final class TVHelperGuideTests: XCTestCase {
         try await store.replace([GuideService(serviceID: 301, name: "レコーダーの局", programs: [])],
                                 broadcasting: "cs")
         let told = Told()
-        for answer in [nil, Helper.json(503, ["error": "building"]), HTTPResponse(statusCode: 401)] {
+        for answer in [nil, Helper.json(503, ["error": "building"]), Helper.sample("unauthorized")] {
             helper.answer("/v1/info", with: answer)
             let stored = await aNight(told: told)
             XCTAssertFalse(stored, "\(String(describing: answer?.statusCode))")
@@ -952,12 +962,12 @@ final class TVHelperGuideTests: XCTestCase {
         guide = TVHelperGuide(client: TVHelperClient(host: Stub.host, transport: transport, tokens: tokens))
         XCTAssertFalse(guide.isRegistered)
 
-        helper.answer("/v1/pair", with: Helper.json(403, ["error": "badCode"]))
+        helper.answer("/v1/pair", with: Helper.sample("pairWithAnotherCode"))
         var said = await guide.register(code: "000000", label: "RecBridge")
         XCTAssertEqual(said, TVHelperError.pairingRefused("badCode").explanation)
         XCTAssertFalse(guide.isRegistered)
 
-        helper.answer("/v1/pair", with: Helper.json(200, ["token": "secret", "deviceId": "d1", "api": [1], "version": "0.1.0"]))
+        helper.answer("/v1/pair", with: Helper.paired)
         said = await guide.register(code: "123456", label: "RecBridge")
         XCTAssertNil(said)
         XCTAssertTrue(guide.isRegistered)
