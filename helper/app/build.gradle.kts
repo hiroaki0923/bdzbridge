@@ -83,3 +83,11 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
 }
+
+// The samples of the helper's answers, which the app's tests read too (docs/port/helper.json): ContractTest makes each
+// of them from its inputs. An input of the tests, so that a change to the file alone runs them again.
+tasks.withType<Test>().configureEach {
+    val samples = rootProject.file("../docs/port/helper.json")
+    inputs.file(samples).withPropertyName("helperSamples").withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("recbridge.contract", samples.absolutePath)
+}

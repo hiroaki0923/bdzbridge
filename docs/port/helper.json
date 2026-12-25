@@ -1,0 +1,216 @@
+{
+ "about": "Kept by hand, not generated: bdzbridge.tools.portkit neither writes nor checks this file. Samples of what the television's helper (helper/) answers, each made from fixed inputs. The helper's ContractTest builds its fakes from the inputs, asks Api and compares the answer with the sample by meaning (parsed JSON, whatever the order of the names). RecorderKit's TVGuideDecoderTests, TVHelperClientTests and TVHelperGuideTests decode the answers. given is what every sample's helper is given; a sample's own given replaces a key of it, television field by field. television is what Television answers. store is the guide store's rows as Channel and Program have them: a programme names its channel by the channel's id, data and png are base64, and otherApps is how many rows of other apps the store gives besides. copy says when the tuner last wrote (null for never) and when a copy was made (null for none), the copy taking no time by the helper's clock; storeRefuses makes the store's read fail as it does without READ_TV_LISTINGS. codeShown is whether the television shows a registration code, and wrongCodesBefore how many wrong codes were sent before the request. A request's token is registered (one a registration on the television gave), unregistered (one nobody was given), or absent for none. In a registration's body, <the code shown> stands for the code the television shows and <another code> for six digits that are not it. Left out of the answers, and named under each sample's leftOut: the ETag header and the ETags in /v1/info's types, which hash the JSON the helper wrote, whose names the tests' JSON library orders otherwise than the television's; a logo's hash, which hashes its bytes; and the token and the device id a registration gives, which are random. The helper's test asserts that each is there and not empty, and takes exactly those away before comparing. A guide's body is what a client that does not accept gzip is given; one that does is given the same bytes gzipped. A refusal's sample is one route's: 401 is what every route under /v1/ but /v1/pair answers without a registered token, and 503 what /v1/channels, /v1/guide/{bt} and /v1/logos/{bt} answer while there is no copy. Everything here is invented: the stations, the programmes, the logos and the times, which are milliseconds since 1970 and mean nothing.",
+ "given": {
+  "television": {
+   "helperVersion": "0.1.0",
+   "listingsPermission": true,
+   "tunerInstalled": true,
+   "now": 1800000900000,
+   "timeZone": "Asia/Tokyo",
+   "bootedAt": 1799990000000,
+   "startedAt": 1799990060000,
+   "freeSpace": 4000000000
+  },
+  "store": {
+   "channels": [
+    {"id": 3, "bt": "td", "sid": 1032, "onid": 32736, "tsid": 32736, "number": "021", "name": "サンプル第二テレビ",
+     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "data": null},
+    {"id": 1, "bt": "td", "sid": 1024, "onid": 32736, "tsid": 32736, "number": "011", "name": "サンプル第一テレビ",
+     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "data": "AZLNBADNBAE="},
+    {"id": 2, "bt": "td", "sid": 1025, "onid": 32736, "tsid": 32736, "number": "012", "name": "サンプル第一テレビ 2",
+     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "data": null},
+    {"id": 4, "bt": "bs", "sid": 101, "onid": 4, "tsid": 16625, "number": "101", "name": null,
+     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": false, "data": null}
+   ],
+   "programs": [
+    {"channel": 1, "title": "サンプル劇場", "startMs": 1800004200000, "endMs": 1800007800000, "short": "あらすじ",
+     "long": "全文", "genre": "drama:japanese dramas", "canonicalGenre": "DRAMA", "rating": "com.android.tv/ISDB/ISDB_NONE",
+     "videoWidth": 1920, "videoHeight": 1080, "flag1": null, "flag2": 0, "flag3": 4661, "flag4": null, "data": null,
+     "recordingProhibited": 1},
+    {"channel": 1, "title": "🈑ニュース🈞", "startMs": 1800000000000, "endMs": 1800003600000, "short": "きょうの出来事",
+     "long": "きょうの出来事\n\n出演 ほか", "genre": "news:weather report,weal:captions", "canonicalGenre": "NEWS",
+     "rating": "com.android.tv/ISDB/ISDB_15", "videoWidth": 1440, "videoHeight": 1080, "flag1": 0, "flag2": 0,
+     "flag3": 4660, "flag4": 0, "data": "BM0SNAAD/5LNBADNBAGSzRI0zRI0oA==", "recordingProhibited": 0},
+    {"channel": 1, "title": "おしらせ", "startMs": 1800003600000, "endMs": 1800004200000, "short": null,
+     "long": "番組のおしらせ", "genre": null, "canonicalGenre": null, "rating": null, "videoWidth": null,
+     "videoHeight": null, "flag1": null, "flag2": null, "flag3": null, "flag4": null, "data": null,
+     "recordingProhibited": null},
+    {"channel": 2, "title": "🈑ニュース🈞", "startMs": 1800000000000, "endMs": 1800003600000, "short": "きょうの出来事",
+     "long": "きょうの出来事\n\n出演 ほか", "genre": "news:weather report,weal:captions", "canonicalGenre": "NEWS",
+     "rating": "com.android.tv/ISDB/ISDB_15", "videoWidth": 1440, "videoHeight": 1080, "flag1": 0, "flag2": 1,
+     "flag3": 4660, "flag4": 0, "data": "BM0SNAAD/5HNBACRzRI0oA==", "recordingProhibited": 0}
+   ],
+   "logos": [
+    {"channel": 1, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mM4oaEBAALUARk7rVwIAAAAAElFTkSuQmCC"},
+    {"channel": 3, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mPQ0DgBAAGUARnCxv80AAAAAElFTkSuQmCC"},
+    {"channel": 2, "png": "bm90YXBuZw=="}
+   ],
+   "otherApps": {"channels": 2, "programs": 10}
+  },
+  "copy": {"tunerWroteAt": 1800000000000, "madeAt": 1800000600000, "storeRefuses": false},
+  "codeShown": false,
+  "wrongCodesBefore": 0
+ },
+ "answers": [
+  {
+   "name": "ping",
+   "request": {"method": "GET", "path": "/ping"},
+   "answer": {"status": 200, "body": {"app": "recbridge-helper", "api": [1], "version": "0.1.0"}}
+  },
+  {
+   "name": "pairMade",
+   "given": {"codeShown": true},
+   "request": {"method": "POST", "path": "/v1/pair", "body": {"code": "<the code shown>", "label": "Phone"}},
+   "answer": {"status": 200, "body": {"api": [1], "version": "0.1.0"}, "leftOut": {"body": ["token", "deviceId"]}}
+  },
+  {
+   "name": "pairWithNoCodeShown",
+   "request": {"method": "POST", "path": "/v1/pair", "body": {"code": "123456", "label": "Phone"}},
+   "answer": {"status": 403, "body": {"error": "noCode"}}
+  },
+  {
+   "name": "pairWithAnotherCode",
+   "given": {"codeShown": true},
+   "request": {"method": "POST", "path": "/v1/pair", "body": {"code": "<another code>", "label": "Phone"}},
+   "answer": {"status": 403, "body": {"error": "badCode"}}
+  },
+  {
+   "name": "pairWhileLocked",
+   "given": {"codeShown": true, "wrongCodesBefore": 5},
+   "request": {"method": "POST", "path": "/v1/pair", "body": {"code": "<the code shown>", "label": "Phone"}},
+   "answer": {"status": 429, "headers": {"Retry-After": "600"}, "body": {"error": "locked"}}
+  },
+  {
+   "name": "pairWithACodeNotOfSixDigits",
+   "given": {"codeShown": true},
+   "request": {"method": "POST", "path": "/v1/pair", "body": {"code": "①②③④⑤⑥", "label": "Phone"}},
+   "answer": {"status": 400, "body": {"error": "badRequest"}}
+  },
+  {
+   "name": "infoBeforeACopy",
+   "given": {"television": {"startedAt": null}, "copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
+   "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
+   "answer": {"status": 200, "body": {
+    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": true, "tunerInstalled": true,
+    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": null, "building": false,
+    "lastBuildMs": null, "lastBuildError": null, "tunerLastWrite": null, "storeRows": null, "freeSpace": 4000000000,
+    "types": {}
+   }}
+  },
+  {
+   "name": "info",
+   "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
+   "answer": {"status": 200, "body": {
+    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": true, "tunerInstalled": true,
+    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": 1799990060000,
+    "building": false, "lastBuildMs": 0, "lastBuildError": null, "tunerLastWrite": 1800000000000,
+    "storeRows": {"channels": 6, "tunerChannels": 4, "programs": 14, "tunerPrograms": 4}, "freeSpace": 4000000000,
+    "types": {
+     "td": {"snapshotAt": 1800000600000, "changedAt": 1800000600000, "programs": 4, "channels": 3},
+     "bs": {"snapshotAt": 1800000600000, "changedAt": 1800000600000, "programs": 0, "channels": 1}
+    }
+   }, "leftOut": {"body": ["types.td.etag", "types.bs.etag"]}}
+  },
+  {
+   "name": "infoAfterTheStoreRefusedACopy",
+   "given": {"television": {"listingsPermission": false},
+             "copy": {"tunerWroteAt": 1800000000000, "madeAt": 1800000600000, "storeRefuses": true}},
+   "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
+   "answer": {"status": 200, "body": {
+    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": false, "tunerInstalled": true,
+    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": 1799990060000,
+    "building": false, "lastBuildMs": null, "lastBuildError": "noPermission", "tunerLastWrite": 1800000000000,
+    "storeRows": null, "freeSpace": 4000000000, "types": {}
+   }}
+  },
+  {
+   "name": "channels",
+   "request": {"method": "GET", "path": "/v1/channels", "token": "registered"},
+   "answer": {"status": 200, "body": {"channels": [
+    {"bt": "td", "sid": 1032, "onid": 32736, "tsid": 32736, "number": "021", "name": "サンプル第二テレビ",
+     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "hasPrograms": false},
+    {"bt": "td", "sid": 1024, "onid": 32736, "tsid": 32736, "number": "011", "name": "サンプル第一テレビ",
+     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "hasPrograms": true, "data": "AZLNBADNBAE=",
+     "siblings": [1024, 1025]},
+    {"bt": "td", "sid": 1025, "onid": 32736, "tsid": 32736, "number": "012", "name": "サンプル第一テレビ 2",
+     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "hasPrograms": true},
+    {"bt": "bs", "sid": 101, "onid": 4, "tsid": 16625, "number": "101", "name": null,
+     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": false, "hasPrograms": false}
+   ]}, "leftOut": {"headers": ["ETag"]}}
+  },
+  {
+   "name": "guide",
+   "request": {"method": "GET", "path": "/v1/guide/td", "token": "registered"},
+   "answer": {"status": 200, "body": {"bt": "td", "programs": [
+    {"sid": 1024, "eid": 4661, "startMs": 1800004200000, "endMs": 1800007800000, "title": "サンプル劇場",
+     "short": "あらすじ", "long": "全文", "genre": "drama:japanese dramas", "canonicalGenre": "DRAMA",
+     "rating": "com.android.tv/ISDB/ISDB_NONE", "videoWidth": 1920, "videoHeight": 1080, "flag2": 0,
+     "recordingProhibited": 1},
+    {"sid": 1024, "eid": 4660, "startMs": 1800000000000, "endMs": 1800003600000, "title": "🈑ニュース🈞",
+     "short": "きょうの出来事", "longTail": "出演 ほか", "genre": "news:weather report,weal:captions",
+     "canonicalGenre": "NEWS", "rating": "com.android.tv/ISDB/ISDB_15", "videoWidth": 1440, "videoHeight": 1080,
+     "flag1": 0, "flag2": 0, "flag4": 0, "recordingProhibited": 0, "data": "BM0SNAAD/5LNBADNBAGSzRI0zRI0oA==",
+     "siblings": [1024, 1025], "siblingEids": [4660, 4660]},
+    {"sid": 1024, "startMs": 1800003600000, "endMs": 1800004200000, "title": "おしらせ", "short": null,
+     "long": "番組のおしらせ", "genre": null, "canonicalGenre": null, "rating": null},
+    {"sid": 1025, "eid": 4660, "startMs": 1800000000000, "endMs": 1800003600000, "title": "🈑ニュース🈞",
+     "short": "きょうの出来事", "longTail": "出演 ほか", "genre": "news:weather report,weal:captions",
+     "canonicalGenre": "NEWS", "rating": "com.android.tv/ISDB/ISDB_15", "videoWidth": 1440, "videoHeight": 1080,
+     "flag1": 0, "flag2": 1, "flag4": 0, "recordingProhibited": 0, "data": "BM0SNAAD/5HNBACRzRI0oA==",
+     "siblings": [1024], "siblingEids": [4660]}
+   ]}, "leftOut": {"headers": ["ETag"]}}
+  },
+  {
+   "name": "guideOfATypeWithNoProgrammes",
+   "request": {"method": "GET", "path": "/v1/guide/bs", "token": "registered"},
+   "answer": {"status": 200, "body": {"bt": "bs", "programs": []}, "leftOut": {"headers": ["ETag"]}}
+  },
+  {
+   "name": "logos",
+   "request": {"method": "GET", "path": "/v1/logos/td", "token": "registered"},
+   "answer": {"status": 200, "body": {"bt": "td", "logos": [
+    {"sid": 1032, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mPQ0DgBAAGUARnCxv80AAAAAElFTkSuQmCC"},
+    {"sid": 1024, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mM4oaEBAALUARk7rVwIAAAAAElFTkSuQmCC"},
+    {"sid": 1025, "png": "bm90YXBuZw=="}
+   ]}, "leftOut": {"headers": ["ETag"], "body": ["logos.*.hash"]}}
+  },
+  {
+   "name": "logosOfATypeWithNone",
+   "request": {"method": "GET", "path": "/v1/logos/bs", "token": "registered"},
+   "answer": {"status": 200, "body": {"bt": "bs", "logos": []}, "leftOut": {"headers": ["ETag"]}}
+  },
+  {
+   "name": "guideOfATypeTheTelevisionHasNot",
+   "request": {"method": "GET", "path": "/v1/guide/cs4k", "token": "registered"},
+   "answer": {"status": 404, "body": {"error": "noSuchType"}}
+  },
+  {
+   "name": "logosOfATypeTheTelevisionHasNot",
+   "request": {"method": "GET", "path": "/v1/logos/cs4k", "token": "registered"},
+   "answer": {"status": 404, "body": {"error": "noSuchType"}}
+  },
+  {
+   "name": "unauthorized",
+   "request": {"method": "GET", "path": "/v1/info", "token": "unregistered"},
+   "answer": {"status": 401, "body": {"error": "unauthorized"}}
+  },
+  {
+   "name": "notReadyWithNoPermission",
+   "given": {"television": {"listingsPermission": false}, "copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
+   "request": {"method": "GET", "path": "/v1/channels", "token": "registered"},
+   "answer": {"status": 503, "headers": {"Retry-After": "60"}, "body": {"error": "noPermission"}}
+  },
+  {
+   "name": "notReadyWithNoTuner",
+   "given": {"television": {"tunerInstalled": false}, "copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
+   "request": {"method": "GET", "path": "/v1/channels", "token": "registered"},
+   "answer": {"status": 503, "headers": {"Retry-After": "60"}, "body": {"error": "noTuner"}}
+  },
+  {
+   "name": "notReadyBuilding",
+   "given": {"copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
+   "request": {"method": "GET", "path": "/v1/channels", "token": "registered"},
+   "answer": {"status": 503, "headers": {"Retry-After": "60"}, "body": {"error": "building"}}
+  }
+ ]
+}
