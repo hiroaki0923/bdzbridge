@@ -74,8 +74,6 @@ class HttpServer(
         socket = null
     }
 
-    val isListening: Boolean get() = socket?.isClosed == false
-
     private fun serve(client: Socket) {
         client.use { s ->
             s.soTimeout = 10_000

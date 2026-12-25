@@ -93,13 +93,13 @@ class Snapshots(
             val newTypes = HashMap<String, TypeState>()
             for (bt in Tuner.TYPES) {
                 if (bt !in present) { File(dir, "guide-$bt.json.gz").delete(); File(dir, "logos-$bt.json").delete(); continue }
-                val rows = programs[bt] ?: JSONArray()
-                val body = JSONObject().put("bt", bt).put("programs", rows).toString().toByteArray()
+                val typePrograms = programs[bt] ?: JSONArray()
+                val body = JSONObject().put("bt", bt).put("programs", typePrograms).toString().toByteArray()
                 val etag = etagOf(body)
                 val previous = synchronized(this) { types[bt] }
                 writeGzip(File(dir, "guide-$bt.json.gz"), body)
                 newTypes[bt] = TypeState(etag, now, if (previous?.etag == etag) previous.changedAt else now,
-                    rows.length(), channels.count { it.bt == bt })
+                    typePrograms.length(), channels.count { it.bt == bt })
                 val logos = JSONArray()
                 for (ch in channels.filter { it.bt == bt }) {
                     val png = store.logo(ch) ?: continue
@@ -109,11 +109,6 @@ class Snapshots(
                 val logosBody = JSONObject().put("bt", bt).put("logos", logos).toString().toByteArray()
                 writeAtomic(File(dir, "logos-$bt.json"), logosBody)
                 synchronized(this) { logosEtag[bt] = etagOf(logosBody) }
-            }
-            val programCount = HashMap<Long, Int>()
-            for ((_, rows) in programs) for (i in 0 until rows.length()) {
-                val sid = rows.getJSONObject(i).getInt("sid")
-                programCount[sid.toLong()] = (programCount[sid.toLong()] ?: 0) + 1
             }
             val list = JSONArray()
             for (ch in channels) {
@@ -172,8 +167,6 @@ class Snapshots(
     }
 
     fun typeStates(): Map<String, TypeState> = synchronized(this) { HashMap(types) }
-
-    fun hasType(bt: String): Boolean = synchronized(this) { types.containsKey(bt) }
 
     fun inflate(gz: ByteArray): ByteArray = GZIPInputStream(gz.inputStream()).use { it.readBytes() }
 

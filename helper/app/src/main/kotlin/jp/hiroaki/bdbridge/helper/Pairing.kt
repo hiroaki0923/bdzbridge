@@ -47,11 +47,6 @@ class Devices(private val file: File) {
         return code
     }
 
-    @Synchronized fun codeRemainingMs(now: Long = System.currentTimeMillis()): Long =
-        if (code == null) 0 else maxOf(0, codeExpiresAt - now)
-
-    @Synchronized fun lockedRemainingMs(now: Long = System.currentTimeMillis()): Long = maxOf(0, lockedUntil - now)
-
     @Synchronized fun hideCode() { code = null }
 
     @Synchronized fun redeem(given: String, label: String, now: Long = System.currentTimeMillis()): Pairing {
