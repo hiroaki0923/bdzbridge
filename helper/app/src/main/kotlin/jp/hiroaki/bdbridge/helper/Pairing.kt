@@ -8,8 +8,13 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 
-/** A phone that was let in with a code shown on the TV. Only a hash of its token is kept. */
-class Device(val id: String, val label: String, val tokenHash: String, val createdAt: Long, var lastUsedAt: Long?) {
+/**
+ * A phone that was let in with a code shown on the TV. Only a hash of its token is kept. Its last use is written
+ * by a request's thread and read by the screen's, which holds the device and not the lock it was written under.
+ */
+class Device(
+    val id: String, val label: String, val tokenHash: String, val createdAt: Long, @Volatile var lastUsedAt: Long?,
+) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("label", label).put("createdAt", createdAt).put("lastUsedAt", lastUsedAt ?: JSONObject.NULL)
 }
