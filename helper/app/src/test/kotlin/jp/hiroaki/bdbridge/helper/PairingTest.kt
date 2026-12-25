@@ -194,6 +194,34 @@ class PairingTest {
         assertEquals("端末", Devices(file).list().last().label)
     }
 
+    /** A place the file cannot be renamed into: a folder with something in it. */
+    private fun aFolderAt(place: File) {
+        place.mkdirs()
+        File(place, "inside").writeText("x")
+    }
+
+    @Test
+    fun aRegistrationWhoseFileCannotBeRenamedIntoPlaceIsGrantedAndIsGoneAtTheNextStart() {
+        aFolderAt(file)
+        val devices = Devices(file)
+        val granted = register(devices)
+        assertEquals(granted.device.id, devices.authenticate(granted.token, 1)?.id)
+        assertEquals(granted.device.id, devices.takeRegistered()?.id)
+        assertTrue(Devices(file).list().isEmpty())
+    }
+
+    @Test
+    fun aRegistrationWhoseFileCannotBeWrittenThrowsWithTheDeviceKeptUntilTheNextStart() {
+        aFolderAt(File(folder.root, "devices.json.tmp"))
+        val devices = Devices(file)
+        val code = devices.showCode(0)!!
+        assertTrue(runCatching { devices.redeem(code, "a", 0) }.exceptionOrNull() is java.io.IOException)
+        assertEquals(1, devices.list().size)
+        assertEquals("a", devices.takeRegistered()?.label)
+        assertSame(Pairing.NoCode, devices.redeem(code, "a", 0))
+        assertTrue(Devices(file).list().isEmpty())
+    }
+
     @Test
     fun takeRegisteredHandsTheNewDeviceOverOnce() {
         val devices = Devices(file)

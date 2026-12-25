@@ -228,6 +228,22 @@ class SnapshotsTest {
     }
 
     @Test
+    fun aCopyThatCannotBeRenamedIntoPlaceFailsTheBuildAsAnIOException() {
+        val s = snapshots()
+        s.rebuild(now = 100)
+        val states = states(s)
+        File(dir, "channels.json").delete()
+        File(dir, "channels.json").mkdirs()
+        File(dir, "channels.json/inside").writeText("x")
+        s.noteChange(200)
+        s.rebuild(now = 300)
+        assertEquals("IOException", s.lastBuildError)
+        assertEquals(listOf("rebuild: java.io.IOException: rename channels.json.tmp"), warned)
+        assertEquals(states, states(s))
+        assertTrue(s.isDue(200 + QUIET_MS))
+    }
+
+    @Test
     fun aReadRefusedForWantOfThePermissionLeavesTheOldCopies() =
         aReadThatFailsLeavesTheOldCopies(SecurityException("READ_TV_LISTINGS"), inPrograms = false, said = "noPermission")
 
