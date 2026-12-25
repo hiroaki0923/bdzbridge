@@ -43,8 +43,10 @@ class StoreRows(val channels: Int, val tunerChannels: Int, val programs: Int, va
 /**
  * The copies the API answers from: one gzipped JSON file per broadcasting type, the channel list and
  * the logos per type, each with an ETag. A copy is rebuilt in the background after the tuner's store has
- * changed and gone quiet, and kept as one generation swapped in atomically, so a request never waits
- * for a read of the store (a full read took minutes on the X95K). What goes wrong is told to `warn`, which on the
+ * changed and gone quiet, and kept as one generation, so a request never waits for a read of the store (a full
+ * read took minutes on the X95K). Each file is replaced whole, and what is said of the types, their ETags among it,
+ * once every file is written: a request between the two, or after a rebuild that failed part of the way, can be
+ * given a type's new guide under its old ETag, which costs a client that asks by ETag one more read. What goes wrong is told to `warn`, which on the
  * television writes it to the log; the time is the clock's, the platform's own on the television.
  */
 class Snapshots(
