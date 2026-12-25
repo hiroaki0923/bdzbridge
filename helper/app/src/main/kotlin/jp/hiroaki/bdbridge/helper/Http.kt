@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
@@ -41,15 +42,22 @@ class Response(
  * A small HTTP/1.0-style server: one connection per request, no keep-alive, bodies up to 64 KB.
  * Responses of 1 KB and more are gzipped when the client accepts it. Enough for a LAN helper whose
  * clients are the app and curl; it is not meant to face the internet. What goes wrong is told to `warn`, which on
- * the television writes it to the log.
+ * the television writes it to the log. It listens on every address the television has, or on `address` alone where
+ * one is given, as a test gives the loopback.
  */
-class HttpServer(private val port: Int, private val warn: (String) -> Unit, private val handle: (Request) -> Response) {
+class HttpServer(
+    private val port: Int,
+    private val warn: (String) -> Unit,
+    private val address: InetAddress? = null,
+    private val handle: (Request) -> Response,
+) {
     @Volatile private var socket: ServerSocket? = null
 
     fun start() {
         thread(isDaemon = true, name = "helper-http") {
             try {
-                val server = ServerSocket(port)
+                // 50 is the backlog ServerSocket(port) gives, which a null address makes the same as it.
+                val server = ServerSocket(port, 50, address)
                 socket = server
                 while (!server.isClosed) {
                     val client = try { server.accept() } catch (e: SocketException) { break }
