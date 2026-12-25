@@ -136,7 +136,9 @@ class Devices(private val file: File, private val warn: (String) -> Unit) {
                     if (o.isNull("lastUsedAt")) null else o.getLong("lastUsedAt")))
             }
         } catch (e: Exception) {
+            // A file that cannot be read registers nobody, and the next registration or revoke writes over it.
             devices.clear()
+            warn("read ${file.name}: $e")
         }
     }
 

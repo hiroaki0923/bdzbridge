@@ -214,15 +214,23 @@ class PairingTest {
     }
 
     @Test
-    fun aFileThatIsNotJsonGivesNoDevicesAndDoesNotThrow() {
+    fun aFileThatIsNotJsonGivesNoDevicesAndIsWarnedOf() {
         file.writeText("not json")
         assertTrue(devices().list().isEmpty())
+        assertTrue(warned.toString(), warned.single().startsWith("read devices.json: org.json.JSONException: "))
+    }
+
+    @Test
+    fun noFileYetGivesNoDevicesAndNoWarning() {
+        assertTrue(devices().list().isEmpty())
+        assertTrue(warned.toString(), warned.isEmpty())
     }
 
     @Test
     fun aFileWithADeviceThatCannotBeReadGivesNoDevicesAtAll() {
         file.writeText("""{"devices":[{"id":"a","label":"a","tokenHash":"00","createdAt":1,"lastUsedAt":null},{"id":"b"}]}""")
         assertTrue(devices().list().isEmpty())
+        assertEquals(1, warned.size)
     }
 
     @Test
@@ -246,8 +254,8 @@ class PairingTest {
 
     /** A registration the file does not take: nothing registered, the code still shown, and the file as it was. */
     private fun aRegistrationNotKeptRegistersNothingAndKeepsTheCode(blocked: File, warning: String) {
-        aFolderAt(blocked)
         val devices = devices()
+        aFolderAt(blocked)
         val code = devices.showCode(0)!!
         assertSame(Pairing.NotKept, devices.redeem(code, "a", minute))
         assertTrue(devices.list().isEmpty())
