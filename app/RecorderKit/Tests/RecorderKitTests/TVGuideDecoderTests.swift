@@ -66,6 +66,16 @@ final class TVGuideDecoderTests: XCTestCase {
         XCTAssertNil(TVGuideDecoder.decodeProgram(["sid": 1, "eid": 2, "startMs": 0]))
     }
 
+    /// The helper serves a programme the television's store has no event ID for (internal_provider_flag3), without
+    /// one; the cache keeps a programme by its event ID, and the row is left out. Pinned as it stands.
+    func testARowTheHelperServesWithNoEventIDIsLeftOut() throws {
+        let unnumbered = try rows().filter { $0["eid"] == nil }
+        XCTAssertEqual(unnumbered.map { $0.string("title") }, ["おしらせ"], "set up wrong: the sample changed")
+        XCTAssertNil(TVGuideDecoder.decodeProgram(unnumbered[0]))
+        let services = try TVGuideDecoder.decodeGuide(HelperSamples.answer("guide").body, channels: channels())
+        XCTAssertEqual(services.first { $0.serviceID == 1024 }?.programs.map(\.eventID), [4660, 4661])
+    }
+
     func testRatings() {
         XCTAssertEqual(TVGuideDecoder.rating("com.sony.dtv/ISDB/ISDB_NONE"), 0)
         XCTAssertEqual(TVGuideDecoder.rating("com.android.tv/ISDB/ISDB_15"), 15)

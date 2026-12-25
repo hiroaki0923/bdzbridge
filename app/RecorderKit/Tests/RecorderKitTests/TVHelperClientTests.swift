@@ -73,6 +73,26 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertFalse(client.isRegistered)
     }
 
+    /// A code of six characters Swift calls figures and the helper does not take for six digits (circled ones here)
+    /// passes the sheet's rule (`HelperRegisterState.holdsThePress`), and the helper answers it 400 `badRequest`,
+    /// which the client has no reading of: it is unexpected, and nothing is kept. Pinned as it stands.
+    func testACodeTheHelperFindsNoSixDigitsInIsAnsweredAsUnexpected() async throws {
+        let code = try HelperSamples.request("pairWithACodeNotOfSixDigits").dictionary("body").string("code")
+        XCTAssertEqual(code.count, 6, "set up wrong: the sample's code is not six characters")
+        XCTAssertTrue(code.allSatisfy(\.isNumber), "set up wrong: Swift does not call the sample's code figures")
+        let tokens = MemoryTVHelperToken()
+        let helper = StubTransport(always: try HelperSamples.answer("pairWithACodeNotOfSixDigits"))
+        do {
+            try await TVHelperClient(host: Stub.host, transport: helper, tokens: tokens).pair(code: code, label: "iPhone")
+            XCTFail("paired on a code of no six digits")
+        } catch let error as TVHelperError {
+            XCTAssertEqual(error, .unexpected("HTTP 400"))
+        }
+        XCTAssertNil(tokens.load())
+        let sent = await helper.requests.first?.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+        XCTAssertEqual(sent?["code"], code, "the code was not sent as typed")
+    }
+
     /// A token the helper gave that the device could not keep -- a store whose save keeps nothing and says
     /// nothing -- is not answered as a registration: what the store holds is read back once the token is saved.
     /// So with nothing kept before, and with an older token kept before, which is left as it was.
@@ -158,6 +178,7 @@ final class TVHelperClientTests: XCTestCase {
         for (answer, expected) in [
             (try HelperSamples.answer("unauthorized"), TVHelperError.unauthorized),
             (try HelperSamples.answer("notReadyWithNoPermission"), .notReady("noPermission")),
+            (try HelperSamples.answer("notReadyWithNoTuner"), .notReady("noTuner")),
             (try HelperSamples.answer("notReadyBuilding"), .notReady("building")),
             (HTTPResponse(statusCode: 500), .unexpected("HTTP 500")),
         ] {
