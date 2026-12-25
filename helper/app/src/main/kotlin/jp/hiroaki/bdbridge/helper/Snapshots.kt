@@ -1,7 +1,6 @@
 package jp.hiroaki.bdbridge.helper
 
 import android.content.ContentResolver
-import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -46,9 +45,10 @@ class StoreRows(val channels: Int, val tunerChannels: Int, val programs: Int, va
  * The copies the API answers from: one gzipped JSON file per broadcasting type, the channel list and
  * the logos per type, each with an ETag. A copy is rebuilt in the background after the tuner's store has
  * changed and gone quiet, and kept as one generation swapped in atomically, so a request never waits
- * for a read of the store (a full read took minutes on the X95K).
+ * for a read of the store (a full read took minutes on the X95K). What goes wrong is told to `warn`, which on the
+ * television writes it to the log.
  */
-class Snapshots(private val dir: File, private val resolver: ContentResolver) {
+class Snapshots(private val dir: File, private val resolver: ContentResolver, private val warn: (String) -> Unit) {
     private val stateFile = File(dir, "state.json")
     private val types = HashMap<String, TypeState>()
     private var channelsEtag: String? = null
@@ -136,13 +136,13 @@ class Snapshots(private val dir: File, private val resolver: ContentResolver) {
             done = true
         } catch (e: SecurityException) {
             synchronized(this) { lastBuildError = "noPermission" }
-            Log.w(TAG, "rebuild: $e")
+            warn("rebuild: $e")
         } catch (e: NoAnswer) {
             synchronized(this) { lastBuildError = "noAnswer" }
-            Log.w(TAG, "rebuild: $e")
+            warn("rebuild: $e")
         } catch (e: Exception) {
             synchronized(this) { lastBuildError = e.javaClass.simpleName }
-            Log.w(TAG, "rebuild: $e")
+            warn("rebuild: $e")
         } finally {
             freshness.end(made = done)
         }
@@ -210,7 +210,7 @@ class Snapshots(private val dir: File, private val resolver: ContentResolver) {
             freshness.lastWrite = if (o.isNull("tunerLastWrite")) null else o.getLong("tunerLastWrite")
             storeRows = o.optJSONObject("storeRows")?.let(StoreRows::fromJson)
         } catch (e: Exception) {
-            Log.w(TAG, "state: $e")
+            warn("state: $e")
             types.clear()
         }
     }
@@ -224,9 +224,5 @@ class Snapshots(private val dir: File, private val resolver: ContentResolver) {
             .put("tunerLastWrite", freshness.lastWrite ?: JSONObject.NULL)
             .put("storeRows", storeRows?.toJson() ?: JSONObject.NULL)
         writeAtomic(stateFile, o.toString().toByteArray())
-    }
-
-    companion object {
-        private const val TAG = "HelperSnapshots"
     }
 }

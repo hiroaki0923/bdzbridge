@@ -44,7 +44,7 @@ class HelperService : Service() {
         worker = HandlerThread("helper-worker", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
         handler = Handler(worker.looper)
         val api = Api(this)
-        server = HttpServer(Helper.PORT) { api.handle(it) }.also { it.start() }
+        server = HttpServer(Helper.PORT, warn = { Log.w("HelperHttp", it) }) { api.handle(it) }.also { it.start() }
         observer = object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 Helper.snapshots(this@HelperService).noteChange()

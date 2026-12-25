@@ -2,6 +2,7 @@ package jp.hiroaki.bdbridge.helper
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import java.io.File
 
 /** What the service and the screen share: the copies and the registered phones. Made once per process. */
@@ -18,7 +19,8 @@ object Helper {
         synchronized(this) {
             snapshotsField?.let { return it }
             val app = context.applicationContext
-            return Snapshots(File(app.filesDir, "snapshot"), app.contentResolver).also { snapshotsField = it }
+            return Snapshots(File(app.filesDir, "snapshot"), app.contentResolver) { Log.w("HelperSnapshots", it) }
+                .also { snapshotsField = it }
         }
     }
 
