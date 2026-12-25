@@ -85,9 +85,14 @@ class Snapshots(
         try {
             val channelRead = store.channels()
             val channels = channelRead.kept
-            // Every programme of the tuner's channels, grouped by broadcasting type, as the rows the guide serves.
+            // Every programme of the tuner's channels, grouped by broadcasting type, as the rows the guide serves, and
+            // the services of each type that have any.
             val programs = HashMap<String, JSONArray>()
-            val programRows = store.programs(channels) { programs.getOrPut(it.channel.bt) { JSONArray() }.put(it.toJson()) }
+            val withPrograms = HashMap<String, HashSet<Int>>()
+            val programRows = store.programs(channels) {
+                programs.getOrPut(it.channel.bt) { JSONArray() }.put(it.toJson())
+                withPrograms.getOrPut(it.channel.bt) { HashSet() }.add(it.channel.sid)
+            }
             val rows = StoreRows(channelRead.rows, channels.size, programRows, programs.values.sumOf { it.length() })
             val present = channels.map { it.bt }.toSet()
             val newTypes = HashMap<String, TypeState>()
@@ -112,7 +117,7 @@ class Snapshots(
             }
             val list = JSONArray()
             for (ch in channels) {
-                list.put(ch.toJson(hasPrograms = programs[ch.bt]?.let { rows -> hasSid(rows, ch.sid) } ?: false))
+                list.put(ch.toJson(hasPrograms = withPrograms[ch.bt]?.contains(ch.sid) == true))
             }
             val channelsBody = JSONObject().put("channels", list).toString().toByteArray()
             writeAtomic(File(dir, "channels.json"), channelsBody)
@@ -137,11 +142,6 @@ class Snapshots(
         } finally {
             freshness.end(made = done)
         }
-    }
-
-    private fun hasSid(rows: JSONArray, sid: Int): Boolean {
-        for (i in 0 until rows.length()) if (rows.getJSONObject(i).getInt("sid") == sid) return true
-        return false
     }
 
     /** The gzipped guide of a type with its ETag, or null when the tuner has no such type. */
