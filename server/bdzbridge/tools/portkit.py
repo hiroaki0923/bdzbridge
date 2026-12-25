@@ -37,7 +37,7 @@ from ..recorder.xsrs import (
     parse_reservation,
     parse_title,
 )
-from ..services.titles import duplicate_candidates, duplicate_sets, fixed_blurbs, group_titles
+from ..services.titles import DuplicateSet, duplicate_candidates, duplicate_sets, fixed_blurbs, group_titles
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "docs" / "port"
@@ -226,10 +226,10 @@ def duplicates_vectors() -> dict:
     fixed = fixed_blurbs(guide)
     candidates = duplicate_candidates(titles)
 
-    def set_dict(s: dict) -> dict:
-        return {"title": s["title"], "confidence": s["confidence"], "size_mb": s["size_mb"],
-                "keep": s["keep"], "suggest_delete": s["suggest_delete"], "reasons": s["reasons"],
-                "items": [i["id"] for i in s["items"]]}
+    def set_dict(s: DuplicateSet) -> dict:
+        return {"title": s.title, "confidence": s.confidence, "size_mb": s.size_mb,
+                "keep": s.keep, "suggest_delete": s.suggest_delete, "reasons": s.reasons,
+                "items": [t.id for t in s.members]}
 
     return {
         "note": "candidates are grouped by title and then by length within 120 seconds of each other; the "

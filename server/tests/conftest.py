@@ -246,6 +246,13 @@ def usb_disk(name="ＵＳＢ ＨＤＤ１", free_mb=500_000, total_mb=2_000_000,
     return Disk("USBHDD", name, mounted, free_mb, total_mb, registered)
 
 
+def raising(error: Exception):
+    """A method to put in place of one of the fake recorder's: it answers every call with `error`."""
+    async def answer(*args, **kwargs):
+        raise error
+    return answer
+
+
 def autorec_client(client):
     client.bridge.notifier = FakeNotifier()
     return client

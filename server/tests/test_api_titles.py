@@ -12,6 +12,7 @@ from tests.conftest import (
     SUMMARY,
     H,
     make_title,
+    raising,
     usb_disk,
     wait_job,
 )
@@ -336,3 +337,105 @@ def test_duplicates_leave_out_a_usb_row_still_recording_and_keep_texts_with_thei
     assert {t["id"] for s in r["result"]["sets"] for t in s["items"] if t["destination"] == "USBHDD"} == {"0x0002000000000001", "0x0002000000000002"}
     assert client.bridge.store.title_summary("2026-01-02T03:04:05+0900:0x0002000000000001") == SUMMARY
     assert client.bridge.store.title_summary("0x0002000000000001") is None
+
+
+def test_a_write_to_a_row_of_a_disk_that_changed_says_so(client):
+    sentence = "録画先のディスクが変わったため、この操作は行っていません。一覧を読み直してから、もう一度お試しください"
+    for write in (lambda: client.patch(f"/api/v1/titles/{USB_ROW}", headers=H, json={"protected": True}),
+                  lambda: client.delete(f"/api/v1/titles/{USB_ROW}", headers=H),
+                  lambda: client.post(f"/api/v1/titles/{USB_ROW}/play", headers=H)):
+        x = on_usb(client)
+        x.usb = usb_disk(name="別のディスク", registered="2026-02-02T03:04:05+0900")
+        r = write()
+        assert (r.status_code, r.json()["detail"]) == (409, sentence)
+
+
+ON_HDD = "0x0000010000034d7a"
+
+
+def test_a_recording_the_recorder_does_not_hold_is_a_404_and_any_other_error_a_502(client):
+    x = client.bridge.recorder.xsrs
+    writes = (("play_control", "X_PlayControlTitle", ("701", "803"),
+               lambda: client.post(f"/api/v1/titles/{ON_HDD}/play", headers=H)),
+              ("update_title", "X_UpdateTitle", ("701", "803"),
+               lambda: client.patch(f"/api/v1/titles/{ON_HDD}", headers=H, json={"protected": True})),
+              ("delete_title", "X_DeleteTitle", ("701", "803", "820"),
+               lambda: client.delete(f"/api/v1/titles/{ON_HDD}", headers=H)))
+    for method, action, gone, write in writes:
+        for code in (*gone, "402"):
+            error = XsrsError(action, 500, code)
+            setattr(x, method, raising(error))
+            r = write()
+            assert (action, code, r.status_code, r.json()["detail"]) == \
+                (action, code, 404 if code in gone else 502, error.explanation)
+    for code in ("701", "803", "820", "402"):
+        error = XsrsError("X_GetTitleDetail", 500, code)
+        x.detail_errors = {ON_HDD: error}
+        r = client.get(f"/api/v1/titles/{ON_HDD}", headers=H)
+        assert (code, r.status_code, r.json()["detail"]) == (code, 502 if code == "402" else 404, error.explanation)
+
+
+def test_a_protected_recording_the_recorder_refuses_to_delete_is_a_409(client):
+    error = XsrsError("X_DeleteTitle", 500, "877")
+    client.bridge.recorder.xsrs.delete_title = raising(error)
+    r = client.delete(f"/api/v1/titles/{ON_HDD}", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (409, error.explanation)
+
+
+def test_a_recorders_error_at_its_playback_is_a_bad_gateway_in_its_own_words(client):
+    error = XsrsError("X_GetPlayStatus", 500, "501")
+    client.bridge.recorder.xsrs.play_status = raising(error)
+    r = client.post("/api/v1/recorder/playback", headers=H, json={"operation": "stop"})
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)
+
+
+def test_the_groups_answer_every_field(client):
+    assert client.get("/api/v1/titles/groups", headers=H).json()[0] == {
+        "key": "録画したドラマ", "name": "録画したドラマ", "count": 3, "size_mb": 12676,
+        "latest": "2026-09-13T21:00:00+09:00", "earliest": "2026-09-10T15:00:00+09:00",
+        "last_end": "2026-09-13T22:09:08+09:00", "protected_count": 1, "new_count": 1}
+
+
+def test_a_finished_duplicate_scan_answers_its_sets_alike_wherever_the_job_is_read(client):
+    t0 = datetime(2026, 9, 1, 21, 0, tzinfo=JST)
+    client.bridge.recorder.xsrs.extra_titles = [make_title("0xa1", "ドラマＡ", t0),
+                                                make_title("0xa2", "ドラマＡ[再]", t0 + timedelta(days=7))]
+    job_id = client.post("/api/v1/titles/duplicates", headers=H).json()["id"]
+    r = wait_job(client, job_id)
+    assert set(r["result"]) == {"sets", "unread"}
+    a = next(s for s in r["result"]["sets"] if s["title"] == "ドラマＡ")
+    assert {k: v for k, v in a.items() if k != "items"} == {
+        "title": "ドラマＡ", "confidence": "high", "size_mb": 2000, "keep": "0xa1", "suggest_delete": ["0xa2"],
+        "reasons": {"0xa1": "先に放送", "0xa2": "後の放送"}}
+    assert [i["id"] for i in a["items"]] == ["0xa1", "0xa2"]
+    assert a["items"][0] == {
+        "id": "0xa1", "title": "ドラマＡ", "start": "2026-09-01T21:00:00+09:00", "duration_sec": 1800,
+        "broadcasting": "td", "service_id": 1024, "service_name": "ＮＨＫ総合１・東京", "quality": "SR",
+        "protected": False, "is_new": True, "recording": False, "destination": "HDD", "size_mb": 1000,
+        "dlna_id": "V_161", "genres": [{"level1": 3, "level2": 0, "label": "ドラマ", "label2": "国内ドラマ"}],
+        "series": "ドラマa", "last_played": None, "resume_sec": None, "watch_state": "unwatched"}
+    assert next(j for j in client.get("/api/v1/jobs", headers=H).json() if j["id"] == job_id) == r
+    assert client.post(f"/api/v1/jobs/{job_id}/cancel", headers=H).json() == r
+
+
+def test_a_recorders_error_at_a_read_is_a_bad_gateway_too(client):
+    x = client.bridge.recorder.xsrs
+    error = XsrsError("X_GetPlayStatus", 503, None)
+    x.play_status = raising(error)
+    r = client.get("/api/v1/recorder/playback", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)
+    error = XsrsError("X_GetTitleList", 500, "501")
+    x.list_titles_all = raising(error)
+    for path in ("/api/v1/titles", "/api/v1/titles/groups"):
+        r = client.get(path, headers=H)
+        assert (path, r.status_code, r.json()["detail"]) == (path, 502, error.explanation)
+
+
+def test_a_write_whose_read_of_the_list_fails_is_a_bad_gateway_too(client):
+    error = XsrsError("X_GetTitleList", 500, "501")
+    client.bridge.recorder.xsrs.list_titles_all = raising(error)
+    for method, path, body in (("PATCH", f"/api/v1/titles/{ON_HDD}", {"protected": True}),
+                               ("DELETE", f"/api/v1/titles/{ON_HDD}", None),
+                               ("POST", f"/api/v1/titles/{ON_HDD}/play", None)):
+        r = client.request(method, path, headers=H, json=body)
+        assert (method, r.status_code, r.json()["detail"]) == (method, 502, error.explanation)

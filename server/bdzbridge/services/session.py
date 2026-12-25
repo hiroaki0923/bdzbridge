@@ -4,8 +4,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from fastapi import HTTPException
-
+from ..errors import NoRecorderThere, NotNow
 from ..recorder import discovery, wol
 from ..recorder.client import RecorderClient
 
@@ -25,7 +24,7 @@ async def set_recorder(bridge, host: str, persist: bool = True) -> RecorderClien
         info = await client.discover()
     except Exception as e:
         await client.close()
-        raise HTTPException(400, f"no recorder answered at {host}: {e}")
+        raise NoRecorderThere(f"no recorder answered at {host}: {e}")
     saved_udn = bridge.store.get_meta("recorder_udn")
     another = bool(saved_udn and info.udn and saved_udn != info.udn)  # a recorder that moved keeps its UDN
     old, bridge.recorder = bridge.recorder, client
@@ -92,7 +91,7 @@ async def wake(bridge) -> bool:
     """Wake-on-LAN, then wait for the reservation service to answer. False when it stays silent."""
     rec = bridge.require_recorder()
     if not mac(bridge):
-        raise HTTPException(409, "the recorder's MAC address is not known; set BDZBRIDGE_RECORDER_MAC")
+        raise NotNow("the recorder's MAC address is not known; set BDZBRIDGE_RECORDER_MAC")
     if await wol.port_open(rec.host, 64220):
         return True
     return await wol.wake(rec.host, macs(bridge))
@@ -117,8 +116,8 @@ async def resolve_recorder(bridge) -> None:
     if bridge.settings.recorder_host:
         try:
             await set_recorder(bridge, bridge.settings.recorder_host, persist=False)
-        except HTTPException as e:
-            log.warning("configured recorder unreachable: %s", e.detail)
+        except NoRecorderThere as e:
+            log.warning("configured recorder unreachable: %s", e)
         return
     saved_host, saved_udn = bridge.store.get_meta("recorder_host"), bridge.store.get_meta("recorder_udn")
     if saved_host:

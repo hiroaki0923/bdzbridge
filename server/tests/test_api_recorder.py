@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 
 import httpx
 from fastapi.testclient import TestClient
 
-from bdzbridge.api.app import create_app
+from bdzbridge.api.app import REFUSAL_STATUS, create_app
 from bdzbridge.config import PLACEHOLDER_TOKEN, Settings
+from bdzbridge.errors import BridgeError
 from bdzbridge.recorder import discovery, wol
 from bdzbridge.recorder.xsrs import Disk, XsrsError
 from bdzbridge.services import session, usb
@@ -18,6 +20,7 @@ from tests.conftest import (
     H,
     autorec_client,
     make_services,
+    raising,
     usb_disk,
 )
 
@@ -369,3 +372,76 @@ async def test_a_known_disk_is_waited_for_before_it_is_needed(client, monkeypatc
     x.usb_disk = silent
     assert await usb.settled(client.bridge) is None  # not said within the wait, so not to be used
     assert usb.known(client.bridge) is not None      # and not forgotten for it either
+
+
+def test_with_no_recorder_chosen_what_needs_one_says_how_to_choose_it(tmp_path):
+    settings = Settings(recorder_host="", api_token=TOKEN, db_path=str(tmp_path / "n.sqlite3"), epg_refresh_on_start=False)
+    sentence = "recorder not configured: call GET /api/v1/recorders/discover, then PUT /api/v1/recorder"
+    with TestClient(create_app(settings, Bridge(settings, None, Store(settings.db_path)))) as c:
+        r = c.get("/api/v1/reservations", headers=H)
+        assert (r.status_code, r.json()["detail"]) == (503, sentence)
+        r = c.post("/api/v1/titles/delete", headers=H, json={"ids": ["0x1"]})
+        assert (r.status_code, r.json()["detail"]) == (503, sentence)
+
+
+class Silent:
+    """A recorder's client at an address where nothing answers."""
+    def __init__(self, host):
+        self.host = host
+
+    async def discover(self):
+        raise httpx.ConnectError("connection refused")
+
+    async def close(self):
+        pass
+
+
+def test_an_address_where_no_recorder_answers_is_a_bad_request(client, monkeypatch):
+    monkeypatch.setattr(session, "RecorderClient", Silent)
+    r = client.put("/api/v1/recorder", headers=H, json={"host": "192.0.2.10"})
+    assert (r.status_code, r.json()["detail"]) == (400, "no recorder answered at 192.0.2.10: connection refused")
+
+
+async def test_a_configured_recorder_that_does_not_answer_is_logged_with_why(tmp_path, monkeypatch, caplog):
+    settings = Settings(recorder_host="192.0.2.10", api_token=TOKEN, db_path=str(tmp_path / "c.sqlite3"),
+                        epg_refresh_on_start=False)
+    bridge = Bridge(settings, None, Store(settings.db_path))
+    monkeypatch.setattr(session, "RecorderClient", Silent)
+    with caplog.at_level(logging.WARNING, logger="bdzbridge.session"):
+        await session.resolve_recorder(bridge)
+    assert [r.getMessage() for r in caplog.records if r.name == "bdzbridge.session"] == \
+        ["configured recorder unreachable: no recorder answered at 192.0.2.10: connection refused"]
+    assert bridge.recorder is None
+    await bridge.close()
+
+
+def test_every_refusal_of_the_servers_own_has_its_status():
+    """A refusal the table does not name would leave the handler with no status to answer."""
+    def below(cls):
+        return {sub for direct in cls.__subclasses__() for sub in {direct} | below(direct)}
+    assert set(REFUSAL_STATUS) == below(BridgeError)
+
+
+def test_a_wake_with_no_mac_known_says_where_to_set_one(client):
+    r = client.post("/api/v1/recorder/wake", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (409, "the recorder's MAC address is not known; set BDZBRIDGE_RECORDER_MAC")
+
+
+def test_a_refresh_the_recorder_does_not_answer_even_after_a_wake_says_so(client, monkeypatch):
+    async def _down(host, port, timeout=2.0):
+        return False
+
+    async def _asleep(host, mac, port=64220, wait=25.0):
+        return False
+    monkeypatch.setattr(wol, "port_open", _down)
+    monkeypatch.setattr(wol, "wake", _asleep)
+    client.bridge.store.set_meta("recorder_mac", "f8:4e:17:00:00:00")
+    r = client.post("/api/v1/epg/refresh", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (503, "the recorder does not answer, even after Wake-on-LAN")
+
+
+def test_a_recorders_error_at_power_on_is_a_bad_gateway(client):
+    error = XsrsError("X_PowerControl", 500, "501")
+    client.bridge.recorder.xsrs.power_on = raising(error)
+    r = client.post("/api/v1/recorder/power", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)

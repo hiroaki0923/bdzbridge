@@ -21,6 +21,7 @@ from tests.conftest import (
     H,
     autorec_client,
     free_space,
+    raising,
     recorder_answering,
     soap_answer,
     usb_disk,
@@ -244,6 +245,32 @@ def test_deleting_a_condition_the_recorder_no_longer_holds_is_a_404(client):
     assert r.status_code == 404 and "この条件がありません" in r.json()["detail"]
 
 
+def test_a_condition_the_recorder_does_not_hold_is_a_404_and_any_other_error_a_502(client):
+    fx = client.bridge.recorder.xsrs
+    for code, status in (("892", 404), ("402", 502)):
+        error = XsrsError("X_DeletePrefRecSetting", 500, code)
+        fx.delete_recorder_rule = raising(error)
+        r = client.delete("/api/v1/recorder-rules/0x1", headers=H)
+        assert (code, r.status_code, r.json()["detail"]) == (code, status, error.explanation)
+
+
+def test_a_recorders_error_at_its_conditions_is_a_bad_gateway_in_its_own_words(client):
+    fx = client.bridge.recorder.xsrs
+    error = XsrsError("X_GetPrefRecSettingList", 500, "501")
+    fx.list_recorder_rules = raising(error)
+    r = client.get("/api/v1/recorder-rules", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)
+    error = XsrsError("X_CreatePrefRecSetting", 500, "402")
+    fx.create_recorder_rule = raising(error)
+    r = client.post("/api/v1/recorder-rules", headers=H, json={"keywords": ["サンプル"]})
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)
+
+
+def test_a_condition_for_a_usb_disk_that_cannot_be_had_says_so(client):
+    r = client.post("/api/v1/recorder-rules", headers=H, json={"keywords": ["サンプル"], "destination": "USBHDD"})
+    assert (r.status_code, r.json()["detail"]) == (409, "USBHDD はいま使えません。別の録画先を選んでください。")
+
+
 def test_a_condition_goes_to_the_disk_chosen(client):
     fx = client.bridge.recorder.xsrs
     body = {"keywords": ["サンプル"], "destination": "USBHDD"}
@@ -283,3 +310,12 @@ def test_rules_of_an_earlier_version_gain_the_disk(tmp_path):
                      " INSERT INTO rules (query, quality, created) VALUES ('残す', 'DR', '2026-01-01T00:00:00');")
     db.close()
     assert Store(path).rules()[0]["destination"] == "HDD"
+
+
+def test_a_recorders_error_at_the_reservations_a_run_reads_is_a_bad_gateway(client):
+    c = autorec_client(client)
+    c.post("/api/v1/rules", headers=H, json={"query": "sample"})
+    error = XsrsError("X_GetRecordScheduleList", 500, "501")
+    c.bridge.recorder.xsrs.list_reservations = raising(error)
+    r = c.post("/api/v1/rules/run", headers=H)
+    assert (r.status_code, r.json()["detail"]) == (502, error.explanation)
