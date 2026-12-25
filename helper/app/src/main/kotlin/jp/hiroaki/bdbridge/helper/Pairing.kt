@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 
 /** A phone that was let in with a code shown on the TV. Only a hash of its token is kept. */
 class Device(val id: String, val label: String, val tokenHash: String, val createdAt: Long, var lastUsedAt: Long?) {
@@ -41,7 +42,8 @@ class Devices(private val file: File) {
     @Synchronized fun showCode(now: Long = System.currentTimeMillis()): String? {
         if (now < lockedUntil) return null
         if (code == null || now >= codeExpiresAt) {
-            code = String.format("%06d", random.nextInt(1_000_000))
+            // ASCII digits whatever the television's language: they are what a phone types and what is compared.
+            code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000))
             codeExpiresAt = now + CODE_LIFETIME_MS
         }
         return code

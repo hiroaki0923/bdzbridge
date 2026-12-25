@@ -14,6 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.Locale
 
 /** Registration by the code on the television's screen, and the tokens it hands out (Devices). */
 class PairingTest {
@@ -34,6 +35,19 @@ class PairingTest {
         assertTrue(code, code.length == 6 && code.all { it in '0'..'9' })
         assertEquals(code, devices.showCode(CODE_LIFETIME_MS - 1))
         assertTrue(devices.redeem(code, "a", CODE_LIFETIME_MS - 1) is Pairing.Granted)
+    }
+
+    @Test
+    fun aCodeIsInAsciiDigitsWhateverTheTelevisionsLanguage() {
+        val before = Locale.getDefault()
+        // A language whose own digits are not the ASCII ones, which a phone's keyboard may not even have.
+        Locale.setDefault(Locale.forLanguageTag("ar-SA-u-nu-arab"))
+        try {
+            val code = Devices(file).showCode(0)!!
+            assertTrue(code, code.length == 6 && code.all { it in '0'..'9' })
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 
     @Test
