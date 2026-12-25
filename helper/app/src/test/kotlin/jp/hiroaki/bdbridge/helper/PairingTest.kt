@@ -171,10 +171,10 @@ class PairingTest {
         val devices = devices()
         val revoked = register(devices, label = "a")
         val kept = register(devices, label = "b")
-        assertTrue(devices.revoke(revoked.device.id))
+        assertSame(Revocation.Done, devices.revoke(revoked.device.id))
         assertNull(devices.authenticate(revoked.token, 0))
         assertNotNull(devices.authenticate(kept.token, 0))
-        assertFalse(devices.revoke(revoked.device.id))
+        assertSame(Revocation.NoSuchDevice, devices.revoke(revoked.device.id))
         assertNull(devices().authenticate(revoked.token, 0))
         assertEquals(listOf(kept.device.id), devices().list().map { it.id })
     }
@@ -287,6 +287,43 @@ class PairingTest {
         repeat(MAX_FAILURES - 1) { assertSame(Pairing.BadCode, devices.redeem(wrong(code), "a", 0)) }
         assertSame(Pairing.NotKept, devices.redeem(code, "a", 0))
         assertSame(Pairing.Locked, devices.redeem(wrong(code), "a", 0))
+    }
+
+    /** A revoke the file does not take: the device still listed where it was, and its token still good. */
+    private fun aRevokeNotKeptLeavesTheDeviceRegistered(blocked: File, warning: String) {
+        val devices = devices()
+        val revoked = register(devices, label = "a")
+        val other = register(devices, label = "b")
+        // Its last use written while the file can be, so that the device asked for below writes nothing.
+        devices.authenticate(revoked.token, 0)
+        aFolderAt(blocked)
+        assertSame(Revocation.NotKept, devices.revoke(revoked.device.id))
+        assertEquals(listOf(revoked.device.id, other.device.id), devices.list().map { it.id })
+        assertEquals(revoked.device.id, devices.authenticate(revoked.token, 1)?.id)
+        assertTrue(warned.toString(), warned.single().startsWith(warning))
+    }
+
+    @Test
+    fun aRevokeWhoseFileCannotBeRenamedIntoPlaceIsNotKeptAndTheDeviceStaysRegistered() =
+        aRevokeNotKeptLeavesTheDeviceRegistered(file, "revoke: rename devices.json.tmp")
+
+    @Test
+    fun aRevokeWhoseFileCannotBeWrittenIsNotKeptAndTheDeviceStaysRegistered() =
+        aRevokeNotKeptLeavesTheDeviceRegistered(beside, "revoke: java.io.FileNotFoundException: ")
+
+    @Test
+    fun aRevokeNotKeptIsDoneWhenAskedAgainOnceTheFileCanBeWritten() {
+        val devices = devices()
+        val revoked = register(devices)
+        devices.authenticate(revoked.token, 0)
+        aFolderAt(beside)
+        assertSame(Revocation.NotKept, devices.revoke(revoked.device.id))
+        // The file as it was: the next start has the device too.
+        assertEquals(revoked.device.id, devices().authenticate(revoked.token, 1)?.id)
+        beside.deleteRecursively()
+        assertSame(Revocation.Done, devices.revoke(revoked.device.id))
+        assertTrue(devices.list().isEmpty())
+        assertNull(devices().authenticate(revoked.token, 0))
     }
 
     @Test

@@ -47,6 +47,8 @@ class MainActivity : Activity() {
     private val rows = ArrayList<DeviceRow>()
     private var showingCode = false
     private var lastRegistered: Device? = null
+    /** The device whose revoke the file did not take (Devices.revoke), said in the state's lines. */
+    private var revokeNotKept: String? = null
     private var noSettingsScreen = false
     /** The question last asked before a revoke, open or answered, and the device it is about. */
     private var asking: Dialog? = null
@@ -180,6 +182,18 @@ class MainActivity : Activity() {
     private fun render() {
         val granted = Helper.hasListingsPermission(this)
         val snapshots = Helper.snapshots(this)
+        val devices = Helper.devices(this)
+        devices.takeRegistered()?.let { registered ->
+            showingCode = false
+            lastRegistered = registered
+        }
+        // Read after the registration was taken, so that the device just registered is in it.
+        val list = devices.list()
+        // The line goes with the device: once it is revoked, the slot no longer says it was registered.
+        if (lastRegistered?.let { r -> list.none { it.id == r.id } } == true) lastRegistered = null
+        // So does the line of a revoke the file did not take, which also goes as a revoke is next asked for (ask).
+        val notRevoked = list.firstOrNull { it.id == revokeNotKept }
+        if (notRevoked == null) revokeNotKept = null
         val lines = ArrayList<String>()
         lines.add("版 ${BuildConfig.VERSION_NAME}、ポート ${Helper.PORT}")
         lines.add(if (granted) "番組表の読み取り: 許可されています" else "番組表の読み取り: まだ許可されていません")
@@ -207,6 +221,8 @@ class MainActivity : Activity() {
         }
         snapshots.lastBuildError?.let { lines.add("写しを作れませんでした: $it") }
         if (noSettingsScreen) lines.add("この設定画面はこのテレビにありません")
+        // With the name as its row shows it, which stays in the list.
+        notRevoked?.let { lines.add("「${it.label}」の登録を取り消せませんでした。もう一度お試しください") }
         status.text = lines.filter { it.isNotEmpty() }.joinToString("\n")
         // The permission's button goes once the permission is given; the remote, if it was on it, moves on to the
         // button to use next rather than to whichever the platform would pick.
@@ -214,15 +230,6 @@ class MainActivity : Activity() {
         permissionButton.visibility = if (granted) View.GONE else View.VISIBLE
         startOn(granted)
 
-        val devices = Helper.devices(this)
-        devices.takeRegistered()?.let { registered ->
-            showingCode = false
-            lastRegistered = registered
-        }
-        // Read after the registration was taken, so that the device just registered is in it.
-        val list = devices.list()
-        // The line goes with the device: once it is revoked, the slot no longer says it was registered.
-        if (lastRegistered?.let { r -> list.none { it.id == r.id } } == true) lastRegistered = null
         if (showingCode) {
             val code = devices.showCode()
             // No code while wrong ones have locked the registration, in the words the app says it in. Small enough
@@ -349,15 +356,18 @@ class MainActivity : Activity() {
      * key pressed there out of habit would otherwise cut a phone off at once. One question at a time. While it is
      * open the screen behind is still drawn again every two seconds, but the remote stays in the question, and the
      * 取り消す it came from keeps the screen's focus: やめる or BACK leaves the remote there again, the list where it
-     * was. 登録を取り消す revokes the device, and the focus is handed on as the row goes (showDevices).
+     * was. 登録を取り消す revokes the device, and the focus is handed on as the row goes (showDevices). A revoke the
+     * file did not take leaves the row, and the remote on its 取り消す, and is said in the state's lines until a
+     * revoke is next asked for.
      */
     private fun ask(id: String, label: String, devices: Devices) {
         if (asking?.isShowing == true) return
         askingAbout = id
+        revokeNotKept = null
         asking = question("「$label」の登録を取り消しますか？",
             "取り消すと、この端末はテレビの番組表を受け取れなくなります。もう一度使うには登録し直します。",
             "やめる", "登録を取り消す") {
-            devices.revoke(id)
+            if (devices.revoke(id) == Revocation.NotKept) revokeNotKept = id
             render()
         }.also { it.show() }
     }

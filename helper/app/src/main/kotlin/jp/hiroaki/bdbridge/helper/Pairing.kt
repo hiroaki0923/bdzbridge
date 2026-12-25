@@ -27,11 +27,20 @@ sealed class Pairing {
     object NotKept : Pairing()
 }
 
+/** What revoking a device came to. */
+enum class Revocation {
+    Done,
+    /** No device of the id is registered. */
+    NoSuchDevice,
+    /** The file of the registered devices did not take the revoke: the device is still registered, its token good. */
+    NotKept,
+}
+
 /**
  * Registration by a 6-digit code: the TV screen shows one for five minutes; a phone posts it once and
  * gets a token. Five wrong codes end the code and lock registration for ten minutes. Tokens are random,
- * stored hashed, and revoked per device on the TV screen. Nothing else lets a client in. A registration is made
- * once the file has taken it. What goes wrong is told to `warn`, which on the television writes it to the log.
+ * stored hashed, and revoked per device on the TV screen. Nothing else lets a client in. A registration or a revoke
+ * is made once the file has taken it. What goes wrong is told to `warn`, which on the television writes it to the log.
  */
 class Devices(private val file: File, private val warn: (String) -> Unit) {
     private val random = SecureRandom()
@@ -98,10 +107,13 @@ class Devices(private val file: File, private val warn: (String) -> Unit) {
         return device
     }
 
-    @Synchronized fun revoke(id: String): Boolean {
-        val removed = devices.removeAll { it.id == id }
-        if (removed) save()
-        return removed
+    @Synchronized fun revoke(id: String): Revocation {
+        val left = devices.filter { it.id != id }
+        if (left.size == devices.size) return Revocation.NoSuchDevice
+        // The file first, as for a registration: a revoke it does not take leaves the device registered.
+        if (!write(left, "revoke")) return Revocation.NotKept
+        devices.removeAll { it.id == id }
+        return Revocation.Done
     }
 
     private fun newId(): String {
