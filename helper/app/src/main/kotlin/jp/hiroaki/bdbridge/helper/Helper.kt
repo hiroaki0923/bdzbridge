@@ -20,8 +20,8 @@ object Helper {
         synchronized(this) {
             snapshotsField?.let { return it }
             val app = context.applicationContext
-            return Snapshots(File(app.filesDir, "snapshot"), app.contentResolver) { Log.w("HelperSnapshots", it) }
-                .also { snapshotsField = it }
+            return Snapshots(File(app.filesDir, "snapshot"), TvGuide.store(app.contentResolver),
+                warn = { Log.w("HelperSnapshots", it) }).also { snapshotsField = it }
         }
     }
 
