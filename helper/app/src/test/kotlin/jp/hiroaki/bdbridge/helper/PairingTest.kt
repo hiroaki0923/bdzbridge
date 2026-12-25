@@ -158,6 +158,25 @@ class PairingTest {
     }
 
     @Test
+    fun aLastUseTheFileDoesNotTakeIsWarnedOfWithTheDeviceAuthenticatedAndIsWrittenAgainAMinuteLater() {
+        val devices = devices()
+        val granted = register(devices)
+        aFolderAt(beside)
+        assertEquals(granted.device.id, devices.authenticate(granted.token, 1000)?.id)
+        assertEquals(1000L, devices.list().single().lastUsedAt)
+        assertTrue(warned.toString(), warned.single().startsWith("last use: java.io.FileNotFoundException: "))
+        // Kept in memory, so that the file is not tried at every request but a minute later.
+        assertNotNull(devices.authenticate(granted.token, 1000 + minute))
+        assertEquals(1, warned.size)
+        assertNotNull(devices.authenticate(granted.token, 1001 + minute))
+        assertEquals(2, warned.size)
+        assertNull(devices().list().single().lastUsedAt)
+        beside.deleteRecursively()
+        assertNotNull(devices.authenticate(granted.token, 1002 + 2 * minute))
+        assertEquals(1002L + 2 * minute, devices().list().single().lastUsedAt)
+    }
+
+    @Test
     fun aTokenNotHandedOutAuthenticatesNothing() {
         val devices = devices()
         val granted = register(devices)

@@ -86,7 +86,7 @@ class Devices(private val file: File, private val warn: (String) -> Unit) {
         val device = Device(newId(), label.take(64).ifBlank { "端末" }, hash(token), now, null)
         // The file first: a registration it does not take is not made, and leaves the code, its time and the count of
         // wrong codes as they were, so that the same code is taken once the file can be written.
-        if (!write(devices + device, "register")) return Pairing.NotKept
+        if (!save(devices + device, "register")) return Pairing.NotKept
         code = null
         failures = 0
         devices.add(device)
@@ -101,8 +101,10 @@ class Devices(private val file: File, private val warn: (String) -> Unit) {
         val h = hash(token)
         val device = devices.firstOrNull { MessageDigest.isEqual(it.tokenHash.toByteArray(), h.toByteArray()) } ?: return null
         if (device.lastUsedAt == null || now - device.lastUsedAt!! > 60_000) {
+            // Kept in memory whether the file takes it or not, so that a file that cannot be written is tried again a
+            // minute later rather than at every request; the request is answered either way.
             device.lastUsedAt = now
-            save()
+            save(devices, "last use")
         }
         return device
     }
@@ -111,7 +113,7 @@ class Devices(private val file: File, private val warn: (String) -> Unit) {
         val left = devices.filter { it.id != id }
         if (left.size == devices.size) return Revocation.NoSuchDevice
         // The file first, as for a registration: a revoke it does not take leaves the device registered.
-        if (!write(left, "revoke")) return Revocation.NotKept
+        if (!save(left, "revoke")) return Revocation.NotKept
         devices.removeAll { it.id == id }
         return Revocation.Done
     }
@@ -138,19 +140,13 @@ class Devices(private val file: File, private val warn: (String) -> Unit) {
         }
     }
 
-    private fun save() {
-        val arr = JSONArray()
-        for (d in devices) arr.put(d.toJson().put("tokenHash", d.tokenHash))
-        // A file not renamed into place is not told: what changed holds until the next start, which reads the file as
-        // it was.
-        writeWhole(file, JSONObject().put("devices", arr).toString().toByteArray())
-    }
-
     /**
      * Writes `list` as the file, and says whether it is now the file: false where its bytes could not be written or
-     * not renamed into place (writeWhole), the file left as it was and what stopped it warned of, after `what`.
+     * not renamed into place (writeWhole), the file left as it was and what stopped it warned of, after `what`. A
+     * registration or a revoke is written before it is made, and is not made where the file did not take it; a
+     * device's last use is kept in memory all the same, until a later write takes it with the rest.
      */
-    private fun write(list: List<Device>, what: String): Boolean {
+    private fun save(list: List<Device>, what: String): Boolean {
         val arr = JSONArray()
         for (d in list) arr.put(d.toJson().put("tokenHash", d.tokenHash))
         val written = try {

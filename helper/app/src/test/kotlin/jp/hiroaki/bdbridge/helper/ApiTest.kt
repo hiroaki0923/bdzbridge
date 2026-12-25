@@ -133,6 +133,15 @@ class ApiTest {
     }
 
     @Test
+    fun aRequestWhoseLastUseTheFileDoesNotTakeIsAnsweredAllTheSame() {
+        val token = register()
+        File(folder.root, "devices.json.tmp").mkdirs()
+        File(folder.root, "devices.json.tmp/inside").writeText("x")
+        assertEquals(200, get("/v1/info", token).status)
+        assertEquals(tv.clock, devices.list().single().lastUsedAt)
+    }
+
+    @Test
     fun aPairingThatIsNotJsonOrHasNoCodeOfSixDigitsIs400AndIsNotCounted() {
         val code = devices.showCode(tv.clock)!!
         for (body in listOf("", "not json", "[]", "{}", """{"code":"12345"}""", """{"code":"1234567"}""", """{"code":"12345a"}""")) {
