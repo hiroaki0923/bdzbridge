@@ -1,7 +1,8 @@
 # The television's helper (helper/): its own tests, which run on the computer over its parts that are plain Kotlin,
 # and its lint, which among other things refuses a call to an API newer than the oldest Android it installs on
-# (minSdk). On a pull request or a push to main that changes the helper or this file. What the helper does with
-# the television's guide store is checked on a real television (LiveTVHelperTests), not here.
+# (minSdk). On a pull request or a push to main that changes the helper or this file, or the samples of its answers
+# (docs/port/helper.json), which its tests make from their inputs. What the helper does with the television's guide
+# store is checked on a real television (LiveTVHelperTests), not here.
 #
 # The paths below keep it from running for the rest of the repository. Were it ever made a check a merge has to
 # wait for, a pull request that does not change the helper would wait for ever: it would then have to run for every
@@ -10,10 +11,10 @@ name: Helper
 
 on:
   pull_request:
-    paths: ['helper/**', '.github/workflows/helper.yml']
+    paths: ['helper/**', 'docs/port/helper.json', '.github/workflows/helper.yml']
   push:
     branches: [main]
-    paths: ['helper/**', '.github/workflows/helper.yml']
+    paths: ['helper/**', 'docs/port/helper.json', '.github/workflows/helper.yml']
   workflow_dispatch:
 
 permissions:
