@@ -102,7 +102,7 @@ jobs:
         id: changed
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
-              git diff --quiet HEAD^1 HEAD -- web .github/workflows/checks.yml; then
+              git diff --quiet HEAD^1 HEAD -- web docs/port .github/workflows/checks.yml; then
             echo "web=false" >> "$GITHUB_OUTPUT"
           else
             echo "web=true" >> "$GITHUB_OUTPUT"

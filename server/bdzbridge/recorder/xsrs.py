@@ -140,6 +140,13 @@ class Reservation:
     genre_code: int | None = None  # genreID: ARIB content nibbles as level1 * 16 + level2
 
 
+def why_not_changing(r: Reservation, now: datetime) -> str | None:
+    """Why a reservation cannot be changed now, as the app says it (`RecorderDriver.whyNot(changing:)`)."""
+    if r.recording:
+        return "録画中の予約は変更できません。"
+    return "放送が終わった予約は変更できません。" if r.start + timedelta(seconds=r.duration_sec) <= now else None
+
+
 @dataclass
 class RecordedTitle:
     id: str
@@ -476,6 +483,22 @@ def build_recorder_rule_elements(*, keywords: list[str], excluded: list[str] | t
     )
 
 
+def read_answer(action: str, status: int, text: str) -> ET.Element:
+    """The SOAP envelope the recorder answered `action` with, its HTTP `status` and its body `text`, or the
+    XsrsError it is: any status but 200, an `errorCode` in it whatever the status, or a body that is not XML."""
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        # A busy recorder answers 503 with no SOAP in it, and a request cut short can leave an empty body. Either
+        # is this request failing, which is what callers catch XsrsError for; a bare ParseError went past them
+        # and ended whatever they were in the middle of, an auto-reservation pass among them.
+        raise XsrsError(action, status, None, text[:500]) from None
+    code = _find_text(root, "errorCode")
+    if status != 200 or code:
+        raise XsrsError(action, status, code, text[:500])
+    return root
+
+
 class XsrsClient:
     def __init__(self, host: str, http: httpx.AsyncClient, port: int = 64220):
         self.base = f"http://{host}:{port}"
@@ -485,17 +508,7 @@ class XsrsClient:
         headers = dict(_CLIENT_HEADERS, SOAPACTION=f'"{stype}#{action}"')
         body = _soap_body(stype, action, args)
         r = await past_busy(lambda: self.http.post(self.base + ctrl, content=body, headers=headers, timeout=30))
-        try:
-            root = ET.fromstring(r.text)
-        except ET.ParseError:
-            # A busy recorder answers 503 with no SOAP in it, and a request cut short can leave an empty body. Either
-            # is this request failing, which is what callers catch XsrsError for; a bare ParseError went past them
-            # and ended whatever they were in the middle of, an auto-reservation pass among them.
-            raise XsrsError(action, r.status_code, None, r.text[:500]) from None
-        code = _find_text(root, "errorCode")
-        if r.status_code != 200 or code:
-            raise XsrsError(action, r.status_code, code, r.text[:500])
-        return root
+        return read_answer(action, r.status_code, r.text)
 
     async def _result_items(self, ctrl, stype, action, args) -> tuple[list[ET.Element], ET.Element]:
         root = await self._call(ctrl, stype, action, args)

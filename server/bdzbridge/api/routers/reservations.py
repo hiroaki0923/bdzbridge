@@ -1,17 +1,17 @@
 """Reservations on the recorder."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ...recorder import codes
 from ...recorder.epg import JST
 from ...recorder.xsrs import (
-    Reservation,
     XsrsError,
     build_create_elements,
     build_update_elements,
+    why_not_changing,
 )
 from ...services import usb
 from ...state import Bridge
@@ -36,13 +36,6 @@ def _check_weekday(repeat: str, start: datetime) -> None:
     if repeat in codes.WEEKDAY_REPEAT and codes.WEEKDAY_REPEAT[start.astimezone(JST).weekday()] != repeat:
         raise HTTPException(422, f"repeat {repeat!r} does not match the programme's weekday "
                                  f"({codes.WEEKDAY_REPEAT[start.astimezone(JST).weekday()]})")
-
-
-def _why_not_changing(r: Reservation, now: datetime) -> str | None:
-    """Why a reservation cannot be changed now, as the app says it (`RecorderDriver.whyNot(changing:)`)."""
-    if r.recording:
-        return "録画中の予約は変更できません。"
-    return "放送が終わった予約は変更できません。" if r.start + timedelta(seconds=r.duration_sec) <= now else None
 
 
 def _elements(b: Bridge, req: S.ReservationCreate) -> tuple[str, str]:
@@ -108,7 +101,7 @@ async def reservation_update(request: Request, reservation_id: str, req: S.Reser
         current = next((r for r in await rec.xsrs.list_reservations() if r.id == reservation_id), None)
     if current is None:
         raise HTTPException(404, "reservation not found")
-    if why := _why_not_changing(current, b.clock()):
+    if why := why_not_changing(current, b.clock()):
         raise HTTPException(409, why)
     destination = req.destination or current.destination
     await usb.require(b, destination)

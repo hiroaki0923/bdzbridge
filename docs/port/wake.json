@@ -1,0 +1,147 @@
+{
+ "note": "packets: six 0xff bytes, then the MAC's six bytes sixteen times, as hex. macs_to_wake: each MAC once, the one the reader typed (BDZBRIDGE_RECORDER_MAC on the server) first, then the wired and the wireless one the recorder reported; null for one absent. normalised: the lower-case colon form, or null for what is not a MAC.",
+ "packets": [
+  {
+   "mac": "f8:4e:17:00:00:01",
+   "packet": "fffffffffffff84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001f84e17000001"
+  },
+  {
+   "mac": "F8-4E-17-00-00-0C",
+   "packet": "fffffffffffff84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000cf84e1700000c"
+  },
+  {
+   "mac": "f84e170000ff",
+   "packet": "fffffffffffff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000fff84e170000ff"
+  }
+ ],
+ "macs_to_wake": [
+  {
+   "name": "all three, the one typed first",
+   "typed": "f8:4e:17:00:00:0c",
+   "wired": "f8:4e:17:00:00:01",
+   "wireless": "f8:4e:17:00:00:02",
+   "to_wake": [
+    "f8:4e:17:00:00:0c",
+    "f8:4e:17:00:00:01",
+    "f8:4e:17:00:00:02"
+   ]
+  },
+  {
+   "name": "none typed",
+   "typed": null,
+   "wired": "f8:4e:17:00:00:01",
+   "wireless": "f8:4e:17:00:00:02",
+   "to_wake": [
+    "f8:4e:17:00:00:01",
+    "f8:4e:17:00:00:02"
+   ]
+  },
+  {
+   "name": "a recorder that reports no wireless MAC",
+   "typed": "f8:4e:17:00:00:0c",
+   "wired": "f8:4e:17:00:00:01",
+   "wireless": null,
+   "to_wake": [
+    "f8:4e:17:00:00:0c",
+    "f8:4e:17:00:00:01"
+   ]
+  },
+  {
+   "name": "a recorder that reports no wired MAC",
+   "typed": "f8:4e:17:00:00:0c",
+   "wired": null,
+   "wireless": "f8:4e:17:00:00:02",
+   "to_wake": [
+    "f8:4e:17:00:00:0c",
+    "f8:4e:17:00:00:02"
+   ]
+  },
+  {
+   "name": "only the one typed: a recorder never reached",
+   "typed": "f8:4e:17:00:00:0c",
+   "wired": null,
+   "wireless": null,
+   "to_wake": [
+    "f8:4e:17:00:00:0c"
+   ]
+  },
+  {
+   "name": "none at all",
+   "typed": null,
+   "wired": null,
+   "wireless": null,
+   "to_wake": []
+  },
+  {
+   "name": "the one typed is the wired one",
+   "typed": "f8:4e:17:00:00:01",
+   "wired": "f8:4e:17:00:00:01",
+   "wireless": "f8:4e:17:00:00:02",
+   "to_wake": [
+    "f8:4e:17:00:00:01",
+    "f8:4e:17:00:00:02"
+   ]
+  },
+  {
+   "name": "the one typed is the wireless one",
+   "typed": "f8:4e:17:00:00:02",
+   "wired": "f8:4e:17:00:00:01",
+   "wireless": "f8:4e:17:00:00:02",
+   "to_wake": [
+    "f8:4e:17:00:00:02",
+    "f8:4e:17:00:00:01"
+   ]
+  },
+  {
+   "name": "the recorder reports one MAC twice",
+   "typed": null,
+   "wired": "f8:4e:17:00:00:01",
+   "wireless": "f8:4e:17:00:00:01",
+   "to_wake": [
+    "f8:4e:17:00:00:01"
+   ]
+  }
+ ],
+ "normalised": [
+  {
+   "written": "f8:4e:17:00:00:01",
+   "normalised": "f8:4e:17:00:00:01"
+  },
+  {
+   "written": "F8:4E:17:00:00:01",
+   "normalised": "f8:4e:17:00:00:01"
+  },
+  {
+   "written": "f8-4e-17-00-00-01",
+   "normalised": "f8:4e:17:00:00:01"
+  },
+  {
+   "written": "F8-4E-17-00-00-01",
+   "normalised": "f8:4e:17:00:00:01"
+  },
+  {
+   "written": "f84e17000001",
+   "normalised": "f8:4e:17:00:00:01"
+  },
+  {
+   "written": "F84E17000001",
+   "normalised": "f8:4e:17:00:00:01"
+  },
+  {
+   "written": "f8:4e:17:00:00",
+   "normalised": null
+  },
+  {
+   "written": "f84e170000",
+   "normalised": null
+  },
+  {
+   "written": "f8:4e:17:00:00:0g",
+   "normalised": null
+  },
+  {
+   "written": "f84e1700000g",
+   "normalised": null
+  }
+ ]
+}

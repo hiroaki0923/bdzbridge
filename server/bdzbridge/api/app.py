@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from ..config import Settings
 from ..errors import BridgeError, NoAnswer, NoRecorderThere, NotConfigured, NotNow
+from ..recorder import wol
 from ..recorder.xsrs import XsrsError
 from ..services import epg as epg_service
 from ..services import session
@@ -41,6 +42,10 @@ async def _refusal(request: Request, e: BridgeError) -> JSONResponse:
 def create_app(settings: Settings | None = None, bridge: Bridge | None = None) -> FastAPI:
     settings = settings or Settings()
     settings.ensure_token()
+    if settings.recorder_mac and wol.normalize_mac(settings.recorder_mac) is None:
+        # Said once, as the server starts: a wake would only go without it, with nothing to show why.
+        log.warning("BDZBRIDGE_RECORDER_MAC is not a MAC address, so no magic packet goes to it; "
+                    "the MACs the recorder reports are still woken")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

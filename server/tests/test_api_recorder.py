@@ -206,9 +206,9 @@ def test_recorder_wake(client, monkeypatch):
     client.bridge.store.set_meta("recorder_wireless_mac", "f8:4e:17:00:00:01")  # both kept: both woken
     client.post("/api/v1/recorder/wake", headers=H)
     assert calls[-1] == ["f8:4e:17:00:00:00", "f8:4e:17:00:00:01"]
-    client.bridge.settings.recorder_mac = "F8:4E:17:0:0:2"  # the override alone, as a MAC is written anywhere
+    client.bridge.settings.recorder_mac = "F8:4E:17:0:0:2"  # the one set, first, as a MAC is written anywhere
     client.post("/api/v1/recorder/wake", headers=H)
-    assert calls[-1] == ["f8:4e:17:00:00:02"]
+    assert calls[-1] == ["f8:4e:17:00:00:02", "f8:4e:17:00:00:00", "f8:4e:17:00:00:01"]
 
 async def _false():
     return False

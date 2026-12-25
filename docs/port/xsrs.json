@@ -271,5 +271,244 @@
     "resume_sec": 0
    }
   }
- ]
+ ],
+ "disks": {
+  "note": "read: null for an answer that describes no disk. Sizes are in the recorder's MB, 10^6 bytes; free_bytes and total_bytes are null for a disk of no size. identity tells one disk in a slot from another: the destination, the registered time and the name, one per line.",
+  "cases": [
+   {
+    "name": "the internal disk: no name, no time it was registered, its size in the recorder's MB",
+    "destination": "HDD",
+    "result": "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name></name><mount>1</mount><remain>1234567</remain><total>4000000</total><registeredTime></registeredTime><recordableRemain>1300000</recordableRemain></xsrs>",
+    "read": {
+     "destination": "HDD",
+     "name": "",
+     "mounted": true,
+     "free_mb": 1234567,
+     "total_mb": 4000000,
+     "registered": "",
+     "takes_recordings": true,
+     "free_bytes": 1234567000000,
+     "total_bytes": 4000000000000,
+     "identity": "HDD\n\n"
+    }
+   },
+   {
+    "name": "a USB disk registered and mounted",
+    "destination": "USBHDD",
+    "result": "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name>録画用ディスク</name><mount>1</mount><remain>123456</remain><total>2000398</total><registeredTime>2026-01-02T03:04:05+0900</registeredTime><recordableRemain>123456</recordableRemain></xsrs>",
+    "read": {
+     "destination": "USBHDD",
+     "name": "録画用ディスク",
+     "mounted": true,
+     "free_mb": 123456,
+     "total_mb": 2000398,
+     "registered": "2026-01-02T03:04:05+0900",
+     "takes_recordings": true,
+     "free_bytes": 123456000000,
+     "total_bytes": 2000398000000,
+     "identity": "USBHDD\n2026-01-02T03:04:05+0900\n録画用ディスク"
+    }
+   },
+   {
+    "name": "the slot with no disk, unplugged or just after a wake: nothing named, not mounted, of no size",
+    "destination": "USBHDD",
+    "result": "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name></name><mount>0</mount><remain>0</remain><total>0</total><registeredTime></registeredTime><recordableRemain>0</recordableRemain></xsrs>",
+    "read": {
+     "destination": "USBHDD",
+     "name": "",
+     "mounted": false,
+     "free_mb": 0,
+     "total_mb": 0,
+     "registered": "",
+     "takes_recordings": false,
+     "free_bytes": null,
+     "total_bytes": null,
+     "identity": "USBHDD\n\n"
+    }
+   },
+   {
+    "name": "an answer with no <mount>, which describes no disk",
+    "destination": "USBHDD",
+    "result": "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name>録画用ディスク</name><remain>123456</remain><total>2000398</total><registeredTime>2026-01-02T03:04:05+0900</registeredTime><recordableRemain>123456</recordableRemain></xsrs>",
+    "read": null
+   },
+   {
+    "name": "an empty answer",
+    "destination": "USBHDD",
+    "result": "",
+    "read": null
+   },
+   {
+    "name": "an answer that is not XML",
+    "destination": "USBHDD",
+    "result": "no disk",
+    "read": null
+   },
+   {
+    "name": "the same elements in another wrapping, read by name wherever they stand",
+    "destination": "USBHDD",
+    "result": "<?xml version=\"1.0\"?><mediaInfo>\n  <media id=\"1\">\n    <name>録画用ディスク</name><mount>1</mount><remain>123456</remain><total>2000398</total><registeredTime>2026-01-02T03:04:05+0900</registeredTime><recordableRemain>123456</recordableRemain>\n  </media>\n</mediaInfo>",
+    "read": {
+     "destination": "USBHDD",
+     "name": "録画用ディスク",
+     "mounted": true,
+     "free_mb": 123456,
+     "total_mb": 2000398,
+     "registered": "2026-01-02T03:04:05+0900",
+     "takes_recordings": true,
+     "free_bytes": 123456000000,
+     "total_bytes": 2000398000000,
+     "identity": "USBHDD\n2026-01-02T03:04:05+0900\n録画用ディスク"
+    }
+   },
+   {
+    "name": "a name with a space in it, kept as it is written",
+    "destination": "USBHDD",
+    "result": "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name>ＵＳＢ ＨＤＤ１</name><mount>1</mount><remain>123456</remain><total>2000398</total><registeredTime>2026-01-02T03:04:05+0900</registeredTime><recordableRemain>123456</recordableRemain></xsrs>",
+    "read": {
+     "destination": "USBHDD",
+     "name": "ＵＳＢ ＨＤＤ１",
+     "mounted": true,
+     "free_mb": 123456,
+     "total_mb": 2000398,
+     "registered": "2026-01-02T03:04:05+0900",
+     "takes_recordings": true,
+     "free_bytes": 123456000000,
+     "total_bytes": 2000398000000,
+     "identity": "USBHDD\n2026-01-02T03:04:05+0900\nＵＳＢ ＨＤＤ１"
+    }
+   },
+   {
+    "name": "a registered disk of no size, which takes no recordings and says nothing of its room",
+    "destination": "USBHDD",
+    "result": "<?xml version=\"1.0\"?><xsrs xmlns=\"urn:schemas-xsrs-org:metadata-1-0/x_srs/\"><name>録画用ディスク</name><mount>1</mount><remain>0</remain><total>0</total><registeredTime>2026-01-02T03:04:05+0900</registeredTime><recordableRemain>0</recordableRemain></xsrs>",
+    "read": {
+     "destination": "USBHDD",
+     "name": "録画用ディスク",
+     "mounted": true,
+     "free_mb": 0,
+     "total_mb": 0,
+     "registered": "2026-01-02T03:04:05+0900",
+     "takes_recordings": false,
+     "free_bytes": null,
+     "total_bytes": null,
+     "identity": "USBHDD\n2026-01-02T03:04:05+0900\n録画用ディスク"
+    }
+   }
+  ]
+ },
+ "answers": {
+  "note": "The answer to `action`. A 503 is sent again twice, 0.5 to 1 second apart, and is busy only if the last try is a 503 as well: these are what that last try answers. busy and not_registered go by the status alone; fault is an errorCode anywhere in the body, at any status; not_xml is a body that does not parse.",
+  "action": "X_DeleteRecordSchedule",
+  "cases": [
+   {
+    "name": "a plain success",
+    "status": 200,
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\" xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:X_DeleteRecordScheduleResponse xmlns:u=\"urn:schemas-xsrs-org:service:X_ScheduledRecording:2\"></u:X_DeleteRecordScheduleResponse></s:Body></s:Envelope>",
+    "kind": "ok",
+    "code": null
+   },
+   {
+    "name": "a fault with its code at HTTP 500, as the recorder refuses a request",
+    "status": 500,
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\" xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>804</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>",
+    "kind": "fault",
+    "code": "804"
+   },
+   {
+    "name": "a code in an answer at HTTP 200, a fault all the same",
+    "status": 200,
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\" xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>804</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>",
+    "kind": "fault",
+    "code": "804"
+   },
+   {
+    "name": "a bare 503, the recorder busy with another client's request, after the tries both make",
+    "status": 503,
+    "body": "",
+    "kind": "busy",
+    "code": null
+   },
+   {
+    "name": "a bare 403, a client the recorder has not registered",
+    "status": 403,
+    "body": "",
+    "kind": "not_registered",
+    "code": null
+   },
+   {
+    "name": "a 500 with no body",
+    "status": 500,
+    "body": "",
+    "kind": "not_xml",
+    "code": null
+   },
+   {
+    "name": "a 200 that is not XML",
+    "status": 200,
+    "body": "not a SOAP answer",
+    "kind": "not_xml",
+    "code": null
+   }
+  ]
+ },
+ "why_not_changing": {
+  "note": "why: the sentence the reader is shown, or null where the reservation can be changed. end is start + duration_sec.",
+  "cases": [
+   {
+    "name": "recording, on the air",
+    "recording": true,
+    "start": "2026-11-02T21:00:00+09:00",
+    "duration_sec": 1800,
+    "end": "2026-11-02T21:30:00+09:00",
+    "now": "2026-11-02T21:10:00+09:00",
+    "why": "録画中の予約は変更できません。"
+   },
+   {
+    "name": "ended",
+    "recording": false,
+    "start": "2026-11-02T21:00:00+09:00",
+    "duration_sec": 1800,
+    "end": "2026-11-02T21:30:00+09:00",
+    "now": "2026-11-02T22:00:00+09:00",
+    "why": "放送が終わった予約は変更できません。"
+   },
+   {
+    "name": "ending exactly now",
+    "recording": false,
+    "start": "2026-11-02T21:00:00+09:00",
+    "duration_sec": 1800,
+    "end": "2026-11-02T21:30:00+09:00",
+    "now": "2026-11-02T21:30:00+09:00",
+    "why": "放送が終わった予約は変更できません。"
+   },
+   {
+    "name": "not yet begun",
+    "recording": false,
+    "start": "2026-11-02T21:00:00+09:00",
+    "duration_sec": 1800,
+    "end": "2026-11-02T21:30:00+09:00",
+    "now": "2026-11-02T20:00:00+09:00",
+    "why": null
+   },
+   {
+    "name": "on the air and not recording",
+    "recording": false,
+    "start": "2026-11-02T21:00:00+09:00",
+    "duration_sec": 1800,
+    "end": "2026-11-02T21:30:00+09:00",
+    "now": "2026-11-02T21:10:00+09:00",
+    "why": null
+   },
+   {
+    "name": "recording and already past its end: recording wins",
+    "recording": true,
+    "start": "2026-11-02T21:00:00+09:00",
+    "duration_sec": 1800,
+    "end": "2026-11-02T21:30:00+09:00",
+    "now": "2026-11-02T22:00:00+09:00",
+    "why": "録画中の予約は変更できません。"
+   }
+  ]
+ }
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { conditionStillListed, diskChoices, fmtDateTime, fmtSpan, fmtTime, reservationAgain, RESERVATION_CHANGED, RESERVATION_NOT_LISTED, whyNotChanging } from '../src/api.js'
 
@@ -47,6 +48,17 @@ test('a reservation is not changed while it records or once it has ended', () =>
   assert.equal(whyNotChanging({ recording: false, end: '2026-11-02T21:30:00+09:00' }, now), '')
   assert.equal(whyNotChanging({ recording: true, end: '2026-11-02T21:30:00+09:00' }, now), '録画中の予約は変更できません。')
   assert.equal(whyNotChanging({ recording: false, end: '2026-11-02T21:00:00+09:00' }, now), '放送が終わった予約は変更できません。')
+})
+
+// The cases the server writes from its own rule, which the app's is held to as well (docs/port/xsrs.json).
+const vectors = JSON.parse(readFileSync(new URL('../../docs/port/xsrs.json', import.meta.url), 'utf8'))
+
+test('a reservation is not changed for the reasons the server and the app give, in their words', () => {
+  const cases = vectors.why_not_changing.cases
+  assert.ok(cases.length > 0)
+  for (const c of cases) {
+    assert.equal(whyNotChanging({ recording: c.recording, end: c.end }, new Date(c.now).getTime()), c.why ?? '', c.name)
+  }
 })
 
 test('a condition is deleted only as the screen showed it', () => {

@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BDZBRIDGE_", env_file=".env", extra="ignore")
 
     recorder_host: str = ""             # empty = use the host saved via the API, else start unconfigured
-    recorder_mac: str = ""              # for Wake-on-LAN; default: the recorder's own wired and Wi-Fi MACs, asked of it when it is selected (the ARP table if it does not answer)
+    recorder_mac: str = ""              # for Wake-on-LAN: woken first, beside the MACs the recorder reports
     scan_networks: str = ""             # comma-separated CIDRs to scan; default: the primary interface's /24
     api_token: str = ""                 # empty (or the example's placeholder) = generate one at startup and print it
     db_path: str = "data/bdzbridge.sqlite3"

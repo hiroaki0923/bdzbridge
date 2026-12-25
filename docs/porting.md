@@ -43,7 +43,7 @@ VPN 前提の構成も要らずアプリがレコーダーと直接話す形が 
 | `recorder/epg.py` | EPG ファイルの復号（XOR 0x9D → 連結 zlib → @SRV/@DAY/@EVT）、ARIB 記号の置換 | 必須 | `port/epg-sample.{dat,json}` |
 | `recorder/logo.py` | 局ロゴファイルの復号、PLTE/tRNS の挿入 | 任意（見た目） | `port/logo-sample.{dat,json}` |
 | `recorder/series.py` | 録画タイトルからの番組名抽出（まとめ表示）、重複検出のキー | 必須（まとめ・重複を出すなら）。正規表現をそのまま移す。結果はタイトルごとに覚えておく（まとめは描画のたびに全録画を通すので、毎回求めると 1,300 本で数十 ms かかる） | `port/series.json` |
-| `recorder/wol.py` | Wake-on-LAN | **必須に近い**。レコーダーは時間の 4 分の 3 を寝て過ごすので例外処理ではなく通常の経路。**MAC はレコーダー自身が教えてくれる**（`X_GetPrivateIp`、または `description.xml` の UDN 末尾）ので、利用者に入力させる必要はない | — |
+| `recorder/wol.py` | Wake-on-LAN | **必須に近い**。レコーダーは時間の 4 分の 3 を寝て過ごすので例外処理ではなく通常の経路。**MAC はレコーダー自身が教えてくれる**（`X_GetPrivateIp`、または `description.xml` の UDN 末尾）ので、利用者に入力させる必要はない | `port/wake.json` |
 | `store/guide.py` | SQLite の番組表キャッシュ（検索用正規化、サブチャンネルの参照解決、放送日 04:00 区切り） | 端末内 DB に作り直す。仕様は `design/guide.md` の「番組表の扱い」 | — |
 | `store/rules.py` + `services/autorec.py` | 番組表からのキーワード自動予約（サーバー側の機能） | 任意。**iOS アプリでは作っていません**: レコーダー本体の「おまかせ・まる録」を読み書きできるので、アプリを閉じていても本体が録ってくれる方を採りました | — |
 | `services/titles.py` | 全録画リストのキャッシュ、まとめ、重複検出、一括削除/保護 | ロジックはそのまま。一括処理は端末内で逐次実行し、中止できるようにする | — |
@@ -589,6 +589,13 @@ Android を配布する人向けの注意も一つ書いておきます。Play �
   - `update_elements` / `title_update_elements` も同様。
   - `parse_reservation.item` / `parse_title[*].item` を解析して `expected` と一致させる（`notplayed` の扱いを含む）。
   - `soap.example.body` と同じ本文を作れること。
+  - `disks.cases[*].result` を `destination` のディスクとして読み、`read` と一致させる（ディスクを表していない応答は
+    `null`。容量のないディスクは `free_bytes` / `total_bytes` が `null`）。
+  - `answers.cases[*]` の `status` と `body` を 1 回の呼び出しへの応答として読み、`kind`（正常、エラーコードつきの失敗、
+    ビジー、クライアント未登録、XML でない応答）と `code` が一致すること。
+  - `why_not_changing.cases[*]` の予約を `now` の時点で変更できない理由が `why` と一致すること（変更できる予約は `null`）。
+- `wake.json` — マジックパケットのバイト列（`packets`）、起こす先の MAC とその順（`macs_to_wake`: 利用者が入力したものを
+  先頭に、レコーダーが答えた有線・無線の順で、同じものは 1 回）、MAC として受け取る書き方（`normalised`）。
 - `description.json` — `description_xml` を解析して `expected` の各値（機種名、UDN、EPG 対応）を得ること。他社機や
   レコーダー以外のソニー機を弾くこと（製造者が Sony Corporation かつ XSRS サービスを持つもの）。
 - `epg-sample.dat` → `epg-sample.json` — 復号結果が一致すること（時刻は ISO 8601 の `+09:00`、参照イベント、ジャンル、

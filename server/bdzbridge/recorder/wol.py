@@ -1,7 +1,8 @@
 """Wake-on-LAN for a recorder that has dropped off the network (deep standby, after a firmware update, ...).
 
 The recorder's MAC addresses are asked of the recorder itself (X_GetPrivateIp, wired and Wi-Fi), and the host's
-ARP/neighbour table is the fallback, so nothing needs configuring; BDZBRIDGE_RECORDER_MAC overrides them.
+ARP/neighbour table is the fallback, so nothing needs configuring. A MAC set in BDZBRIDGE_RECORDER_MAC is
+woken as well, first, and nothing the recorder reports replaces it.
 """
 from __future__ import annotations
 
@@ -17,11 +18,31 @@ from collections.abc import Sequence
 log = logging.getLogger("bdzbridge.wol")
 
 _MAC = re.compile(r"\b([0-9a-f]{1,2})[:-]([0-9a-f]{1,2})[:-]([0-9a-f]{1,2})[:-]([0-9a-f]{1,2})[:-]([0-9a-f]{1,2})[:-]([0-9a-f]{1,2})\b", re.IGNORECASE)
+_BARE_MAC = re.compile(r"[0-9a-f]{12}", re.IGNORECASE)
 
 
 def normalize_mac(text: str) -> str | None:
+    """The MAC in `text` in the lower-case colon form, or None: six groups with colons or hyphens anywhere in
+    it (a line of a neighbour table), or twelve hex digits with nothing between them as the whole of it, as a
+    MAC is typed. The shapes the app takes as well are held to it by docs/port/wake.json. A neighbour table's
+    groups with a leading zero dropped (`0:1:2:3:4:5`, macOS's arp) are the server's alone, and stay out of
+    the vector: tests/test_wol.py holds them."""
+    if _BARE_MAC.fullmatch(bare := text.strip()):
+        return ":".join(bare[i:i + 2] for i in range(0, 12, 2)).lower()
     m = _MAC.search(text)
     return ":".join(p.lower().zfill(2) for p in m.groups()) if m else None
+
+
+def macs_to_wake(typed: str | None, wired: str | None, wireless: str | None) -> list[str]:
+    """Every MAC a magic packet goes to, each once: the one set in BDZBRIDGE_RECORDER_MAC first, then the
+    wired and the wireless one the recorder reported, since it does not say which of the two it is on the
+    network by. The app's rule (`RecorderMacs.toWake`, for the MAC its reader typed), held to it by
+    docs/port/wake.json."""
+    out: list[str] = []
+    for mac in (typed, wired, wireless):
+        if mac and mac not in out:
+            out.append(mac)
+    return out
 
 
 _NOT_A_HOST = ("ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00")
@@ -118,6 +139,10 @@ async def wake(host: str, macs: Sequence[str], port: int = 64220, wait: float = 
     They go to the limited broadcast, the host's own /24 broadcast, and the host itself: a directed packet
     wakes the recorder too (measured), and is the one that survives a router when the gateway still knows
     the MAC.
+
+    The app sends the limited broadcast only while it is on the recorder's subnet, by its interfaces' masks,
+    so as not to broadcast a MAC across somebody else's Wi-Fi. The server does not move between networks, and
+    the standard library cannot read an interface's mask, so it keeps to these three.
     """
     subnet = ".".join(host.split(".")[:3]) + ".255" if host.count(".") == 3 else "255.255.255.255"
     for mac in macs:

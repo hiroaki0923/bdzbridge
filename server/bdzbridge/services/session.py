@@ -39,8 +39,8 @@ async def set_recorder(bridge, host: str, persist: bool = True) -> RecorderClien
     if persist:
         bridge.store.set_meta("recorder_host", host)
         bridge.store.set_meta("recorder_name", info.friendly_name)
-    if not bridge.settings.recorder_mac and (found := await _discover_macs(client, host)):
-        bridge.store.set_meta("recorder_mac", found[0])  # for Wake-on-LAN later
+    if found := await _discover_macs(client, host):
+        bridge.store.set_meta("recorder_mac", found[0])  # for Wake-on-LAN later, beside any MAC set
         if len(found) > 1:
             bridge.store.set_meta("recorder_wireless_mac", found[1])
         else:  # a recorder replaced by a wired-only one leaves no stale address
@@ -70,13 +70,12 @@ async def _discover_macs(client, host: str) -> list[str]:
 
 
 def macs(bridge: Bridge) -> list[str]:
-    """Every address to wake the recorder at: the override alone when it is set, in any shape a MAC is written in
-    (macOS's `arp` drops leading zeros), else what was saved."""
-    if bridge.settings.recorder_mac:
-        override = wol.normalize_mac(bridge.settings.recorder_mac)
-        return [override] if override else []
-    saved = (bridge.store.get_meta("recorder_mac"), bridge.store.get_meta("recorder_wireless_mac"))
-    return [m for m in saved if m]
+    """Every address to wake the recorder at, each once (`wol.macs_to_wake`): the MAC set in
+    BDZBRIDGE_RECORDER_MAC first, in any shape a MAC is written in (macOS's `arp` drops leading zeros), then
+    the wired and the wireless one saved from the recorder, which never replace it."""
+    typed = wol.normalize_mac(bridge.settings.recorder_mac) if bridge.settings.recorder_mac else None
+    return wol.macs_to_wake(typed, bridge.store.get_meta("recorder_mac"),
+                            bridge.store.get_meta("recorder_wireless_mac"))
 
 
 def mac(bridge: Bridge) -> str | None:
