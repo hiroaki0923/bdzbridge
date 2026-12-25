@@ -182,9 +182,7 @@ class Snapshots(
     }
 
     private fun writeAtomic(file: File, bytes: ByteArray) {
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(file)) throw java.io.IOException("rename ${tmp.name}")
+        if (!writeWhole(file, bytes)) throw java.io.IOException("rename ${file.name}.tmp")
     }
 
     private fun load() {

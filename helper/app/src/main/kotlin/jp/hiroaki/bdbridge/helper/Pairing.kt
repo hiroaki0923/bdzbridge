@@ -118,9 +118,9 @@ class Devices(private val file: File) {
     private fun save() {
         val arr = JSONArray()
         for (d in devices) arr.put(d.toJson().put("tokenHash", d.tokenHash))
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(JSONObject().put("devices", arr).toString())
-        tmp.renameTo(file)
+        // A file not renamed into place is not told: what changed holds until the next start, which reads the file as
+        // it was.
+        writeWhole(file, JSONObject().put("devices", arr).toString().toByteArray())
     }
 
     companion object {
