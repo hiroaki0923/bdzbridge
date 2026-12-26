@@ -381,6 +381,43 @@ final class GuideSourceTests: XCTestCase {
         XCTAssertEqual(left, [], "what waited was not sent")
     }
 
+    /// A helper that has no guide to give and says why -- it may not read the television's guide store, it finds no
+    /// tuner, or it has made no copy yet -- is told of nowhere by a night, in a home with a television alone: it is
+    /// asked what it has and nothing more, nothing is posted, 最終自動更新 is not written, no mark is noted, and the
+    /// night hands back that it stored no guide. What there is to say is for the screens' next fetch.
+    func testANightWhoseHelperHasNoGuideToGiveSaysNothingAndWritesNothing() async throws {
+        for why in ["noPermission", "noTuner", "building"] {
+            let home = try await aHome(recorderGives: [])
+            home.bench.defaults.removeObject(forKey: DefaultsKey.recorderHost)
+            home.helper.hasNoCopy(because: why)
+            let posted = Notices()
+            // The television's part hands over what it tells of what waited for it, which is nothing here.
+            let notifications = Notifications(recorder: { _, _ in posted.note("recorder") },
+                                              withdrawTelevision: { _ in posted.note("withdrawTelevision") },
+                                              withdrawTelevisionNotYet: { posted.note("withdrawTelevisionNotYet") },
+                                              queueFlushed: { _ in posted.note("queueFlushed") },
+                                              queueHeldBack: { posted.note("queueHeldBack") },
+                                              mayPost: { true },
+                                              lowSpace: { _, _ in posted.note("lowSpace") },
+                                              television: { notices in
+                                                  if notices != NoScreenNotices() { posted.note("television \(notices)") }
+                                              })
+
+            let stored = await BackgroundWork.refreshNow(in: noScreen(home, notifications: notifications))
+
+            XCTAssertFalse(stored, "\(why): the night said it stored a guide")
+            XCTAssertEqual(home.helper.asked, ["/v1/info"], "\(why): the helper was asked for more than what it has")
+            XCTAssertEqual(posted.all, [], "\(why): the night posted something")
+            XCTAssertNil(home.bench.defaults.object(forKey: DefaultsKey.lastBackgroundRefresh),
+                         "\(why): 最終自動更新 was written")
+            for type in ["td", "bs"] {
+                try await expect(type, .nothing, in: home, why)
+                let mark = try await home.cache.helperChanged(broadcasting: type)
+                XCTAssertNil(mark, "\(why): \(type)'s mark was noted")
+            }
+        }
+    }
+
     /// What waits for the television is sent before the helper is asked for the guide, the part with a deadline
     /// first: in a home with a television alone, with the helper's first answer held, the television already has
     /// the reservation that waited for it.

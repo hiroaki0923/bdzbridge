@@ -816,6 +816,30 @@ final class TVHelperGuideTests: XCTestCase {
         }
     }
 
+    /// A helper that has no guide to give, and says in what it has why -- it may not read the television's guide
+    /// store, it finds no tuner, or it has made no copy yet (`HelperNotReady`) -- is told of nowhere by a night
+    /// either: no file is asked for, nothing is told, nothing is emptied, no mark is noted and nothing is stored.
+    func testANightWhoseHelperHasNoGuideToGiveWritesNothing() async throws {
+        try await store.replace([GuideService(serviceID: 301, name: "レコーダーの局", programs: [])],
+                                broadcasting: "cs")
+        let told = Told()
+        for (info, _) in HelperNotReady.samples {
+            helper.answer("/v1/info", with: Helper.sample(info))
+            let stored = await aNight(told: told)
+            XCTAssertFalse(stored, info)
+        }
+        let asked = await transport.requests.map(\.url.path)
+        XCTAssertEqual(asked, Array(repeating: "/v1/info", count: HelperNotReady.samples.count),
+                       "the helper was asked for more than what it has")
+        XCTAssertEqual(told.times, [])
+        let counts = try await store.counts()
+        XCTAssertEqual(counts["cs"]?.channels, 1, "emptied by a helper that has no guide to give")
+        for type in ["td", "bs"] {
+            let mark = try await store.helperChanged(broadcasting: type)
+            XCTAssertNil(mark, type)
+        }
+    }
+
     /// A night whose time is up -- its task cancelled, as the system's expiry cancels it -- asks nothing more,
     /// notes no mark, tells no time and hands back that nothing was stored. Cancelled before it begins, the
     /// helper is asked nothing; while the helper says what it has, no file is asked for and nothing is emptied,

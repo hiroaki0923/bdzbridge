@@ -186,8 +186,8 @@ struct TelevisionWithAHelper: HTTPTransport {
 
 /// An invented helper: programmes of 地上デジタル (service 1024, the recorder's first) and BS (service 101), each
 /// titled テレビの番組, the first three hours from now and one an hour after it; any token is taken. Its copies
-/// do not change unless a test makes new ones (`newCopies`). `asked` is every path it was asked for, in order,
-/// silence and a held answer among them.
+/// do not change unless a test makes new ones (`newCopies`) or takes them away (`hasNoCopy`). `asked` is every path
+/// it was asked for, in order, silence and a held answer among them.
 final class HelperOnTheTelevision: @unchecked Sendable {
     static let titlePrefix = "テレビの番組"
     /// The name of its one station of a type.
@@ -200,6 +200,8 @@ final class HelperOnTheTelevision: @unchecked Sendable {
     private var changedAt = 1_800_000_000_000
     private var paths: [String] = []
     private var silent = false
+    /// Why it has no copy, in the helper's words, or nil while it has its copies (`hasNoCopy`).
+    private var noCopy: String?
     /// The path whose answer is held until `letGo`, and the request held there.
     private var holds: String?
     private var held: CheckedContinuation<Void, Never>?
@@ -223,6 +225,14 @@ final class HelperOnTheTelevision: @unchecked Sendable {
     /// Answers nothing from now on, as a helper that is not running.
     func goSilent() {
         lock.withLock { silent = true }
+    }
+
+    /// Has no copy from now on, and why, in the helper's words: `noPermission` as one that may not read the
+    /// television's guide store, `noTuner` as one that finds no tuner, `building` as one that has made none yet. It
+    /// says so as the helper does: what it has holds no type, with the permission or the tuner it lacks, and a file
+    /// is refused with the word. Nil has its copies again.
+    func hasNoCopy(because why: String?) {
+        lock.withLock { noCopy = why }
     }
 
     /// Holds the answer to `path` until `letGo`.
@@ -249,8 +259,13 @@ final class HelperOnTheTelevision: @unchecked Sendable {
         }
         if holding { await withCheckedContinuation { continuation in lock.withLock { held = continuation } } }
         guard !quiet else { throw TransportError.transport("no answer") }
-        let (programs, changedAt) = lock.withLock { (self.programs, self.changedAt) }
+        let (programs, changedAt, noCopy) = lock.withLock { (self.programs, self.changedAt, self.noCopy) }
         let type = path.split(separator: "/").last.map(String.init) ?? ""
+        if let noCopy, path == "/v1/channels" || path.hasPrefix("/v1/guide/") || path.hasPrefix("/v1/logos/") {
+            var refused = Self.json(503, ["error": noCopy])
+            refused.headers["Retry-After"] = "60"
+            return refused
+        }
         switch path {
         case "/ping":
             return Self.json(200, ["app": "recbridge-helper", "api": [1], "version": "0.1.0"])
@@ -258,12 +273,12 @@ final class HelperOnTheTelevision: @unchecked Sendable {
             return Self.json(200, ["token": "token", "deviceId": "d1", "api": [1], "version": "0.1.0"])
         case "/v1/info":
             var types: [String: Any] = [:]
-            for (type, count) in programs {
+            for (type, count) in programs where noCopy == nil {
                 types[type] = ["etag": "x", "changedAt": changedAt, "snapshotAt": changedAt,
                                "programs": count, "channels": 1] as [String: Any]
             }
-            return Self.json(200, ["helperVersion": "0.1.0", "listingsPermission": true, "tunerInstalled": true,
-                                   "building": false, "types": types])
+            return Self.json(200, ["helperVersion": "0.1.0", "listingsPermission": noCopy != "noPermission",
+                                   "tunerInstalled": noCopy != "noTuner", "building": false, "types": types])
         case "/v1/channels":
             let channels = services.map { type, service -> [String: Any] in
                 ["bt": type, "sid": service, "number": "0\(service % 100)", "name": Self.station(type),

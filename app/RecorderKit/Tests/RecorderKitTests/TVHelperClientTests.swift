@@ -2,6 +2,14 @@ import XCTest
 @testable import RecorderKit
 import RecorderKitTesting
 
+/// The helper's samples of where it has no guide to give, in pairs made from the same inputs: what it says it has
+/// (`/v1/info`), and its refusal of a file meanwhile (503), whose `error` is why, in its own words.
+enum HelperNotReady {
+    static let samples = [(info: "infoNotReadyWithNoPermission", refusal: "notReadyWithNoPermission"),
+                          (info: "infoNotReadyWithNoTuner", refusal: "notReadyWithNoTuner"),
+                          (info: "infoNotReadyBuilding", refusal: "notReadyBuilding")]
+}
+
 /// The client of the helper on the television, against a stubbed helper. What the helper answers is its samples
 /// (`HelperSamples`, docs/port/helper.json), which its own tests make; what it never gives is written here.
 final class TVHelperClientTests: XCTestCase {

@@ -124,6 +124,39 @@
    }}
   },
   {
+   "name": "infoNotReadyWithNoPermission",
+   "given": {"television": {"listingsPermission": false}, "copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
+   "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
+   "answer": {"status": 200, "body": {
+    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": false, "tunerInstalled": true,
+    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": 1799990060000,
+    "building": false, "lastBuildMs": null, "lastBuildError": null, "tunerLastWrite": null, "storeRows": null,
+    "freeSpace": 4000000000, "types": {}
+   }}
+  },
+  {
+   "name": "infoNotReadyWithNoTuner",
+   "given": {"television": {"tunerInstalled": false}, "copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
+   "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
+   "answer": {"status": 200, "body": {
+    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": true, "tunerInstalled": false,
+    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": 1799990060000,
+    "building": false, "lastBuildMs": null, "lastBuildError": null, "tunerLastWrite": null, "storeRows": null,
+    "freeSpace": 4000000000, "types": {}
+   }}
+  },
+  {
+   "name": "infoNotReadyBuilding",
+   "given": {"copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
+   "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
+   "answer": {"status": 200, "body": {
+    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": true, "tunerInstalled": true,
+    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": 1799990060000,
+    "building": false, "lastBuildMs": null, "lastBuildError": null, "tunerLastWrite": null, "storeRows": null,
+    "freeSpace": 4000000000, "types": {}
+   }}
+  },
+  {
    "name": "channels",
    "request": {"method": "GET", "path": "/v1/channels", "token": "registered"},
    "answer": {"status": 200, "body": {"channels": [
