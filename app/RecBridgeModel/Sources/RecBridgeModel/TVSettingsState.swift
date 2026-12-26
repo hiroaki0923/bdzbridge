@@ -42,10 +42,11 @@ public final class TVSettingsState {
     public static let removeLabel = "テレビを外す"
 
     /// The helper's part: what it is called, the heading of its section or the label of its one row among the
-    /// television's others, and the label of that row in its own section, which says whether the app holds a
-    /// registration with it (`helperShown`).
+    /// television's others, and the labels of the rows in its own section: whether the app holds a registration with
+    /// it (`helperShown`), and its version (`helperVersion`).
     public static let helperLabel = "番組表（ヘルパー）"
     public static let helperRegistrationLabel = "登録"
+    public static let helperVersionLabel = "バージョン"
 
     /// With no television, the way to add one by its address, and what its row says.
     public static let addLabel = "アドレスを入力して追加"
@@ -59,6 +60,18 @@ public final class TVSettingsState {
                 + "サンプルを終了すると、架空のテレビも消えます。"
             : "テレビは、「レコーダーとテレビを探す」で探せます。見つからないときは、テレビの IP アドレスを"
                 + "入力して追加できます。登録のときに、テレビの画面に表示される 4 桁の番号を入力します。"
+    }
+
+    // MARK: - the page
+
+    /// The page has come on screen: what it shows and nothing else keeps up to date is read again, the television's
+    /// disk (`TVDriver.readTheDisk`) and the helper's version (`TVHelperGuide.readTheVersion`). The two at once, so
+    /// that a television slow to answer does not hold the helper's answer back. Nothing with no television.
+    public func opened() async {
+        guard let host = model.tvHost else { return }
+        async let disk: Void = host.readTheDisk()
+        async let version: Void? = model.tvHelper?.readTheVersion()
+        _ = await (disk, version)
     }
 
     // MARK: - what the television says of itself
@@ -126,6 +139,10 @@ public final class TVSettingsState {
 
     /// 番組表（ヘルパー） as a value: whether the app holds a registration with it.
     public var helperShown: String { helperRegistered ? "登録済み" : "未登録" }
+
+    /// バージョン: the version the helper last said it is, while the app holds a registration with it; nil until it has
+    /// said, and no row then.
+    public var helperVersion: String? { helperRegistered ? model.tvHelper?.version : nil }
 
     /// ヘルパーの登録を解除.
     public func forgetHelper() {

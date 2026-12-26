@@ -295,6 +295,40 @@ final class SettingsWindowTests: WindowTestCase {
         XCTAssertEqual(removed.television.host, "")
     }
 
+    /// The television's page as it opens has the state read the disk and the helper's version again
+    /// (`TVSettingsState.opened`), and the part carries the version, empty until the helper has said it and once the
+    /// registration is forgotten. The demo has no helper, so one that answers through a stub is put in its place.
+    @MainActor
+    func testTheTelevisionsPageOpeningBringsTheHelpersVersion() async throws {
+        let app = await demoWithItsTelevision()
+        let settings = await app.settings()
+        let helper = StubTransport { _, _ in try HelperSamples.answer("ping", adding: ["version": "0.1.3"]) }
+        app.model.tvHelper = TVHelperGuide(client: TVHelperClient(host: DemoTV.host, transport: helper,
+                                                                  tokens: MemoryTVHelperToken("token")))
+        let before = await until(settings.read) {
+            $0.television.helperRegistered && $0.television.facts.contains { $0.label == TVSettingsState.storageLabel }
+        }
+        XCTAssertEqual(before.television.helperVersion, "", "a version was said before the helper had said it")
+        let disk = before.television.facts.first { $0.label == TVSettingsState.storageLabel }
+        let away = Format.storage(mounted: false, freeBytes: nil, totalBytes: nil, on: .tv)
+        XCTAssertNotNil(disk, "set up wrong: the disk was never read")
+        XCTAssertNotEqual(disk?.value, away, "set up wrong: the disk was away already")
+        await app.model.theDemo?.television.unmount()
+
+        await settings.openedTV()
+
+        let opened = await until(settings.read) { !$0.television.helperVersion.isEmpty }
+        XCTAssertEqual(opened.television.helperVersion, "0.1.3")
+        XCTAssertEqual(opened.television.facts.first { $0.label == TVSettingsState.storageLabel }?.value, away,
+                       "the disk was not read again")
+        let asked = await helper.requests.map(\.url.path)
+        XCTAssertEqual(asked, ["/ping"])
+
+        await settings.forgetHelper()
+        let forgotten = await until(settings.read) { !$0.television.helperRegistered }
+        XCTAssertEqual(forgotten.television.helperVersion, "")
+    }
+
     /// The television's registration and the helper's token are kept in files of the folder that never leaves the
     /// device, sealed: read back as written, never on file as they were written, gone once removed, and a file that
     /// does not open -- one written unsealed among them -- or that does not read as one is none. With no sealer, or a

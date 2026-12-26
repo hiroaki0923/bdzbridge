@@ -224,10 +224,10 @@ fun FoundTelevisionsCard(televisions: List<FoundTelevision>, footer: String, ena
 /**
  * The television's page, over the screens from its row in the settings, with the way back (`TVSettingsScreen` on iOS):
  * once one is added, how its link stands and what brings it back -- 登録する or 再接続 --, with what went wrong under
- * them; what it says of itself and 対応状況を調べる (機器の情報); its address (アドレス); the helper's registration,
- * where there is a helper to register with (番組表（ヘルパー）); and テレビを外す, which asks first. With none, the way to
- * add one by its address: a television is found by the search on the settings screen, and this is the way in for one
- * the search did not find. The sheet that adds a television or registers with it again, the helper's sheet and
+ * them; what it says of itself and 対応状況を調べる (機器の情報); its address (アドレス); the helper's registration
+ * and version, where there is a helper to register with (番組表（ヘルパー）); and テレビを外す, which asks first. With none,
+ * the way to add one by its address: a television is found by the search on the settings screen, and this is the way
+ * in for one the search did not find. The sheet that adds a television or registers with it again, the helper's sheet and
  * テレビを外す's question are this page's. In the part's words, kept from the model's start
  * (`RecBridge.televisionWords`), over the settings' window, which the settings screen reads too.
  */
@@ -238,6 +238,8 @@ fun TelevisionPage(check: () -> Unit, close: () -> Unit) {
     val part = RecBridge.settings.collectAsState().value?.television
     val words = RecBridge.televisionWords
     val scope = rememberCoroutineScope()
+    // Once as the page is shown, at any width: 対応状況 goes over it and leaves it where it is (`RecorderScreen`).
+    LaunchedEffect(Unit) { RecBridge.act { it.settings.openedTV() } }
     var sheet by remember { mutableStateOf<TVSheetRequest?>(null) }
     var helperSheet by remember { mutableStateOf<Long?>(null) }
     sheet?.let { request -> TVRegisterSheetView(request) { sheet = null } }
@@ -297,6 +299,9 @@ fun TelevisionPage(check: () -> Unit, close: () -> Unit) {
                 if (shown.offersTheHelper) {
                     item { SettingsHeading(words.helperLabel) }
                     item { FactItem(Fact(words.helperRegistrationLabel, shown.helperShown)) }
+                    if (shown.helperVersion.isNotEmpty()) {
+                        item { FactItem(Fact(words.helperVersionLabel, shown.helperVersion)) }
+                    }
                     item {
                         val inset = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         if (shown.helperRegistered) {

@@ -210,13 +210,14 @@ final class WordsTests: WindowTestCase {
         let words = app.televisionWords()
         XCTAssertEqual([words.heading, words.standingLabel, words.factsHeading, words.linkHeading,
                         words.capabilitiesLabel, words.registerLabel, words.reconnectLabel,
-                        words.helperLabel, words.helperRegistrationLabel, words.forgetHelperLabel,
-                        words.registerHelperLabel, words.removeLabel,
+                        words.helperLabel, words.helperRegistrationLabel, words.helperVersionLabel,
+                        words.forgetHelperLabel, words.registerHelperLabel, words.removeLabel,
                         words.removalQuestion, words.confirmRemovingLabel, words.cancelRemovingLabel, words.addLabel],
                        [TVSettingsState.heading, TVSettingsState.standingLabel, TVSettingsState.factsHeading,
                         TVSettingsState.linkHeading, TVSettingsState.capabilitiesLabel, TVSettingsState.registerLabel,
                         TVSettingsState.reconnectLabel, TVSettingsState.helperLabel,
-                        TVSettingsState.helperRegistrationLabel, TVSettingsState.forgetHelperLabel,
+                        TVSettingsState.helperRegistrationLabel, TVSettingsState.helperVersionLabel,
+                        TVSettingsState.forgetHelperLabel,
                         TVSettingsState.registerHelperLabel, TVSettingsState.removeLabel,
                         TVSettingsState.removalQuestion, TVSettingsState.confirmRemovingLabel, SheetWords.cancelLabel,
                         TVSettingsState.addLabel])

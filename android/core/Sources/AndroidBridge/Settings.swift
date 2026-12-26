@@ -292,6 +292,12 @@ public final class SettingsWindow: Sendable {
         }
     }
 
+    /// The television's page has come on screen: its disk and the helper's version are read again
+    /// (`TVSettingsState.opened`).
+    public func openedTV() async {
+        await television.opened()
+    }
+
     /// ヘルパーの登録を解除.
     public func forgetHelper() async {
         await MainActor.run { if television.helperRegistered { television.forgetHelper() } }

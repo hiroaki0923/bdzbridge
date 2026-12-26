@@ -15,10 +15,11 @@ struct TVSheetRequest: Identifiable {
 
 /// The television's page, pushed from its row on the settings screen (`TVSettingsState`, the settings screen's own,
 /// handed on): once one is added, how its link stands and what brings it back, with what went wrong under them; what it
-/// says of itself and the way to what it speaks; its address; the helper's registration; and テレビを外す with its
-/// question. With none, a way to add one by its address: a television is found by the search on the settings screen,
-/// and this is the way in for one the search did not find. In the demo it is the demo's television, which the demo's
-/// search finds and which goes with the demo.
+/// says of itself and the way to what it speaks; its address; the helper's registration and version; and テレビを外す
+/// with its question. Its disk and that version are read again as the page appears (`TVSettingsState.opened`). With
+/// none, a way to add one by its address: a television is found by the search on the settings screen, and this is the
+/// way in for one the search did not find. In the demo it is the demo's television, which the demo's search finds and
+/// which goes with the demo.
 struct TVSettingsScreen: View {
     @Environment(AppModel.self) private var model
     let television: TVSettingsState
@@ -65,6 +66,9 @@ struct TVSettingsScreen: View {
                 if television.offersTheHelper {
                     Section(TVSettingsState.helperLabel) {
                         LabeledContent(TVSettingsState.helperRegistrationLabel, value: television.helperShown)
+                        if let version = television.helperVersion {
+                            LabeledContent(TVSettingsState.helperVersionLabel, value: version)
+                        }
                         if television.helperRegistered {
                             Button(TVSettingsState.forgetHelperLabel, role: .destructive) { television.forgetHelper() }
                         } else {
@@ -101,6 +105,7 @@ struct TVSettingsScreen: View {
         .navigationTitle(TVSettingsState.heading)
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("settings-tv-page")
+        .task { await television.opened() }
         .sheet(item: $sheet) {
             TVRegisterSheet(model: model, host: $0.host, connectAtOnce: $0.connectAtOnce, again: $0.again)
         }

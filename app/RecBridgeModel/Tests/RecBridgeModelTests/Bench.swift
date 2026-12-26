@@ -157,16 +157,18 @@ final class Bench {
     static let tvHost = "192.0.2.30"
 
     /// A model with the recorder saved as `model(recorder:)` makes it, and a television at `tvHost` that answers
-    /// through `television`: saved as the app's when `saved`, with its registration in `credentials`.
+    /// through `television`: saved as the app's when `saved`, with its registration in `credentials`. The helper's
+    /// token is kept in `helperTokens`.
     func model(recorder: any HTTPTransport, television: any HTTPTransport, credentials: any TVCredentialStore,
-               saved: Bool = true) -> AppModel {
+               saved: Bool = true,
+               helperTokens: any TVHelperTokenStore = MemoryTVHelperToken()) -> AppModel {
         if saved {
             defaults.set(Bench.tvHost, forKey: DefaultsKey.tvHost)
         } else {
             defaults.removeObject(forKey: DefaultsKey.tvHost)
         }
         return model(transport: { _ in recorder }, tvTransport: { $0 == Bench.tvHost ? television : NoTelevision() },
-                     tvCredentials: credentials)
+                     tvCredentials: credentials, tvHelperTokens: helperTokens)
     }
 
     /// A model as the app makes one in a home with a television and no recorder: no recorder saved and nothing
