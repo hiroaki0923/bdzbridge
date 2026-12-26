@@ -580,9 +580,11 @@ final class LiveTVTests: XCTestCase {
     /// each recording of its USB disk beside the programme of the recorder's guide that was on air on its
     /// station as the recording began, by number alone -- the first levels the television wrote, 100 taken from
     /// each, and the first levels of the guide's genres in their order, each once -- never what either is. A
-    /// recording whose programme the guide has not, or has two of, is counted and not compared. Reads both
-    /// devices, with the jar of a registration, and changes nothing. The recorder has to be awake: with
-    /// RECORDER_MAC as well it is woken first, as the live recorder tests wake it (`LiveWaking`).
+    /// recording whose programme the guide has not, or has two of, is counted and not compared. What agrees is
+    /// counted and not asserted: a set was seen to write another number on a recording for a while, well after
+    /// it had ended, one the guide had neither for its programme nor for the next. Reads both devices, with the
+    /// jar of a registration, and changes nothing. The recorder has to be awake: with RECORDER_MAC as well it is
+    /// woken first, as the live recorder tests wake it (`LiveWaking`).
     ///
     ///     TV_HOST=… TV_JAR=… RECORDER_HOST=… swift test --filter LiveTVTests/testTheGenresBesideTheGuide
     func testTheGenresBesideTheGuide() async throws {
@@ -642,7 +644,6 @@ final class LiveTVTests: XCTestCase {
                       + (agrees ? "the same" : "not the same"))
             }
             print("recordings: \(rows.count), the same \(same), not the same \(other), not compared \(notCompared)")
-            XCTAssertEqual(other, 0, "a television's genres are 100 and the first levels of the guide's, each once")
         }
     }
 
