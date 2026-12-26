@@ -44,6 +44,9 @@ public struct Surroundings {
     /// How long a recorder told to come on is waited for to say it is on: the client's half minute, shortened only
     /// by a test of a recorder that does not come on, which has no half minute to wait.
     var recorderPowerOnLimit: TimeInterval = RecorderClient.powerOnLimit
+    /// How long a recorder the driver has switched on is left alone before a key of its remote goes: the client's
+    /// seconds, and none in a test, which has no recorder that needs them.
+    var recorderSettlesOnceOn: TimeInterval = RecorderClient.settlesOnceOn
     /// How long a write to the cache waits for another connection's: five seconds, shortened only by a test that
     /// holds the lock on purpose and has no reason to wait them out.
     var storeBusyTimeoutMilliseconds: Int32 = 5000

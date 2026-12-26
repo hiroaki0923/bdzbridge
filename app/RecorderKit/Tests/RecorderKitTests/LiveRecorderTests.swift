@@ -1068,13 +1068,14 @@ enum DriverCheck {
     /// A link to the recorder at `host` made as the app makes its own, with a world of the tests' own as its host
     /// and `cache` as the phone's: no MAC, so that it wakes nothing, and the app's timings for the slot. What
     /// answers at `host` is for the caller to put in the world.
-    static func link(to host: String, cache: GuideStore) -> (world: LinkWorld, driver: RecorderDriver,
-                                                             link: DeviceLink) {
+    static func link(to host: String, cache: GuideStore,
+                     settlesOnceOn: TimeInterval = RecorderClient.settlesOnceOn)
+        -> (world: LinkWorld, driver: RecorderDriver, link: DeviceLink) {
         let world = LinkWorld()
         world.cache = cache
         world.slotReadAgainAfter = RecorderDriver.slotReadAgainAfter
         world.slotSettling = .afterAWaking
-        let driver = RecorderDriver()
+        let driver = RecorderDriver(settlesOnceOn: settlesOnceOn)
         let link = DeviceLink(host: host, session: SessionState(), driver: driver, environment: world.environment)
         link.owner = world
         return (world, driver, link)
@@ -1522,14 +1523,19 @@ extension LiveRecorderTests {
     /// driver's own step (`RecorderDriver.openTheRecordings`), on a link made as the app makes one and the transport
     /// the app sends with. Skipped with nothing sent unless RECORDER_WRITE=1 is set. The owner is at the television
     /// the recorder is wired to, and watches the screen: a recording being played is stopped by it. As the app's, it
-    /// reads the power first and sends no key to a recorder that is not on, and does not switch one on.
+    /// reads the power first and sends no key to a recorder that is not on, and does not switch one on -- unless
+    /// RECORDER_SWITCH_ON=1 is set as well, which is the reader's yes to the screen's question: a recorder in standby
+    /// is then switched on and the way taken from there (`switchOnAndOpenTheRecordings`), which also switches on the
+    /// television it is wired to. RECORDER_SETTLE gives, in seconds, another time than the driver's own to leave
+    /// a recorder so switched on alone before the way begins.
     ///
     ///     RECORDER_HOST=192.0.2.63 RECORDER_WRITE=1 swift test --filter LiveRecorderTests/testOpeningTheRecordingsList
     ///
-    /// It prints, with the seconds since the step began, the power read, each count of what the recorder shows
-    /// (`X_GetWatchingChInfo`) and each key by its name with what it came to and how long it took; then what the step
-    /// came to. States, counts, key names, codes and seconds alone: the step's sentence has the recorder's address
-    /// taken out, and the station shown is never read. It fails unless the list was opened.
+    /// It prints, with the seconds since the step began, the power read, the power-on where one is sent, each count
+    /// of what the recorder shows (`X_GetWatchingChInfo`) and each key by its name with what it came to and how long
+    /// it took; then what the step came to. States, counts, key names, codes and seconds alone: the step's
+    /// sentence has the recorder's address taken out, and the station shown is never read. It fails unless the
+    /// list was opened.
     @MainActor
     func testOpeningTheRecordingsList() async throws {
         let environment = ProcessInfo.processInfo.environment
@@ -1539,7 +1545,8 @@ extension LiveRecorderTests {
         guard environment["RECORDER_WRITE"] == "1" else {
             throw XCTSkip("set RECORDER_WRITE=1 to let this press keys on the recorder")
         }
-        let (world, driver, link) = DriverCheck.link(to: host, cache: try temporaryStore())
+        let settles = environment["RECORDER_SETTLE"].flatMap(TimeInterval.init) ?? RecorderClient.settlesOnceOn
+        let (world, driver, link) = DriverCheck.link(to: host, cache: try temporaryStore(), settlesOnceOn: settles)
         let narrated = Narrated()
         world.devices[host] = narrated
         await link.connect()
@@ -1551,7 +1558,11 @@ extension LiveRecorderTests {
               + "\(RecorderDriver.opensTheRecordingsFromItsHome(link.session.info?.product))")
 
         await narrated.begin()
-        let came = await driver.openTheRecordings()
+        var came = await driver.openTheRecordings()
+        if came == .inStandby, environment["RECORDER_SWITCH_ON"] == "1" {
+            print("\(await narrated.at()) in standby: switched on as the reader's yes does, and the way from there")
+            came = await driver.switchOnAndOpenTheRecordings()
+        }
         let words = switch came {
         case .pressed: "opened"
         case .inStandby: "in standby, nothing more sent"
@@ -1565,8 +1576,8 @@ extension LiveRecorderTests {
 }
 
 /// The app's own transport, saying what the way to the recordings list sends and reads once it is told to begin:
-/// the power read, each count of what the recorder shows and each key by its name, with what each came to, the
-/// seconds since it began and, for a key, how long the recorder took to answer. Nothing else of a request or an
+/// the power read, the power-on, each count of what the recorder shows and each key by its name, with what each came
+/// to, the seconds since it began and how long the recorder took to answer. Nothing else of a request or an
 /// answer is printed.
 private actor Narrated: HTTPTransport {
     private let transport = URLSessionTransport()
@@ -1583,13 +1594,18 @@ private actor Narrated: HTTPTransport {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let action = String((request.headers["SOAPACTION"] ?? "").split(separator: "#").last ?? "")
             .trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-        guard began != nil, ["X_GetPlayStatus", "X_GetWatchingChInfo", "X_InputRemoteKey"].contains(action) else {
+        let told = ["X_GetPlayStatus", "X_GetWatchingChInfo", "X_InputRemoteKey", "X_PowerControl"]
+        guard began != nil, told.contains(action) else {
             return try await transport.send(request)
         }
         let sent = ContinuousClock.now
-        let what = action == "X_InputRemoteKey"
-            ? (try? XmlNode.parse(request.body ?? Data()))?.firstDescendantText("RemoteKey") ?? "a key"
-            : action == "X_GetWatchingChInfo" ? "count" : "power"
+        let what = switch action {
+        case "X_InputRemoteKey":
+            (try? XmlNode.parse(request.body ?? Data()))?.firstDescendantText("RemoteKey") ?? "a key"
+        case "X_GetWatchingChInfo": "count"
+        case "X_PowerControl": "power-on"
+        default: "power"
+        }
         do {
             let answer = try await transport.send(request)
             let root = try? XmlNode.parse(answer.body)

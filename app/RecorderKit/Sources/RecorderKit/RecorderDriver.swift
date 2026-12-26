@@ -44,6 +44,12 @@ public final class RecorderDriver: LinkDriver {
     /// (`DeviceLink.generation`): nil while it is not known to be on (`RecorderRemote.swift`).
     let powerKnownFor: TimeInterval
     var heardOnAt: (at: Date, generation: Int)?
+    /// When the driver last switched the recorder on -- heard it say so (`turnOn`), or told it to come on and
+    /// waited for nothing (`powerOn`) -- under which count of recorders let go of, until the time it is left alone
+    /// for has gone by (`settlesOnceOn`): nil otherwise. A key of its remote and the way to its recordings list wait
+    /// for what is left of that time (`RecorderRemote.swift`).
+    let settlesOnceOn: TimeInterval
+    var cameOnAt: (at: Date, generation: Int)?
     /// The one read at a time of each of the recorder's lists: the reservations, the recordings and the keyword
     /// conditions.
     private let readingReservations = OneRead<[Reservation]?>()
@@ -55,12 +61,14 @@ public final class RecorderDriver: LinkDriver {
 
     /// The reason written on the rows held for another recorder, the waking's limit and interval, the pause
     /// before a 503 is sent again, how long and how often a play waits for the recorder's power, and how long the
-    /// power once heard is taken as known, are given only by the tests, which have no seconds to wait.
+    /// power once heard is taken as known, are given only by the tests, which have no seconds to wait. How long a
+    /// recorder switched on is left alone is given by them too, and by the model for its own.
     public init(holdingTheQueueWith reason: String = RecorderDriver.heldForAnotherRecorder,
                 wakingLimit: TimeInterval = Waking.screenLimit,
                 wakingInterval: Duration = .seconds(1), busyRetryDelay: ClosedRange<Double> = 0.5...1,
                 powerOnLimit: TimeInterval = RecorderClient.powerOnLimit, powerOnInterval: Duration = .seconds(1),
-                powerKnownFor: TimeInterval = LinkRules.powerKnownFor) {
+                powerKnownFor: TimeInterval = LinkRules.powerKnownFor,
+                settlesOnceOn: TimeInterval = RecorderClient.settlesOnceOn) {
         heldWith = reason
         self.wakingLimit = wakingLimit
         self.wakingInterval = wakingInterval
@@ -68,6 +76,7 @@ public final class RecorderDriver: LinkDriver {
         self.powerOnLimit = powerOnLimit
         self.powerOnInterval = powerOnInterval
         self.powerKnownFor = powerKnownFor
+        self.settlesOnceOn = settlesOnceOn
     }
 
     /// Short: a recorder that has left the network says nothing rather than refuse, and a patient timeout is

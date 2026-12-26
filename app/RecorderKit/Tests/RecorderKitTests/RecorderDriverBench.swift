@@ -37,12 +37,14 @@ class RecorderDriverBench: XCTestCase {
     /// action as `answers` says, and those of `silentTo` not at all (`PlayingRecorder`), connected a moment ago,
     /// with the world it reaches and an earlier failure's line left. The driver asks every `interval` for up to
     /// `limit` while a play waits for the recorder's power, and takes the recorder heard to be on as on for
-    /// `knownFor` before a key of the remote. The recorder has put down nothing yet. `product` is what it says it is
-    /// in place of the vectors' BDZ-FBT4100, and with `looksPassAtOnce` the link's pauses between two looks are over
-    /// at once, put down in the world.
+    /// `knownFor` before a key of the remote, and leaves a recorder it has switched on alone for `settlesOnceOn`
+    /// before a key or the way to the recordings list, which is no time unless a test says. The recorder has put
+    /// down nothing yet. `product` is what it says it is in place of the vectors' BDZ-FBT4100, and with
+    /// `looksPassAtOnce` the link's pauses between two looks are over at once, put down in the world.
     static func playing(_ answers: [String: [HTTPResponse]], silentTo silent: Set<String> = [],
                                 limit: TimeInterval = 30, interval: Duration = .milliseconds(1),
-                                knownFor: TimeInterval = LinkRules.powerKnownFor, product: String? = nil,
+                                knownFor: TimeInterval = LinkRules.powerKnownFor,
+                                settlesOnceOn: TimeInterval = 0, product: String? = nil,
                                 looksPassAtOnce: Bool = false) async throws
         -> (LinkWorld, RecorderDriver, PlayingRecorder) {
         let world = LinkWorld()
@@ -50,7 +52,8 @@ class RecorderDriverBench: XCTestCase {
         let recorder = try PlayingRecorder(answers, silentTo: silent, udn: DeviceLinkTests.udn, product: product)
         world.devices[Stub.host] = recorder
         let driver = RecorderDriver(wakingLimit: 0.05, wakingInterval: .milliseconds(10), busyRetryDelay: 0...0,
-                                    powerOnLimit: limit, powerOnInterval: interval, powerKnownFor: knownFor)
+                                    powerOnLimit: limit, powerOnInterval: interval, powerKnownFor: knownFor,
+                                    settlesOnceOn: settlesOnceOn)
         let link = DeviceLink(host: Stub.host, session: SessionState(mac: nil), driver: driver,
                               environment: world.environment)
         link.owner = world
