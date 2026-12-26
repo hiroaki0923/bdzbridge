@@ -576,6 +576,76 @@ final class LiveTVTests: XCTestCase {
         }
     }
 
+    /// Whether the genres a television writes on its recordings are those of the same programmes in the guide:
+    /// each recording of its USB disk beside the programme of the recorder's guide that was on air on its
+    /// station as the recording began, by number alone -- the first levels the television wrote, 100 taken from
+    /// each, and the first levels of the guide's genres in their order, each once -- never what either is. A
+    /// recording whose programme the guide has not, or has two of, is counted and not compared. Reads both
+    /// devices, with the jar of a registration, and changes nothing. The recorder has to be awake: with
+    /// RECORDER_MAC as well it is woken first, as the live recorder tests wake it (`LiveWaking`).
+    ///
+    ///     TV_HOST=… TV_JAR=… RECORDER_HOST=… swift test --filter LiveTVTests/testTheGenresBesideTheGuide
+    func testTheGenresBesideTheGuide() async throws {
+        let jar = try liveJar()
+        guard jar.load()?.cookie != nil else { throw XCTSkip("Nothing is registered in the jar yet.") }
+        guard let host = Self.environment("RECORDER_HOST") else {
+            throw XCTSkip("Set RECORDER_HOST to the recorder whose guide the recordings are set beside.")
+        }
+        let client = try liveClient(jar)
+        try await LiveWaking.wakeTheRecorderIfAsked()
+        // What goes wrong with the recorder is thrown by its kind: as it comes, it has the address in it.
+        let recorder = RecorderClient(host: host)
+        // A name by its letters and digits alone: the two devices write the marks around a name differently.
+        func name(_ text: String) -> String { Search.normalise(text).filter { $0.isLetter || $0.isNumber } }
+        func alike(_ one: String, _ other: String) -> Bool {
+            !one.isEmpty && !other.isEmpty && (one.contains(other) || other.contains(one))
+        }
+        // The first levels in their order, each once: what a television was seen to write of several genres.
+        func once(_ levels: [Int]) -> [Int] {
+            levels.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        }
+        var programmes: [(station: String, programme: GuideProgram)] = []
+        for broadcasting in ["td", "bs", "cs", "bs4k"] {
+            guard let services = try await recorder.guide(broadcasting) else { continue }
+            for service in services {
+                programmes += service.programs.filter { !$0.isReference }.map { (name(service.name), $0) }
+            }
+        }
+        print("the guide: \(programmes.count) programmes")
+
+        await byItsKind("reading the recordings beside the guide") {
+            let rows = try await client.contentPage(
+                version: "1.5", params: ["uri": .string(ScalarClient.recordingsSource),
+                                         "stIdx": .int(0), "cnt": .int(ScalarClient.recordingsToAPage)])
+            var same = 0, other = 0, notCompared = 0
+            for (index, row) in rows.enumerated() {
+                guard let title = RecordedTitle(televisionRow: row),
+                      case .list(let genres)? = row["broadcastGenreInfo"] else { continue }
+                let written = genres.compactMap { $0["genreId"]?.whole }.map { $0 - 100 }
+                let station = name(title.channelName ?? "")
+                let onItsStation = programmes.filter {
+                    $0.programme.start.addingTimeInterval(-120) <= title.start && title.start < $0.programme.end
+                        && alike($0.station, station)
+                }
+                guard let programme = onItsStation.first?.programme, onItsStation.count == 1 else {
+                    notCompared += 1
+                    print("recording \(index + 1): the television wrote \(written); "
+                          + "\(onItsStation.count) programmes on air on its station in the guide: not compared")
+                    continue
+                }
+                let levels = programme.genres.map(\.level1)
+                let agrees = written == once(levels)
+                if agrees { same += 1 } else { other += 1 }
+                print("recording \(index + 1): the television wrote \(written); the guide's first levels \(levels), "
+                      + "each once \(once(levels)), of a programme "
+                      + "\(alike(name(programme.title), name(title.title)) ? "of its name" : "of another name"): "
+                      + (agrees ? "the same" : "not the same"))
+            }
+            print("recordings: \(rows.count), the same \(same), not the same \(other), not compared \(notCompared)")
+            XCTAssertEqual(other, 0, "a television's genres are 100 and the first levels of the guide's, each once")
+        }
+    }
+
     /// The reservations as each version of `getScheduleList` lists them -- 1.1, and 1.0, which an older television
     /// has alone -- by their count and the fields their rows carry, never what they are. Reads, with the jar of a
     /// registration; changes nothing.

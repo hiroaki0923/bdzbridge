@@ -33,8 +33,9 @@ extension RecordedTitle {
     }
 
     /// The recorder's code for the genre a television wrote on a recording. A television writes 100 and ARIB's
-    /// first level of the genre, nought to fifteen, one number for each genre of the programme, and no second
-    /// level: two sets, of 2022 and of 2026, wrote nothing else. The code is that first level with the second
+    /// first level of the genre, nought to fifteen, and no second level: one number for each first level among
+    /// the programme's genres, in their order, as a set of 2022 wrote them beside the same programmes in a
+    /// recorder's guide, and a set of 2026 wrote nothing else. The code is that first level with the second
     /// level that is none of its others, fifteen. Any other number is no genre: a recorder's own code, which a
     /// television's was once taken for, would read as a film from 100 to 111.
     static func genreCode(televisionGenre written: Int) -> Int? {
