@@ -144,7 +144,7 @@ extension TVDriver {
     /// Said on the host's line for as long as a list that may still be coming is waited for.
     public nonisolated static let titlesComingLine = "テレビの録画を読み込んでいます"
     /// Said under the list when there is more on the disk than the list holds (`TVTitlesAccount.someAreMissing`).
-    public nonisolated static let titlesMissing = "テレビには、ここに出ていない録画があります。テレビで一度再生すると出ることがあります"
+    public nonisolated static let titlesMissing = "テレビには、ここに出ていない録画があります。テレビで再生すると出ることがあります"
 
     /// How far the disk's use may run ahead of the list's rows, in the television's MB, with nothing said: a disk
     /// with nothing on it used about 72, and a real one read 11,715 used against 11,643 listed.

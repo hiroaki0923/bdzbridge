@@ -62,7 +62,7 @@ public enum ScalarError: Error, Equatable, Sendable {
             "このテレビは、RecBridge が使う方式での\(Self.feature(of: "X_SendIRCC", version: "1"))に対応していません"
         case .http(let status, let method): "テレビが HTTP \(status) を返しました (\(method))"
         case .rpc(_, _, 40005, _): "テレビの電源が入っていないため、操作できませんでした"
-        case .rpc(_, _, 41020, _): "録画用の USB HDD が見つかりません"
+        case .rpc(_, _, 41020, _): "録画用の USB ハードディスクが見つかりません"
         case .rpc(let method, let version, 12, _), .rpc(let method, let version, 14, _):
             "このテレビは、RecBridge が使う方式での\(Self.feature(of: method, version: version))に対応していません"
         case .rpc(let method, _, let code, _), .fault(action: let method, let code):
@@ -103,7 +103,7 @@ extension ScalarError {
         case "setDeleteProtection": "録画の保護"
         case "setPlayContent": "録画の再生と局の切り替え"
         case "getRecordingStatus": "録画中かどうかの確認"
-        case "getStorageList": "USB HDD の確認"
+        case "getStorageList": "USB ハードディスクの確認"
         case "X_SendIRCC": "リモコンの操作"
         default: "操作 (\(method)) "
         }
