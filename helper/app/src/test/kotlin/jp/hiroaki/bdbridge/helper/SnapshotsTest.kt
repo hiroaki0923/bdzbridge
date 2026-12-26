@@ -25,9 +25,9 @@ class SnapshotsTest {
     private val store = FakeStore()
     private val warned = ArrayList<String>()
     private val dir get() = File(folder.root, "snapshot")
-    private val td1 = channel(1, bt = "td", sid = 1024)
-    private val td2 = channel(2, bt = "td", sid = 1032)
-    private val bs1 = channel(3, bt = "bs", sid = 101, onid = 4, tsid = 16625)
+    private val td1 = channel(1, Tuner.PACKAGE, bt = "td", sid = 1024)
+    private val td2 = channel(2, Tuner.PACKAGE, bt = "td", sid = 1032)
+    private val bs1 = channel(3, Tuner.PACKAGE, bt = "bs", sid = 101, onid = 4, tsid = 16625)
     private val logo = bytes(0x89, 0x50, 0x4e, 0x47, 1, 2, 3)
 
     private fun snapshots(clock: () -> Long = { 0 }) = Snapshots(dir, store, { warned.add(it) }, clock)
@@ -101,7 +101,7 @@ class SnapshotsTest {
     @Test
     fun theChannelsAreEveryChannelOfTheTunerWithWhetherItHasProgrammes() {
         // The same service ID in two types: only the type's own programmes count.
-        val bs1024 = channel(4, bt = "bs", sid = 1024, onid = 4)
+        val bs1024 = channel(4, Tuner.PACKAGE, bt = "bs", sid = 1024, onid = 4)
         store.channels = listOf(td1, td2, bs1, bs1024)
         val s = snapshots()
         s.rebuild(now = 100)
@@ -133,7 +133,7 @@ class SnapshotsTest {
     fun theStoresRowsAreCountedOfEveryAppAndOfTheTuner() {
         store.otherChannels = 3
         store.otherPrograms = 7
-        store.programs += program(channel(99, sid = 9), title = "not the tuner's")
+        store.programs += program(channel(99, Tuner.PACKAGE, sid = 9), title = "not the tuner's")
         val s = snapshots()
         s.rebuild(now = 100)
         val rows = s.storeRows!!

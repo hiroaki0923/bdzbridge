@@ -45,8 +45,10 @@ class FixedTelevision : Television {
     override fun now() = clock
 }
 
+/** A channel of the tuner whose package is named, which says how its programmes' data is read (Tuner). */
 fun channel(
     id: Long,
+    packageName: String,
     bt: String = "td",
     sid: Int = 1024,
     onid: Int = 0x7FE0,
@@ -54,7 +56,7 @@ fun channel(
     number: String? = "011",
     name: String? = "テスト局",
     browsable: Boolean = true,
-) = Channel(id, bt, sid, onid, tsid, number, name, browsable)
+) = Channel(id, packageName, bt, sid, onid, tsid, number, name, browsable)
 
 fun program(
     channel: Channel,

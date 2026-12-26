@@ -12,6 +12,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Android 11 and later hide other packages from an app that targets 30 or more: without these the helper would
+         say that there is no tuner while it serves the tuner's guide. The packages of Tuner.PACKAGES, and no others. -->
+    <queries>
+        <package android:name="com.sony.dtv.tvinput.tuner" />
+        <package android:name="com.sony.dtv.tvinput.jptuner" />
+    </queries>
+
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 

@@ -19,7 +19,7 @@ class ApiTest {
 
     private val store = FakeStore()
     private val tv = FixedTelevision()
-    private val td = channel(1, bt = "td", sid = 1024)
+    private val td = channel(1, Tuner.PACKAGE, bt = "td", sid = 1024)
     private lateinit var snapshots: Snapshots
     private lateinit var devices: Devices
     private lateinit var api: Api

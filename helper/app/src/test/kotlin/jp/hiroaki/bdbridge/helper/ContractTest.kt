@@ -132,7 +132,8 @@ class ContractTest(private val name: String) {
         o.hasExactly("channels", "programs", "logos")
         val channels = o.objects("channels").map {
             it.hasExactly("id", "bt", "sid", "onid", "tsid", "number", "name", "browsable")
-            Channel(it.getLong("id"), it.getString("bt"), it.getInt("sid"), it.getInt("onid"), it.getInt("tsid"),
+            // The samples' data is the MessagePack the X95K's tuner writes, so their channels are that tuner's.
+            Channel(it.getLong("id"), Tuner.PACKAGE, it.getString("bt"), it.getInt("sid"), it.getInt("onid"), it.getInt("tsid"),
                 it.string("number"), it.string("name"), it.getBoolean("browsable"))
         }
         val byId = channels.associateBy { it.id }

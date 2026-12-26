@@ -42,10 +42,13 @@ object Helper {
     fun hasListingsPermission(context: Context): Boolean =
         context.checkSelfPermission("android.permission.READ_TV_LISTINGS") == PackageManager.PERMISSION_GRANTED
 
-    fun tunerInstalled(context: Context): Boolean = try {
-        context.packageManager.getPackageInfo(Tuner.PACKAGE, 0)
-        true
-    } catch (e: PackageManager.NameNotFoundException) {
-        false
+    /** Whether one of the tuners is there. The manifest's queries let the helper see them from Android 11. */
+    fun tunerInstalled(context: Context): Boolean = Tuner.PACKAGES.any { name ->
+        try {
+            context.packageManager.getPackageInfo(name, 0)
+            true
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
     }
 }

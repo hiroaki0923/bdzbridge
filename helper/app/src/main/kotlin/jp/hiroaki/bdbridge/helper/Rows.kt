@@ -3,9 +3,13 @@ package jp.hiroaki.bdbridge.helper
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One of the tuner's channels, as the TV's guide store has it. Nothing is normalised. */
+/**
+ * One of the tuner's channels, as the TV's guide store has it. Nothing is normalised. `packageName` is the package that
+ * wrote its row, which says how its programmes' data is read (Tuner.siblingsInData); it is not served.
+ */
 class Channel(
     val id: Long,
+    val packageName: String,
     val bt: String,
     val sid: Int,
     val onid: Int,
@@ -40,8 +44,8 @@ class Program(
     /**
      * The row the guide serves. The text columns are there as null where the store has none, the numbers only where it
      * has them. The tuner's event ID is internal_provider_flag3, served as `eid`. A long description that begins with
-     * the short one and a blank line gives only the rest, as `longTail`. The sibling services are read from the tuner's
-     * data, which is not served itself.
+     * the short one and a blank line gives only the rest, as `longTail`. The sibling services are read from the
+     * tuner's data where it holds them (Tuner.siblingsInData); the data is not served itself.
      */
     fun toJson(): JSONObject {
         val row = JSONObject()
@@ -61,7 +65,7 @@ class Program(
         row.put("genre", genre ?: JSONObject.NULL)
         row.put("rating", rating ?: JSONObject.NULL)
         if (flag2 != null) row.put("flag2", flag2)
-        if (data != null) {
+        if (data != null && Tuner.siblingsInData(channel.packageName)) {
             val arrays = MsgPack.decode(data).filterIsInstance<List<*>>()
             if (arrays.isNotEmpty()) row.put("siblings", JSONArray(arrays[0]))
         }

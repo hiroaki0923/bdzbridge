@@ -10,7 +10,7 @@ private fun ContentResolver.read(uri: Uri, projection: Array<String>): Cursor =
 private fun Cursor.longOrNull(column: Int): Long? = if (isNull(column)) null else getLong(column)
 
 /**
- * Reads the Sony tuner's rows from Android's TV guide store (`content://android.media.tv`).
+ * Reads the Sony tuners' rows (Tuner.PACKAGES) from Android's TV guide store (`content://android.media.tv`).
  * The store refuses a WHERE clause from a caller with only READ_TV_LISTINGS, so everything is read and
  * narrowed here. Only channels, programmes and logos are read; never what was watched or recommended. What the
  * rows mean, apart from the store, is Tuner's, and the JSON they are served as is theirs (Channel, Program).
@@ -50,10 +50,11 @@ object TvGuide {
         cr.read(CHANNELS, projection).use { c ->
             while (c.moveToNext()) {
                 rows++
-                if (c.getString(1) != Tuner.PACKAGE) continue
-                val bt = Tuner.typeOf(c.getString(2)) ?: continue
+                val packageName = c.getString(1)
+                val bt = Tuner.typeOfChannel(packageName, c.getString(2), if (c.isNull(5)) null else c.getInt(5))
+                    ?: continue
                 out.add(Channel(
-                    id = c.getLong(0), bt = bt,
+                    id = c.getLong(0), packageName = packageName, bt = bt,
                     sid = c.getInt(7), onid = c.getInt(5), tsid = c.getInt(6),
                     number = c.getString(3), name = c.getString(4),
                     browsable = c.getInt(8) != 0,

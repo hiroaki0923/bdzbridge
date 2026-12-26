@@ -37,8 +37,8 @@ class TypeState(
 
 /**
  * How many rows the last read of the store gave, of every app, and how many of them were the tuner's: channels of
- * the tuner's package and a type the helper knows, programmes of those channels. Shown on the helper's screen, for a
- * television whose copies hold channels and no programmes.
+ * a tuner's package and a type the helper knows (Tuner.typeOfChannel), programmes of those channels.
+ * Shown on the helper's screen, for a television whose copies hold channels and no programmes.
  */
 class StoreRows(val channels: Int, val tunerChannels: Int, val programs: Int, val tunerPrograms: Int) {
     fun toJson(): JSONObject = JSONObject().put("channels", channels).put("tunerChannels", tunerChannels)

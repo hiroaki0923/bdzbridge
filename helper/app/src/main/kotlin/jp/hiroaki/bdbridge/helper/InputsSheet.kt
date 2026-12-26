@@ -12,10 +12,11 @@ import java.util.Locale
  * The television's inputs of the tuner's kind and what each has in the guide store, opened by テレビの入力を見る:
  * for a report of a television whose guide the helper cannot find, to say which input wrote what, and to see whether
  * a rule other than the tuner's names would find the same channels. Each input says whether the helper takes its
- * channels (the tuner's package and a type its name gives, Tuner.typeOf), whether it is an app the television came
- * with, and how many channels and programmes it has, its channels by the type their network IDs say
- * (Tuner.typeOfNetwork). The store is counted as the sheet opens, away from the screen's thread, and the rows come
- * when the count is done; an input the store has channels of is listed even where the platform does not list it.
+ * channels (a tuner's package, and a type by its name or by its channels' network IDs, Tuner.typeOfChannel), whether
+ * it is an app the television came with, and how many channels and programmes it has, its channels by the type their
+ * network IDs say (Tuner.typeOfNetwork). The store is counted as the sheet opens, away from the screen's thread, and
+ * the rows come when the count is done; an input the store has channels of is listed even where the platform does not
+ * list it.
  * Where the guide may not be read, the inputs are listed with no counts. Shown on the television alone.
  */
 internal fun Context.inputsSheet(): Dialog {
@@ -52,13 +53,16 @@ internal fun typeLabel(bt: String) = when (bt) {
     "td" -> "地上デジタル"; "bs" -> "BS"; "cs" -> "CS"; "bs4k" -> "BS4K"; "cs4k" -> "CS4K"; else -> bt
 }
 
-/** The type the helper takes an input's channels as, or null where it does not take them (TvGuide.channels). */
-private fun takenAs(id: String): String? =
-    if (id.substringBefore('/') == Tuner.PACKAGE) Tuner.typeOf(id) else null
+/** The type the helper takes an input's channels as by its name, or null where it gives none (Tuner.typeOfChannel). */
+private fun takenAs(id: String): String? = Tuner.typeOfChannel(id.substringBefore('/'), id, onid = null)
+
+/** Whether the helper takes an input's channels each by its own network ID, as the 2026 tuner's one input is taken. */
+private fun takenByNetwork(id: String): Boolean =
+    id.substringBefore('/') == Tuner.JP_TUNER_PACKAGE && takenAs(id) == null
 
 /**
  * A row for each input the platform lists or the store has channels of: the inputs the helper takes first, in the
- * order of their types, then the television's own apps, then the rest.
+ * order of their types and then the one taken by network IDs, then the television's own apps, then the rest.
  */
 private fun Context.inputRows(listed: List<TunerInput>?, counted: Map<String, InputRows>?): List<View> {
     val byId = listed?.associateBy { it.id } ?: emptyMap()
@@ -67,7 +71,7 @@ private fun Context.inputRows(listed: List<TunerInput>?, counted: Map<String, In
         counted?.keys?.let { addAll(it) }
     }
     val order = compareBy<String>(
-        { takenAs(it)?.let { bt -> Tuner.TYPES.indexOf(bt) } ?: Tuner.TYPES.size },
+        { takenAs(it)?.let { bt -> Tuner.TYPES.indexOf(bt) } ?: (Tuner.TYPES.size + if (takenByNetwork(it)) 0 else 1) },
         { if (byId[it]?.preinstalled == true) 0 else 1 },
         { it })
     return ids.sortedWith(order).map { inputRow(it, byId[it], counted?.get(it), listed != null) }
@@ -76,7 +80,11 @@ private fun Context.inputRows(listed: List<TunerInput>?, counted: Map<String, In
 private fun Context.inputRow(id: String, input: TunerInput?, rows: InputRows?, platformListed: Boolean): View {
     val taken = takenAs(id)
     val first = StringBuilder(
-        if (taken != null) "番組表に使っています（入力の名前から ${typeLabel(taken)}）" else "番組表には使っていません")
+        when {
+            taken != null -> "番組表に使っています（入力の名前から ${typeLabel(taken)}）"
+            takenByNetwork(id) -> "番組表に使っています（種別は局のネットワーク ID から）"
+            else -> "番組表には使っていません"
+        })
     when {
         input != null -> first.append(if (input.preinstalled) "。テレビに初めから入っているアプリです" else "。あとから入れたアプリです")
         platformListed -> first.append("。入力の一覧にはありません")
