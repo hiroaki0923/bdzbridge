@@ -25,6 +25,21 @@ class RowsTest {
     }
 
     @Test
+    fun theEventIdIsTheStoresOwnColumnWhereTheThirdFlagIsEmpty() {
+        fun eid(flag3: Long?, eventId: Long?): Any? =
+            program(station, flag3 = flag3, eventId = eventId).toJson().opt("eid")
+        assertEquals(4660L, eid(flag3 = null, eventId = 4660))
+        assertEquals(77L, eid(flag3 = 77, eventId = 4660))
+        assertEquals(77L, eid(flag3 = 77, eventId = null))
+        // A third flag that is there is served as it is, whatever it says.
+        assertEquals(0L, eid(flag3 = 0, eventId = 4660))
+        // The column's 0 is none.
+        assertEquals(null, eid(flag3 = null, eventId = 0))
+        assertEquals(null, eid(flag3 = null, eventId = -1))
+        assertEquals(null, eid(flag3 = null, eventId = null))
+    }
+
+    @Test
     fun theEventIdIsTheThirdFlagAndIsThereOnlyWhereTheStoreHasIt() {
         assertJson("""{"sid":1024,"eid":77,"startMs":1,"endMs":2,"title":"t","short":null,"genre":null,"rating":null}""",
             row(program(station, startMs = 1, endMs = 2, title = "t", flag3 = 77)))

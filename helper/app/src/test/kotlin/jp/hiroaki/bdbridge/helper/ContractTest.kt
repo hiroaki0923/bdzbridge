@@ -143,7 +143,7 @@ class ContractTest(private val name: String) {
                 "data")
             Program(channel(it), it.string("title"), it.getLong("startMs"), it.getLong("endMs"), it.string("short"),
                 it.string("long"), it.string("genre"), it.string("rating"), it.long("flag2"), it.long("flag3"),
-                it.bytes("data"))
+                eventId = null, data = it.bytes("data"))
         }
         return FakeStore().also { store ->
             store.channels = channels

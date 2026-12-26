@@ -3,6 +3,8 @@ package jp.hiroaki.bdbridge.helper
 import android.content.ContentResolver
 import android.database.Cursor
 import android.net.Uri
+import android.os.Build
+import android.util.Log
 
 private fun ContentResolver.read(uri: Uri, projection: Array<String>): Cursor =
     query(uri, projection, null, null, null) ?: throw NoAnswer(uri.lastPathSegment ?: uri.toString())
@@ -18,6 +20,7 @@ private fun Cursor.longOrNull(column: Int): Long? = if (isNull(column)) null els
 object TvGuide {
     private val CHANNELS = Uri.parse("content://android.media.tv/channel")
     private val PROGRAMS = Uri.parse("content://android.media.tv/program")
+    private const val EVENT_ID = "event_id"
 
     /**
      * Counts what the store shows of each TV input (InputRows), as the screen's list of inputs opens. It reads only
@@ -71,7 +74,12 @@ object TvGuide {
         val projection = arrayOf("channel_id", "title", "start_time_utc_millis", "end_time_utc_millis",
             "short_description", "long_description", "broadcast_genre", "content_rating",
             "internal_provider_flag2", "internal_provider_flag3", "internal_provider_data")
-        cr.read(PROGRAMS, projection).use { c ->
+        // Android 11 gave the store a column of its own for the event ID.
+        val optional = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) EVENT_ID else null
+        val read = askWithOptional(projection, optional) { cr.read(PROGRAMS, it) }
+        if (optional != null && !read.withOptional) Log.w("HelperGuide", "the store refused $optional; read without it")
+        read.answer.use { c ->
+            val eventId = c.getColumnIndex(EVENT_ID)
             while (c.moveToNext()) {
                 rows++
                 val channel = byId[c.getLong(0)] ?: continue
@@ -82,6 +90,7 @@ object TvGuide {
                     short = c.getString(4), long = c.getString(5),
                     genre = c.getString(6), rating = c.getString(7),
                     flag2 = c.longOrNull(8), flag3 = c.longOrNull(9),
+                    eventId = if (eventId < 0) null else c.longOrNull(eventId),
                     data = if (c.isNull(10)) null else c.getBlob(10),
                 ))
             }

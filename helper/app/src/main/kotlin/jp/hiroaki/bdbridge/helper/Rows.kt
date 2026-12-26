@@ -39,18 +39,21 @@ class Program(
     val rating: String?,
     val flag2: Long?,
     val flag3: Long?,
+    val eventId: Long?,
     val data: ByteArray?,
 ) {
     /**
      * The row the guide serves. The text columns are there as null where the store has none, the numbers only where it
-     * has them. The tuner's event ID is internal_provider_flag3, served as `eid`. A long description that begins with
-     * the short one and a blank line gives only the rest, as `longTail`. The sibling services are read from the
-     * tuner's data where it holds them (Tuner.siblingsInData); the data is not served itself.
+     * has them. The tuner's event ID is served as `eid`: internal_provider_flag3, where the X95K's tuner keeps it, or
+     * where that is empty the store's own event_id, where the 2026 tuner does and whose 0 is none. A long description
+     * that begins with the short one and a blank line gives only the rest, as `longTail`. The sibling services are
+     * read from the tuner's data where it holds them (Tuner.siblingsInData); the data is not served itself.
      */
     fun toJson(): JSONObject {
         val row = JSONObject()
         row.put("sid", channel.sid)
-        if (flag3 != null) row.put("eid", flag3)
+        val eid = flag3 ?: eventId?.takeIf { it > 0 }
+        if (eid != null) row.put("eid", eid)
         row.put("startMs", startMs)
         row.put("endMs", endMs)
         row.put("title", title ?: JSONObject.NULL)

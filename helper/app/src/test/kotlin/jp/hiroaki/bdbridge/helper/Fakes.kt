@@ -69,8 +69,9 @@ fun program(
     rating: String? = null,
     flag2: Long? = null,
     flag3: Long? = null,
+    eventId: Long? = null,
     data: ByteArray? = null,
-) = Program(channel, title, startMs, endMs, short, long, genre, rating, flag2, flag3, data)
+) = Program(channel, title, startMs, endMs, short, long, genre, rating, flag2, flag3, eventId, data)
 
 fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
 
