@@ -609,8 +609,8 @@ Android を配布する人向けの注意も一つ書いておきます。Play �
 - `helper.json` — テレビのヘルパー（`helper/`）の各経路の答えの見本。これだけは手で保つもので、portkit は書かず、
   鮮度も見ない。見本ごとに、ヘルパーに与えたもの（番組表ストアの行、テレビの答え、時計）と、ヘルパーの答え（状態コードと
   JSON の本文）を持つ。ヘルパーのテスト（`ContractTest`）はその入力から同じ答えを作れることを、RecorderKit のテスト
-  （`TVGuideDecoderTests`・`TVHelperClientTests`・`TVHelperGuideTests`）はその答えを読めることを確かめる。ETag、ロゴの
-  ハッシュ、登録のトークンと端末 ID は答えに入れない（書き方とわけは先頭の `about`）。
+  （`TVGuideDecoderTests`・`TVHelperClientTests`・`TVHelperGuideTests`）はその答えを読めることを確かめる。
+  登録のトークンは答えに入れない（書き方とわけは先頭の `about`）。
 
 ## iOS アプリの現状
 
