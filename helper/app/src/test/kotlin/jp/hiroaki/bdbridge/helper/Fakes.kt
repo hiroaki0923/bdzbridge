@@ -58,10 +58,8 @@ fun channel(
     tsid: Int = 0x7FE0,
     number: String? = "011",
     name: String? = "テスト局",
-    serviceType: String? = "SERVICE_TYPE_AUDIO_VIDEO",
     browsable: Boolean = true,
-    data: ByteArray? = null,
-) = Channel(id, bt, sid, onid, tsid, number, name, serviceType, browsable, data)
+) = Channel(id, bt, sid, onid, tsid, number, name, browsable)
 
 fun program(
     channel: Channel,
@@ -71,18 +69,11 @@ fun program(
     short: String? = null,
     long: String? = null,
     genre: String? = null,
-    canonicalGenre: String? = null,
     rating: String? = null,
-    videoWidth: Int? = null,
-    videoHeight: Int? = null,
-    flag1: Long? = null,
     flag2: Long? = null,
     flag3: Long? = null,
-    flag4: Long? = null,
     data: ByteArray? = null,
-    recordingProhibited: Int? = null,
-) = Program(channel, title, startMs, endMs, short, long, genre, canonicalGenre, rating, videoWidth, videoHeight,
-    flag1, flag2, flag3, flag4, data, recordingProhibited)
+) = Program(channel, title, startMs, endMs, short, long, genre, rating, flag2, flag3, data)
 
 fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
 

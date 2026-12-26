@@ -7,8 +7,6 @@ import android.net.Uri
 private fun ContentResolver.read(uri: Uri, projection: Array<String>): Cursor =
     query(uri, projection, null, null, null) ?: throw NoAnswer(uri.lastPathSegment ?: uri.toString())
 
-private fun Cursor.intOrNull(column: Int): Int? = if (isNull(column)) null else getInt(column)
-
 private fun Cursor.longOrNull(column: Int): Long? = if (isNull(column)) null else getLong(column)
 
 /**
@@ -48,7 +46,7 @@ object TvGuide {
         val out = ArrayList<Channel>()
         var rows = 0
         val projection = arrayOf("_id", "package_name", "input_id", "display_number", "display_name",
-            "original_network_id", "transport_stream_id", "service_id", "service_type", "browsable", "internal_provider_data")
+            "original_network_id", "transport_stream_id", "service_id", "browsable")
         cr.read(CHANNELS, projection).use { c ->
             while (c.moveToNext()) {
                 rows++
@@ -57,9 +55,8 @@ object TvGuide {
                 out.add(Channel(
                     id = c.getLong(0), bt = bt,
                     sid = c.getInt(7), onid = c.getInt(5), tsid = c.getInt(6),
-                    number = c.getString(3), name = c.getString(4), serviceType = c.getString(8),
-                    browsable = c.getInt(9) != 0,
-                    data = if (c.isNull(10)) null else c.getBlob(10),
+                    number = c.getString(3), name = c.getString(4),
+                    browsable = c.getInt(8) != 0,
                 ))
             }
         }
@@ -71,9 +68,8 @@ object TvGuide {
         val byId = channels.associateBy { it.id }
         var rows = 0
         val projection = arrayOf("channel_id", "title", "start_time_utc_millis", "end_time_utc_millis",
-            "short_description", "long_description", "broadcast_genre", "canonical_genre", "content_rating",
-            "video_width", "video_height", "internal_provider_flag1", "internal_provider_flag2",
-            "internal_provider_flag3", "internal_provider_flag4", "internal_provider_data", "recording_prohibited")
+            "short_description", "long_description", "broadcast_genre", "content_rating",
+            "internal_provider_flag2", "internal_provider_flag3", "internal_provider_data")
         cr.read(PROGRAMS, projection).use { c ->
             while (c.moveToNext()) {
                 rows++
@@ -83,11 +79,9 @@ object TvGuide {
                     title = c.getString(1),
                     startMs = c.getLong(2), endMs = c.getLong(3),
                     short = c.getString(4), long = c.getString(5),
-                    genre = c.getString(6), canonicalGenre = c.getString(7), rating = c.getString(8),
-                    videoWidth = c.intOrNull(9), videoHeight = c.intOrNull(10),
-                    flag1 = c.longOrNull(11), flag2 = c.longOrNull(12), flag3 = c.longOrNull(13), flag4 = c.longOrNull(14),
-                    data = if (c.isNull(15)) null else c.getBlob(15),
-                    recordingProhibited = c.intOrNull(16),
+                    genre = c.getString(6), rating = c.getString(7),
+                    flag2 = c.longOrNull(8), flag3 = c.longOrNull(9),
+                    data = if (c.isNull(10)) null else c.getBlob(10),
                 ))
             }
         }

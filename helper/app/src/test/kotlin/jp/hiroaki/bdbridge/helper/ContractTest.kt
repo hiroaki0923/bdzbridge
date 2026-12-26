@@ -140,20 +140,18 @@ class ContractTest(private val name: String) {
     private fun store(o: JSONObject): FakeStore {
         o.hasExactly("channels", "programs", "logos", "otherApps")
         val channels = o.objects("channels").map {
-            it.hasExactly("id", "bt", "sid", "onid", "tsid", "number", "name", "serviceType", "browsable", "data")
+            it.hasExactly("id", "bt", "sid", "onid", "tsid", "number", "name", "browsable")
             Channel(it.getLong("id"), it.getString("bt"), it.getInt("sid"), it.getInt("onid"), it.getInt("tsid"),
-                it.string("number"), it.string("name"), it.string("serviceType"), it.getBoolean("browsable"),
-                it.bytes("data"))
+                it.string("number"), it.string("name"), it.getBoolean("browsable"))
         }
         val byId = channels.associateBy { it.id }
         fun channel(o: JSONObject) = byId[o.getLong("channel")] ?: broken("no channel ${o.getLong("channel")}")
         val programs = o.objects("programs").map {
-            it.hasExactly("channel", "title", "startMs", "endMs", "short", "long", "genre", "canonicalGenre", "rating",
-                "videoWidth", "videoHeight", "flag1", "flag2", "flag3", "flag4", "data", "recordingProhibited")
+            it.hasExactly("channel", "title", "startMs", "endMs", "short", "long", "genre", "rating", "flag2", "flag3",
+                "data")
             Program(channel(it), it.string("title"), it.getLong("startMs"), it.getLong("endMs"), it.string("short"),
-                it.string("long"), it.string("genre"), it.string("canonicalGenre"), it.string("rating"), it.int("videoWidth"),
-                it.int("videoHeight"), it.long("flag1"), it.long("flag2"), it.long("flag3"), it.long("flag4"),
-                it.bytes("data"), it.int("recordingProhibited"))
+                it.string("long"), it.string("genre"), it.string("rating"), it.long("flag2"), it.long("flag3"),
+                it.bytes("data"))
         }
         val others = o.getJSONObject("otherApps").hasExactly("channels", "programs")
         return FakeStore().also { store ->
@@ -197,6 +195,5 @@ class ContractTest(private val name: String) {
         (optJSONArray(key) ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) } }
     private fun JSONObject.string(key: String): String? = if (isNull(key)) null else getString(key)
     private fun JSONObject.long(key: String): Long? = if (isNull(key)) null else getLong(key)
-    private fun JSONObject.int(key: String): Int? = if (isNull(key)) null else getInt(key)
     private fun JSONObject.bytes(key: String): ByteArray? = string(key)?.let { java.util.Base64.getDecoder().decode(it) }
 }

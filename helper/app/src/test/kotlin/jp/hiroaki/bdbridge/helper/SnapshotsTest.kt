@@ -1,7 +1,6 @@
 package jp.hiroaki.bdbridge.helper
 
 import jp.hiroaki.bdbridge.helper.Freshness.Companion.QUIET_MS
-import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,12 +88,12 @@ class SnapshotsTest {
     }
 
     @Test
-    fun aTypesLogosAreThoseItsChannelsHaveWithTheirHashes() {
+    fun aTypesLogosAreThoseItsChannelsHave() {
         val s = snapshots()
         s.rebuild(now = 100)
         val (body, etag) = s.logos("td")!!
         assertEquals(etagOf(body), etag)
-        assertJson("""{"bt":"td","logos":[{"sid":1024,"hash":"${sha256(logo).take(32)}","png":"${Base64.encode(logo)}"}]}""", body)
+        assertJson("""{"bt":"td","logos":[{"sid":1024,"png":"${Base64.encode(logo)}"}]}""", body)
         assertJson("""{"bt":"bs","logos":[]}""", s.logos("bs")!!.first)
     }
 
@@ -108,18 +107,6 @@ class SnapshotsTest {
         val (body, etag) = s.channels()!!
         assertEquals(etagOf(body), etag)
         assertJson("""{"channels":[${td1.toJson(true)},${td2.toJson(false)},${bs1.toJson(true)},${bs1024.toJson(false)}]}""", body)
-    }
-
-    @Test
-    fun aChannelsDataAndSiblingsAreInTheChannels() {
-        val withData = channel(5, bt = "td", sid = 2048, data = tunersData)
-        store.channels = listOf(withData)
-        val s = snapshots()
-        s.rebuild(now = 100)
-        val served = JSONObject(String(s.channels()!!.first)).getJSONArray("channels").getJSONObject(0)
-        assertEquals(Base64.encode(tunersData), served.getString("data"))
-        assertEquals("[256,257]", served.getJSONArray("siblings").toString())
-        assertFalse(served.getBoolean("hasPrograms"))
     }
 
     @Test

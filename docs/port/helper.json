@@ -1,5 +1,5 @@
 {
- "about": "Kept by hand, not generated: bdzbridge.tools.portkit neither writes nor checks this file. Samples of what the television's helper (helper/) answers, each made from fixed inputs. The helper's ContractTest builds its fakes from the inputs, asks Api and compares the answer with the sample by meaning (parsed JSON, whatever the order of the names). RecorderKit's TVGuideDecoderTests, TVHelperClientTests and TVHelperGuideTests decode the answers. given is what every sample's helper is given; a sample's own given replaces a key of it, television field by field. television is what Television answers. store is the guide store's rows as Channel and Program have them: a programme names its channel by the channel's id, data and png are base64, and otherApps is how many rows of other apps the store gives besides. copy says when the tuner last wrote (null for never) and when a copy was made (null for none), the copy taking no time by the helper's clock; storeRefuses makes the store's read fail as it does without READ_TV_LISTINGS. codeShown is whether the television shows a registration code, and wrongCodesBefore how many wrong codes were sent before the request. A request's token is registered (one a registration on the television gave), unregistered (one nobody was given), or absent for none. In a registration's body, <the code shown> stands for the code the television shows and <another code> for six digits that are not it. Left out of the answers, and named under each sample's leftOut: the ETag header and the ETags in /v1/info's types, which hash the JSON the helper wrote, whose names the tests' JSON library orders otherwise than the television's; a logo's hash, which hashes its bytes; and the token and the device id a registration gives, which are random. The helper's test asserts that each is there and not empty, and takes exactly those away before comparing. A guide's body is what a client that does not accept gzip is given; one that does is given the same bytes gzipped. A refusal's sample is one route's: 401 is what every route under /v1/ but /v1/pair answers without a registered token, and 503 what /v1/channels, /v1/guide/{bt} and /v1/logos/{bt} answer while there is no copy. Everything here is invented: the stations, the programmes, the logos and the times, which are milliseconds since 1970 and mean nothing.",
+ "about": "Kept by hand, not generated: bdzbridge.tools.portkit neither writes nor checks this file. Samples of what the television's helper (helper/) answers, each made from fixed inputs. The helper's ContractTest builds its fakes from the inputs, asks Api and compares the answer with the sample by meaning (parsed JSON, whatever the order of the names). RecorderKit's TVGuideDecoderTests, TVHelperClientTests and TVHelperGuideTests decode the answers. given is what every sample's helper is given; a sample's own given replaces a key of it, television field by field. television is what Television answers. store is the guide store's rows as Channel and Program have them: a programme names its channel by the channel's id, data and png are base64, and otherApps is how many rows of other apps the store gives besides. copy says when the tuner last wrote (null for never) and when a copy was made (null for none), the copy taking no time by the helper's clock; storeRefuses makes the store's read fail as it does without READ_TV_LISTINGS. codeShown is whether the television shows a registration code, and wrongCodesBefore how many wrong codes were sent before the request. A request's token is registered (one a registration on the television gave), unregistered (one nobody was given), or absent for none. In a registration's body, <the code shown> stands for the code the television shows and <another code> for six digits that are not it. Left out of the answers, and named under each sample's leftOut: the ETag header and the ETags in /v1/info's types, which hash the JSON the helper wrote, whose names the tests' JSON library orders otherwise than the television's; and the token and the device id a registration gives, which are random. The helper's test asserts that each is there and not empty, and takes exactly those away before comparing. A guide's body is what a client that does not accept gzip is given; one that does is given the same bytes gzipped. A refusal's sample is one route's: 401 is what every route under /v1/ but /v1/pair answers without a registered token, and 503 what /v1/channels, /v1/guide/{bt} and /v1/logos/{bt} answer while there is no copy. Everything here is invented: the stations, the programmes, the logos and the times, which are milliseconds since 1970 and mean nothing.",
  "given": {
   "television": {
    "helperVersion": "0.1.0",
@@ -14,31 +14,26 @@
   "store": {
    "channels": [
     {"id": 3, "bt": "td", "sid": 1032, "onid": 32736, "tsid": 32736, "number": "021", "name": "サンプル第二テレビ",
-     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "data": null},
+     "browsable": true},
     {"id": 1, "bt": "td", "sid": 1024, "onid": 32736, "tsid": 32736, "number": "011", "name": "サンプル第一テレビ",
-     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "data": "AZLNBADNBAE="},
+     "browsable": true},
     {"id": 2, "bt": "td", "sid": 1025, "onid": 32736, "tsid": 32736, "number": "012", "name": "サンプル第一テレビ 2",
-     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "data": null},
+     "browsable": true},
     {"id": 4, "bt": "bs", "sid": 101, "onid": 4, "tsid": 16625, "number": "101", "name": null,
-     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": false, "data": null}
+     "browsable": false}
    ],
    "programs": [
     {"channel": 1, "title": "サンプル劇場", "startMs": 1800004200000, "endMs": 1800007800000, "short": "あらすじ",
-     "long": "全文", "genre": "drama:japanese dramas", "canonicalGenre": "DRAMA", "rating": "com.android.tv/ISDB/ISDB_NONE",
-     "videoWidth": 1920, "videoHeight": 1080, "flag1": null, "flag2": 0, "flag3": 4661, "flag4": null, "data": null,
-     "recordingProhibited": 1},
+     "long": "全文", "genre": "drama:japanese dramas", "rating": "com.android.tv/ISDB/ISDB_NONE", "flag2": 0,
+     "flag3": 4661, "data": null},
     {"channel": 1, "title": "🈑ニュース🈞", "startMs": 1800000000000, "endMs": 1800003600000, "short": "きょうの出来事",
-     "long": "きょうの出来事\n\n出演 ほか", "genre": "news:weather report,weal:captions", "canonicalGenre": "NEWS",
-     "rating": "com.android.tv/ISDB/ISDB_15", "videoWidth": 1440, "videoHeight": 1080, "flag1": 0, "flag2": 0,
-     "flag3": 4660, "flag4": 0, "data": "BM0SNAAD/5LNBADNBAGSzRI0zRI0oA==", "recordingProhibited": 0},
+     "long": "きょうの出来事\n\n出演 ほか", "genre": "news:weather report,weal:captions",
+     "rating": "com.android.tv/ISDB/ISDB_15", "flag2": 0, "flag3": 4660, "data": "BM0SNAAD/5LNBADNBAGSzRI0zRI0oA=="},
     {"channel": 1, "title": "おしらせ", "startMs": 1800003600000, "endMs": 1800004200000, "short": null,
-     "long": "番組のおしらせ", "genre": null, "canonicalGenre": null, "rating": null, "videoWidth": null,
-     "videoHeight": null, "flag1": null, "flag2": null, "flag3": null, "flag4": null, "data": null,
-     "recordingProhibited": null},
+     "long": "番組のおしらせ", "genre": null, "rating": null, "flag2": null, "flag3": null, "data": null},
     {"channel": 2, "title": "🈑ニュース🈞", "startMs": 1800000000000, "endMs": 1800003600000, "short": "きょうの出来事",
-     "long": "きょうの出来事\n\n出演 ほか", "genre": "news:weather report,weal:captions", "canonicalGenre": "NEWS",
-     "rating": "com.android.tv/ISDB/ISDB_15", "videoWidth": 1440, "videoHeight": 1080, "flag1": 0, "flag2": 1,
-     "flag3": 4660, "flag4": 0, "data": "BM0SNAAD/5HNBACRzRI0oA==", "recordingProhibited": 0}
+     "long": "きょうの出来事\n\n出演 ほか", "genre": "news:weather report,weal:captions",
+     "rating": "com.android.tv/ISDB/ISDB_15", "flag2": 1, "flag3": 4660, "data": "BM0SNAAD/5HNBACRzRI0oA=="}
    ],
    "logos": [
     {"channel": 1, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mM4oaEBAALUARk7rVwIAAAAAElFTkSuQmCC"},
@@ -167,14 +162,13 @@
    "request": {"method": "GET", "path": "/v1/channels", "token": "registered"},
    "answer": {"status": 200, "body": {"channels": [
     {"bt": "td", "sid": 1032, "onid": 32736, "tsid": 32736, "number": "021", "name": "サンプル第二テレビ",
-     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "hasPrograms": false},
+     "browsable": true, "hasPrograms": false},
     {"bt": "td", "sid": 1024, "onid": 32736, "tsid": 32736, "number": "011", "name": "サンプル第一テレビ",
-     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "hasPrograms": true, "data": "AZLNBADNBAE=",
-     "siblings": [1024, 1025]},
+     "browsable": true, "hasPrograms": true},
     {"bt": "td", "sid": 1025, "onid": 32736, "tsid": 32736, "number": "012", "name": "サンプル第一テレビ 2",
-     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": true, "hasPrograms": true},
+     "browsable": true, "hasPrograms": true},
     {"bt": "bs", "sid": 101, "onid": 4, "tsid": 16625, "number": "101", "name": null,
-     "serviceType": "SERVICE_TYPE_AUDIO_VIDEO", "browsable": false, "hasPrograms": false}
+     "browsable": false, "hasPrograms": false}
    ]}, "leftOut": {"headers": ["ETag"]}}
   },
   {
@@ -182,21 +176,16 @@
    "request": {"method": "GET", "path": "/v1/guide/td", "token": "registered"},
    "answer": {"status": 200, "body": {"bt": "td", "programs": [
     {"sid": 1024, "eid": 4661, "startMs": 1800004200000, "endMs": 1800007800000, "title": "サンプル劇場",
-     "short": "あらすじ", "long": "全文", "genre": "drama:japanese dramas", "canonicalGenre": "DRAMA",
-     "rating": "com.android.tv/ISDB/ISDB_NONE", "videoWidth": 1920, "videoHeight": 1080, "flag2": 0,
-     "recordingProhibited": 1},
+     "short": "あらすじ", "long": "全文", "genre": "drama:japanese dramas",
+     "rating": "com.android.tv/ISDB/ISDB_NONE", "flag2": 0},
     {"sid": 1024, "eid": 4660, "startMs": 1800000000000, "endMs": 1800003600000, "title": "🈑ニュース🈞",
      "short": "きょうの出来事", "longTail": "出演 ほか", "genre": "news:weather report,weal:captions",
-     "canonicalGenre": "NEWS", "rating": "com.android.tv/ISDB/ISDB_15", "videoWidth": 1440, "videoHeight": 1080,
-     "flag1": 0, "flag2": 0, "flag4": 0, "recordingProhibited": 0, "data": "BM0SNAAD/5LNBADNBAGSzRI0zRI0oA==",
-     "siblings": [1024, 1025], "siblingEids": [4660, 4660]},
+     "rating": "com.android.tv/ISDB/ISDB_15", "flag2": 0, "siblings": [1024, 1025]},
     {"sid": 1024, "startMs": 1800003600000, "endMs": 1800004200000, "title": "おしらせ", "short": null,
-     "long": "番組のおしらせ", "genre": null, "canonicalGenre": null, "rating": null},
+     "long": "番組のおしらせ", "genre": null, "rating": null},
     {"sid": 1025, "eid": 4660, "startMs": 1800000000000, "endMs": 1800003600000, "title": "🈑ニュース🈞",
      "short": "きょうの出来事", "longTail": "出演 ほか", "genre": "news:weather report,weal:captions",
-     "canonicalGenre": "NEWS", "rating": "com.android.tv/ISDB/ISDB_15", "videoWidth": 1440, "videoHeight": 1080,
-     "flag1": 0, "flag2": 1, "flag4": 0, "recordingProhibited": 0, "data": "BM0SNAAD/5HNBACRzRI0oA==",
-     "siblings": [1024], "siblingEids": [4660]}
+     "rating": "com.android.tv/ISDB/ISDB_15", "flag2": 1, "siblings": [1024]}
    ]}, "leftOut": {"headers": ["ETag"]}}
   },
   {
@@ -211,7 +200,7 @@
     {"sid": 1032, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mPQ0DgBAAGUARnCxv80AAAAAElFTkSuQmCC"},
     {"sid": 1024, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mM4oaEBAALUARk7rVwIAAAAAElFTkSuQmCC"},
     {"sid": 1025, "png": "bm90YXBuZw=="}
-   ]}, "leftOut": {"headers": ["ETag"], "body": ["logos.*.hash"]}}
+   ]}, "leftOut": {"headers": ["ETag"]}}
   },
   {
    "name": "logosOfATypeWithNone",

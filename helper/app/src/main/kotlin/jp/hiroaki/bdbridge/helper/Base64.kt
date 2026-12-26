@@ -1,8 +1,8 @@
 package jp.hiroaki.bdbridge.helper
 
 /**
- * Base64 in the two forms the helper writes, with no line breaks: the standard alphabet with padding (the logos and
- * the tuner's data in the copies) and the URL-safe one with none (a token). The helper's own: java.util.Base64 came
+ * Base64 in the two forms the helper writes, with no line breaks: the standard alphabet with padding (the logos in
+ * the copies) and the URL-safe one with none (a token). The helper's own: java.util.Base64 came
  * to Android with 8.0 and the helper installs from 7.0, and the platform's android.util.Base64 is not there on the
  * computer, where the copies and the registration are tested (Base64Test compares this with java.util.Base64).
  */

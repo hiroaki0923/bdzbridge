@@ -110,8 +110,7 @@ class Snapshots(
                 val logos = JSONArray()
                 for (ch in channels.filter { it.bt == bt }) {
                     val png = store.logo(ch) ?: continue
-                    logos.put(JSONObject().put("sid", ch.sid).put("hash", etagOf(png).trim('"'))
-                        .put("png", Base64.encode(png)))
+                    logos.put(JSONObject().put("sid", ch.sid).put("png", Base64.encode(png)))
                 }
                 val logosBody = JSONObject().put("bt", bt).put("logos", logos).toString().toByteArray()
                 writeAtomic(File(dir, "logos-$bt.json"), logosBody)
