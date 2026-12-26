@@ -1,45 +1,39 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
-/// The television's guide, as the helper hands it over, turned into what the recorder's files decode to. The
-/// rows are invented in the helper's shape (`helper/README.md`); nothing here came from a television.
+/// The television's guide, as the helper hands it over, turned into what the recorder's files decode to. What the
+/// helper answers is its samples (`HelperSamples`, docs/port/helper.json), which its own tests make from their
+/// invented inputs; what it never gives is written here. Nothing here came from a television.
 final class TVGuideDecoderTests: XCTestCase {
     private func data(_ object: Any) -> Data {
         try! JSONSerialization.data(withJSONObject: object)
     }
 
-    private let channels = [
-        TVGuideDecoder.Channel(broadcasting: "td", serviceID: 1032, number: "021", name: "第二テレビ"),
-        TVGuideDecoder.Channel(broadcasting: "td", serviceID: 1024, number: "011", name: "第一テレビ"),
-        TVGuideDecoder.Channel(broadcasting: "bs", serviceID: 101, number: "101", name: "BS第一"),
-    ]
+    /// The television's channels, as the helper's sample lists them.
+    private func channels() throws -> [TVGuideDecoder.Channel] {
+        try TVGuideDecoder.decodeChannels(HelperSamples.answer("channels").body)
+    }
+
+    /// The rows of the helper's sample of a type's guide.
+    private func rows() throws -> [[String: Any]] {
+        try HelperSamples.body("guide").dictionaries("programs")
+    }
 
     func testChannelsComeOutByTypeAndServiceIDWithWhatTheTelevisionSaid() throws {
-        let json = data(["channels": [
-            ["bt": "td", "sid": 1032, "onid": 32736, "tsid": 32736, "number": "021", "name": "第二テレビ",
-             "browsable": true, "hasPrograms": true],
-            ["bt": "td", "sid": 1024, "onid": 32736, "tsid": 32736, "number": "011", "name": NSNull(),
-             "browsable": false, "hasPrograms": false],
-        ]])
-        let decoded = try TVGuideDecoder.decodeChannels(json)
-        XCTAssertEqual(decoded.map(\.serviceID), [1024, 1032])
+        let decoded = try channels()
+        XCTAssertEqual(decoded.map(\.serviceID), [101, 1024, 1025, 1032])
         XCTAssertEqual(decoded[0].name, "")
-        XCTAssertEqual(decoded[0].channelNo, 11)
+        XCTAssertEqual(decoded[0].channelNo, 101)
         XCTAssertFalse(decoded[0].browsable)
         XCTAssertFalse(decoded[0].hasPrograms)
         XCTAssertEqual(decoded[1].originalNetworkID, 32736)
     }
 
     func testAGuideRowBecomesTheProgrammeTheRecorderWouldGive() throws {
-        let json = data(["bt": "td", "programs": [[
-            "sid": 1024, "eid": 4660, "startMs": 1_800_000_000_000, "endMs": 1_800_003_600_000,
-            "title": "\u{1F211}ニュース\u{1F21E}", "short": "きょうの出来事",
-            "longTail": "出演 ほか", "genre": "news:weather report,weal:captions",
-            "rating": "com.android.tv/ISDB/ISDB_15", "flag1": 0, "flag2": 0, "siblings": [1024], "siblingEids": [4660],
-        ]]])
-        let services = try TVGuideDecoder.decodeGuide(json, channels: channels)
-        XCTAssertEqual(services.map(\.serviceID), [1024], "a channel with no programme is left out")
-        XCTAssertEqual(services[0].name, "第一テレビ")
+        let services = try TVGuideDecoder.decodeGuide(HelperSamples.answer("guide").body, channels: channels())
+        XCTAssertEqual(services.map(\.serviceID), [1024, 1025], "a channel with no programme is left out")
+        XCTAssertEqual(services[0].name, "サンプル第一テレビ")
         let program = try XCTUnwrap(services[0].programs.first)
         XCTAssertEqual(program.eventID, 4660)
         XCTAssertEqual(program.start, Date(timeIntervalSince1970: 1_800_000_000))
@@ -54,27 +48,32 @@ final class TVGuideDecoderTests: XCTestCase {
     }
 
     func testASubChannelsCopyOfItsParentBecomesAReference() throws {
-        let row: [String: Any] = [
-            "sid": 1025, "eid": 4660, "startMs": 1_800_000_000_000, "endMs": 1_800_003_600_000,
-            "title": "ニュース", "short": "同じ", "flag2": 1, "siblings": [1024], "siblingEids": [4660],
-        ]
+        let rows = try self.rows()
+        let row = try XCTUnwrap(rows.first { $0.int("sid") == 1025 })
         let program = try XCTUnwrap(TVGuideDecoder.decodeProgram(row))
         XCTAssertTrue(program.isReference)
         XCTAssertEqual(program.referenceServiceID, 1024)
         XCTAssertEqual(program.referenceEventID, 4660)
         XCTAssertEqual(program.title, "")
         // The parent lists its siblings and is not a reference to itself.
-        var parent = row
-        parent["sid"] = 1024
-        parent["flag2"] = 0
-        parent["siblings"] = [1024, 1025]
+        let parent = try XCTUnwrap(rows.first { $0.int("sid") == 1024 && $0.int("eid") == 4660 })
         XCTAssertFalse(try XCTUnwrap(TVGuideDecoder.decodeProgram(parent)).isReference)
     }
 
     func testTheLongDescriptionIsTakenWhenThereIsNoTail() throws {
-        let row: [String: Any] = ["sid": 1, "eid": 2, "startMs": 0, "endMs": 1000, "title": "t", "long": "全文"]
+        let row = try XCTUnwrap(rows().first { $0.int("eid") == 4661 })
         XCTAssertEqual(try XCTUnwrap(TVGuideDecoder.decodeProgram(row)).extended, "全文")
         XCTAssertNil(TVGuideDecoder.decodeProgram(["sid": 1, "eid": 2, "startMs": 0]))
+    }
+
+    /// The helper serves a programme the television's store has no event ID for (internal_provider_flag3), without
+    /// one; the cache keeps a programme by its event ID, and the row is left out. Pinned as it stands.
+    func testARowTheHelperServesWithNoEventIDIsLeftOut() throws {
+        let unnumbered = try rows().filter { $0["eid"] == nil }
+        XCTAssertEqual(unnumbered.map { $0.string("title") }, ["おしらせ"], "set up wrong: the sample changed")
+        XCTAssertNil(TVGuideDecoder.decodeProgram(unnumbered[0]))
+        let services = try TVGuideDecoder.decodeGuide(HelperSamples.answer("guide").body, channels: channels())
+        XCTAssertEqual(services.first { $0.serviceID == 1024 }?.programs.map(\.eventID), [4660, 4661])
     }
 
     func testRatings() {
@@ -101,14 +100,9 @@ final class TVGuideDecoderTests: XCTestCase {
         XCTAssertEqual(TVGenres.decode("podcast:x"), [])
     }
 
+    /// The helper serves what the store gives as a channel's logo, and a logo that is not a PNG is passed over.
     func testLogosAreKeyedByTheChannelsNumbers() throws {
-        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
-        let json = data(["bt": "td", "logos": [
-            ["sid": 1032, "hash": "a", "png": png.base64EncodedString()],
-            ["sid": 1024, "hash": "b", "png": png.base64EncodedString()],
-            ["sid": 9999, "hash": "c", "png": Data("notapng".utf8).base64EncodedString()],
-        ]])
-        let logos = try TVGuideDecoder.decodeLogos(json, channels: channels)
+        let logos = try TVGuideDecoder.decodeLogos(HelperSamples.answer("logos").body, channels: channels())
         XCTAssertEqual(logos.map(\.serviceID), [1024, 1032])
         XCTAssertEqual(logos.map(\.channelNo), [11, 21])
     }

@@ -79,7 +79,7 @@ Mac か Windows のパソコンが、テレビと同じネットワークにあ�
 
 JDK 17 と Android SDK（platform 36、build-tools 36.0.0）があれば `./gradlew assembleDebug` で `app/build/outputs/apk/debug/recbridge-helper-debug.apk`、`./gradlew assembleRelease` で `app/build/outputs/apk/release/recbridge-helper.apk` ができます。APK に入る依存ライブラリはありません（テストだけが、JUnit と org.json を使います。org.json は、Android に入っている JSON の部品の代わりを、パソコンの上で務めます）。
 
-`./gradlew test` で、テストがパソコンの上で走ります。テストするのは、テレビに触れない部分の全部です: 登録の番号とトークン、HTTP の受け答え、各経路が返すもの、写しの作り方とそのファイル、局と番組の JSON、ファイルの書き方、Base64、写しを作り直す時機、チューナーの種別の見分け方、入力ごとの数え方、番組の付加データの読み方。番組表ストアは、テストが自前のものを用意します。番組表ストアから実際に読む部分は、実機で確かめます。
+`./gradlew test` で、テストがパソコンの上で走ります。テストするのは、テレビに触れない部分の全部です: 登録の番号とトークン、HTTP の受け答え、各経路が返すもの、写しの作り方とそのファイル、局と番組の JSON、ファイルの書き方、Base64、写しを作り直す時機、チューナーの種別の見分け方、入力ごとの数え方、番組の付加データの読み方。番組表ストアは、テストが自前のものを用意します。番組表ストアから実際に読む部分は、実機で確かめます。各経路が返すものの見本は `docs/port/helper.json` にあり、ヘルパーのテストはそこに書いた入力から同じ答えができることを、RecorderKit のテストはその答えを読めることを確かめます。
 
 release は、署名鍵の設定ファイルがあればそれで署名し、無ければ署名なしの APK になります。設定ファイルは、環境変数 `RECBRIDGE_HELPER_KEYS` で指定するか、`~/.config/recbridge-helper/key.properties` に置きます:
 
