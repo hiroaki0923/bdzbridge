@@ -35,9 +35,11 @@ extension RecordedTitle {
     /// The recorder's code for the genre a television wrote on a recording. A television writes 100 and ARIB's
     /// first level of the genre, nought to fifteen, and no second level: one number for each first level among
     /// the programme's genres, in their order, as a set of 2022 wrote them beside the same programmes in a
-    /// recorder's guide, and a set of 2026 wrote nothing else. The code is that first level with the second
-    /// level that is none of its others, fifteen. Any other number is no genre: a recorder's own code, which a
-    /// television's was once taken for, would read as a film from 100 to 111.
+    /// recorder's guide, and a set of 2026 wrote nothing else. The set of 2022 was also seen to write another
+    /// number on a recording for a while, well after it had ended, one the guide had not for the programme;
+    /// Sony's own app showed the genre the same way, so what the television says is what is read. The code is
+    /// that first level with the second level that is none of its others, fifteen. Any other number is no genre:
+    /// a recorder's own code, which a television's was once taken for, would read as a film from 100 to 111.
     static func genreCode(televisionGenre written: Int) -> Int? {
         (100...115).contains(written) ? (written - 100) * 16 + 15 : nil
     }
@@ -91,8 +93,9 @@ extension RecordedTitle {
 
 /// What a read of a television's recordings comes to beside what its disk says it has used. A television's list
 /// can lack what its own screen shows: empty for a minute or two after a restart, the disk full all the same, and
-/// short of rows for as long as they are not played there. No other route to the list has been found, so the two
-/// figures are all that says so.
+/// short of rows for as long as they are not played there. A recording was also seen to leave the list as it
+/// was played there, and to be in it again once it was played another time. No other route to the list has
+/// been found, so the two figures are all that says so.
 public enum TVTitlesAccount: Sendable, Equatable {
     /// Nothing to say: the rows come to what the disk has used, within the margin, or nothing can be compared.
     case addsUp
