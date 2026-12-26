@@ -735,9 +735,10 @@ final class TVRoundTests: XCTestCase {
     /// over, with nothing to write on it, and the round goes on. A second such row running stops the round.
     ///
     /// A row the television answered about in between starts the count again: one made, found there, held
-    /// for what it would stop, turned down by a code, held because its create was answered as taken and
-    /// the list does not have it, or held because its create was answered as held already and the list has
-    /// its programme reserved once where it asks for a repeat. A row that nothing was asked about neither
+    /// for what it would stop, turned down by a code, a viewing reservation turned down by a television
+    /// that has none, held because its create was answered as taken and the list does not have it, or held
+    /// because its create was answered as held already and the list has its programme reserved once where
+    /// it asks for a repeat. A row that nothing was asked about neither
     /// counts nor starts it again: one whose station is not in the list, one with no programme id, one
     /// whose repeat is not sent, one whose programme the television had reserved once when the round
     /// opened, and one passed over for stations that could not be read. After a row answered with nothing,
@@ -746,10 +747,12 @@ final class TVRoundTests: XCTestCase {
         enum Kind {
             case unknownAtTheCreate, unknownAtTheQuestion, heldAlreadyAndListUnreadable
             case made, foundThere, wouldStopAnother, turnedDown, takenAndNotListed, reservedOnceSince
+            case viewingNotTaken
             case stationNotListed, noProgramme, repeatNotSent, reservedOnce, kindUnread
         }
         // The kinds of row that the question is not asked about, and those whose create is followed by the list.
-        let notAskedAbout: Set<Kind> = [.stationNotListed, .noProgramme, .repeatNotSent, .reservedOnce, .kindUnread]
+        let notAskedAbout: Set<Kind> = [.stationNotListed, .noProgramme, .repeatNotSent, .reservedOnce, .kindUnread,
+                                        .viewingNotTaken]
         let listed: Set<Kind> = [.made, .foundThere, .heldAlreadyAndListUnreadable, .takenAndNotListed,
                                  .reservedOnceSince]
         let stopped = RowSent.stopped(.saysNothing, passedOver: true)
@@ -770,6 +773,9 @@ final class TVRoundTests: XCTestCase {
              [.passedOver, .refused(reason: clash, holding: .forWhatItWouldStop), .passedOver]),
             ("one turned down by a code in between", [.unknownAtTheCreate, .turnedDown, .unknownAtTheCreate],
              [.passedOver, held(TVDriver.refusals[7] ?? ""), .passedOver]),
+            ("a viewing reservation turned down by a television that has none in between",
+             [.unknownAtTheCreate, .viewingNotTaken, .unknownAtTheCreate],
+             [.passedOver, held(TVDriver.viewingNotTaken), .passedOver]),
             ("one taken and not listed in between", [.unknownAtTheCreate, .takenAndNotListed, .unknownAtTheCreate],
              [.passedOver, held(TVDriver.acceptedNotListed), .passedOver]),
             ("one whose programme is reserved once after the round opened in between",
@@ -828,6 +834,9 @@ final class TVRoundTests: XCTestCase {
                 case .unknownAtTheCreate: await bench.television.atTheNextCreate(.answered(code: Self.unknown))
                 case .heldAlreadyAndListUnreadable: await bench.television.atTheNextCreate(.answered(code: 41222))
                 case .turnedDown: await bench.television.atTheNextCreate(.answered(code: 7))
+                case .viewingNotTaken:
+                    await bench.television.atTheNextCreate(.answered(code: 15))
+                    waiting = viewing(title, programme, at: offset)
                 case .takenAndNotListed: await bench.television.atTheNextCreate(.answeredAndNotKept)
                 case .foundThere:
                     let there = owned("recording.9\(index)", on: 0, "サンプル紀行", at: offset, programme: programme)
@@ -1069,6 +1078,26 @@ final class TVRoundTests: XCTestCase {
         let refused = await self.bench(faults: ["\(Self.create) 0": .answered(Self.refused(41230))])
         var other = try await open(refused).round
         expectEqual(await send(row("サンプル劇場", 50102, on: 1), in: &other, on: refused).sent, .passedOver)
+    }
+
+    /// A television that has no viewing reservations answers a reminder's create with 15, as a set of 2026 was
+    /// reported to: asked again it would be answered the same, so the row is held, with the sentence for that.
+    /// Nothing was made, and the list is not read for it. Read so of a viewing reservation's create alone: the
+    /// same code to a recording's create is no answer known here, and passes the row over.
+    func testAViewingReservationATelevisionHasNoneOfIsHeld() async throws {
+        let reason = "このテレビは、RecBridge が使う方式での視聴予約に対応していません。"
+        let bench = await bench()
+        var round = try await open(bench).round
+        await bench.television.atTheNextCreate(.answered(code: 15))
+
+        expectEqual(await send(viewing("サンプル劇場", 50102, on: 1), in: &round, on: bench),
+                    Came(.refused(reason: reason), asked: [Self.kind, Self.create]))
+        expectEqual(await bench.television.schedules, [])
+
+        let recording = await self.bench(faults: ["\(Self.create) 0": .answered(Self.refused(15))])
+        var other = try await open(recording).round
+        expectEqual(await send(row("サンプル劇場", 50102, on: 1), in: &other, on: recording),
+                    Came(.passedOver, asked: [Self.kind, Self.question, Self.create]))
     }
 
     /// A viewing reservation needs no disk. With the disk away a round that has one to send opens, the list

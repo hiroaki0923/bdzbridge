@@ -2475,6 +2475,27 @@ final class TVDriverTests: TVDriverBench {
         expectEqual(try await bench.store.pendingReservations(), [])
     }
 
+    /// A television that has no viewing reservations turns the reminder's create down (15). The reservation is
+    /// kept on the phone with the sentence for that on it, which is what the result says of it, so that it is
+    /// not sent again by itself. Nothing is made, and the list is not read afterwards.
+    func testAViewingReservationATelevisionHasNoneOfIsKeptWithTheReason() async throws {
+        let bench = try await attachedQueueBench()
+        await bench.television.atTheNextCreate(.answered(code: 15))
+        let before = await bench.television.calls.count
+
+        let (reserved, list) = await bench.driver.reserveToWatch(programme("サンプル劇場", 50101))
+
+        let kept = try await bench.store.pendingReservations()
+        XCTAssertEqual(kept.map(\.kind), [.viewing])
+        XCTAssertEqual(kept.map(\.problem), ["このテレビは、RecBridge が使う方式での視聴予約に対応していません。"])
+        XCTAssertEqual(reserved, .waiting(try XCTUnwrap(kept.first), saying: TVDriver.viewingNotTaken))
+        XCTAssertNil(list)
+        expectEqual(Array(await bench.television.calls.dropFirst(before)),
+                    [Self.disk, Self.read, Self.stations, Self.create].map { "\($0) cookie=yes pin=no" })
+        expectEqual(await bench.television.schedules.map(\.type), [])
+        XCTAssertNil(bench.world.line)
+    }
+
     /// What the door of a viewing reservation turns away, with nothing kept, nothing asked and no line, the
     /// sentence in the result: a programme that has begun, at its start as well, by the rule the sheet offers
     /// 視聴予約する by -- which lets one a second ahead through; a kind of broadcast the tables do not know; no

@@ -42,6 +42,12 @@ extension ScalarClient: QueueTarget {
     /// (`send`): what the code means elsewhere has not been seen.
     static let reminderThere = 41230
 
+    /// What a television answered a reminder's create with where it has no viewing reservations: its
+    /// "unsupported operation", which a set of 2026 was reported to give in every version of the method. Read
+    /// so of a viewing reservation's create alone (`send`), which asked again would be answered the same: what
+    /// the code says of a recording's create has not been seen.
+    static let viewingNotTaken = 15
+
     /// The disk, then the list. A disk that is not there stops the round before anything else is asked, and
     /// nothing is written on any reservation for it: they go by themselves once it is back. But not where a
     /// viewing reservation waits among the rows, which needs no disk: the round opens then, and keeps the
@@ -190,6 +196,8 @@ extension ScalarClient: QueueTarget {
             saidThere = true
         } catch ScalarError.rpc(_, _, Self.reminderThere, _) where viewing {
             saidThere = true
+        } catch ScalarError.rpc(_, _, Self.viewingNotTaken, _) where viewing {
+            return Self.settled(.refused(reason: TVDriver.viewingNotTaken), round)
         } catch {
             if let reason = Self.refusal(in: error) { return Self.settled(.refused(reason: reason), round) }
             return Self.unanswered(error, afterSending: true, round)
