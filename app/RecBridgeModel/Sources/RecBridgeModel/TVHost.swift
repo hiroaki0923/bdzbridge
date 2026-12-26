@@ -216,6 +216,11 @@ final class TVHost: LinkHost {
         await driver?.power()
     }
 
+    /// The television's disk read again, for a screen that shows it (`TVDriver.readTheDisk`).
+    func readTheDisk() async {
+        await driver?.readTheDisk()
+    }
+
     // MARK: - what the link tells the app
 
     /// On the app's one list, marked as the television's. From a host the app has let go of the line goes on

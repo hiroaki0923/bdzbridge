@@ -480,7 +480,39 @@ extension TVDriver {
     /// The disk read again, for the free space: only shown, so a television that does not say leaves it as it was
     /// and nothing that came before it is said to have failed.
     private func learnTheDisk(on client: ScalarClient) async {
-        if case let storage?? = try? await client.storage() { facts.storage = storage }
+        if let storage = try? await client.storage() { facts.storage = storage }
+    }
+
+    /// The disk read again for a screen that shows it and asks for nothing else, the television's page of the
+    /// settings as it opens: one just restarted can say as it is connected to that its disk is not there, and that
+    /// would stand until something else read the disk.
+    ///
+    /// Nothing is sent, and nothing said, where the television cannot be asked or is known to be away: the page
+    /// offers 再接続 or 登録する there, and opening it is not the reader asking for either. One read at a time, whoever
+    /// asks while one is out waiting for that one (`OneRead`).
+    public func readTheDisk() async {
+        guard let link, !link.offline, canBeAsked(on: link) else { return }
+        await readingTheDisk.read(joining: .whateverIsOut) { await self.readTheDiskNow(on: link) }
+    }
+
+    /// The read itself, as one read through the skeleton of an operation (`asked`), with no line of its own: it
+    /// carries the registration's cookie, so the television is made sure of first, and a check that heard something
+    /// else than the television saying which it is sends nothing.
+    ///
+    /// It leaves the line of what went wrong (`leavingTheLine`), since nobody asked for it: the screen that opens
+    /// is where that line is read, and a read that went through is not to take away what the last operation left
+    /// there, nor a refusal to put there the answer to something the reader never asked. What has become of the
+    /// television is said all the same: silence loses it in the link's sentence, and a refusal of the cookie is kept
+    /// as the want of a registration (`note`), which the screens say by themselves. What comes back from a
+    /// television let go of meanwhile is not written, and one that does not say its disk leaves what was held.
+    private func readTheDiskNow(on link: DeviceLink) async {
+        let began = link.generation
+        let came = await asked(nil, .aRead, on: link, since: began, leavingTheLine: true) { _, client in
+            guard self.canBeAsked(on: link) else { return }
+            guard let storage = try await client.storage(), !link.letGo(since: began) else { return }
+            self.facts.storage = storage
+        }
+        if case .failed(let failure) = came { note(failure) }
     }
 
     // MARK: - a run over many

@@ -1107,6 +1107,123 @@ final class TVHelperGuideTests: XCTestCase {
         XCTAssertFalse(guide.isRegistered)
     }
 
+    // MARK: - the helper's version
+
+    /// The helper's answer to `/ping`, saying `version`.
+    private static func ping(_ version: String, app: String = TVHelperClient.appName) -> HTTPResponse {
+        Helper.json(200, ["app": app, "api": [1], "version": version])
+    }
+
+    /// Nil until the helper has said it. A registration takes it from what it asks first, once the registration is
+    /// held and not before: one turned down leaves none. It goes with the registration.
+    func testTheVersionIsTakenAtARegistrationAndGoesWithIt() async throws {
+        tokens.remove()
+        guide = TVHelperGuide(client: TVHelperClient(host: Stub.host, transport: transport, tokens: tokens))
+        helper.answer("/ping", with: Self.ping("0.1.3"))
+        helper.answer("/v1/pair", with: Helper.sample("pairWithAnotherCode"))
+        _ = await guide.register(code: "000000", label: "RecBridge")
+        XCTAssertNil(guide.version, "taken with no registration held")
+
+        helper.answer("/v1/pair", with: Helper.paired)
+        let said = await guide.register(code: "123456", label: "RecBridge")
+        XCTAssertNil(said)
+        XCTAssertEqual(guide.version, "0.1.3")
+        let asked = await transport.requests.map(\.url.path)
+        XCTAssertEqual(asked, ["/ping", "/v1/pair", "/ping", "/v1/pair"], "a request of its own went for the version")
+
+        guide.forgetRegistration()
+        XCTAssertNil(guide.version, "it outlived the registration")
+    }
+
+    /// A fetch takes it from what the helper says it has, a helper with no guide to give among them; one that
+    /// cannot be asked, or that says no version, leaves what was held.
+    func testTheVersionIsTakenAtAFetch() async throws {
+        XCTAssertNil(guide.version)
+        var info = try HelperSamples.body("info")
+        info["helperVersion"] = "0.1.3"
+        helper.answer("/v1/info", with: Helper.json(200, info))
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertEqual(guide.version, "0.1.3")
+
+        helper.answer("/v1/info", with: nil)
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertEqual(guide.version, "0.1.3", "a helper that could not be asked took it away")
+
+        info["helperVersion"] = ""
+        helper.answer("/v1/info", with: Helper.json(200, info))
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertEqual(guide.version, "0.1.3", "an empty version was taken for one")
+
+        var before = try HelperSamples.body("infoBeforeACopy")
+        before["helperVersion"] = "0.1.4"
+        helper.answer("/v1/info", with: Helper.json(200, before))
+        await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertEqual(guide.version, "0.1.4", "a helper with no copy yet has a version all the same")
+    }
+
+    /// A fetch that comes back once the registration is forgotten brings no version with it.
+    func testAFetchOutAsTheRegistrationIsForgottenBringsNoVersion() async throws {
+        helper.holdInfo()
+        let fetch = Task { await guide.fetch(into: store, on: link, stored: { _ in }) }
+        let holds = await eventually { self.helper.isHolding }
+        XCTAssertTrue(holds, "the helper was never asked")
+        guide.forgetRegistration()
+        helper.release()
+        _ = await fetch.value
+        XCTAssertNil(guide.version)
+    }
+
+    /// Read by itself for a screen: one `/ping`, which carries no token, and nothing on the television's line.
+    /// What was held is kept where the helper does not answer, where something else answers in its place, and where
+    /// it says no version.
+    func testTheVersionIsReadQuietly() async throws {
+        world.problem = "前の操作の失敗"
+        helper.answer("/ping", with: Self.ping("0.1.3"))
+        await guide.readTheVersion()
+        XCTAssertEqual(guide.version, "0.1.3")
+        let sent = await transport.requests
+        XCTAssertEqual(sent.map(\.url.path), ["/ping"])
+        XCTAssertNil(sent.first?.headers["Authorization"], "the token went with it")
+
+        let others: [(String, HTTPResponse?)] = [
+            ("silence", nil), ("another program", Self.ping("9", app: "something")),
+            ("no version", Self.ping("")), ("not the API's shape", HTTPResponse(statusCode: 404)),
+            ("another API", Helper.json(200, ["app": TVHelperClient.appName, "api": [2], "version": "2.0"])),
+        ]
+        for (what, answer) in others {
+            helper.answer("/ping", with: answer)
+            await guide.readTheVersion()
+            XCTAssertEqual(guide.version, "0.1.3", what)
+        }
+        let asked = await transport.requests.count
+        XCTAssertEqual(asked, 1 + others.count, "set up wrong: the helper was not asked each time")
+
+        helper.answer("/ping", with: Self.ping("0.1.4"))
+        await guide.readTheVersion()
+        XCTAssertEqual(guide.version, "0.1.4", "a helper updated since still said its old version")
+        XCTAssertEqual(world.problem, "前の操作の失敗")
+        XCTAssertEqual(world.begun, [], "a line went up")
+        XCTAssertNil(guide.lastCheck, "taken for the check of what the helper has")
+    }
+
+    /// With no registration held the helper is asked nothing, and an answer that comes back once the registration
+    /// is forgotten is not taken.
+    func testTheVersionIsNotReadWithNoRegistration() async throws {
+        helper.hold("/ping")
+        let reading = Task { await guide.readTheVersion() }
+        let holds = await eventually { self.helper.isHolding }
+        XCTAssertTrue(holds, "the helper was never asked")
+        guide.forgetRegistration()
+        helper.release()
+        await reading.value
+        XCTAssertNil(guide.version, "taken once the registration was forgotten")
+
+        let before = await transport.requests.count
+        await guide.readTheVersion()
+        let after = await transport.requests.count
+        XCTAssertEqual(after, before, "the helper was asked with no registration")
+    }
+
     /// A registration the helper made and this device could not keep the token of says so, in the letters the
     /// sheet shows, with the way to a new number, and is not held: the settings go on saying it is not registered.
     func testARegistrationWhoseTokenTheDeviceCouldNotKeepIsSaidAndNotHeld() async throws {

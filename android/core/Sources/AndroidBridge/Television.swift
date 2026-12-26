@@ -18,7 +18,7 @@ import RecorderKit
 public struct TelevisionWordsText: Sendable {
     /// The part of the settings: what it is called -- its row's label and its page's title --, the label of how its
     /// link stands, the headings of what it says of itself and of how it is reached, 対応状況を調べる, 登録する,
-    /// 再接続, the helper's heading with the label of its one row and its two buttons, テレビを外す with its question
+    /// 再接続, the helper's heading with the labels of its rows and its two buttons, テレビを外す with its question
     /// and the question's two buttons, and the way to add one with none. The address's label is the sheet's field's
     /// (`hostLabel`), the same word.
     public var heading: String
@@ -30,6 +30,7 @@ public struct TelevisionWordsText: Sendable {
     public var reconnectLabel: String
     public var helperLabel: String
     public var helperRegistrationLabel: String
+    public var helperVersionLabel: String
     public var forgetHelperLabel: String
     public var registerHelperLabel: String
     public var removeLabel: String
@@ -65,6 +66,7 @@ public struct TelevisionWordsText: Sendable {
         capabilitiesLabel: TVSettingsState.capabilitiesLabel,
         registerLabel: TVSettingsState.registerLabel, reconnectLabel: TVSettingsState.reconnectLabel,
         helperLabel: TVSettingsState.helperLabel, helperRegistrationLabel: TVSettingsState.helperRegistrationLabel,
+        helperVersionLabel: TVSettingsState.helperVersionLabel,
         forgetHelperLabel: TVSettingsState.forgetHelperLabel,
         registerHelperLabel: TVSettingsState.registerHelperLabel, removeLabel: TVSettingsState.removeLabel,
         removalQuestion: TVSettingsState.removalQuestion,
@@ -257,6 +259,9 @@ public struct TelevisionPart: Sendable {
     public var offersTheHelper: Bool
     public var helperShown: String
     public var helperRegistered: Bool
+    /// The helper's version (`TVSettingsState.helperVersion`); empty with no registration held, and until the helper
+    /// has said it.
+    public var helperVersion: String
     /// Whether テレビを外す is held, whether its question is up, and what the question says under its title.
     public var removeHeld: Bool
     public var asksToRemove: Bool
@@ -274,7 +279,8 @@ extension TelevisionPart {
                   offersRegistering: television.offersRegistering,
                   offersReconnect: television.offersReconnect, reconnectHeld: television.holdsReconnect,
                   offersTheHelper: television.offersTheHelper, helperShown: television.helperShown,
-                  helperRegistered: television.helperRegistered, removeHeld: television.holdsRemoving,
+                  helperRegistered: television.helperRegistered, helperVersion: television.helperVersion ?? "",
+                  removeHeld: television.holdsRemoving,
                   asksToRemove: television.asksToRemove, removalMessage: television.removalMessage,
                   footer: television.footer ?? "",
                   noTelevisionFooter: TVSettingsState.noTelevisionFooter(inDemo: model.demo))

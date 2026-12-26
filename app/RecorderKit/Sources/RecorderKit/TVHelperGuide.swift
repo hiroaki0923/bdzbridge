@@ -58,6 +58,10 @@ public final class TVHelperGuide {
     /// has says why it has no guide to give as well: false with no copy, and by the old copies where the permission
     /// or the tuner is gone beside them.
     public private(set) var showsNoProgrammes = false
+    /// The version the helper last said it is, for the settings: as the app registered with it, as a fetch asked it
+    /// what it has, or as it was asked for this alone (`readTheVersion`). Nil before it has said, and once the
+    /// registration is forgotten; kept while the helper cannot be asked, or says none.
+    public private(set) var version: String?
     /// Whether a fetch is out.
     public private(set) var isFetching = false
     /// The fetch that is out, which whoever asks meanwhile waits for.
@@ -72,8 +76,10 @@ public final class TVHelperGuide {
     /// device as; first making sure that what answers is the helper. Says what went wrong, or nil. A
     /// registration whose token the device could not keep is not held, and is said as `registrationNotKept`.
     public func register(code: String, label: String) async -> String? {
+        let identity: TVHelperIdentity
         do {
-            try await client.probe(timeout: TVHelperClient.probeTimeout)
+            identity = try await client.ping(timeout: TVHelperClient.probeTimeout)
+            guard identity.isHelper else { throw TVHelperError.notAHelper }
             try await client.pair(code: code, label: label)
         } catch is TVHelperClient.NotKept {
             return Self.registrationNotKept
@@ -81,7 +87,26 @@ public final class TVHelperGuide {
             return DeviceFailure.explanation(of: error)
         }
         isRegistered = true
+        takeUp(version: identity.version)
         return nil
+    }
+
+    /// Asks the helper its version, for a screen that shows it. Quiet, as the television's power is read
+    /// (`TVDriver.power`): no line goes up, nothing is said of a failure, and what was held is kept. Nothing is
+    /// asked with no registration held, and what answers and is not the helper says nothing of its version.
+    ///
+    /// The television is not made sure of first, as a fetch makes sure of it (`fetchTypes`): `/ping` carries neither
+    /// the helper's token nor the television's cookie, so there is nothing to keep from whatever is at the address.
+    public func readTheVersion() async {
+        guard isRegistered, let identity = try? await client.ping(), identity.isHelper else { return }
+        takeUp(version: identity.version)
+    }
+
+    /// Keeps `version` as what the helper said it is, unless the registration has been forgotten meanwhile. An empty
+    /// one is a helper that said none (`TVHelperClient.info`).
+    private func takeUp(version: String) {
+        guard isRegistered, !version.isEmpty else { return }
+        self.version = version
     }
 
     /// Forgets the registration. The helper keeps listing this device until it is taken off its list on the
@@ -90,6 +115,7 @@ public final class TVHelperGuide {
         client.forgetRegistration()
         isRegistered = false
         showsNoProgrammes = false
+        version = nil
     }
 
     /// Whether the helper is to be asked again: never asked, or not within `checkInterval`.
@@ -177,6 +203,7 @@ public final class TVHelperGuide {
                 // A helper that says why it has no guide to give is asked again at the next start or return.
                 if info.whyNotReady == nil { self.lastCheck = Date() }
                 self.showsNoProgrammes = info.showsNoProgrammes
+                self.takeUp(version: info.version)
             }, onType: { broadcasting in
                 if let line { host?.updateActivity(line, to: Self.line(for: broadcasting)) }
                 return true

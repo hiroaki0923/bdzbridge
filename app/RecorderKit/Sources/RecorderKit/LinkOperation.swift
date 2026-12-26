@@ -439,11 +439,13 @@ extension OperationDriver {
     /// for the same device meanwhile lets go of nothing. With no count -- the television's operations, which do not
     /// ask -- none of that is asked; what the retired client did not send still says why (`whyLetGo(on:)`).
     ///
-    /// `leavingTheLine` is for a request of a run over many recordings (`RecorderDriver.asked(in:_:_:)`), whose
-    /// recordings come and go under whatever the line of what went wrong holds: going through does not clear it,
-    /// and a refusal is handed back and not said, being the run's to list beside that recording. Everything else
-    /// is as for any request: what the check says, what was heard in place of the device, and silence, which is
-    /// said.
+    /// `leavingTheLine` is for a request the line of what went wrong is not about. One of a run over many
+    /// recordings (`RecorderDriver.asked(in:_:_:)`), whose recordings come and go under whatever that line holds:
+    /// going through does not clear it, and a refusal is handed back and not said, being the run's to list beside
+    /// that recording. And a read made for a screen that only shows what it brings, which the reader did not ask
+    /// for (`TVDriver.readTheDisk`): going through leaves what the last operation left there, and a refusal is
+    /// handed back and not said, being the answer to nothing asked. Everything else is as for any request: what the
+    /// check says, what was heard in place of the device, and silence, which is said.
     func asked<T>(_ line: String?, _ asking: Asking, on link: DeviceLink, since began: Int?,
                   leavingTheLine: Bool = false,
                   _ work: @MainActor (Activities.Token?, Client) async throws -> T) async -> Asked<T> {

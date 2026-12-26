@@ -173,13 +173,17 @@ actor KeyedTelevision: HTTPTransport {
 }
 
 /// The television's address as the app reaches it: the helper at the helper's port, the television itself at
-/// every other.
+/// every other, behind `door` where a test holds its answers.
 struct TelevisionWithAHelper: HTTPTransport {
     let television: DemoTV
     let helper: HelperOnTheTelevision
+    var door: HeldTelevision?
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
-        guard request.url.port == TVHelperClient.port else { return try await television.send(request) }
+        guard request.url.port == TVHelperClient.port else {
+            if let door { return try await door.send(request) }
+            return try await television.send(request)
+        }
         return try await helper.respond(to: request)
     }
 }

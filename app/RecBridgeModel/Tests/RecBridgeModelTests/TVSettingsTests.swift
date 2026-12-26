@@ -177,6 +177,107 @@ final class TVSettingsTests: XCTestCase {
         XCTAssertEqual(settings.helperShown, "未登録")
     }
 
+    /// The television's page as it opens reads the disk again, one that was away as the television was connected to
+    /// and has come back since, and asks the helper its version, which nothing had said with the recorder giving the
+    /// guide. The version is said for as long as the registration is held.
+    func testOpeningThePageReadsTheDiskAndTheHelpersVersion() async throws {
+        let bench = try aBench()
+        let television = DemoTV(power: "active")
+        await television.unmount()
+        let credentials = await registered(with: television)
+        let helper = HelperOnTheTelevision()
+        let model = bench.model(recorder: NamedRecorder(1),
+                                television: TelevisionWithAHelper(television: television, helper: helper),
+                                credentials: credentials, helperTokens: MemoryTVHelperToken("token"))
+        await model.start()
+        try await untilTheTelevisionIsConnected(model)
+        let settings = TVSettingsState(model: model)
+        XCTAssertTrue(settings.helperRegistered, "set up wrong: no registration is held")
+        XCTAssertEqual(helper.asked, [], "set up wrong: the helper was asked before the page opened")
+        XCTAssertNil(settings.helperVersion, "a version was said before the helper had said it")
+        let away = settings.storageLine
+        XCTAssertEqual(away, Format.storage(mounted: false, freeBytes: nil, totalBytes: nil, on: .tv))
+        await television.unmount(false)
+
+        await settings.opened()
+
+        XCTAssertNotEqual(settings.storageLine, away, "the disk was not read again")
+        XCTAssertTrue(settings.storageLine?.hasPrefix("残り ") == true, settings.storageLine ?? "nothing")
+        XCTAssertEqual(settings.helperVersion, "0.1.0")
+        XCTAssertEqual(helper.asked, ["/ping"])
+
+        settings.forgetHelper()
+        XCTAssertNil(settings.helperVersion, "said with no registration held")
+        await settings.opened()
+        XCTAssertNil(settings.helperVersion)
+        XCTAssertEqual(helper.asked, ["/ping"], "the helper was asked with no registration held")
+    }
+
+    /// What the last operation left under 状態 is still there once the page has opened: the page is where it is read,
+    /// and the read the page makes as it opens was not asked for.
+    func testOpeningThePageLeavesWhatIsSaidUnderItsStanding() async throws {
+        let bench = try aBench()
+        let television = DemoTV(power: "active")
+        let credentials = await registered(with: television)
+        let model = bench.modelWithNoRecorder(television: television, credentials: credentials)
+        await model.start()
+        try await untilTheTelevisionIsConnected(model)
+        let settings = TVSettingsState(model: model)
+        let left = "前の操作の失敗"
+        model.tvHost?.problem = left
+        let before = await television.calls.count
+
+        await settings.opened()
+
+        expectTrue(await television.calls.dropFirst(before).contains { $0.hasPrefix("getStorageList ") },
+                   "set up wrong: the disk was not read")
+        XCTAssertEqual(settings.footer, left.asABody)
+        XCTAssertTrue(settings.summary.troubled)
+    }
+
+    /// The two are asked at once: the helper's version is said while the television still keeps its disk to itself.
+    func testTheHelpersVersionDoesNotWaitForTheTelevisionsDisk() async throws {
+        let bench = try aBench()
+        let television = DemoTV(power: "active")
+        let door = HeldTelevision(television, holding: false)
+        addTeardownBlock { await door.letGo() }
+        let credentials = await registered(with: television)
+        let model = bench.model(recorder: NamedRecorder(1),
+                                television: TelevisionWithAHelper(television: television,
+                                                                  helper: HelperOnTheTelevision(), door: door),
+                                credentials: credentials, helperTokens: MemoryTVHelperToken("token"))
+        await model.start()
+        try await untilTheTelevisionIsConnected(model)
+        let settings = TVSettingsState(model: model)
+        await door.hold(only: "getStorageList")
+
+        let opening = Task { await settings.opened() }
+        try await until("the disk was never asked for") { await door.isHolding }
+        try await until("the version waited for the disk") { settings.helperVersion != nil }
+        let stillHeld = await door.isHolding
+        XCTAssertTrue(stillHeld, "set up wrong: the disk had answered")
+        await door.letGo()
+        await opening.value
+    }
+
+    /// With no television the page opening asks nothing and says nothing.
+    func testOpeningThePageWithNoTelevisionAsksNothing() async throws {
+        let bench = try aBench()
+        let television = DemoTV(power: "active")
+        let helper = HelperOnTheTelevision()
+        let model = bench.modelWithNoRecorder(television: TelevisionWithAHelper(television: television, helper: helper),
+                                              credentials: MemoryTVCredentials(), saved: false,
+                                              helperTokens: MemoryTVHelperToken("token"))
+        await model.start()
+        let settings = TVSettingsState(model: model)
+        await settings.opened()
+        expectEqual(await television.calls, [])
+        XCTAssertEqual(helper.asked, [])
+        XCTAssertNil(settings.storageLine)
+        XCTAssertNil(settings.helperVersion)
+        XCTAssertNil(settings.footer)
+    }
+
     /// With the television connected, its part offers neither 登録する nor 再接続; once it falls silent, 再接続, which
     /// brings it back. A television that wants the app registered again offers 登録する in its place.
     func testTheTelevisionsPartOffersWhatBringsItBack() async throws {

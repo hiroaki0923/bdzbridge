@@ -10,8 +10,9 @@ public final class TVFacts {
     public internal(set) var model: String?
     /// Set when the television answers but takes no cookie of the app's: it is to be registered again.
     public internal(set) var needsPairing = false
-    /// The USB disk it records to, as an attach last read it, or as a round sent since has seen it: there
-    /// or away, with no sizes.
+    /// The USB disk it records to, as it was last read -- by an attach, with the recordings, or as the television's
+    /// page of the settings opens (`TVDriver.readTheDisk`) -- or as a round sent since has seen it: there or away,
+    /// with no sizes.
     public internal(set) var storage: TVStorage?
     /// The keys of its remote, in its own order, as the last attach read them (`ScalarClient.remoteKeys`): the
     /// keys a remote on the screens can offer, and the only ones the driver presses (`TVDriver.press`). Empty
@@ -53,6 +54,8 @@ public final class TVDriver: LinkDriver {
     /// The one read at a time of each of the television's lists: the reservations and the recordings.
     private let readingReservations = OneRead<[Reservation]?>()
     let readingTitles = OneRead<TVTitles?>()
+    /// The same of its disk alone, read for a screen that shows it (`readTheDisk`).
+    let readingTheDisk = OneRead<Void>()
     /// When the list of recordings was first read empty over a disk that holds something, nil while it is not:
     /// what the wait for it is counted from (`settled`).
     var listEmptySince: Date?

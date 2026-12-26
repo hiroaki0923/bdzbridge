@@ -13,6 +13,7 @@ final class TVDriverRecordingsTests: XCTestCase {
     private nonisolated static let start = Date(timeIntervalSince1970: 1_793_534_400)
     private static let left = "前の操作の失敗"
     private nonisolated static let read = "getContentList"
+    private nonisolated static let disk = "getStorageList"
 
     /// A wait of moments rather than of minutes, unless a test gives another.
     private nonisolated static let quick = TVTitlesWait(every: .milliseconds(5), for: 0.1)
@@ -250,6 +251,173 @@ final class TVDriverRecordingsTests: XCTestCase {
         await bench.driver.refreshTitles { kept.lists.append($0) }
         XCTAssertEqual(kept.lists.count, 1, "read inside the pull-down's connect")
         XCTAssertTrue(bench.driver.canBeAsked, "no connect was made")
+    }
+
+    // MARK: - the disk alone
+
+    /// The disk is read again for a screen that shows it: one that was away as the television was connected to and
+    /// has come back, with its sizes, and one whose free space has changed since. One request each time, for the
+    /// disk and not the list, with no line of its own. What the last operation left on the line of what went wrong
+    /// stays there: the screen that opens is where it is read, and opening it asked for nothing.
+    func testTheDiskIsReadAgainAsItIsNow() async throws {
+        let bench = await attached([Self.recording(1)], diskMB: 20_000)
+        await bench.television.unmount()
+        await bench.link.connect()
+        XCTAssertEqual(bench.driver.facts.storage?.mounted, false, "set up wrong: the disk was there")
+        await bench.television.unmount(false)
+        bench.world.problem = Self.left
+        let before = await bench.gate.asked.count
+        let lines = bench.world.begun.count
+
+        await bench.driver.readTheDisk()
+        XCTAssertEqual(bench.driver.facts.storage, TVStorage(mounted: true, freeMB: 16_400, totalMB: 20_000))
+        XCTAssertEqual(bench.world.problem, Self.left, "a read nobody asked for took the line away")
+
+        await bench.television.records([Self.recording(1), Self.recording(2)])
+        await bench.driver.readTheDisk()
+        XCTAssertEqual(bench.driver.facts.storage, TVStorage(mounted: true, freeMB: 13_400, totalMB: 20_000))
+
+        expectEqual(await bench.gate.asked.dropFirst(before).filter { $0 == Self.disk }.count, 2)
+        expectFalse(await bench.gate.asked.dropFirst(before).contains(Self.read), "the list was asked for as well")
+        XCTAssertEqual(bench.world.begun.count, lines, "a line went up for a read nobody asked for")
+    }
+
+    /// Nothing is sent, and nothing is said, where the television is not connected to, is known to be away, or
+    /// wants the app registered again; nor with its link gone.
+    func testTheDiskIsNotReadOfATelevisionThatCannotBeAsked() async throws {
+        let away = await attached()
+        await away.television.goSilent()
+        _ = await away.link.ensureUp(evenIfRecent: true)
+        await away.television.goSilent(false)
+        XCTAssertTrue(away.link.offline, "set up wrong: the television was not lost")
+
+        let wantsRegistering = await attached()
+        wantsRegistering.driver.facts.needsPairing = true
+
+        let notConnected = await attached()
+        notConnected.link.session.attachFailed(.badAddress)
+        XCTAssertFalse(notConnected.link.session.connected, "set up wrong: still connected")
+        XCTAssertFalse(notConnected.link.offline, "set up wrong: known to be away as well")
+
+        for (bench, why) in [(away, "away"), (wantsRegistering, "not registered"), (notConnected, "not connected")] {
+            bench.world.problem = Self.left
+            let held = bench.driver.facts.storage
+            let before = await bench.gate.asked.count
+            await bench.driver.readTheDisk()
+            expectEqual(await bench.gate.asked.count, before, why)
+            XCTAssertEqual(bench.world.problem, Self.left, why)
+            XCTAssertEqual(bench.driver.facts.storage, held, why)
+        }
+
+        let alone = TVDriver(credentials: MemoryTVCredentials(), nickname: "RecBridge", inFront: { true })
+        await alone.readTheDisk()
+        XCTAssertNil(alone.facts.storage)
+    }
+
+    /// The read carries the registration's cookie, so it goes only to the television that has just said it is the
+    /// one saved: after a check that heard something else, the next read checks again, however lately the address
+    /// answered, and nothing with the cookie is sent while that is still what it hears. What it heard is said.
+    func testTheDiskIsNotReadAfterACheckThatHeardSomethingElse() async throws {
+        let bench = await attached()
+        await bench.gate.answer("getSystemSupportedFunction", with: HTTPResponse(statusCode: 404))
+        _ = await bench.link.ensureUp(evenIfRecent: true)
+        XCTAssertNotNil(bench.link.heardInstead, "set up wrong: the check heard the television")
+        let before = await bench.gate.asked.count
+
+        await bench.driver.readTheDisk()
+
+        expectEqual(Array(await bench.gate.asked.dropFirst(before)), ["getSystemSupportedFunction"])
+        XCTAssertNotNil(bench.world.problem)
+
+        await bench.gate.stopAnswering("getSystemSupportedFunction")
+        await bench.driver.readTheDisk()
+        expectEqual(await bench.gate.asked.last, Self.disk, "not read once the television had said which it is")
+    }
+
+    /// What comes back from a television let go of meanwhile is not written, nor is anything said.
+    func testTheDiskOfATelevisionLetGoOfIsNotWritten() async throws {
+        let bench = await attached()
+        let held = bench.driver.facts.storage
+        XCTAssertEqual(held?.mounted, true, "set up wrong: no disk was read")
+        await bench.television.unmount()
+        let link = bench.link
+        await bench.gate.before(Self.disk) { await MainActor.run { link.forgetTheDevice() } }
+        bench.world.problem = Self.left
+
+        await bench.driver.readTheDisk()
+
+        XCTAssertEqual(bench.driver.facts.storage, held)
+        XCTAssertEqual(bench.world.problem, Self.left)
+    }
+
+    /// A television that does not say its disk, as an older one answers error 12, leaves what was held.
+    func testATelevisionThatDoesNotSayItsDiskLeavesWhatWasHeld() async throws {
+        let bench = await attached(diskMB: 20_000)
+        let held = bench.driver.facts.storage
+        XCTAssertNotNil(held, "set up wrong: no disk was read")
+        await bench.gate.answer(Self.disk, with: HTTPResponse(statusCode: 200, body: Data(
+            #"{"error":[12,"getStorageList"],"id":1}"#.utf8)))
+        bench.world.problem = Self.left
+        let before = await bench.gate.asked.count
+
+        await bench.driver.readTheDisk()
+
+        expectTrue(await bench.gate.asked.dropFirst(before).contains(Self.disk), "set up wrong: it was not asked")
+        XCTAssertEqual(bench.driver.facts.storage, held)
+        XCTAssertEqual(bench.world.problem, Self.left)
+    }
+
+    /// A read that fails leaves the disk as it was, and says only what has become of the television. Silence loses
+    /// it, in the link's sentence. A refusal is the answer to something nobody asked for, and is not put on the
+    /// line: one of the cookie is kept as the want of a registration, which the screens say by themselves, and any
+    /// other leaves the television as it was.
+    func testADiskThatCannotBeReadSaysOnlyWhatBecameOfTheTelevision() async throws {
+        let silent = await attached()
+        let held = silent.driver.facts.storage
+        silent.world.problem = Self.left
+        await silent.gate.silence(Self.disk)
+        await silent.driver.readTheDisk()
+        XCTAssertEqual(silent.world.problem, ScalarError.transport("no answer").explanation)
+        XCTAssertTrue(silent.link.session.unreachable)
+        XCTAssertEqual(silent.driver.facts.storage, held)
+
+        let stale = await attached()
+        stale.world.problem = Self.left
+        stale.credentials.save(TVCredentials(clientID: "BDBridge:test", cookie: "stale"))
+        await stale.driver.readTheDisk()
+        XCTAssertTrue(stale.driver.facts.needsPairing)
+        XCTAssertEqual(stale.world.problem, Self.left, "a refusal of a read nobody asked for was put on the line")
+        XCTAssertEqual(stale.driver.facts.storage, held)
+
+        let refused = await attached()
+        refused.world.problem = Self.left
+        await refused.gate.answer(Self.disk, with: HTTPResponse(statusCode: 200, body: Data(
+            #"{"error":[7,"no"],"id":1}"#.utf8)))
+        await refused.driver.readTheDisk()
+        XCTAssertEqual(refused.world.problem, Self.left, "a refusal of a read nobody asked for was put on the line")
+        XCTAssertFalse(refused.driver.facts.needsPairing)
+        XCTAssertFalse(refused.link.session.unreachable, "a refusal lost the television")
+        XCTAssertEqual(refused.driver.facts.storage, held)
+    }
+
+    /// Two openings at once send one read, and the next one asked after it is a read of its own.
+    func testOneReadOfTheDiskAtATime() async throws {
+        let bench = await attached()
+        let before = await bench.gate.asked.filter { $0 == Self.disk }.count
+        let (going, go) = AsyncStream.makeStream(of: Void.self)
+        await bench.gate.before(Self.disk) { for await _ in going { break } }
+        let first = Task { await bench.driver.readTheDisk() }
+        let isOut = await eventually { await bench.gate.asked.filter { $0 == Self.disk }.count == before + 1 }
+        XCTAssertTrue(isOut, "the disk was never asked for")
+        let second = Task { await bench.driver.readTheDisk() }
+        await Task.yield()
+        go.finish()
+        await first.value
+        await second.value
+        expectEqual(await bench.gate.asked.filter { $0 == Self.disk }.count, before + 1)
+
+        await bench.driver.readTheDisk()
+        expectEqual(await bench.gate.asked.filter { $0 == Self.disk }.count, before + 2)
     }
 
     // MARK: - the wait

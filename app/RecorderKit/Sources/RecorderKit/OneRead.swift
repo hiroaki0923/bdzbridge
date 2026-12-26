@@ -1,11 +1,11 @@
 import Foundation
 
 /// One read of a list of a device's at a time, for its driver, which holds one of these for each list it reads: the
-/// recorder's reservations, recordings and keyword conditions, and a television's reservations and recordings. A
-/// screen appearing, a pull-down, a connect and the steps of an operation ask for the same list, and these come
-/// together: whoever asks while a read is out that is theirs to join is handed what it came to, and no second
-/// request is sent. Which reads those are, and what becomes of one that is not, differ from list to list, and each
-/// asks by its own rule (`Joining`).
+/// recorder's reservations, recordings and keyword conditions, and a television's reservations and recordings; and,
+/// kept by the same rule, the television's disk read alone (`TVDriver.readTheDisk`). A screen appearing, a pull-down,
+/// a connect and the steps of an operation ask for the same list, and these come together: whoever asks while a read
+/// is out that is theirs to join is handed what it came to, and no second request is sent. Which reads those are,
+/// and what becomes of one that is not, differ from list to list, and each asks by its own rule (`Joining`).
 ///
 /// A read is out from the turn it is asked in, nothing being waited for between the look at what is out and the new
 /// read put there, until its task ends, which takes it down in that turn, and only it: one begun beside it since
