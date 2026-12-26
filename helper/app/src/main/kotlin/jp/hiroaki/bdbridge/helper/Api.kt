@@ -57,6 +57,8 @@ class Api(private val snapshots: Snapshots, private val devices: Devices, privat
             Pairing.NoCode -> Response.error(403, "noCode")
             Pairing.BadCode -> Response.error(403, "badCode")
             Pairing.Locked -> Response.error(429, "locked", mapOf("Retry-After" to (Devices.LOCK_MS / 1000).toString()))
+            // The answer to anything else that fails inside the helper (HttpServer); the code still holds.
+            Pairing.NotKept -> Response.error(500, "internal")
         }
     }
 
