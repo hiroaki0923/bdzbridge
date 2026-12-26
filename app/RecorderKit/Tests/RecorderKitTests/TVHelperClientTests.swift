@@ -100,26 +100,31 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertEqual(("12345" + "6\u{0301}").count, 6, "set up wrong: the combined digit is not one character")
     }
 
-    /// A code of six characters Swift calls figures and the helper does not take for six digits (circled ones here)
-    /// is held back by the sheet (`TVHelperClient.isACode`), and the client sends it all the same where it is asked
-    /// to: the helper answers it 400 `badRequest`, which the client has no reading of. It is unexpected, and nothing
-    /// is kept. Pinned as it stands.
+    /// A code of six characters Swift calls figures and the helper does not take for six digits (circled ones, and
+    /// full-width ones) is held back by the sheet (`TVHelperClient.isACode`), and the client sends it all the same
+    /// where it is asked to: the helper answers it 400 `badRequest`, which the client has no reading of. It is
+    /// unexpected, and nothing is kept. Pinned as it stands.
     func testACodeTheHelperFindsNoSixDigitsInIsAnsweredAsUnexpected() async throws {
-        let code = try HelperSamples.request("pairWithACodeNotOfSixDigits").dictionary("body").string("code")
-        XCTAssertEqual(code.count, 6, "set up wrong: the sample's code is not six characters")
-        XCTAssertTrue(code.allSatisfy(\.isNumber), "set up wrong: Swift does not call the sample's code figures")
-        XCTAssertFalse(TVHelperClient.isACode(code), "set up wrong: the sample's code is one the helper could show")
-        let tokens = MemoryTVHelperToken()
-        let helper = StubTransport(always: try HelperSamples.answer("pairWithACodeNotOfSixDigits"))
-        do {
-            try await TVHelperClient(host: Stub.host, transport: helper, tokens: tokens).pair(code: code, label: "iPhone")
-            XCTFail("paired on a code of no six digits")
-        } catch let error as TVHelperError {
-            XCTAssertEqual(error, .unexpected("HTTP 400"))
+        for sample in ["pairWithACodeNotOfSixDigits", "pairWithFullWidthDigits"] {
+            let code = try HelperSamples.request(sample).dictionary("body").string("code")
+            XCTAssertEqual(code.count, 6, "\(sample): set up wrong: the code is not six characters")
+            XCTAssertTrue(code.allSatisfy(\.isNumber), "\(sample): set up wrong: Swift does not call the code figures")
+            XCTAssertFalse(TVHelperClient.isACode(code), "\(sample): set up wrong: the code is one the helper could show")
+            let tokens = MemoryTVHelperToken()
+            let helper = StubTransport(always: try HelperSamples.answer(sample))
+            do {
+                try await TVHelperClient(host: Stub.host, transport: helper, tokens: tokens).pair(code: code,
+                                                                                                    label: "iPhone")
+                XCTFail("\(sample): paired on a code of no six digits")
+            } catch let error as TVHelperError {
+                XCTAssertEqual(error, .unexpected("HTTP 400"), sample)
+            }
+            XCTAssertNil(tokens.load(), sample)
+            let sent = await helper.requests.first?.body.flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: String]
+            }
+            XCTAssertEqual(sent?["code"], code, "\(sample): the code was not sent as typed")
         }
-        XCTAssertNil(tokens.load())
-        let sent = await helper.requests.first?.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
-        XCTAssertEqual(sent?["code"], code, "the code was not sent as typed")
     }
 
     /// A token the helper gave that the device could not keep -- a store whose save keeps nothing and says
