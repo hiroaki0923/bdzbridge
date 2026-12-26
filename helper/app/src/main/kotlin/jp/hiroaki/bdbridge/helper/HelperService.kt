@@ -26,6 +26,9 @@ class HelperService : Service() {
     private var server: HttpServer? = null
     private var observer: ContentObserver? = null
 
+    /** Made at the first request, so that the devices' file is not read on the main thread as the service starts. */
+    private val api by lazy { Api(Helper.snapshots(this), Helper.devices(this), Helper.television(this)) }
+
     private val tick = object : Runnable {
         override fun run() {
             val snapshots = Helper.snapshots(this@HelperService)
@@ -43,8 +46,7 @@ class HelperService : Service() {
         startForeground(NOTIFICATION_ID, notification())
         worker = HandlerThread("helper-worker", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
         handler = Handler(worker.looper)
-        val api = Api(this)
-        server = HttpServer(Helper.PORT) { api.handle(it) }.also { it.start() }
+        server = HttpServer(Helper.PORT, warn = { Log.w("HelperHttp", it) }) { api.handle(it) }.also { it.start() }
         observer = object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 Helper.snapshots(this@HelperService).noteChange()

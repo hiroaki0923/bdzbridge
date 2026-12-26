@@ -1,11 +1,11 @@
 package jp.hiroaki.bdbridge.helper
 
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 
 /** A phone that was let in with a code shown on the TV. Only a hash of its token is kept. */
 class Device(val id: String, val label: String, val tokenHash: String, val createdAt: Long, var lastUsedAt: Long?) {
@@ -42,16 +42,12 @@ class Devices(private val file: File) {
     @Synchronized fun showCode(now: Long = System.currentTimeMillis()): String? {
         if (now < lockedUntil) return null
         if (code == null || now >= codeExpiresAt) {
-            code = String.format("%06d", random.nextInt(1_000_000))
+            // ASCII digits whatever the television's language: they are what a phone types and what is compared.
+            code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000))
             codeExpiresAt = now + CODE_LIFETIME_MS
         }
         return code
     }
-
-    @Synchronized fun codeRemainingMs(now: Long = System.currentTimeMillis()): Long =
-        if (code == null) 0 else maxOf(0, codeExpiresAt - now)
-
-    @Synchronized fun lockedRemainingMs(now: Long = System.currentTimeMillis()): Long = maxOf(0, lockedUntil - now)
 
     @Synchronized fun hideCode() { code = null }
 
@@ -72,7 +68,7 @@ class Devices(private val file: File) {
         code = null
         failures = 0
         val bytes = ByteArray(32).also { random.nextBytes(it) }
-        val token = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        val token = Base64.encodeUrlSafe(bytes)
         val device = Device(newId(), label.take(64).ifBlank { "端末" }, hash(token), now, null)
         devices.add(device)
         registered = device
@@ -124,9 +120,9 @@ class Devices(private val file: File) {
     private fun save() {
         val arr = JSONArray()
         for (d in devices) arr.put(d.toJson().put("tokenHash", d.tokenHash))
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(JSONObject().put("devices", arr).toString())
-        tmp.renameTo(file)
+        // A file not renamed into place is not told: what changed holds until the next start, which reads the file as
+        // it was.
+        writeWhole(file, JSONObject().put("devices", arr).toString().toByteArray())
     }
 
     companion object {

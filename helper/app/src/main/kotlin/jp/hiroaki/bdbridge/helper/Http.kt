@@ -1,11 +1,11 @@
 package jp.hiroaki.bdbridge.helper
 
-import android.util.Log
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
@@ -41,32 +41,38 @@ class Response(
 /**
  * A small HTTP/1.0-style server: one connection per request, no keep-alive, bodies up to 64 KB.
  * Responses of 1 KB and more are gzipped when the client accepts it. Enough for a LAN helper whose
- * clients are the app and curl; it is not meant to face the internet.
+ * clients are the app and curl; it is not meant to face the internet. What goes wrong is told to `warn`, which on
+ * the television writes it to the log. It listens on every address the television has, or on `address` alone where
+ * one is given, as a test gives the loopback.
  */
-class HttpServer(private val port: Int, private val handle: (Request) -> Response) {
+class HttpServer(
+    private val port: Int,
+    private val warn: (String) -> Unit,
+    private val address: InetAddress? = null,
+    private val handle: (Request) -> Response,
+) {
     @Volatile private var socket: ServerSocket? = null
 
     fun start() {
         thread(isDaemon = true, name = "helper-http") {
             try {
-                val server = ServerSocket(port)
+                // 50 is the backlog ServerSocket(port) gives, which a null address makes the same as it.
+                val server = ServerSocket(port, 50, address)
                 socket = server
                 while (!server.isClosed) {
                     val client = try { server.accept() } catch (e: SocketException) { break }
                     thread(isDaemon = true) { serve(client) }
                 }
             } catch (e: IOException) {
-                Log.w(TAG, "listen on $port: $e")
+                warn("listen on $port: $e")
             }
         }
     }
 
     fun stop() {
-        try { socket?.close() } catch (e: IOException) { Log.w(TAG, "close: $e") }
+        try { socket?.close() } catch (e: IOException) { warn("close: $e") }
         socket = null
     }
-
-    val isListening: Boolean get() = socket?.isClosed == false
 
     private fun serve(client: Socket) {
         client.use { s ->
@@ -76,11 +82,11 @@ class HttpServer(private val port: Int, private val handle: (Request) -> Respons
             val response = when {
                 request == null -> Response.error(400, "badRequest")
                 else -> try { handle(request) } catch (e: Throwable) {
-                    Log.w(TAG, "handle ${request.path}: $e")
+                    warn("handle ${request.path}: $e")
                     Response.error(500, "internal")
                 }
             }
-            try { write(s.getOutputStream(), request, response) } catch (e: IOException) { Log.w(TAG, "write: $e") }
+            try { write(s.getOutputStream(), request, response) } catch (e: IOException) { warn("write: $e") }
         }
     }
 
@@ -148,9 +154,5 @@ class HttpServer(private val port: Int, private val handle: (Request) -> Respons
         200 -> "OK"; 304 -> "Not Modified"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"
         404 -> "Not Found"; 405 -> "Method Not Allowed"; 429 -> "Too Many Requests"; 500 -> "Internal Server Error"
         503 -> "Service Unavailable"; else -> "Status"
-    }
-
-    companion object {
-        private const val TAG = "HelperHttp"
     }
 }

@@ -3,47 +3,19 @@ package jp.hiroaki.bdbridge.helper
 import android.content.ContentResolver
 import android.database.Cursor
 import android.net.Uri
-import android.util.Base64
-import org.json.JSONArray
-import org.json.JSONObject
-
-/** One of the tuner's channels, as the TV's guide store has it. Nothing is normalised. */
-class Channel(
-    val id: Long,
-    val bt: String,
-    val sid: Int,
-    val onid: Int,
-    val tsid: Int,
-    val number: String?,
-    val name: String?,
-    val serviceType: String?,
-    val browsable: Boolean,
-    val data: ByteArray?,
-)
-
-/**
- * What a read of the store gave: what the helper keeps, and how many rows the store gave in all. The store shows an
- * app that holds READ_TV_LISTINGS only its own rows and the rows marked searchable, in each table apart
- * (TvProvider.createSqlParams), so the count tells a store that shows the helper no programmes from programmes it
- * cannot tie to the tuner's channels.
- */
-class Read<T>(val kept: T, val rows: Int)
-
-/**
- * The store gave no cursor for a table, as ContentResolver.query does where the provider could not be reached. It is
- * a failure of the read, never a table with no rows: taken for none, it would make a copy with no programmes, or with
- * no channels and so no types at all.
- */
-class NoAnswer(table: String) : Exception("the guide store gave no answer for $table")
 
 private fun ContentResolver.read(uri: Uri, projection: Array<String>): Cursor =
     query(uri, projection, null, null, null) ?: throw NoAnswer(uri.lastPathSegment ?: uri.toString())
+
+private fun Cursor.intOrNull(column: Int): Int? = if (isNull(column)) null else getInt(column)
+
+private fun Cursor.longOrNull(column: Int): Long? = if (isNull(column)) null else getLong(column)
 
 /**
  * Reads the Sony tuner's rows from Android's TV guide store (`content://android.media.tv`).
  * The store refuses a WHERE clause from a caller with only READ_TV_LISTINGS, so everything is read and
  * narrowed here. Only channels, programmes and logos are read; never what was watched or recommended. What the
- * rows mean, apart from the store, is Tuner's.
+ * rows mean, apart from the store, is Tuner's, and the JSON they are served as is theirs (Channel, Program).
  */
 object TvGuide {
     private val CHANNELS = Uri.parse("content://android.media.tv/channel")
@@ -63,6 +35,13 @@ object TvGuide {
             while (c.moveToNext()) if (!c.isNull(0)) tally.program(c.getLong(0))
         }
         return tally.rows()
+    }
+
+    /** The store a copy reads (Snapshots), over the given resolver. */
+    fun store(cr: ContentResolver): Store = object : Store {
+        override fun channels() = TvGuide.channels(cr)
+        override fun programs(channels: List<Channel>, each: (Program) -> Unit) = TvGuide.programs(cr, channels, each)
+        override fun logo(channel: Channel) = TvGuide.logo(cr, channel.id)
     }
 
     fun channels(cr: ContentResolver): Read<List<Channel>> {
@@ -87,10 +66,9 @@ object TvGuide {
         return Read(out, rows)
     }
 
-    /** Every programme of the given channels, grouped by broadcasting type, as rows the API serves. */
-    fun programs(cr: ContentResolver, channels: List<Channel>): Read<Map<String, JSONArray>> {
+    /** Hands each programme of the given channels to `each`; gives how many programme rows the store gave in all. */
+    fun programs(cr: ContentResolver, channels: List<Channel>, each: (Program) -> Unit): Int {
         val byId = channels.associateBy { it.id }
-        val out = HashMap<String, JSONArray>()
         var rows = 0
         val projection = arrayOf("channel_id", "title", "start_time_utc_millis", "end_time_utc_millis",
             "short_description", "long_description", "broadcast_genre", "canonical_genre", "content_rating",
@@ -100,42 +78,20 @@ object TvGuide {
             while (c.moveToNext()) {
                 rows++
                 val channel = byId[c.getLong(0)] ?: continue
-                val row = JSONObject()
-                row.put("sid", channel.sid)
-                if (!c.isNull(13)) row.put("eid", c.getLong(13))
-                row.put("startMs", c.getLong(2))
-                row.put("endMs", c.getLong(3))
-                row.put("title", c.getString(1) ?: JSONObject.NULL)
-                val short = c.getString(4)
-                val long = c.getString(5)
-                row.put("short", short ?: JSONObject.NULL)
-                if (long != null) {
-                    if (short != null && short.isNotEmpty() && long.startsWith(short + "\n\n")) {
-                        row.put("longTail", long.substring(short.length + 2))
-                    } else {
-                        row.put("long", long)
-                    }
-                }
-                row.put("genre", c.getString(6) ?: JSONObject.NULL)
-                row.put("canonicalGenre", c.getString(7) ?: JSONObject.NULL)
-                row.put("rating", c.getString(8) ?: JSONObject.NULL)
-                if (!c.isNull(9)) row.put("videoWidth", c.getInt(9))
-                if (!c.isNull(10)) row.put("videoHeight", c.getInt(10))
-                if (!c.isNull(11)) row.put("flag1", c.getLong(11))
-                if (!c.isNull(12)) row.put("flag2", c.getLong(12))
-                if (!c.isNull(14)) row.put("flag4", c.getLong(14))
-                if (!c.isNull(16)) row.put("recordingProhibited", c.getInt(16))
-                if (!c.isNull(15)) {
-                    val blob = c.getBlob(15)
-                    row.put("data", Base64.encodeToString(blob, Base64.NO_WRAP))
-                    val arrays = MsgPack.decode(blob).filterIsInstance<List<*>>()
-                    if (arrays.isNotEmpty()) row.put("siblings", JSONArray(arrays[0]))
-                    if (arrays.size >= 2) row.put("siblingEids", JSONArray(arrays[1]))
-                }
-                out.getOrPut(channel.bt) { JSONArray() }.put(row)
+                each(Program(
+                    channel = channel,
+                    title = c.getString(1),
+                    startMs = c.getLong(2), endMs = c.getLong(3),
+                    short = c.getString(4), long = c.getString(5),
+                    genre = c.getString(6), canonicalGenre = c.getString(7), rating = c.getString(8),
+                    videoWidth = c.intOrNull(9), videoHeight = c.intOrNull(10),
+                    flag1 = c.longOrNull(11), flag2 = c.longOrNull(12), flag3 = c.longOrNull(13), flag4 = c.longOrNull(14),
+                    data = if (c.isNull(15)) null else c.getBlob(15),
+                    recordingProhibited = c.intOrNull(16),
+                ))
             }
         }
-        return Read(out, rows)
+        return rows
     }
 
     fun logo(cr: ContentResolver, channelId: Long): ByteArray? = try {
