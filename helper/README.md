@@ -52,7 +52,7 @@ Mac か Windows のパソコンが、テレビと同じネットワークにあ�
 
 ### 更新
 
-入れたときと同じ方法で、新しい `recbridge-helper.apk` を入れ直します（B は `adb install -r`）。同じ鍵で署名された版なら、許可と登録は残ります。
+入れたときと同じ方法で、新しい `recbridge-helper.apk` を入れ直します（B は `adb install -r`）。同じ鍵で署名された版なら、許可と登録は残ります。版ごとに変わったことは [CHANGELOG.md](CHANGELOG.md) にあります。
 
 ### 確かめ方
 

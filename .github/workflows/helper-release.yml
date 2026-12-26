@@ -1,13 +1,16 @@
 # The television's helper (helper/) built and signed with the release key, so that a release's APK comes from
 # the tagged source by steps anyone can read, and is never attached unless it is signed with the release
-# certificate. A helper-v* tag makes a draft Release with recbridge-helper.apk and SHA256SUMS, which the owner
-# tries on a television and publishes by hand; this workflow never publishes. Run by hand, it builds, signs
-# and checks the same and attaches nothing, neither a Release nor an artifact: the repository is public, and
-# a run's artifact could be downloaded by anyone signed in. What the check found is in the run's log.
+# certificate. A helper-v* tag makes a draft Release with recbridge-helper.apk and SHA256SUMS, whose notes say
+# what changed in the words of the version's section of helper/CHANGELOG.md, and which the owner tries on a
+# television and publishes by hand; this workflow never publishes. Run by hand, it builds, signs and checks the
+# same and attaches nothing, neither a Release nor an artifact: the repository is public, and a run's artifact
+# could be downloaded by anyone signed in. What the check found, and what the notes would say changed, are in
+# the run's log.
 #
-# A release: raise versionCode and versionName in helper/app/build.gradle.kts on main, push the tag
-# helper-v<versionName> on that commit, and approve the run. Try the draft's APK on a television, then publish
-# the draft by hand, as the latest release. A tag pushed again needs its old draft deleted first.
+# A release: raise versionCode and versionName in helper/app/build.gradle.kts and write the version's section
+# in helper/CHANGELOG.md, on main, push the tag helper-v<versionName> on that commit, and approve the run. Try
+# the draft's APK on a television, then publish the draft by hand, as the latest release. A tag pushed again
+# needs its old draft deleted first.
 #
 # The key: the two secrets of the environment helper-release, HELPER_KEYSTORE_BASE64 (the PKCS12 keystore, in
 # base64) and HELPER_KEYSTORE_PASSWORD (its password; the alias is helper). The environment is to have the
@@ -91,6 +94,25 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # What the Release's notes say changed: the lines under `## <version>` in helper/CHANGELOG.md, up to the
+      # next section, as the helper's own test reads them (ChangelogTest), so that a version with nothing written
+      # for it stops here too, before anything is built. A run by hand shows them in its log.
+      - name: Read what changed in this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          changes=$(awk -v heading="## $VERSION" '
+            $0 == heading { inside = 1; next }
+            inside && /^## / { exit }
+            inside { print }
+          ' helper/CHANGELOG.md | sed '/./,$!d')
+          if [ -z "$changes" ]; then
+            echo "::error::helper/CHANGELOG.md has no section '## $VERSION' that says anything"
+            exit 1
+          fi
+          printf '%s\n' "$changes" > "$RUNNER_TEMP/helper-changes.md"
+          cat "$RUNNER_TEMP/helper-changes.md"
 
       # helper/app/build.gradle.kts reads the file RECBRIDGE_HELPER_KEYS names, and the keystore beside it.
       # Nothing here prints either secret: they come in through the environment and go to the two files only.
@@ -188,11 +210,15 @@ jobs:
           notes="$RUNNER_TEMP/notes.md"
           {
             printf 'テレビ（Android TV の BRAVIA）に入れる RecBridge ヘルパー %s です。\n\n' "$VERSION"
-            printf 'ビルド元のコミット: %s\n\n' "$GITHUB_SHA"
+            printf '## 変わったこと\n\n'
+            cat "$RUNNER_TEMP/helper-changes.md"
+            printf '\n## ファイル\n\n'
             printf '%s\n' \
               '- `recbridge-helper.apk`: テレビに入れるアプリです' \
               '- `SHA256SUMS`: そのファイルの SHA-256 です' \
-              '' \
+              ''
+            printf 'ビルド元のコミット: %s\n\n' "$GITHUB_SHA"
+            printf '%s\n' \
               '入れ方は [helper/README.md](https://github.com/hiroaki0923/bdzbridge/blob/main/helper/README.md) にあります。' \
               '' \
               '## 確かめ方' \
