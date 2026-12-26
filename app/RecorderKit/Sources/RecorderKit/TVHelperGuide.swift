@@ -48,11 +48,15 @@ public final class TVHelperGuide {
     public let client: TVHelperClient
     /// Whether a registration with the helper is held, for the screens: the token is in a store they cannot watch.
     public private(set) var isRegistered: Bool
-    /// When the helper last said what it has, nil before it has or since `forgetTheCheck`.
+    /// When the helper last said what it has, nil before it has or since `forgetTheCheck`. Not when what it has said
+    /// why it has no guide to give (`TVHelperInfo.whyNotReady`), so that it is asked again at the next start or
+    /// return.
     public private(set) var lastCheck: Date?
     /// Whether the helper, when it last said what it has, said that the television shows it channels and no
     /// programmes (`TVHelperInfo.showsNoProgrammes`): for the guide to say why it is empty. False before it has
-    /// said, and once the registration is forgotten; kept while the helper cannot be asked.
+    /// said, and once the registration is forgotten; kept while the helper cannot be asked. Taken up where what it
+    /// has says why it has no guide to give as well: false with no copy, and by the old copies where the permission
+    /// or the tuner is gone beside them.
     public private(set) var showsNoProgrammes = false
     /// Whether a fetch is out.
     public private(set) var isFetching = false
@@ -112,11 +116,13 @@ public final class TVHelperGuide {
     /// has the turn first, and what it put in meanwhile is the recorder's by the time this looks.
     ///
     /// Under a line on the host of `link`, the television's, which says each type as it is fetched. The check
-    /// is noted once the helper has said what it has (`lastCheck`), and not when it could not be asked. A type
-    /// that fails is passed over and said, as the recorder's are (`GuideRefresh.failureLines`), and its mark is
-    /// left, so that it is fetched again; silence ends the fetch and is said after them, as the helper not running
-    /// (`notRunning`), the television having just answered. `stored` is called with each type once it is in the
-    /// cache.
+    /// is noted once the helper has said what it has (`lastCheck`), and not when it could not be asked. Where
+    /// what it has says why it has no guide to give (`TVHelperInfo.whyNotReady`), that is said in its sentence
+    /// (`TVHelperError.notReady`) and nothing more is asked: what it has is taken up (`showsNoProgrammes`), and the
+    /// check's time is not noted. A type that fails is passed over and said, as the recorder's are
+    /// (`GuideRefresh.failureLines`), and its mark is left, so that it is fetched again; silence ends the fetch and
+    /// is said after them, as the helper not running (`notRunning`), the television having just answered. `stored`
+    /// is called with each type once it is in the cache.
     ///
     /// Nothing that carries the helper's token is sent before the device at the helper's address has said, in
     /// this fetch, that it is the television the link knows (`fetchTypes`), by the MAC the link knows it by as
@@ -168,7 +174,8 @@ public final class TVHelperGuide {
         do {
             outcome = try await Self.fetchTypes(every: every, from: client, into: store, television: television,
                                                 knownAs: mac, inPlay: inPlay, checked: { info in
-                self.lastCheck = Date()
+                // A helper that says why it has no guide to give is asked again at the next start or return.
+                if info.whyNotReady == nil { self.lastCheck = Date() }
                 self.showsNoProgrammes = info.showsNoProgrammes
             }, onType: { broadcasting in
                 if let line { host?.updateActivity(line, to: Self.line(for: broadcasting)) }
@@ -208,7 +215,10 @@ public final class TVHelperGuide {
     /// (`GuideRefresh.run`), in which a type the television does not have is emptied first (`notHad`), and each
     /// type answered for has the helper's mark of its copy noted, so that the next fetch passes over a copy it
     /// has. What the turn came to is handed back. What the helper said in place of what it has is thrown, with
-    /// nothing asked after it. `onType` and `onStored` are handed to the turn as they are.
+    /// nothing asked after it, `checked` not told, nothing emptied and no mark noted. Where what it has says why
+    /// it has no guide to give (`TVHelperInfo.whyNotReady`), `checked` is told it, and that is thrown as the
+    /// helper's refusal of a file would say it (`TVHelperError.notReady`), with nothing asked after it, nothing
+    /// emptied and no mark noted. `onType` and `onStored` are handed to the turn as they are.
     ///
     /// Every request that carries the helper's token is one of these steps, and none is sent before the device at
     /// the helper's address has said, here, that it is the television saved: `television`, a client for that
@@ -253,6 +263,11 @@ public final class TVHelperGuide {
         // The time can run out while the television is asked.
         guard !Task.isCancelled else { return cancelled }
         let info = try await client.info()
+        if let why = info.whyNotReady {
+            // What it has is told all the same; nothing is fetched by it, nor emptied.
+            await checked?(info)
+            throw TVHelperError.notReady(why)
+        }
         var types = GuideRefresh.broadcastingTypes.filter { (info.types[$0]?.programs ?? 0) > 0 }
         if !every {
             let held = (try? await store.counts()) ?? [:]
@@ -296,13 +311,13 @@ public final class TVHelperGuide {
     /// carries no cookie, whatever registration `television`'s store holds.
     ///
     /// `fetched` is told the time once a type has been answered for, as the recorder's night tells
-    /// (`NightFound.fetched`): not where nothing was behind, not where the helper was silent or answered with
-    /// something other than what it has, and not once the caller's task is cancelled, which is what the system
-    /// does when the run's time is up. The fetch stops there between files, and nothing is noted or told
-    /// from then on; it hands back that nothing was stored, as the recorder's night does once a telling is kept
-    /// back (`RecorderDriver.refreshWithNoScreen`). Silence over a type's file ends the fetch with what came
-    /// before it, as on the screens, and a type answered before it is told. Nothing is said of the helper:
-    /// what the screens' next fetch finds is theirs to say.
+    /// (`NightFound.fetched`): not where nothing was behind, not where the helper was silent, answered with
+    /// something other than what it has or said why it has no guide to give, and not once the caller's task is
+    /// cancelled, which is what the system does when the run's time is up. The fetch stops there between files,
+    /// and nothing is noted or told from then on; it hands back that nothing was stored, as the recorder's night
+    /// does once a telling is kept back (`RecorderDriver.refreshWithNoScreen`). Silence over a type's file ends
+    /// the fetch with what came before it, as on the screens, and a type answered before it is told. Nothing is
+    /// said of the helper: what the screens' next fetch finds is theirs to say.
     public nonisolated static func refreshWithNoScreen(_ client: TVHelperClient, store: GuideStore,
                                                        television: ScalarClient, knownAs mac: String?,
                                                        fetched: @Sendable (Date) -> Void) async -> Bool {
@@ -335,8 +350,9 @@ public final class TVHelperGuide {
     /// it has: no channel of the type, or channels and no programmes, which is a type no fetch asks it for.
     /// They are emptied (`GuideStore.empty`): the television gives this home's guide, and what the recorder gave
     /// of a type the television does not have would stay the recorder's for good under it. None while the
-    /// helper has no copy at all, when it says nothing of what the television has; and never a type that is the
-    /// television's own, which keeps what it has until the helper's next copy.
+    /// helper has no copy at all, when it says nothing of what the television has (the fetch has stopped before
+    /// this then, the helper having said why it has no guide to give); and never a type that is the television's
+    /// own, which keeps what it has until the helper's next copy.
     nonisolated static func notHad(by info: TVHelperInfo, held: [String: GuideCounts]) -> [String] {
         guard !info.types.isEmpty else { return [] }
         return GuideRefresh.broadcastingTypes.filter { broadcasting in

@@ -137,6 +137,48 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertFalse(info([:]).showsNoProgrammes)
     }
 
+    /// Why the helper has no guide to give now, in its own words and in its own order: no permission to read the
+    /// television's guide store first, then no tuner, whether or not copies made before are still there -- one whose
+    /// permission was taken away goes on serving its old copies and can make no new one -- and then no copy made
+    /// yet, whether or not one is being made. Nothing while it has a copy and both are in place, however few
+    /// programmes the copy holds.
+    func testWhyTheHelperHasNoGuideToGiveIsInItsOwnWordsAndOrder() {
+        func info(permission: Bool = true, tuner: Bool = true, copies: Bool, building: Bool = false) -> TVHelperInfo {
+            let copy = TVHelperTypeState(changedAt: Date(), snapshotAt: Date(), programs: 0, channels: 1)
+            return TVHelperInfo(version: "0.1.2", listingsPermission: permission, tunerInstalled: tuner,
+                                building: building, lastBuildError: nil, tunerLastWrite: nil,
+                                types: copies ? ["td": copy] : [:])
+        }
+        for copies in [false, true] {
+            XCTAssertEqual(info(permission: false, tuner: false, copies: copies).whyNotReady, "noPermission",
+                           "copies: \(copies)")
+            XCTAssertEqual(info(permission: false, copies: copies).whyNotReady, "noPermission", "copies: \(copies)")
+            XCTAssertEqual(info(tuner: false, copies: copies).whyNotReady, "noTuner", "copies: \(copies)")
+        }
+        XCTAssertEqual(info(copies: false).whyNotReady, "building")
+        XCTAssertEqual(info(copies: false, building: true).whyNotReady, "building")
+        XCTAssertNil(info(copies: true).whyNotReady)
+        XCTAssertNil(info(copies: true, building: true).whyNotReady)
+    }
+
+    /// The word the app reads in what the helper says it has is the one the helper's refusal of a file says
+    /// meanwhile, each pair of samples being made from the same inputs (`HelperNotReady`). Of the helper's other
+    /// answers of what it has, one with copies gives no word, one before its first copy says it has made none yet,
+    /// and one whose guide store refused a copy for want of the permission says that.
+    func testTheWordReadInWhatTheHelperHasIsTheOneItsRefusalOfAFileSays() async throws {
+        for (info, refusal) in HelperNotReady.samples {
+            let word = try HelperSamples.body(refusal).string("error")
+            let read = try await client(StubTransport(always: try HelperSamples.answer(info))).info()
+            XCTAssertEqual(read.whyNotReady, word, info)
+        }
+        let others: [(String, String?)] = [("info", nil), ("infoBeforeACopy", "building"),
+                                           ("infoAfterTheStoreRefusedACopy", "noPermission")]
+        for (info, word) in others {
+            let read = try await client(StubTransport(always: try HelperSamples.answer(info))).info()
+            XCTAssertEqual(read.whyNotReady, word, info)
+        }
+    }
+
     func testReadsCarryTheTokenAndReadTheAnswersForWhatTheySay() async throws {
         let channelsAnswer = try HelperSamples.answer("channels")
         let guideAnswer = try HelperSamples.answer("guide")

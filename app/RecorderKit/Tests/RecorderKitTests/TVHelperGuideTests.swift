@@ -209,15 +209,15 @@ final class TVHelperGuideTests: XCTestCase {
         }
     }
 
-    /// A helper that has no copy yet says nothing of what the television has, and nothing is emptied for it. Nor
-    /// is a type that is the television's own emptied when the helper has no programmes of it for the moment:
-    /// what the cache holds of it stays until the helper's next copy.
+    /// A helper that has no copy yet says nothing of what the television has, only that it has made no copy yet,
+    /// and nothing is emptied for it. Nor is a type that is the television's own emptied when the helper has no
+    /// programmes of it for the moment: what the cache holds of it stays until the helper's next copy.
     func testNothingIsEmptiedForAHelperWithNoCopyNorOfTheTelevisionsOwnRows() async throws {
         let recorders = [GuideService(serviceID: 301, name: "レコーダーの局", programs: [])]
         try await store.replace(recorders, broadcasting: "cs")
         helper.programs = [:]
         var said = await guide.fetch(every: true, into: store, on: link, stored: { _ in })
-        XCTAssertNil(said)
+        XCTAssertEqual(said, TVHelperError.notReady("building").explanation)
         var counts = try await store.counts()
         XCTAssertEqual(counts["cs"]?.channels, 1, "emptied for a helper that has no copy")
 
@@ -391,6 +391,69 @@ final class TVHelperGuideTests: XCTestCase {
         XCTAssertEqual(asked, [])
     }
 
+    /// A helper that says in what it has why it has no guide to give -- it may not read the television's guide store,
+    /// it finds no tuner, or it has made no copy yet (`HelperNotReady`) -- has that said in its own sentence, by the
+    /// word its refusal of a file says, for what is behind and for 番組表を更新 alike. It is asked nothing more: no
+    /// file is asked for, nothing is emptied, no mark is noted, and the check's time is not noted, so that the next
+    /// start or return asks again. What it says of the television's programmes is taken up as ever, which is nothing
+    /// with no copy. The fetch's line goes up and comes down as ever, with no type on it, and nothing is written on
+    /// the television's link.
+    func testAHelperThatSaysWhyItHasNoGuideToGiveHasItSaidAndIsAskedNothingMore() async throws {
+        try await store.replace([GuideService(serviceID: 301, name: "レコーダーの局", programs: [])],
+                                broadcasting: "cs")
+        for (info, refusal) in HelperNotReady.samples {
+            let word = try HelperSamples.body(refusal).string("error")
+            helper.answer("/v1/info", with: Helper.sample(info))
+            for every in [false, true] {
+                let before = await transport.requests.count
+                let said = await guide.fetch(every: every, into: store, on: link, stored: { _ in })
+                XCTAssertEqual(said, TVHelperError.notReady(word).explanation, "\(info), every: \(every)")
+                let asked = await transport.requests.dropFirst(before).map(\.url.path)
+                XCTAssertEqual(asked, ["/v1/info"], "\(info), every: \(every): the helper was asked for more")
+            }
+        }
+        XCTAssertNil(guide.lastCheck)
+        XCTAssertTrue(guide.isDue())
+        XCTAssertFalse(guide.showsNoProgrammes)
+        let counts = try await store.counts()
+        XCTAssertEqual(counts["cs"]?.channels, 1, "emptied by a helper that has no guide to give")
+        for type in ["td", "bs"] {
+            let mark = try await store.helperChanged(broadcasting: type)
+            XCTAssertNil(mark, type)
+        }
+        XCTAssertEqual(world.begun, Array(repeating: TVHelperGuide.line, count: 2 * HelperNotReady.samples.count))
+        XCTAssertEqual(world.updated, [], "a type was put on the line")
+        XCTAssertNil(world.line, "the line stayed up")
+        XCTAssertNil(world.problem, "the fetch wrote on the television's line")
+    }
+
+    /// A helper whose permission to read the guide store was taken away goes on serving the copies it made before,
+    /// and can make no new one: it is told to allow the read all the same, and none of its old copies is asked for.
+    /// So with no tuner. What the old copies say of the television's programmes is taken up all the same, as the
+    /// guide is to say it; the check's time is not noted.
+    func testAHelperThatLacksThePermissionOrTheTunerBesideOldCopiesHasThatSaid() async throws {
+        for (field, word) in [("listingsPermission", "noPermission"), ("tunerInstalled", "noTuner")] {
+            for none in [true, false] {
+                var info = try HelperSamples.body("info")
+                info[field] = false
+                if none {
+                    let types = try XCTUnwrap(info["types"] as? [String: [String: Any]])
+                    info["types"] = types.mapValues { $0.merging(["programs": 0]) { _, zero in zero } }
+                }
+                helper.answer("/v1/info", with: Helper.json(200, info))
+                let before = await transport.requests.count
+                let said = await guide.fetch(every: true, into: store, on: link, stored: { _ in })
+                XCTAssertEqual(said, TVHelperError.notReady(word).explanation, field)
+                let asked = await transport.requests.dropFirst(before).map(\.url.path)
+                XCTAssertEqual(asked, ["/v1/info"], "\(field): the old copies were asked for")
+                XCTAssertEqual(guide.showsNoProgrammes, none,
+                               "\(field), no programmes: \(none): what the old copies say was not taken up")
+            }
+        }
+        XCTAssertNil(guide.lastCheck)
+        XCTAssertTrue(guide.isDue())
+    }
+
     func testATypeThatFailsIsSaidAndLeftUnmarkedAndTheRestAreStored() async throws {
         helper.answer("/v1/guide/bs", with: HTTPResponse(statusCode: 500))
         let said = await guide.fetch(into: store, on: link, stored: { _ in })
@@ -516,7 +579,8 @@ final class TVHelperGuideTests: XCTestCase {
         XCTAssertTrue(guide.showsNoProgrammes, "a helper that could not be asked took it away")
 
         helper.answer("/v1/info", with: Helper.sample("infoBeforeACopy"))
-        await guide.fetch(into: store, on: link, stored: { _ in })
+        let said = await guide.fetch(into: store, on: link, stored: { _ in })
+        XCTAssertEqual(said, TVHelperError.notReady("building").explanation, "set up wrong: the helper has a copy")
         XCTAssertFalse(guide.showsNoProgrammes, "a helper with no copy yet was taken to see channels")
 
         let again = Helper()

@@ -1136,6 +1136,76 @@ final class GuideSourceTests: XCTestCase {
         try await expect("td", .televisions, in: home)
     }
 
+    // MARK: - a helper with no guide to give
+
+    /// A helper that has no guide to give says why in what it has -- it may not read the television's guide store,
+    /// it finds no tuner, or it has made no copy yet -- and a launch's fetch says it where a fetch of the television's
+    /// guide that failed is said, under the guide's section of the settings, in the helper's sentence; a press of
+    /// 番組表を更新 on the guide's tab and in the settings says it in the press's report. The helper is asked what it
+    /// has and nothing more, no mark is noted, and the empty guide says what it says of a guide not yet fetched.
+    func testWhyTheHelperHasNoGuideToGiveIsSaidAtALaunchAndAtAPress() async throws {
+        for why in ["noPermission", "noTuner", "building"] {
+            let said = TVHelperError.notReady(why).explanation
+            let (home, model) = try await aLaunch(withTheHelperSaying: why)
+
+            XCTAssertEqual(model.helperProblem, said, why)
+            XCTAssertEqual(GuideSettingsState(model: model).problem, said.asABody, why)
+            XCTAssertEqual(home.helper.asked, ["/v1/info"], "\(why): the helper was asked for more than what it has")
+            XCTAssertEqual(model.guideEmpty(narrowed: false), .notFetched, why)
+
+            let presses = [("the guide's tab", GuideState(model: model).refresh),
+                           ("the settings", GuideSettingsState(model: model).refresh)]
+            for (screen, press) in presses {
+                XCTAssertFalse(press.held, "\(why), \(screen): set up wrong: 番組表を更新 was held")
+                await press.press()
+                let report = try XCTUnwrap(press.asked, "\(why), \(screen): the press put up no report")
+                XCTAssertEqual(report.title, GuideWords.refreshFailedTitle, "\(why), \(screen)")
+                XCTAssertEqual(report.message, said.asABody, "\(why), \(screen)")
+            }
+            XCTAssertEqual(home.helper.asked, Array(repeating: "/v1/info", count: 1 + presses.count),
+                           "\(why): the helper was asked for more than what it has")
+            for type in ["td", "bs"] {
+                let mark = try await home.cache.helperChanged(broadcasting: type)
+                XCTAssertNil(mark, "\(why): \(type)'s mark was noted")
+            }
+        }
+    }
+
+    /// A helper that said why it has no guide to give is asked again as the app comes back to the front, and not an
+    /// hour after: what it said notes no check (`TVHelperGuide.isDue`). Ready by then, it gives its guide, and the
+    /// settings no longer say what it said.
+    func testAHelperThatSaidWhyItHasNoGuideIsAskedAgainAtTheNextReturn() async throws {
+        for why in ["noPermission", "noTuner", "building"] {
+            let (home, model) = try await aLaunch(withTheHelperSaying: why)
+            XCTAssertNil(model.tvHelper?.lastCheck, "\(why): the check was noted")
+            XCTAssertEqual(model.tvHelper?.isDue(), true, why)
+
+            home.helper.hasNoCopy(because: nil)
+            await model.returnedToForeground()
+
+            XCTAssertNil(model.helperProblem, why)
+            XCTAssertNil(GuideSettingsState(model: model).problem, why)
+            XCTAssertEqual(home.helper.asked.filter { $0.hasPrefix("/v1/guide/") }, ["/v1/guide/td", "/v1/guide/bs"],
+                           why)
+            try await expect("td", .televisions, in: home, why)
+        }
+    }
+
+    /// A launch in a home with a television alone, whose helper has no copy and says `why`, with the fetch it makes
+    /// over.
+    private func aLaunch(withTheHelperSaying why: String) async throws -> (Home, AppModel) {
+        let home = try await aHome(recorderGives: [])
+        home.bench.defaults.removeObject(forKey: DefaultsKey.recorderHost)
+        home.helper.hasNoCopy(because: why)
+        let model = model(in: home)
+        XCTAssertEqual(model.guideSource, .tv, "set up wrong: the television does not give the guide")
+        await model.start()
+        try await until("\(why): the launch's fetch never said anything") {
+            model.helperProblem != nil && model.tvHelper?.isFetching == false
+        }
+        return (home, model)
+    }
+
     // MARK: - the home
 
     /// A home with a recorder and a television, each invented, the helper beside the television.
