@@ -56,15 +56,17 @@ extension AppModel {
     }
 
     /// Turns the model to the demo's devices, or with nil back to the real ones: the surroundings in play, what the
-    /// recorder's link reaches, that link outlasting the demo, and what is known of the recorder before a connect, as it
-    /// is kept there. All in one turn, before anything is awaited, so that nothing asked from here on goes by the other
-    /// side's way. The television's link is let go of before it, and made again after it.
+    /// recorder's link reaches, that link outlasting the demo, and what is known of the recorder before a connect and
+    /// of the television's viewing reservations, as it is kept there. All in one turn, before anything is awaited, so
+    /// that nothing asked from here on goes by the other side's way. The television's link is let go of before it, and
+    /// made again after it.
     private func turn(to demo: DemoInPlay?) {
         theDemo = demo
         surroundings = demo.map(appSurroundings.inTheDemo) ?? appSurroundings
         recorder.environment = recorderLinkEnvironment()
         recorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: surroundings.memory)
         savedRecorderProduct = surroundings.memory.text(DefaultsKey.recorderProduct)
+        savedViewingRefused = surroundings.memory.text(DefaultsKey.tvViewingRefused)
     }
 
     /// Takes the recorder up from what is kept of the devices in play, as a launch does (`SavedRecorder`): its address

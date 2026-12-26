@@ -483,9 +483,10 @@ final class ProgramSheetTests: XCTestCase {
     /// A home with both devices connected and the demo's television, which receives every station of the guide:
     /// on unless `standby`, behind a door that holds what a test says. The pauses of a wait for the television to
     /// come on are over at once.
-    private func atHomeWithTheTelevision(standby: Bool = false) async throws
+    private func atHomeWithTheTelevision(standby: Bool = false, viewingRefusedBy way: String? = nil) async throws
         -> (television: DemoTV, door: HeldTelevision, model: AppModel) {
         let bench = try aBench()
+        if let way { bench.defaults.set(way, forKey: DefaultsKey.tvViewingRefused) }
         bench.letTheLooksGo()
         try await bench.cacheAGuide()
         let television = DemoLineUp.television()
@@ -910,6 +911,121 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(both.viewing, held)
         XCTAssertEqual(both.viewingWaiting, row)
         XCTAssertEqual(both.watchingPlace, .viewingHeld(held), "the one waiting stood before the one held")
+    }
+
+    /// A programme's sheet asks for a viewing reservation of it, and the television turns the create down as an
+    /// operation it does not have (15).
+    private func refuseAViewing(of program: GuideProgramRow, _ television: DemoTV,
+                                _ model: AppModel) async throws -> ProgramSheetState {
+        await television.atTheNextCreate(.answered(code: 15))
+        let sheet = ProgramSheetState(program: program, model: model)
+        sheet.reserveToWatch()
+        try press(sheet, acting: true)
+        try await until("the refusal never came back") { !sheet.holdsTheSheet && sheet.ask != nil }
+        return sheet
+    }
+
+    private func offersAViewing(of program: GuideProgramRow, _ model: AppModel) -> Bool {
+        ProgramSheetState(program: program, model: model).offersAViewingReservation
+    }
+
+    /// A television with no viewing reservations is offered 視聴予約する until it has turned one down, which only the
+    /// create can tell. The press says why, as it is kept on the row, and the way that was refused is kept of the
+    /// television: a sheet of another programme ahead has nothing in that place, while the first programme's still
+    /// says its reservation as waiting, with its reason and its delete.
+    func testATelevisionThatTurnedAViewingReservationDownIsOfferedNoOther() async throws {
+        let (television, _, model) = try await atHomeWithTheTelevision()
+        let programs = try await programmesNotReserved(model, 2)
+        XCTAssertTrue(offersAViewing(of: programs[0], model) && offersAViewing(of: programs[1], model))
+        let another = ProgramSheetState(program: programs[1], model: model)
+
+        let sheet = try await refuseAViewing(of: programs[0], television, model)
+
+        let row = try XCTUnwrap(model.viewingWaiting(for: programs[0]), "the reservation turned down was not kept")
+        XCTAssertEqual(row.problem, TVDriver.viewingNotTaken)
+        XCTAssertEqual(shown(sheet), "kept")
+        XCTAssertTrue(try XCTUnwrap(sheet.asked).message.contains(TVDriver.viewingNotTaken))
+        XCTAssertEqual(model.defaults.string(forKey: DefaultsKey.tvViewingRefused), TVDriver.viewingAskedBy)
+        XCTAssertFalse(another.offersAViewingReservation, "offered to a television known to have none")
+        XCTAssertNil(another.watchingPlace)
+        XCTAssertEqual(ProgramSheetState(program: programs[0], model: model).watchingPlace, .viewingWaiting(row))
+    }
+
+    /// What was kept is read as the model is made, so a television that turned one down before this launch is
+    /// offered none from the start. Kept of a way the app no longer asks by, it counts for nothing.
+    func testWhatWasRefusedBeforeThisLaunchCountsOnlyWhileTheAppAsksThatWay() async throws {
+        for (way, offered) in [(TVDriver.viewingAskedBy, false), ("an older way", true)] {
+            let (_, _, model) = try await atHomeWithTheTelevision(viewingRefusedBy: way)
+            let program = try await programmesNotReserved(model, 1)[0]
+            XCTAssertEqual(offersAViewing(of: program, model), offered, way)
+        }
+    }
+
+    /// The row held sent again, which the television then takes, forgets what was kept: it has viewing reservations.
+    func testAHeldViewingReservationTheTelevisionThenTakesIsOfferedAgain() async throws {
+        let (television, _, model) = try await atHomeWithTheTelevision()
+        let programs = try await programmesNotReserved(model, 2)
+        _ = try await refuseAViewing(of: programs[0], television, model)
+        XCTAssertFalse(offersAViewing(of: programs[1], model), "set up wrong: the refusal was not kept")
+
+        await model.resend(try XCTUnwrap(model.viewingWaiting(for: programs[0])))
+
+        XCTAssertNotNil(model.viewing(for: programs[0]), "set up wrong: the television did not take it")
+        XCTAssertNil(model.defaults.string(forKey: DefaultsKey.tvViewingRefused))
+        XCTAssertTrue(offersAViewing(of: programs[1], model))
+    }
+
+    /// The television registered again is offered it again, and one taken away takes what was kept with it. What a
+    /// round still out on a television let go of hears is not kept of the one in play, nor of none.
+    func testRegisteringTheTelevisionAndTakingItAwayForgetWhatWasRefused() async throws {
+        let (television, _, model) = try await atHomeWithTheTelevision()
+        let programs = try await programmesNotReserved(model, 3)
+        let before = try XCTUnwrap(model.tvHost)
+        _ = try await refuseAViewing(of: programs[0], television, model)
+        XCTAssertFalse(offersAViewing(of: programs[1], model), "set up wrong: the refusal was not kept")
+
+        expectEqual(await model.registerTV(at: Bench.tvHost, pin: nil), .registered)
+        XCTAssertNil(model.defaults.string(forKey: DefaultsKey.tvViewingRefused), "kept through a registration")
+        XCTAssertTrue(offersAViewing(of: programs[1], model), "not offered after a registration")
+        before.keepTheWayViewingWasRefused(TVDriver.viewingAskedBy)
+        XCTAssertNil(model.defaults.string(forKey: DefaultsKey.tvViewingRefused), "a host let go of wrote")
+        XCTAssertTrue(offersAViewing(of: programs[1], model), "a host let go of told the model")
+
+        try await untilTheTelevisionIsConnected(model)
+        _ = try await refuseAViewing(of: programs[1], television, model)
+        XCTAssertFalse(offersAViewing(of: programs[2], model), "set up wrong: the second refusal was not kept")
+        try await until("the television was still at work") { !model.isBusy(for: .tv) }
+        expectTrue(await model.takeTheTelevisionAway(counted: 2), "set up wrong: the television stayed")
+        XCTAssertNil(model.defaults.string(forKey: DefaultsKey.tvViewingRefused), "kept of a television taken away")
+        XCTAssertNil(model.savedViewingRefused)
+    }
+
+    /// What the real television turned down is not held against the demo's, which is offered 視聴予約する, and what the
+    /// demo's turns down is the demo's alone: the real one's is as it was through the demo, and read again after it.
+    func testWhatTheRealTelevisionTurnedDownIsNotHeldAgainstTheDemos() async throws {
+        let (_, _, model) = try await atHomeWithTheTelevision(viewingRefusedBy: TVDriver.viewingAskedBy)
+        let kept = { model.defaults.string(forKey: DefaultsKey.tvViewingRefused) }
+        await model.enterDemo()
+        try await untilIdle(model)
+        XCTAssertNil(model.savedViewingRefused, "the real television's was read in the demo")
+        expectEqual(await model.registerTV(at: DemoTV.host, pin: nil), .pinNeeded)
+        expectEqual(await model.registerTV(at: DemoTV.host, pin: DemoTV.pin), .registered)
+        try await untilTheTelevisionIsConnected(model)
+        XCTAssertEqual(kept(), TVDriver.viewingAskedBy, "the demo's registration forgot the real television's")
+        let programs = try await programmesNotReserved(model, 2)
+        XCTAssertTrue(offersAViewing(of: programs[0], model))
+        let demos = try XCTUnwrap(model.theDemo?.television)
+        _ = try await refuseAViewing(of: programs[0], demos, model)
+        XCTAssertFalse(offersAViewing(of: programs[1], model), "the demo's refusal was not kept in the demo")
+        model.removeTV()
+        XCTAssertNil(model.savedViewingRefused)
+        XCTAssertEqual(kept(), TVDriver.viewingAskedBy, "the demo's television took the real one's with it")
+
+        await model.leaveDemo()
+        try await untilTheTelevisionIsConnected(model)
+        XCTAssertEqual(kept(), TVDriver.viewingAskedBy)
+        let program = try await programmesNotReserved(model, 1)[0]
+        XCTAssertFalse(offersAViewing(of: program, model), "what was kept was not read again after the demo")
     }
 
     /// The words of the viewing reservation on the programme's sheet, byte for byte.

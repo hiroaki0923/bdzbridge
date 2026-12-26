@@ -289,7 +289,17 @@ Cookie も PIN も付けずに答える。
 
 録画予約と同じ呼び出しで、`type` を `reminder` にする。
 
-視聴予約を作れないテレビがある。K-55XR70M2（2026 年）は、`addSchedule` の 1.0、1.1、1.2 のどれに `type` を `reminder` にして送っても、エラー 15（`Unsupported Operation`）で断り、何も作らなかった（利用者の報告）。以下は XRJ-65X95K のもの。
+視聴予約を作れないテレビがある。K-55XR70M2（2026 年）は、`addSchedule` の 1.0、1.1、1.2 のどれに `type` を `reminder` にして送っても、エラー 15（`Unsupported Operation`）で断り、何も作らなかった（利用者の報告）。
+
+視聴予約を作れるかどうかは、テレビの出す一覧からは読めなかった（測。XRJ-65X95K、2026-12-26。アプリのクライアントで、登録なしで）。
+
+- `recording` の `getMethodTypes` は、`addSchedule` の `type` を `string` と書くだけで、受け付ける値を書かない。K-55XR70M2 も、`addSchedule` を同じ版と同じ引数で持っていた（利用者の報告。「版の違いと古い機種」）。
+- `recording.getSupportedRepeatType` 1.0 は、引数を取らず、繰り返しの種類（`1`、`d`、`w1`〜`w7`、`w15`、`w16`、`title`）を返した。`type` を `recording` や `reminder` にして付けても、同じ答えだった。予約の種類は返さない。
+- `system.getSystemSupportedFunction` 1.0 が返した `option` は、`WOL` だけだった。
+
+これは視聴予約を持つ XRJ-65X95K の答えで、K-55XR70M2 がこの呼び出しに何と答えるかは分からない（「測っていないもの」）。
+
+以下は XRJ-65X95K のもの。
 
 ### 作る
 
@@ -510,6 +520,7 @@ Cookie: auth=<値>
 
 - K-55XR70M2。手元では、どの呼び出しも測っていない。利用者の報告には、アプリからの操作は確かめていないとある。アプリからの登録、予約、録画の一覧と操作、リモコンは、まだ誰も確かめていない。
 - `system.mountStorage` で待機中に USB HDD をつないだあと、パネルが点くか。つないだ USB HDD が、いつまた外れたものとして扱われるか。報告では見ていない。
+- K-55XR70M2 が、`recording.getSupportedRepeatType` と `system.getSystemSupportedFunction` に何と答えるか。視聴予約を持たないことが、作成を送る前に読めるかは、分かっていない（「視聴予約」）。
 
 ### 録画用の USB HDD
 

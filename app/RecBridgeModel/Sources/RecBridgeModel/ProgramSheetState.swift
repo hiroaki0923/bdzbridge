@@ -274,14 +274,19 @@ public final class ProgramSheetState {
     public var viewingWaiting: PendingReservation? { watchingAhead ? model.viewingWaiting(for: program) : nil }
 
     /// Whether 視聴予約する is offered: the programme is ahead, with a television saved, connected or not -- the press
-    /// says why at the door, and a reservation the television cannot be sent waits -- and none is held or waits.
-    /// Opening the sheet sends nothing.
+    /// says why at the door, and a reservation the television cannot be sent waits -- and none is held or waits. Not
+    /// for a television known to have no viewing reservations, having turned one down as an operation it does not
+    /// have (`AppModel.televisionHasNoViewing`): until it has, it is offered, since nothing else tells. Opening the
+    /// sheet sends nothing.
     public var offersAViewingReservation: Bool {
-        watchingAhead && model.viewing(for: program) == nil && model.viewingWaiting(for: program) == nil
+        watchingAhead && !model.televisionHasNoViewing
+            && model.viewing(for: program) == nil && model.viewingWaiting(for: program) == nil
     }
 
     /// What stands under the programme in テレビで見る's place, one at most and in this order: テレビで見る while it is on
-    /// the air, and before it begins its viewing reservation held, or waiting, or 視聴予約する.
+    /// the air, and before it begins its viewing reservation held, or waiting, or 視聴予約する. Nothing before it begins
+    /// where the television is known to have no viewing reservations and none is held or waits: the one it turned
+    /// down waits, and is still said with its reason and its delete.
     public enum WatchingPlace: Equatable, Sendable {
         case watch
         case viewingHeld(Reservation)

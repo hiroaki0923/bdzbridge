@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import RecorderKit
 
-/// The app's side of the television's link (`LinkHost`): what the link tells the app about the television, apart
+/// The app's side of the television's link (`TVLinkHost`): what the link tells the app about the television, apart
 /// from the recorder's. Its own line for what went wrong, its own keys in the defaults, and its own wait for the
 /// local network permission, so that nothing the television does stops or clears the recorder's. The lines of
 /// what is under way are the app's one list, the television's marked as its own (`televisionLines`).
@@ -25,10 +25,11 @@ import RecorderKit
 /// screen is read again.
 ///
 /// What only a recorder's link tells its host -- its cache, its MAC and where it was read, another recorder
-/// taking its place -- is nothing to a television, and is not asked of this (`RecorderLinkHost`).
+/// taking its place -- is nothing to a television, and is not asked of this (`RecorderLinkHost`). What only a
+/// television's link tells is whether it has viewing reservations (`keepTheWayViewingWasRefused`).
 @MainActor
 @Observable
-final class TVHost: LinkHost {
+final class TVHost: TVLinkHost {
     /// What went wrong with the television, said beside it in the settings and on the strip.
     var problem: String?
     /// What the television is set to record, as last read from it: its rows only, and never among the
@@ -278,6 +279,14 @@ final class TVHost: LinkHost {
     func keepMAC(_ text: String) {
         guard let model, inPlay, let mac = WakeOnLan.normalise(text) else { return }
         model.surroundings.memory.keep(mac, as: DefaultsKey.tvMac)
+    }
+
+    /// Written down for the next launch, or forgotten, and told to the model, for what the programme's sheet offers
+    /// (`AppModel.televisionHasNoViewing`). Nothing from a host the app has let go of: a round still out on a
+    /// television that was taken away or registered again says nothing of the one in play.
+    func keepTheWayViewingWasRefused(_ way: String?) {
+        guard let model, inPlay else { return }
+        model.keep(viewingRefused: way)
     }
 
     /// What waits for the television is sent by its driver, and what that came to is kept (`tell`). With no

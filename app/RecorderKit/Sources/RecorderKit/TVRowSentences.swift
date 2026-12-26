@@ -26,6 +26,10 @@ extension TVDriver {
     /// The same of a viewing reservation, whose create was answered as one the television holds already
     /// (41230), when its list has no reminder of the programme.
     nonisolated static let viewingSaidThereNotListed = "テレビはこの番組を視聴予約済みと答えましたが、予約一覧に見つかりませんでした。"
+    /// Written on a viewing reservation whose create the television answered as an operation it does not have
+    /// (15, `ScalarClient.viewingNotTaken`): a television with no viewing reservations, as a set of 2026 was
+    /// reported to be. In the words said of a method a television does not have (`ScalarError.explanation`).
+    nonisolated static let viewingNotTaken = "このテレビは、RecBridge が使う方式での視聴予約に対応していません。"
     /// Written on a reservation with no programme id: one made by its times goes by another version of the
     /// method, which is sent only to a television that lists its reservations in 1.0.
     nonisolated static let needsAProgramme = "時刻を指定した予約は、テレビにはまだ送れません。"

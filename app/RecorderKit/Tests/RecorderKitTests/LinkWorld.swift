@@ -2,11 +2,12 @@ import Foundation
 @testable import RecorderKit
 import RecorderKitTesting
 
-/// Everything beyond a link, for the tests of links: the app it tells (`RecorderLinkHost`) and the network it reaches
-/// (`LinkEnvironment`). What the link did to either is put down in `events`, in the order it did it, and the world
-/// answers as the test says: the device at each address in `devices`, silence anywhere else.
+/// Everything beyond a link, for the tests of links: the app it tells (`RecorderLinkHost`, and for a television's link
+/// `TVLinkHost`) and the network it reaches (`LinkEnvironment`). What the link did to either is put down in `events`,
+/// in the order it did it, and the world answers as the test says: the device at each address in `devices`, silence
+/// anywhere else.
 @MainActor
-final class LinkWorld: RecorderLinkHost {
+final class LinkWorld: RecorderLinkHost, TVLinkHost {
     var events: [String] = []
     /// What answers at each address.
     var devices: [String: any HTTPTransport] = [:]
@@ -168,6 +169,10 @@ final class LinkWorld: RecorderLinkHost {
     /// What the last attach that took a recorder up said it is; nil before any. Beside `events`, as above.
     private(set) var product: String?
     func keepWhatItIs(_ product: String) { self.product = product }
+    /// Each time a television's driver had the way a viewing reservation was refused kept, or forgotten (nil), in
+    /// order. Beside `events`, as above.
+    private(set) var waysViewingWasRefused: [String?] = []
+    func keepTheWayViewingWasRefused(_ way: String?) { waysViewingWasRefused.append(way) }
     /// What the host does when it is told that another device has described itself, after putting it down, in that
     /// turn: for a test of what is known by then.
     var onAnotherDevice: (@MainActor () -> Void)?

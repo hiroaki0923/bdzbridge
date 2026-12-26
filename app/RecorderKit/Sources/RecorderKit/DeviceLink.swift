@@ -89,7 +89,7 @@ public struct LinkEnvironment {
 /// app holds of what the device said. Called on the main actor at fixed points of an attempt. What is not
 /// `async` happens in the same turn as what caused it, and some of it has to: the lists another device's
 /// description makes stale go before any screen gets a turn over them. What only a recorder's link asks is
-/// `RecorderLinkHost`'s.
+/// `RecorderLinkHost`'s, and what only a television's asks, `TVLinkHost`'s.
 @MainActor
 public protocol LinkHost: AnyObject, Sendable {
     /// The one line that says what went wrong.
@@ -135,7 +135,8 @@ public protocol LinkHost: AnyObject, Sendable {
 
 /// What only a recorder's link asks of its host (`RecorderDriver`): where the MAC it wakes the recorder by was
 /// read, whether the recorder gives a guide, another recorder describing itself where the last one was, and the
-/// cache made over to it or not. A television's link asks none of it, and its host is a `LinkHost` alone.
+/// cache made over to it or not. A television's link asks none of it: what is asked of its host alone is
+/// `TVLinkHost`'s.
 @MainActor
 public protocol RecorderLinkHost: LinkHost {
     /// Where the MAC kept was read, or nil when nobody knows.
@@ -173,6 +174,16 @@ public protocol RecorderLinkHost: LinkHost {
     /// A television is saved beside the recorder: the recorder's lines of what is under way name the recorder
     /// (`RecorderDriver.line(_:withATelevisionSaved:)`).
     var televisionSaved: Bool { get }
+}
+
+/// What only a television's link asks of its host (`TVDriver`): what a round the screens sent has heard of the
+/// television's viewing reservations.
+@MainActor
+public protocol TVLinkHost: LinkHost {
+    /// The way of asking for a viewing reservation that the television has turned down as an operation it does not
+    /// have (`TVDriver.viewingAskedBy`), kept for what is offered for it from then on
+    /// (`TVDriver.hasNoViewing(refused:)`); or nil, the television having made one: what was kept is forgotten.
+    func keepTheWayViewingWasRefused(_ way: String?)
 }
 
 /// What a link asks of the kind of device it is about: how to make a client, wake one, find one that has moved,
