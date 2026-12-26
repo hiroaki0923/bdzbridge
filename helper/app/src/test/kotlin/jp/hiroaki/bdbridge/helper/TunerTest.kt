@@ -106,10 +106,87 @@ class TunerTest {
         }
     }
 
+    /** The 2026 tuner's data: field 4 with the services in 5 and, where given, their events in 6, packed. */
+    private fun protobuf(services: List<Long>, events: List<Long>? = null): ByteArray {
+        fun varint(value: Long): List<Int> =
+            if (value in 0..0x7f) listOf(value.toInt()) else listOf((value.toInt() and 0x7f) or 0x80) + varint(value ushr 7)
+        fun field(tag: Int, payload: List<Int>) = listOf(tag) + varint(payload.size.toLong()) + payload
+        var message = field(0x2A, services.flatMap(::varint))
+        if (events != null) message = message + field(0x32, events.flatMap(::varint))
+        return bytes(*field(0x22, message).toIntArray())
+    }
+
     @Test
-    fun onlyTheX95KsTunersDataHoldsTheSiblingsAsMessagePack() {
-        assertEquals(true, Tuner.siblingsInData(tuner))
-        assertEquals(false, Tuner.siblingsInData(jpTuner))
+    fun theX95KsTunersDataGivesItsSiblingsAsMessagePack() {
+        assertEquals(listOf(0x100, 0x101), Tuner.siblings(tuner, tunersData))
+        assertEquals(listOf(5), Tuner.siblings(tuner, bytes(0x04, 0x91, 0x05, 0xa0)))
+        assertEquals(emptyList<Any?>(), Tuner.siblings(tuner, bytes(0x90, 0x90)))
+        assertNull(Tuner.siblings(tuner, bytes(0x04, 0x00)))
+    }
+
+    @Test
+    fun the2026TunersDataGivesItsSiblingsAsProtobuf() {
+        assertEquals(listOf(1024, 1025, 1026), Tuner.siblings(jpTuner, protobuf(listOf(1024, 1025, 1026))))
+        assertNull(Tuner.siblings(jpTuner, bytes(0x08, 0x05)))
+    }
+
+    @Test
+    fun neitherTunersDataIsReadAsTheOthers() {
+        // MessagePack on the 2026 tuner, and protobuf on the X95K's.
+        assertNull(Tuner.siblings(jpTuner, tunersData))
+        assertNull(Tuner.siblings(jpTuner, bytes(0x91, 0x05)))
+        assertNull(Tuner.siblings(tuner, protobuf(listOf(1024))))
+    }
+
+    @Test
+    fun anotherPackagesDataGivesNoSiblings() {
+        for (other in listOf("com.example.streaming", "$tuner.other", "")) {
+            assertNull(other, Tuner.siblings(other, tunersData))
+            assertNull(other, Tuner.siblings(other, protobuf(listOf(1024))))
+        }
+    }
+
+    @Test
+    fun aServiceIdOutOfAnIntGivesNoSiblings() {
+        assertEquals(listOf(Int.MAX_VALUE), Tuner.siblings(jpTuner, protobuf(listOf(Int.MAX_VALUE.toLong()))))
+        assertNull(Tuner.siblings(jpTuner, protobuf(listOf(1024, Int.MAX_VALUE + 1L))))
+        assertNull(Tuner.siblings(jpTuner, protobuf(listOf(-1))))
+    }
+
+    /** The service a row of service 1025 and event 21010 is a copy of. */
+    private fun copyOf(data: ByteArray, eid: Long? = 21010, packageName: String = jpTuner) =
+        Tuner.copyOf(packageName, 1025, eid, data)
+
+    @Test
+    fun aRowOfOneServiceNotItsOwnWithItsOwnEventIsACopy() {
+        assertEquals(1024, copyOf(protobuf(listOf(1024), listOf(21010))))
+        assertEquals(1024, copyOf(protobuf(listOf(1024))))
+    }
+
+    @Test
+    fun aRowWhoseParentsEventIsAnotherIsNoCopy() {
+        assertNull(copyOf(protobuf(listOf(1024), listOf(21011))))
+        assertNull(copyOf(protobuf(listOf(1024), listOf(21010, 21010))))
+        assertNull(copyOf(protobuf(listOf(1024), emptyList())))
+        // A list of events that is there and does not read whole: one varint cut short.
+        assertNull(copyOf(bytes(0x22, 0x07, 0x2A, 0x02, 0x80, 0x08, 0x32, 0x01, 0x92)))
+    }
+
+    @Test
+    fun aRowOfItsOwnServiceOrSeveralOrNoneOrWithNoEventIdIsNoCopy() {
+        assertNull(copyOf(protobuf(listOf(1025), listOf(21010))))
+        assertNull(copyOf(protobuf(listOf(1024, 1025), listOf(21010, 21010))))
+        assertNull(copyOf(protobuf(emptyList(), emptyList())))
+        assertNull(copyOf(bytes(0x08, 0x05)))
+        assertNull(copyOf(protobuf(listOf(1024), listOf(21010)), eid = null))
+        assertNull(copyOf(protobuf(listOf(1024)), eid = null))
+    }
+
+    @Test
+    fun onlyARowOfThe2026TunerIsSaidToBeACopy() {
+        assertNull(copyOf(bytes(0x91, 0xcd, 0x04, 0x00), packageName = tuner))
+        assertNull(copyOf(protobuf(listOf(1024)), packageName = tuner))
+        assertNull(copyOf(protobuf(listOf(1024)), packageName = "com.example.streaming"))
     }
 
     @Test

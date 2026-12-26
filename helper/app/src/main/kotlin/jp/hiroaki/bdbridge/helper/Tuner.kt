@@ -2,8 +2,9 @@ package jp.hiroaki.bdbridge.helper
 
 /**
  * What the helper knows of the Sony tuners' rows, apart from the store they are read from (TvGuide): the tuners'
- * packages, the broadcasting types it serves, how a channel's type is told, and whose data holds the sibling
- * services. Plain Kotlin, so that it is tested on the computer (TunerTest).
+ * packages, the broadcasting types it serves, how a channel's type is told, how each one's data holds the sibling
+ * services, and which of the 2026 tuner's rows are copies. Plain Kotlin, so that it is tested on the computer
+ * (TunerTest).
  */
 object Tuner {
     /** The tuner of the X95K, with an input for each type. A television of another year may have another. */
@@ -33,13 +34,6 @@ object Tuner {
     }
 
     /**
-     * Whether the `internal_provider_data` of a package's programmes holds the sibling services as MessagePack. The
-     * X95K's tuner writes them so. The 2026 tuner writes protobuf there, in which MessagePack could read a list that
-     * is not one.
-     */
-    fun siblingsInData(packageName: String): Boolean = packageName == PACKAGE
-
-    /**
      * The broadcasting type a tuner input writes, from the input's service name (typeOfChannel says where it counts).
      * The advanced types are looked for first: their names hold the others' (JpShvBsTuner holds BsTuner).
      */
@@ -67,5 +61,33 @@ object Tuner {
         0x000B -> "bs4k"
         0x000C -> "cs4k"
         else -> null
+    }
+
+    /**
+     * The services a programme's `internal_provider_data` says it is shown on, or null where it says none or the
+     * package's data is not read. The X95K's tuner writes MessagePack, whose first array they are. The 2026 tuner
+     * writes protobuf, with the service IDs in field 5 of the message in field 4. Each one's data is read its own way
+     * alone, since either reader could find in the other's bytes a list that is not one.
+     */
+    fun siblings(packageName: String, data: ByteArray): List<Any?>? = when (packageName) {
+        PACKAGE -> MsgPack.decode(data).filterIsInstance<List<*>>().firstOrNull()
+        JP_TUNER_PACKAGE -> Protobuf.varints(data, 4, 5)
+            ?.takeIf { ids -> ids.all { it in 0..Int.MAX_VALUE } }
+            ?.map { it.toInt() }
+        else -> null
+    }
+
+    /**
+     * The service whose row of the same event ID a row of the 2026 tuner is a copy of, or null where it is no copy. A
+     * copy's services are one, not its own. Where the data lists their event IDs too, in field 6, that list has to be
+     * the row's own event ID alone: a copy is looked up by it, and would else be a reference to nothing. The X95K's
+     * tuner marks its copies in the store itself.
+     */
+    fun copyOf(packageName: String, sid: Int, eid: Long?, data: ByteArray): Int? {
+        if (packageName != JP_TUNER_PACKAGE || eid == null) return null
+        val parent = siblings(packageName, data)?.singleOrNull() as? Int ?: return null
+        if (parent == sid) return null
+        if (Protobuf.has(data, 4, 6) && Protobuf.varints(data, 4, 6) != listOf(eid)) return null
+        return parent
     }
 }
