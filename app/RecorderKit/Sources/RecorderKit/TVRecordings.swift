@@ -33,10 +33,14 @@ extension RecordedTitle {
     }
 
     /// A row of a television's list (`ScalarClient.recordings`), by what was measured of version 1.5: the uri, its
-    /// name for the recording, as the id; the start with its offset written `+0900`; the length in `duration` and
-    /// the size in `sizeMB`, since `fileSizeByte` is -1 on a large one; and `isProtected`, `isAlreadyPlayed` and
+    /// name for the recording, as the id; the start with its offset written `+0900`; the length in `duration`; the
+    /// size in `sizeMB`, since `fileSizeByte` is -1 on a large one; and `isProtected`, `isAlreadyPlayed` and
     /// `recordingInfo.isRecording` as the strings `true` and `false`. There is no `eventId`, no service id and no
     /// mode, and a resume point has not been seen.
+    ///
+    /// A television may write -1 for a size it does not say, one of them writing it in `sizeMB` and `fileSizeByte`
+    /// alike on every recording. A figure below nought is no size: `sizeMB` is passed over for `fileSizeByte`, and
+    /// with neither the row has none.
     ///
     /// A row being recorded says nought for its length and its size, which do not grow until it ends: its size is
     /// none, and its length is not to be said (`lengthKnown`). The text may be absent, or there and empty, which is
@@ -70,7 +74,8 @@ extension RecordedTitle {
                   broadcastingType: 0, serviceID: 0,
                   qualityCode: 0, protected: flag(row["isProtected"]), isNew: !flag(row["isAlreadyPlayed"]),
                   recording: recording, destination: TVDriver.recordsTo,
-                  sizeMB: recording ? nil : row["sizeMB"]?.whole ?? Self.megabytes(row["fileSizeByte"]?.whole),
+                  sizeMB: recording ? nil : row["sizeMB"]?.whole.flatMap { $0 >= 0 ? $0 : nil }
+                      ?? Self.megabytes(row["fileSizeByte"]?.whole),
                   genreCode: genre, device: .tv,
                   channelName: said(row["channelName"]), summary: said(row["description"]?["summary"]),
                   details: said(row["description"]?["detail"]))
@@ -137,12 +142,15 @@ extension TVDriver {
 
     /// What `rows` come to on `storage`: the rule, for the read and for its tests. The disk's use is its total less
     /// what is free, and the rows' its `sizeMB`. A row being recorded fills the disk while it says nought, so
-    /// nothing is compared beside one, and neither is anything on a disk that has not said its sizes.
+    /// nothing is compared beside one. Nor beside a row whose size is not known: what the rows come to is then not
+    /// known, and saying that some are missing would be a guess. Neither is anything on a disk that has not said its
+    /// sizes.
     public nonisolated static func account(of rows: [RecordedTitle], on storage: TVStorage) -> TVTitlesAccount {
-        guard !rows.contains(where: \.recording), let total = storage.totalMB, let free = storage.freeMB else {
+        guard !rows.contains(where: { $0.recording || $0.sizeMB == nil }),
+              let total = storage.totalMB, let free = storage.freeMB else {
             return .addsUp
         }
-        let listed = rows.reduce(0) { $0 + ($1.sizeMB ?? 0) }
+        let listed = rows.compactMap(\.sizeMB).reduce(0, +)
         guard total - free - listed > titlesMarginMB else { return .addsUp }
         return rows.isEmpty ? .mayStillBeComing : .someAreMissing
     }

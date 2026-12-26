@@ -346,6 +346,7 @@ Cookie も PIN も付けずに答える。
 | `isAlreadyPlayed` | 再生したことがあるか。文字列の `"true"` か `"false"` |
 | `recordingInfo.isRecording` | 録画中か。文字列の `"true"` か `"false"` |
 
+- K-55XR70M2（2026 年、Android 14）は、録画の大きさに -1 を返した。1.5 では `sizeMB` と `fileSizeByte` の両方、1.2 と 1.0 では `fileSizeByte` が -1 だった（利用者の報告、2026-12-26）。
 - 番組 ID（`eventId`）も、局のサービス ID も無い。
 - 並びは日付順ではない。
 - 録画中の録画は、録画が始まるとすぐ、長さ 0、大きさ 0 で一覧に出て、終わるまで増えない（測）。

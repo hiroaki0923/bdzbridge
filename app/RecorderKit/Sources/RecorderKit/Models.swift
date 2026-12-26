@@ -203,9 +203,15 @@ public enum Gigabytes {
         device == .tv ? tenthsUp(Double(bytes) / 1_073_741_824) : Double(bytes) / 1_000_000_000
     }
 
-    /// What `titles` come to, each as its own device shows it: the sum of the figures the rows show.
+    /// What `titles` come to, each as its own device shows it: the sum of the figures the rows show. A row with no
+    /// size adds nothing.
     public static func of(_ titles: [RecordedTitle]) -> Double {
         titles.reduce(0) { $0 + of(megabytes: $1.sizeMB ?? 0, on: $1.device) }
+    }
+
+    /// `of(_:)` where there is a size to go by: nil where no row among `titles` says its size.
+    public static func ofKnown(_ titles: [RecordedTitle]) -> Double? {
+        titles.contains { $0.sizeMB != nil } ? of(titles) : nil
     }
 
     /// Up to the next tenth, as a television writes a size. Exact for these: a power of two divides them.

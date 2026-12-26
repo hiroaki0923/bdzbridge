@@ -115,7 +115,7 @@ fun GroupRowView(group: GroupRow, open: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(group.count)
-                    Text(group.size)
+                    if (group.size.isNotEmpty()) Text(group.size)
                     if (group.unwatched.isNotEmpty()) Text(group.unwatched, color = colors.primary)
                     if (group.locked.isNotEmpty()) Text(group.locked)
                 }

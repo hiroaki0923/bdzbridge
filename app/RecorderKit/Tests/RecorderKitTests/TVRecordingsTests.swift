@@ -116,6 +116,22 @@ final class TVRecordingsTests: XCTestCase {
         XCTAssertNil(RecordedTitle(televisionRow: ["uri": "x"]), "a row with no start")
     }
 
+    /// A television that writes -1 for a size has said none. `sizeMB` of -1 is passed over, and the bytes are read
+    /// where they say a size; -1 in both is no size, in 1.5 and in the older rows, which have the bytes alone.
+    func testASizeOfMinusOneIsNoSize() throws {
+        func size(_ fields: [String: ScalarValue]) throws -> Int? {
+            var row: [String: ScalarValue] = ["uri": "usb:recStorage?contentId=7",
+                                              "startDateTime": .string(Self.written)]
+            row.merge(fields) { _, new in new }
+            return try XCTUnwrap(RecordedTitle(televisionRow: row)).sizeMB
+        }
+        XCTAssertNil(try size(["sizeMB": -1, "fileSizeByte": -1]), "1.5 with neither")
+        XCTAssertEqual(try size(["sizeMB": -1, "fileSizeByte": 10_485_760]), 10, "the bytes, where they say")
+        XCTAssertNil(try size(["sizeMB": -1]), "-1 and no bytes")
+        XCTAssertEqual(try size(["sizeMB": 3011, "fileSizeByte": 10_485_760]), 3011, "`sizeMB` where it says")
+        XCTAssertNil(try size(["durationSec": 1500, "fileSizeByte": -1]), "1.2 and 1.0")
+    }
+
     /// Rows of the two devices are told apart in one list: a television's by its uri behind the device, whatever
     /// a recorder's row of the same id is called. A recorder's keep what they had, and the length of a recording
     /// being recorded on one is known, the recorder listing what it was set to.

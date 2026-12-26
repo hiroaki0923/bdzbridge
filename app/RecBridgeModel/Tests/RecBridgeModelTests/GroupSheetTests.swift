@@ -264,7 +264,7 @@ final class GroupSheetTests: XCTestCase {
         let (_, _, sheet) = try await withAProgramme()
         let group = sheet.group
         XCTAssertEqual(group.countSaid, "\(group.count) 件")
-        XCTAssertTrue(group.sizeSaid.hasSuffix(" GB"))
+        XCTAssertTrue(try XCTUnwrap(group.sizeSaid).hasSuffix(" GB"))
         XCTAssertEqual(group.newSaid, group.newCount > 0 ? "未視聴 \(group.newCount)" : nil)
         XCTAssertEqual(group.protectedSaid, group.protectedCount > 0 ? "🔒 \(group.protectedCount)" : nil)
         XCTAssertTrue(group.span.contains(" 〜 "))
