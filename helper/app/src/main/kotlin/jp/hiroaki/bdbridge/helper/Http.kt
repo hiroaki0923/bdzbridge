@@ -33,8 +33,6 @@ class Response(
 
         fun error(status: Int, code: String, headers: Map<String, String> = emptyMap()) =
             json(status, JSONObject().put("error", code), headers)
-
-        fun notModified(etag: String) = Response(304, headers = mapOf("ETag" to etag))
     }
 }
 
@@ -151,7 +149,7 @@ class HttpServer(
     }
 
     private fun reason(status: Int) = when (status) {
-        200 -> "OK"; 304 -> "Not Modified"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"
+        200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"
         404 -> "Not Found"; 405 -> "Method Not Allowed"; 429 -> "Too Many Requests"; 500 -> "Internal Server Error"
         503 -> "Service Unavailable"; else -> "Status"
     }

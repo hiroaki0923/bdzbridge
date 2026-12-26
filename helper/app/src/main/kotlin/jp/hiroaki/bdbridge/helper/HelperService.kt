@@ -42,7 +42,6 @@ class HelperService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        Helper.startedAt = System.currentTimeMillis()
         startForeground(NOTIFICATION_ID, notification())
         worker = HandlerThread("helper-worker", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
         handler = Handler(worker.looper)

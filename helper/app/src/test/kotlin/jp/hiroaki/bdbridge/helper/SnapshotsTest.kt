@@ -1,6 +1,7 @@
 package jp.hiroaki.bdbridge.helper
 
 import jp.hiroaki.bdbridge.helper.Freshness.Companion.QUIET_MS
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -12,8 +13,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 /** The copies the routes answer from (Snapshots), made from a store of the test's own into a folder of its own. */
 class SnapshotsTest {
@@ -31,10 +34,10 @@ class SnapshotsTest {
 
     private fun inflate(gz: ByteArray) = GZIPInputStream(gz.inputStream()).use { it.readBytes() }
 
-    private fun guideOf(s: Snapshots, bt: String) = String(inflate(s.guide(bt)!!.first), Charsets.UTF_8)
+    private fun guideOf(s: Snapshots, bt: String) = String(inflate(s.guide(bt)!!), Charsets.UTF_8)
 
-    /** Each type's state, by meaning. */
-    private fun states(s: Snapshots) = s.typeStates().mapValues { plain(it.value.toJson()) }
+    /** Each type's state, by meaning, as the state file keeps it. */
+    private fun states(s: Snapshots) = s.typeStates().mapValues { plain(it.value.toState()) }
 
     @Before
     fun aTelevisionWithTwoTypes() {
@@ -68,11 +71,10 @@ class SnapshotsTest {
     }
 
     @Test
-    fun aTypesGuideIsItsProgrammesInTheStoresOrderWithTheETagOfItsBytes() {
+    fun aTypesGuideIsItsProgrammesInTheStoresOrderWithTheHashOfItsBytes() {
         val s = snapshots()
         s.rebuild(now = 100)
-        val (gz, etag) = s.guide("td")!!
-        assertEquals(etagOf(inflate(gz)), etag)
+        assertEquals(hashOf(inflate(s.guide("td")!!)), s.typeStates().getValue("td").guideHash)
         assertJson("""{"bt":"td","programs":[${program(td1, startMs = 1000, title = "a").toJson()},
             ${program(td1, startMs = 3000, title = "c").toJson()}]}""", guideOf(s, "td"))
         assertJson("""{"bt":"bs","programs":[${program(bs1, startMs = 2000, title = "b").toJson()}]}""", guideOf(s, "bs"))
@@ -89,13 +91,11 @@ class SnapshotsTest {
     }
 
     @Test
-    fun aTypesLogosAreThoseItsChannelsHaveWithTheirHashes() {
+    fun aTypesLogosAreThoseItsChannelsHave() {
         val s = snapshots()
         s.rebuild(now = 100)
-        val (body, etag) = s.logos("td")!!
-        assertEquals(etagOf(body), etag)
-        assertJson("""{"bt":"td","logos":[{"sid":1024,"hash":"${sha256(logo).take(32)}","png":"${Base64.encode(logo)}"}]}""", body)
-        assertJson("""{"bt":"bs","logos":[]}""", s.logos("bs")!!.first)
+        assertJson("""{"bt":"td","logos":[{"sid":1024,"png":"${Base64.encode(logo)}"}]}""", s.logos("td")!!)
+        assertJson("""{"bt":"bs","logos":[]}""", s.logos("bs")!!)
     }
 
     @Test
@@ -105,21 +105,8 @@ class SnapshotsTest {
         store.channels = listOf(td1, td2, bs1, bs1024)
         val s = snapshots()
         s.rebuild(now = 100)
-        val (body, etag) = s.channels()!!
-        assertEquals(etagOf(body), etag)
-        assertJson("""{"channels":[${td1.toJson(true)},${td2.toJson(false)},${bs1.toJson(true)},${bs1024.toJson(false)}]}""", body)
-    }
-
-    @Test
-    fun aChannelsDataAndSiblingsAreInTheChannels() {
-        val withData = channel(5, bt = "td", sid = 2048, data = tunersData)
-        store.channels = listOf(withData)
-        val s = snapshots()
-        s.rebuild(now = 100)
-        val served = JSONObject(String(s.channels()!!.first)).getJSONArray("channels").getJSONObject(0)
-        assertEquals(Base64.encode(tunersData), served.getString("data"))
-        assertEquals("[256,257]", served.getJSONArray("siblings").toString())
-        assertFalse(served.getBoolean("hasPrograms"))
+        assertJson("""{"channels":[${td1.toJson(true)},${td2.toJson(false)},${bs1.toJson(true)},${bs1024.toJson(false)}]}""",
+            s.channels()!!)
     }
 
     @Test
@@ -131,12 +118,12 @@ class SnapshotsTest {
         val same = s.typeStates()
         assertEquals(200L, same.getValue("td").snapshotAt)
         assertEquals(100L, same.getValue("td").changedAt)
-        assertEquals(first.getValue("td").etag, same.getValue("td").etag)
+        assertEquals(first.getValue("td").guideHash, same.getValue("td").guideHash)
         store.programs = store.programs.map { if (it.title == "c") program(td1, startMs = 3000, title = "c2") else it }
         s.rebuild(now = 300)
         val moved = s.typeStates()
         assertEquals(300L, moved.getValue("td").changedAt)
-        assertNotEquals(first.getValue("td").etag, moved.getValue("td").etag)
+        assertNotEquals(first.getValue("td").guideHash, moved.getValue("td").guideHash)
         // The other type's guide did not change.
         assertEquals(300L, moved.getValue("bs").snapshotAt)
         assertEquals(100L, moved.getValue("bs").changedAt)
@@ -157,14 +144,6 @@ class SnapshotsTest {
     }
 
     @Test
-    fun theTimeABuildTookIsTheClocks() {
-        var t = 0L
-        val s = snapshots(clock = { t += 125; t })
-        s.rebuild(now = 100)
-        assertEquals(125L, s.lastBuildMs)
-    }
-
-    @Test
     fun theStateIsReadBackByNewSnapshots() {
         val s = snapshots()
         s.noteChange(50)
@@ -172,24 +151,98 @@ class SnapshotsTest {
         val again = snapshots()
         assertEquals(states(s), states(again))
         assertTrue(again.hasAnyCopy)
-        assertEquals(s.channels()!!.second, again.channels()!!.second)
-        assertArrayEquals(s.channels()!!.first, again.channels()!!.first)
-        assertEquals(s.logos("td")!!.second, again.logos("td")!!.second)
-        assertEquals(s.guide("bs")!!.second, again.guide("bs")!!.second)
+        assertArrayEquals(s.channels()!!, again.channels()!!)
+        assertArrayEquals(s.logos("td")!!, again.logos("td")!!)
+        assertArrayEquals(s.guide("bs")!!, again.guide("bs")!!)
         assertEquals(50L, again.tunerLastWrite)
         assertEquals(plain(s.storeRows!!.toJson()), plain(again.storeRows!!.toJson()))
         // What a build came to is the process's own.
-        assertNull(again.lastBuildMs)
         assertNull(again.lastBuildError)
+    }
+
+    /** The guide a released helper (0.1.2) wrote for td: a field it served that this helper does not, so other bytes. */
+    private val releasedTdGuide = """{"bt":"td","programs":[{"sid":1024,"startMs":1000,"endMs":2000,"title":"a",""" +
+        """"canonicalGenre":"NEWS"}]}"""
+
+    /** The guide any helper writes for a type with no programmes, the same bytes before and after. */
+    private val emptyBsGuide = JSONObject().put("bt", "bs").put("programs", JSONArray()).toString()
+
+    /**
+     * A copy as a released helper left it: the state file in the shape the helpers up to 0.1.2 wrote, the ETags of the
+     * channels and of each type's logos beside the types (and, from 0.1.1, the store's rows), with its files beside it.
+     */
+    private fun aReleasedHelpersCopy(withStoreRows: Boolean) {
+        dir.mkdirs()
+        val rows = if (withStoreRows) ""","storeRows":{"channels":3,"tunerChannels":3,"programs":1,"tunerPrograms":1}""" else ""
+        File(dir, "state.json").writeText("""{"types":{
+            "td":{"etag":${JSONObject.quote(hashOf(releasedTdGuide.toByteArray()))},"snapshotAt":100,"changedAt":50,"programs":1,"channels":2},
+            "bs":{"etag":${JSONObject.quote(hashOf(emptyBsGuide.toByteArray()))},"snapshotAt":100,"changedAt":60,"programs":0,"channels":1}},
+            "channelsEtag":"\"0123456789abcdef0123456789abcdef\"",
+            "logosEtag":{"td":"\"00112233445566778899aabbccddeeff\"","bs":"\"ffeeddccbbaa99887766554433221100\""},
+            "tunerLastWrite":40$rows}""")
+        File(dir, "channels.json").writeText("""{"channels":[{"bt":"td","sid":1024,"serviceType":"SERVICE_TYPE_AUDIO_VIDEO"}]}""")
+        File(dir, "guide-td.json.gz").writeBytes(gzip(releasedTdGuide.toByteArray()))
+        File(dir, "guide-bs.json.gz").writeBytes(gzip(emptyBsGuide.toByteArray()))
+        File(dir, "logos-td.json").writeText("""{"bt":"td","logos":[{"sid":1024,"hash":"aa","png":"AA=="}]}""")
+        File(dir, "logos-bs.json").writeText("""{"bt":"bs","logos":[]}""")
+    }
+
+    private fun gzip(bytes: ByteArray): ByteArray =
+        ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(bytes) } }.toByteArray()
+
+    @Test
+    fun aCopyAReleasedHelperLeftIsServedAsItIsUntilTheNextIsMade() {
+        aReleasedHelpersCopy(withStoreRows = true)
+        val s = snapshots()
+        assertEquals(emptyList<String>(), warned)
+        assertTrue(s.hasAnyCopy)
+        assertEquals(mapOf("td" to listOf(100L, 50L, 1L, 2L), "bs" to listOf(100L, 60L, 0L, 1L)),
+            s.typeStates().mapValues { (_, t) -> listOf(t.snapshotAt, t.changedAt, t.programs.toLong(), t.channels.toLong()) })
+        assertArrayEquals(File(dir, "guide-td.json.gz").readBytes(), s.guide("td")!!)
+        assertArrayEquals(File(dir, "channels.json").readBytes(), s.channels()!!)
+        assertArrayEquals(File(dir, "logos-td.json").readBytes(), s.logos("td")!!)
+        assertArrayEquals(File(dir, "logos-bs.json").readBytes(), s.logos("bs")!!)
+        assertEquals(40L, s.tunerLastWrite)
+        val rows = s.storeRows!!
+        assertEquals(listOf(3, 3, 1, 1), listOf(rows.channels, rows.tunerChannels, rows.programs, rows.tunerPrograms))
+    }
+
+    @Test
+    fun aStateFileOfTheFirstHelperWhichCountedNoRowsIsReadToo() {
+        aReleasedHelpersCopy(withStoreRows = false)
+        val s = snapshots()
+        assertEquals(emptyList<String>(), warned)
+        assertEquals(setOf("td", "bs"), s.typeStates().keys)
+        assertEquals(50L, s.typeStates().getValue("td").changedAt)
+        assertNull(s.storeRows)
+    }
+
+    @Test
+    fun theFirstCopyMadeOverAReleasedHelpersStateMovesChangedAtOnlyWhereTheGuidesBytesChanged() {
+        aReleasedHelpersCopy(withStoreRows = true)
+        store.programs = listOf(program(td1, startMs = 1000, title = "a"))
+        val s = snapshots()
+        s.rebuild(now = 200)
+        // td's guide has fewer fields than the released helper's, so other bytes; bs has none, the same bytes.
+        assertEquals(200L, s.typeStates().getValue("td").changedAt)
+        assertEquals(60L, s.typeStates().getValue("bs").changedAt)
+        val state = JSONObject(File(dir, "state.json").readText())
+        assertEquals(setOf("types", "tunerLastWrite", "storeRows"), state.nameSet())
+        val types = state.getJSONObject("types")
+        for ((bt, t) in s.typeStates()) assertEquals(t.guideHash, types.getJSONObject(bt).getString("etag"))
+        assertEquals(hashOf(emptyBsGuide.toByteArray()), s.typeStates().getValue("bs").guideHash)
     }
 
     @Test
     fun aStateThatIsNotJsonGivesNoCopiesAndIsWarnedOf() {
         dir.mkdirs()
         File(dir, "state.json").writeText("not json")
+        File(dir, "channels.json").writeText("""{"channels":[]}""")
         val s = snapshots()
         assertFalse(s.hasAnyCopy)
         assertTrue(s.typeStates().isEmpty())
+        // The files left beside it are not served on their own.
+        assertNull(s.channels())
         assertTrue(warned.single(), warned.single().startsWith("state: "))
         assertTrue(s.isDue(0))
     }
@@ -210,9 +263,8 @@ class SnapshotsTest {
         s.rebuild(now = 300)
         assertEquals(said, s.lastBuildError)
         assertEquals(states, states(s))
-        assertArrayEquals(guide.first, s.guide("td")!!.first)
-        assertEquals(guide.second, s.guide("td")!!.second)
-        assertArrayEquals(channels.first, s.channels()!!.first)
+        assertArrayEquals(guide, s.guide("td")!!)
+        assertArrayEquals(channels, s.channels()!!)
         assertTrue(s.guide("bs") != null)
         assertEquals(rows, plain(s.storeRows!!.toJson()))
         assertEquals(listOf("rebuild: $failure"), warned)
@@ -241,6 +293,27 @@ class SnapshotsTest {
         assertEquals(listOf("rebuild: java.io.IOException: rename channels.json.tmp"), warned)
         assertEquals(states, states(s))
         assertTrue(s.isDue(200 + QUIET_MS))
+    }
+
+    @Test
+    fun aTypeAFailedBuildWroteFilesForIsNotServedUntilABuildEnds() {
+        store.channels = listOf(td1, td2)
+        store.programs = listOf(program(td1, startMs = 1000, title = "a"))
+        val s = snapshots()
+        s.rebuild(now = 100)
+        // bs comes, and the build that writes its guide and its logos fails after them, at the channels.
+        store.channels = listOf(td1, td2, bs1)
+        File(dir, "channels.json").delete()
+        File(dir, "channels.json").mkdirs()
+        File(dir, "channels.json/inside").writeText("x")
+        s.noteChange(200)
+        s.rebuild(now = 300)
+        assertEquals("IOException", s.lastBuildError)
+        assertTrue(File(dir, "guide-bs.json.gz").exists())
+        assertTrue(File(dir, "logos-bs.json").exists())
+        assertEquals(setOf("td"), s.typeStates().keys)
+        assertNull(s.guide("bs"))
+        assertNull(s.logos("bs"))
     }
 
     @Test

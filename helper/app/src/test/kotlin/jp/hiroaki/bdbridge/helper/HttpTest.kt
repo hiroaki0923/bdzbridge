@@ -113,16 +113,17 @@ class HttpTest {
 
     @Test
     fun theHeadIsTheStatusTheTypeTheLengthNoCacheAndCloseThenTheAnswersOwnHeaders() {
-        answer = { Response(200, "{}".toByteArray(), headers = mapOf("ETag" to "\"e\"", "Retry-After" to "60")) }
+        // Retry-After is the one a route gives; a second shows that each is written, in its order.
+        answer = { Response(200, "{}".toByteArray(), headers = mapOf("Retry-After" to "60", "X-Second" to "2")) }
         val sent = get("/ping")
         assertEquals("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 2\r\n" +
-            "Cache-Control: no-cache\r\nConnection: close\r\nETag: \"e\"\r\nRetry-After: 60\r\n\r\n", sent.head)
+            "Cache-Control: no-cache\r\nConnection: close\r\nRetry-After: 60\r\nX-Second: 2\r\n\r\n", sent.head)
         assertEquals("{}", String(sent.body))
     }
 
     @Test
     fun eachStatusTheRoutesGiveHasItsReason() {
-        val reasons = mapOf(200 to "OK", 304 to "Not Modified", 400 to "Bad Request", 401 to "Unauthorized",
+        val reasons = mapOf(200 to "OK", 400 to "Bad Request", 401 to "Unauthorized",
             403 to "Forbidden", 404 to "Not Found", 405 to "Method Not Allowed", 429 to "Too Many Requests",
             500 to "Internal Server Error", 503 to "Service Unavailable", 418 to "Status")
         for ((status, reason) in reasons) {
@@ -177,7 +178,7 @@ class HttpTest {
     fun anAnswerAlreadyCompressedIsSentAsItIs() {
         val compressed = gzip(Random(1).nextBytes(4000))
         assertTrue(compressed.size >= 1024)
-        answer = { Response(200, compressed, headers = mapOf("ETag" to "\"g\""), encoding = "gzip") }
+        answer = { Response(200, compressed, encoding = "gzip") }
         for (sent in listOf(get("/v1/guide/td", "Accept-Encoding: gzip"), get("/v1/guide/td"))) {
             assertEquals("gzip", sent.header("Content-Encoding"))
             assertEquals("Accept-Encoding", sent.header("Vary"))

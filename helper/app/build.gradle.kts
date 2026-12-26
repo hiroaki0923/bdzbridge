@@ -16,8 +16,8 @@ android {
         applicationId = "jp.hiroaki.bdbridge.helper"
         // Android 7.0, the last version a 2015 BRAVIA was given (#213). Its guide store already shows an app holding
         // READ_TV_LISTINGS the searchable rows; what came later is asked for by version (Build.VERSION.SDK_INT).
-        // Not lower: Android 6.0's store has the same rule but not recording_prohibited, which the helper reads, and
-        // before 6.0 the store shows an app its own rows alone.
+        // Not lower: Android 6.0's store has the same rule but not recording_prohibited, which the helper read when this
+        // was set, and before 6.0 the store shows an app its own rows alone.
         minSdk = 24
         targetSdk = 33
         versionCode = 3

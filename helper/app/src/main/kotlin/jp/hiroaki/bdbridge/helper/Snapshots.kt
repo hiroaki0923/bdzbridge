@@ -8,27 +8,37 @@ import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-/** What the helper knows of one broadcasting type's copy. */
+/**
+ * What the helper knows of one broadcasting type's copy. `guideHash` hashes the bytes of its guide, which is how a
+ * copy made again tells whether the guide changed, and so whether `changedAt` moves.
+ */
 class TypeState(
-    val etag: String,
+    val guideHash: String,
     val snapshotAt: Long,
     val changedAt: Long,
     val programs: Int,
     val channels: Int,
 ) {
-    fun toJson(): JSONObject = JSONObject().put("etag", etag).put("snapshotAt", snapshotAt).put("changedAt", changedAt)
+    /** The type as /v1/info serves it. */
+    fun toJson(): JSONObject = JSONObject().put("snapshotAt", snapshotAt).put("changedAt", changedAt)
         .put("programs", programs).put("channels", channels)
 
+    /**
+     * The type as the state file keeps it: the hash under `etag`, the name the helpers up to 0.1.2 wrote it under, so
+     * that the state file they left is read as it is.
+     */
+    fun toState(): JSONObject = toJson().put("etag", guideHash)
+
     companion object {
-        fun fromJson(o: JSONObject) = TypeState(o.getString("etag"), o.getLong("snapshotAt"), o.getLong("changedAt"),
+        fun fromState(o: JSONObject) = TypeState(o.getString("etag"), o.getLong("snapshotAt"), o.getLong("changedAt"),
             o.getInt("programs"), o.getInt("channels"))
     }
 }
 
 /**
  * How many rows the last read of the store gave, of every app, and how many of them were the tuner's: channels of
- * the tuner's package and a type the helper knows, programmes of those channels. Shown on the screen and by
- * `/v1/info`, for a television whose copies hold channels and no programmes.
+ * the tuner's package and a type the helper knows, programmes of those channels. Shown on the helper's screen, for a
+ * television whose copies hold channels and no programmes.
  */
 class StoreRows(val channels: Int, val tunerChannels: Int, val programs: Int, val tunerPrograms: Int) {
     fun toJson(): JSONObject = JSONObject().put("channels", channels).put("tunerChannels", tunerChannels)
@@ -42,12 +52,13 @@ class StoreRows(val channels: Int, val tunerChannels: Int, val programs: Int, va
 
 /**
  * The copies the API answers from: one gzipped JSON file per broadcasting type, the channel list and
- * the logos per type, each with an ETag. A copy is rebuilt in the background after the tuner's store has
+ * the logos per type. A copy is rebuilt in the background after the tuner's store has
  * changed and gone quiet, and kept as one generation, so a request never waits for a read of the store (a full
- * read took minutes on the X95K). Each file is replaced whole, and what is said of the types, their ETags among it,
- * once every file is written: a request between the two, or after a rebuild that failed part of the way, can be
- * given a type's new guide under its old ETag, which costs a client that asks by ETag one more read. What goes wrong is told to `warn`, which on the
- * television writes it to the log; the time is the clock's, the platform's own on the television.
+ * read took minutes on the X95K). Each file is replaced whole, and what is said of the types, their `changedAt`
+ * among it, once every file is written: a request between the two, or after a rebuild that failed part of the way,
+ * can be given a type's new guide while /v1/info still says its old `changedAt`, which costs a client one more read.
+ * What goes wrong is told to `warn`, which on the television writes it to the log; the time is the clock's, the
+ * platform's own on the television.
  */
 class Snapshots(
     private val dir: File,
@@ -57,13 +68,10 @@ class Snapshots(
 ) {
     private val stateFile = File(dir, "state.json")
     private val types = HashMap<String, TypeState>()
-    private var channelsEtag: String? = null
-    private val logosEtag = HashMap<String, String>()
 
     private val freshness = Freshness()
     val building: Boolean get() = freshness.building
     val tunerLastWrite: Long? get() = freshness.lastWrite
-    @Volatile var lastBuildMs: Long? = null; private set
     @Volatile var lastBuildError: String? = null; private set
     @Volatile var storeRows: StoreRows? = null; private set
 
@@ -82,7 +90,6 @@ class Snapshots(
 
     fun rebuild(now: Long = clock()) {
         if (!freshness.begin()) return
-        val started = clock()
         var done = false
         try {
             val channelRead = store.channels()
@@ -102,20 +109,18 @@ class Snapshots(
                 if (bt !in present) { File(dir, "guide-$bt.json.gz").delete(); File(dir, "logos-$bt.json").delete(); continue }
                 val typePrograms = programs[bt] ?: JSONArray()
                 val body = JSONObject().put("bt", bt).put("programs", typePrograms).toString().toByteArray()
-                val etag = etagOf(body)
+                val hash = hashOf(body)
                 val previous = synchronized(this) { types[bt] }
                 writeGzip(File(dir, "guide-$bt.json.gz"), body)
-                newTypes[bt] = TypeState(etag, now, if (previous?.etag == etag) previous.changedAt else now,
+                newTypes[bt] = TypeState(hash, now, if (previous?.guideHash == hash) previous.changedAt else now,
                     typePrograms.length(), channels.count { it.bt == bt })
                 val logos = JSONArray()
                 for (ch in channels.filter { it.bt == bt }) {
                     val png = store.logo(ch) ?: continue
-                    logos.put(JSONObject().put("sid", ch.sid).put("hash", etagOf(png).trim('"'))
-                        .put("png", Base64.encode(png)))
+                    logos.put(JSONObject().put("sid", ch.sid).put("png", Base64.encode(png)))
                 }
                 val logosBody = JSONObject().put("bt", bt).put("logos", logos).toString().toByteArray()
                 writeAtomic(File(dir, "logos-$bt.json"), logosBody)
-                synchronized(this) { logosEtag[bt] = etagOf(logosBody) }
             }
             val list = JSONArray()
             for (ch in channels) {
@@ -125,10 +130,8 @@ class Snapshots(
             writeAtomic(File(dir, "channels.json"), channelsBody)
             synchronized(this) {
                 types.clear(); types.putAll(newTypes)
-                channelsEtag = etagOf(channelsBody)
                 lastBuildError = null
                 storeRows = rows
-                lastBuildMs = clock() - started
                 save()
             }
             done = true
@@ -146,33 +149,29 @@ class Snapshots(
         }
     }
 
-    /** The gzipped guide of a type with its ETag, or null when the tuner has no such type. */
-    fun guide(bt: String): Pair<ByteArray, String>? {
-        val state = synchronized(this) { types[bt] } ?: return null
-        val file = File(dir, "guide-$bt.json.gz")
-        if (!file.exists()) return null
-        return file.readBytes() to state.etag
-    }
+    /** The gzipped guide of a type, or null when the tuner has no such type. */
+    fun guide(bt: String): ByteArray? = fileOf(bt, "guide-$bt.json.gz")
 
-    fun channels(): Pair<ByteArray, String>? {
-        val etag = synchronized(this) { channelsEtag } ?: return null
-        val file = File(dir, "channels.json")
-        if (!file.exists()) return null
-        return file.readBytes() to etag
-    }
+    /** The channel list, or null while there is no copy. */
+    fun channels(): ByteArray? = fileOf(null, "channels.json")
 
-    fun logos(bt: String): Pair<ByteArray, String>? {
-        val etag = synchronized(this) { logosEtag[bt] } ?: return null
-        val file = File(dir, "logos-$bt.json")
-        if (!file.exists()) return null
-        return file.readBytes() to etag
+    /** A type's logos, or null when the tuner has no such type. */
+    fun logos(bt: String): ByteArray? = fileOf(bt, "logos-$bt.json")
+
+    /** The bytes of a file of the copies, while the state says the type `bt` is there, or any type for null. */
+    private fun fileOf(bt: String?, name: String): ByteArray? {
+        val there = synchronized(this) { if (bt == null) types.isNotEmpty() else bt in types }
+        val file = File(dir, name)
+        if (!there || !file.exists()) return null
+        return file.readBytes()
     }
 
     fun typeStates(): Map<String, TypeState> = synchronized(this) { HashMap(types) }
 
     fun inflate(gz: ByteArray): ByteArray = GZIPInputStream(gz.inputStream()).use { it.readBytes() }
 
-    private fun etagOf(bytes: ByteArray): String {
+    /** The first half of the bytes' SHA-256 in hex, quoted, as the helpers up to 0.1.2 made their ETags. */
+    private fun hashOf(bytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         return "\"" + digest.take(16).joinToString("") { "%02x".format(it) } + "\""
     }
@@ -192,10 +191,8 @@ class Snapshots(
         try {
             val o = JSONObject(stateFile.readText())
             val t = o.getJSONObject("types")
-            for (bt in t.keys()) types[bt] = TypeState.fromJson(t.getJSONObject(bt))
-            channelsEtag = o.optString("channelsEtag").ifEmpty { null }
-            val l = o.optJSONObject("logosEtag") ?: JSONObject()
-            for (bt in l.keys()) logosEtag[bt] = l.getString(bt)
+            for (bt in t.keys()) types[bt] = TypeState.fromState(t.getJSONObject(bt))
+            // The ETags of the channels and the logos the helpers up to 0.1.2 kept beside these are not read.
             freshness.lastWrite = if (o.isNull("tunerLastWrite")) null else o.getLong("tunerLastWrite")
             storeRows = o.optJSONObject("storeRows")?.let(StoreRows::fromJson)
         } catch (e: Exception) {
@@ -206,10 +203,8 @@ class Snapshots(
 
     private fun save() {
         val t = JSONObject()
-        for ((bt, s) in types) t.put(bt, s.toJson())
-        val l = JSONObject()
-        for ((bt, e) in logosEtag) l.put(bt, e)
-        val o = JSONObject().put("types", t).put("channelsEtag", channelsEtag ?: JSONObject.NULL).put("logosEtag", l)
+        for ((bt, s) in types) t.put(bt, s.toState())
+        val o = JSONObject().put("types", t)
             .put("tunerLastWrite", freshness.lastWrite ?: JSONObject.NULL)
             .put("storeRows", storeRows?.toJson() ?: JSONObject.NULL)
         writeAtomic(stateFile, o.toString().toByteArray())

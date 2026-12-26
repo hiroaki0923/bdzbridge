@@ -39,15 +39,10 @@ class FixedTelevision : Television {
     var permission = true
     var tuner = true
     var clock = 1_766_000_000_000L
-    var started: Long? = 1_765_999_000_000L
     override val helperVersion = "9.8.7"
     override fun hasListingsPermission() = permission
     override fun tunerInstalled() = tuner
     override fun now() = clock
-    override fun timeZone() = "Asia/Tokyo"
-    override fun bootedAt() = 1_765_990_000_000L
-    override fun startedAt() = started
-    override fun freeSpace() = 4_000_000_000L
 }
 
 fun channel(
@@ -58,10 +53,8 @@ fun channel(
     tsid: Int = 0x7FE0,
     number: String? = "011",
     name: String? = "テスト局",
-    serviceType: String? = "SERVICE_TYPE_AUDIO_VIDEO",
     browsable: Boolean = true,
-    data: ByteArray? = null,
-) = Channel(id, bt, sid, onid, tsid, number, name, serviceType, browsable, data)
+) = Channel(id, bt, sid, onid, tsid, number, name, browsable)
 
 fun program(
     channel: Channel,
@@ -71,18 +64,11 @@ fun program(
     short: String? = null,
     long: String? = null,
     genre: String? = null,
-    canonicalGenre: String? = null,
     rating: String? = null,
-    videoWidth: Int? = null,
-    videoHeight: Int? = null,
-    flag1: Long? = null,
     flag2: Long? = null,
     flag3: Long? = null,
-    flag4: Long? = null,
     data: ByteArray? = null,
-    recordingProhibited: Int? = null,
-) = Program(channel, title, startMs, endMs, short, long, genre, canonicalGenre, rating, videoWidth, videoHeight,
-    flag1, flag2, flag3, flag4, data, recordingProhibited)
+) = Program(channel, title, startMs, endMs, short, long, genre, rating, flag2, flag3, data)
 
 fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
 
@@ -116,5 +102,8 @@ fun assertJson(expected: String, actual: ByteArray) = assertJson(expected, Strin
 
 fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-/** The ETag the helper gives a body: the first half of its SHA-256, quoted. */
-fun etagOf(bytes: ByteArray) = "\"" + sha256(bytes).take(32) + "\""
+/**
+ * The hash the helper keeps of a type's guide, which a released helper (0.1.2) also gave a guide, the channels and the
+ * logos as their ETag: the first half of the bytes' SHA-256 in hex, quoted.
+ */
+fun hashOf(bytes: ByteArray) = "\"" + sha256(bytes).take(32) + "\""

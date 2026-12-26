@@ -106,13 +106,14 @@ class ApiTest {
     }
 
     @Test
-    fun aPairingWithTheCodeShownGivesATokenTheDeviceItsApiAndItsVersion() {
+    fun aPairingWithTheCodeShownGivesATokenAlone() {
         val code = devices.showCode(tv.clock)!!
         val answer = pair("""{"code":"$code","label":"居間の iPad"}""")
         assertEquals(200, answer.status)
         val json = JSONObject(String(answer.body))
         val device = devices.list().single()
-        assertJson("""{"token":"${json.getString("token")}","deviceId":"${device.id}","api":[1],"version":"9.8.7"}""", answer.body)
+        assertEquals(setOf("token"), json.nameSet())
+        assertTrue(json.getString("token").isNotEmpty())
         assertEquals("居間の iPad", device.label)
         assertEquals(tv.clock, device.createdAt)
         assertEquals(200, get("/v1/info", json.getString("token")).status)
@@ -187,74 +188,67 @@ class ApiTest {
     @Test
     fun infoSaysWhatTheTelevisionAndTheCopiesSay() {
         val token = register()
-        tv.started = null
-        assertJson("""{"helperVersion":"9.8.7","api":[1],"features":[],"listingsPermission":true,"tunerInstalled":true,
-            "now":${tv.clock},"timeZone":"Asia/Tokyo","bootedAt":1765990000000,"startedAt":null,"building":false,
-            "lastBuildMs":null,"lastBuildError":null,"tunerLastWrite":null,"storeRows":null,"freeSpace":4000000000,
-            "types":{}}""", get("/v1/info", token).body)
-        tv.started = 1_765_999_000_000L
+        assertJson("""{"helperVersion":"9.8.7","listingsPermission":true,"tunerInstalled":true,"building":false,
+            "lastBuildError":null,"tunerLastWrite":null,"types":{}}""", get("/v1/info", token).body)
         tv.permission = false
         tv.tuner = false
         snapshots.noteChange(50)
         snapshots.rebuild(now = 100)
-        val etag = snapshots.guide("td")!!.second
-        assertJson("""{"helperVersion":"9.8.7","api":[1],"features":[],"listingsPermission":false,"tunerInstalled":false,
-            "now":${tv.clock},"timeZone":"Asia/Tokyo","bootedAt":1765990000000,"startedAt":1765999000000,"building":false,
-            "lastBuildMs":0,"lastBuildError":null,"tunerLastWrite":50,
-            "storeRows":{"channels":1,"tunerChannels":1,"programs":1,"tunerPrograms":1},"freeSpace":4000000000,
-            "types":{"td":{"etag":${JSONObject.quote(etag)},"snapshotAt":100,"changedAt":100,"programs":1,"channels":1}}}""",
+        assertJson("""{"helperVersion":"9.8.7","listingsPermission":false,"tunerInstalled":false,"building":false,
+            "lastBuildError":null,"tunerLastWrite":50,
+            "types":{"td":{"snapshotAt":100,"changedAt":100,"programs":1,"channels":1}}}""",
             get("/v1/info", token).body)
     }
 
     @Test
-    fun theChannelsAreServedWithTheirETagAnd304ForIt() {
+    fun theChannelsAreServedAsTheCopyHasThemWithNoHeaderOfTheirOwnWhateverTheRequestNames() {
         val token = register()
         snapshots.rebuild(now = 100)
-        val (body, etag) = snapshots.channels()!!
-        val answer = get("/v1/channels", token)
-        assertEquals(200, answer.status)
-        assertArrayEquals(body, answer.body)
-        assertEquals(mapOf("ETag" to etag), answer.headers)
-        assertNull(answer.encoding)
-        val same = get("/v1/channels", token, "if-none-match" to etag)
-        assertEquals(304, same.status)
-        assertEquals(0, same.body.size)
-        assertEquals(mapOf("ETag" to etag), same.headers)
-        assertEquals(200, get("/v1/channels", token, "if-none-match" to "\"other\"").status)
+        val body = snapshots.channels()!!
+        // The ETag a released helper gave the same bytes, sent back, is answered as any request is.
+        for (answer in listOf(get("/v1/channels", token), get("/v1/channels", token, "if-none-match" to hashOf(body)))) {
+            assertEquals(200, answer.status)
+            assertArrayEquals(body, answer.body)
+            assertEquals(emptyMap<String, String>(), answer.headers)
+            assertNull(answer.encoding)
+        }
     }
 
     @Test
     fun aGuideIsSentGzippedToAClientThatAcceptsItAndInflatedToOneThatDoesNot() {
         val token = register()
         snapshots.rebuild(now = 100)
-        val (gz, etag) = snapshots.guide("td")!!
+        val gz = snapshots.guide("td")!!
         val zipped = get("/v1/guide/td", token, "accept-encoding" to "gzip")
         assertEquals(200, zipped.status)
         assertEquals("gzip", zipped.encoding)
         assertArrayEquals(gz, zipped.body)
-        assertEquals(mapOf("ETag" to etag), zipped.headers)
+        assertEquals(emptyMap<String, String>(), zipped.headers)
         val inflated = get("/v1/guide/td", token, "accept-encoding" to "deflate")
         assertEquals(200, inflated.status)
         assertNull(inflated.encoding)
         assertArrayEquals(inflate(gz), inflated.body)
-        assertEquals(mapOf("ETag" to etag), inflated.headers)
+        assertEquals(emptyMap<String, String>(), inflated.headers)
         assertJson("""{"bt":"td","programs":[${program(td, title = "a").toJson()}]}""", inflated.body)
-        val same = get("/v1/guide/td", token, "if-none-match" to etag, "accept-encoding" to "gzip")
-        assertEquals(304, same.status)
-        assertEquals(mapOf("ETag" to etag), same.headers)
-        assertNull(same.encoding)
+        // The ETag a released helper gave the same guide, sent back, is answered as any request is.
+        val again = get("/v1/guide/td", token, "if-none-match" to hashOf(inflate(gz)), "accept-encoding" to "gzip")
+        assertEquals(200, again.status)
+        assertEquals("gzip", again.encoding)
+        assertArrayEquals(gz, again.body)
+        assertEquals(emptyMap<String, String>(), again.headers)
     }
 
     @Test
-    fun aTypesLogosAreServedWithTheirETagAnd304ForIt() {
+    fun aTypesLogosAreServedAsTheCopyHasThemWithNoHeaderOfTheirOwnWhateverTheRequestNames() {
         val token = register()
         snapshots.rebuild(now = 100)
-        val (body, etag) = snapshots.logos("td")!!
-        val answer = get("/v1/logos/td", token)
-        assertEquals(200, answer.status)
-        assertArrayEquals(body, answer.body)
-        assertEquals(mapOf("ETag" to etag), answer.headers)
-        assertEquals(304, get("/v1/logos/td", token, "if-none-match" to etag).status)
+        val body = snapshots.logos("td")!!
+        // The ETag a released helper gave the same bytes, sent back, is answered as any request is.
+        for (answer in listOf(get("/v1/logos/td", token), get("/v1/logos/td", token, "if-none-match" to hashOf(body)))) {
+            assertEquals(200, answer.status)
+            assertArrayEquals(body, answer.body)
+            assertEquals(emptyMap<String, String>(), answer.headers)
+        }
     }
 
     @Test
@@ -302,10 +296,10 @@ class ApiTest {
         }
         val info = get("/v1/info", token)
         assertEquals(200, info.status)
-        assertJson("""{"helperVersion":"9.8.7","api":[1],"features":[],"listingsPermission":true,"tunerInstalled":true,
-            "now":${tv.clock},"timeZone":"Asia/Tokyo","bootedAt":1765990000000,"startedAt":1765999000000,"building":false,
-            "lastBuildMs":0,"lastBuildError":null,"tunerLastWrite":null,
-            "storeRows":{"channels":2,"tunerChannels":0,"programs":0,"tunerPrograms":0},"freeSpace":4000000000,
-            "types":{}}""", info.body)
+        assertJson("""{"helperVersion":"9.8.7","listingsPermission":true,"tunerInstalled":true,"building":false,
+            "lastBuildError":null,"tunerLastWrite":null,"types":{}}""", info.body)
+        // The helper's own screen has the rows the read gave: others' channels, and none of the tuner's.
+        val rows = snapshots.storeRows!!
+        assertEquals(listOf(2, 0, 0, 0), listOf(rows.channels, rows.tunerChannels, rows.programs, rows.tunerPrograms))
     }
 }

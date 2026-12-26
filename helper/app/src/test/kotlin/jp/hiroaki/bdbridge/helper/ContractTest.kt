@@ -49,10 +49,6 @@ class ContractTest(private val name: String) {
         override fun hasListingsPermission() = o.getBoolean("listingsPermission")
         override fun tunerInstalled() = o.getBoolean("tunerInstalled")
         override fun now() = o.getLong("now")
-        override fun timeZone(): String = o.getString("timeZone")
-        override fun bootedAt() = o.getLong("bootedAt")
-        override fun startedAt() = if (o.isNull("startedAt")) null else o.getLong("startedAt")
-        override fun freeSpace() = o.getLong("freeSpace")
     }
 
     @Test
@@ -95,16 +91,12 @@ class ContractTest(private val name: String) {
             Request(request.getString("method"), request.getString("path"), headers, body))
 
         val expected = sample.getJSONObject("answer").hasOnly("status", "headers", "body", "leftOut")
-        val leftOut = (expected.optJSONObject("leftOut") ?: JSONObject()).hasOnly("headers", "body")
+        val leftOut = (expected.optJSONObject("leftOut") ?: JSONObject()).hasOnly("body")
         assertEquals(name, expected.getInt("status"), answer.status)
         assertNull("$name: sent compressed to a client that does not accept it", answer.encoding)
-        val answeredHeaders = HashMap(answer.headers)
-        for (header in leftOut.strings("headers")) {
-            assertTrue("$name: no $header header", answeredHeaders.remove(header)?.isNotEmpty() == true)
-        }
-        assertEquals(name, plain(expected.optJSONObject("headers") ?: JSONObject()), answeredHeaders)
+        assertEquals(name, plain(expected.optJSONObject("headers") ?: JSONObject()), answer.headers)
         var answered = plain(JSONObject(String(answer.body, Charsets.UTF_8)))
-        for (path in leftOut.strings("body")) answered = without(answered, path.split('.'), path)
+        for (key in leftOut.strings("body")) answered = without(answered, key)
         assertEquals(name, plain(expected.getJSONObject("body")), answered)
     }
 
@@ -131,54 +123,41 @@ class ContractTest(private val name: String) {
                 given.put(key, own.get(key))
             }
         }
-        given.getJSONObject("television").hasExactly("helperVersion", "listingsPermission", "tunerInstalled", "now",
-            "timeZone", "bootedAt", "startedAt", "freeSpace")
+        given.getJSONObject("television").hasExactly("helperVersion", "listingsPermission", "tunerInstalled", "now")
         return given
     }
 
-    /** The guide store the sample gives: its channels by their ids, their programmes, their logos, and others' rows. */
+    /** The guide store the sample gives: its channels by their ids, their programmes and their logos. */
     private fun store(o: JSONObject): FakeStore {
-        o.hasExactly("channels", "programs", "logos", "otherApps")
+        o.hasExactly("channels", "programs", "logos")
         val channels = o.objects("channels").map {
-            it.hasExactly("id", "bt", "sid", "onid", "tsid", "number", "name", "serviceType", "browsable", "data")
+            it.hasExactly("id", "bt", "sid", "onid", "tsid", "number", "name", "browsable")
             Channel(it.getLong("id"), it.getString("bt"), it.getInt("sid"), it.getInt("onid"), it.getInt("tsid"),
-                it.string("number"), it.string("name"), it.string("serviceType"), it.getBoolean("browsable"),
-                it.bytes("data"))
+                it.string("number"), it.string("name"), it.getBoolean("browsable"))
         }
         val byId = channels.associateBy { it.id }
         fun channel(o: JSONObject) = byId[o.getLong("channel")] ?: broken("no channel ${o.getLong("channel")}")
         val programs = o.objects("programs").map {
-            it.hasExactly("channel", "title", "startMs", "endMs", "short", "long", "genre", "canonicalGenre", "rating",
-                "videoWidth", "videoHeight", "flag1", "flag2", "flag3", "flag4", "data", "recordingProhibited")
+            it.hasExactly("channel", "title", "startMs", "endMs", "short", "long", "genre", "rating", "flag2", "flag3",
+                "data")
             Program(channel(it), it.string("title"), it.getLong("startMs"), it.getLong("endMs"), it.string("short"),
-                it.string("long"), it.string("genre"), it.string("canonicalGenre"), it.string("rating"), it.int("videoWidth"),
-                it.int("videoHeight"), it.long("flag1"), it.long("flag2"), it.long("flag3"), it.long("flag4"),
-                it.bytes("data"), it.int("recordingProhibited"))
+                it.string("long"), it.string("genre"), it.string("rating"), it.long("flag2"), it.long("flag3"),
+                it.bytes("data"))
         }
-        val others = o.getJSONObject("otherApps").hasExactly("channels", "programs")
         return FakeStore().also { store ->
             store.channels = channels
             store.programs = programs
             store.logos = o.objects("logos").associate { it.hasExactly("channel", "png"); channel(it).id to it.bytes("png")!! }
-            store.otherChannels = others.getInt("channels")
-            store.otherPrograms = others.getInt("programs")
         }
     }
 
-    /**
-     * `value` with what `path` names taken away: a name of an object, or `*` for every item of a list. What is taken
-     * away is to be there, and a string that is not empty.
-     */
-    private fun without(value: Any?, path: List<String>, whole: String): Any? {
-        val step = path.first()
-        val rest = path.drop(1)
-        if (step == "*") return (value as? List<*> ?: broken("$whole: not a list")).map { without(it, rest, whole) }
+    /** The body `value`, an object, with its name `key` taken away, which is to be there and a string not empty. */
+    private fun without(value: Any?, key: String): Any? {
         @Suppress("UNCHECKED_CAST")
-        val map = value as? Map<String, Any?> ?: broken("$whole: not an object")
-        if (rest.isNotEmpty()) return map + (step to without(map[step], rest, whole))
-        val taken = map[step]
-        assertTrue("$name: $whole is not there, or empty", taken is String && taken.isNotEmpty())
-        return map - step
+        val map = value as? Map<String, Any?> ?: broken("$key: the body is not an object")
+        val taken = map[key]
+        assertTrue("$name: $key is not there, or empty", taken is String && taken.isNotEmpty())
+        return map - key
     }
 
     private fun broken(why: String): Nothing = throw AssertionError("$name: $why")
@@ -197,6 +176,5 @@ class ContractTest(private val name: String) {
         (optJSONArray(key) ?: JSONArray()).let { a -> (0 until a.length()).map { a.getString(it) } }
     private fun JSONObject.string(key: String): String? = if (isNull(key)) null else getString(key)
     private fun JSONObject.long(key: String): Long? = if (isNull(key)) null else getLong(key)
-    private fun JSONObject.int(key: String): Int? = if (isNull(key)) null else getInt(key)
     private fun JSONObject.bytes(key: String): ByteArray? = string(key)?.let { java.util.Base64.getDecoder().decode(it) }
 }
