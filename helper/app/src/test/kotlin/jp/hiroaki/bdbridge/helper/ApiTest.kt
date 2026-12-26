@@ -151,6 +151,19 @@ class ApiTest {
     }
 
     @Test
+    fun aCodeOfDigitsOtherThanTheAsciiOnesIs400AndNeitherCountsNorEndsTheCodeShown() {
+        val code = devices.showCode(tv.clock)!!
+        // Digits Char.isDigit takes that the television never shows: the code shown in full-width digits,
+        // Arabic-Indic and Devanagari ones, and one full-width digit among ASCII ones.
+        val others = listOf(code.map { it + 0xFEE0 }.joinToString(""), "١٢٣٤٥٦", "१२३४५६", "12345６")
+        assertTrue("set up wrong: a code is not six digits", others.all { it.length == 6 && it.all(Char::isDigit) })
+        repeat(Devices.MAX_FAILURES) {
+            for (other in others) assertError(400, "badRequest", pair("""{"code":"$other","label":"a"}"""))
+        }
+        assertEquals(200, pair("""{"code":"$code","label":"a"}""").status)
+    }
+
+    @Test
     fun aPairingWithNoCodeShownIs403NoCodeAndAWrongOne403BadCode() {
         assertError(403, "noCode", pair("""{"code":"123456"}"""))
         val code = devices.showCode(tv.clock)!!

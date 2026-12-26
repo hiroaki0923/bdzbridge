@@ -87,6 +87,12 @@
    "answer": {"status": 400, "body": {"error": "badRequest"}}
   },
   {
+   "name": "pairWithFullWidthDigits",
+   "given": {"codeShown": true},
+   "request": {"method": "POST", "path": "/v1/pair", "body": {"code": "１２３４５６", "label": "Phone"}},
+   "answer": {"status": 400, "body": {"error": "badRequest"}}
+  },
+  {
    "name": "infoBeforeACopy",
    "given": {"television": {"startedAt": null}, "copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
    "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
