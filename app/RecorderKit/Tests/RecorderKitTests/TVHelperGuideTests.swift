@@ -904,6 +904,35 @@ final class TVHelperGuideTests: XCTestCase {
         }
     }
 
+    /// So with a helper whose permission to read the guide store was taken away, or which finds no tuner, beside the
+    /// copies it made before, with programmes in them: none of its old copies is asked for, nothing is told, nothing
+    /// is emptied, no mark is noted and nothing is stored.
+    func testANightWhoseHelperLacksThePermissionOrTheTunerBesideOldCopiesWritesNothing() async throws {
+        try await store.replace([GuideService(serviceID: 301, name: "レコーダーの局", programs: [])],
+                                broadcasting: "cs")
+        let told = Told()
+        for field in ["listingsPermission", "tunerInstalled"] {
+            var info = try HelperSamples.body("info")
+            info[field] = false
+            let types = try XCTUnwrap(info["types"] as? [String: [String: Any]])
+            XCTAssertGreaterThan(types["td"]?["programs"] as? Int ?? 0, 0, "set up wrong: the old copies are empty")
+            helper.answer("/v1/info", with: Helper.json(200, info))
+            let stored = await aNight(told: told)
+            XCTAssertFalse(stored, field)
+        }
+        let asked = await transport.requests.map(\.url.path)
+        XCTAssertEqual(asked, ["/v1/info", "/v1/info"], "the old copies were asked for")
+        XCTAssertEqual(told.times, [])
+        let counts = try await store.counts()
+        XCTAssertEqual(counts["cs"]?.channels, 1, "emptied by a helper that has no guide to give")
+        for type in ["td", "bs"] {
+            let held = try await programmes(type)
+            XCTAssertEqual(held, 0, "\(type) was stored")
+            let mark = try await store.helperChanged(broadcasting: type)
+            XCTAssertNil(mark, type)
+        }
+    }
+
     /// A night whose time is up -- its task cancelled, as the system's expiry cancels it -- asks nothing more,
     /// notes no mark, tells no time and hands back that nothing was stored. Cancelled before it begins, the
     /// helper is asked nothing; while the helper says what it has, no file is asked for and nothing is emptied,
