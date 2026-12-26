@@ -22,8 +22,8 @@ android {
         // was set, and before 6.0 the store shows an app its own rows alone.
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
     }
 
     buildFeatures {
