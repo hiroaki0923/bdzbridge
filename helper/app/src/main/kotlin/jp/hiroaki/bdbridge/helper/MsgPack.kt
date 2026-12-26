@@ -4,7 +4,7 @@ package jp.hiroaki.bdbridge.helper
  * Reads the MessagePack-shaped values the X95K's tuner puts in `internal_provider_data`: a flat sequence such as
  * `4, eventId, 0, 3, -1, [sibling service ids], [their event ids], ""`. Only the types seen there are
  * decoded; anything else ends the read, with what was read before it. Another tuner's data is not handed to it
- * (Tuner.siblingsInData).
+ * (Tuner.siblings).
  */
 object MsgPack {
     fun decode(bytes: ByteArray): List<Any?> {

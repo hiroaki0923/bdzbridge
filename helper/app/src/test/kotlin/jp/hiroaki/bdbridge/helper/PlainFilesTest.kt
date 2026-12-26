@@ -14,7 +14,7 @@ class PlainFilesTest {
     private val sources = File("src/main/kotlin/jp/hiroaki/bdbridge/helper")
 
     private val plain = setOf("Api.kt", "Base64.kt", "Files.kt", "Freshness.kt", "Http.kt", "InputRows.kt", "MsgPack.kt",
-        "OptionalColumn.kt", "Pairing.kt", "Rows.kt", "Snapshots.kt", "StandbyNetwork.kt", "Store.kt", "Tuner.kt")
+        "OptionalColumn.kt", "Pairing.kt", "Protobuf.kt", "Rows.kt", "Snapshots.kt", "StandbyNetwork.kt", "Store.kt", "Tuner.kt")
 
     private val television = setOf("BootReceiver.kt", "Helper.kt", "HelperService.kt", "InputsSheet.kt", "MainActivity.kt",
         "Screen.kt", "TvGuide.kt", "TvInputs.kt")

@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * One of the tuner's channels, as the TV's guide store has it. Nothing is normalised. `packageName` is the package that
- * wrote its row, which says how its programmes' data is read (Tuner.siblingsInData); it is not served.
+ * wrote its row, which says how its programmes' data is read (Tuner.siblings); it is not served.
  */
 class Channel(
     val id: Long,
@@ -26,7 +26,7 @@ class Channel(
 
 /**
  * One programme of a channel the helper keeps, as the TV's guide store has it, its columns by their own names.
- * Nothing is normalised.
+ * Nothing is normalised. The one thing put in that the store does not have is the flag of a copy (toJson).
  */
 class Program(
     val channel: Channel,
@@ -47,7 +47,9 @@ class Program(
      * has them. The tuner's event ID is served as `eid`: internal_provider_flag3, where the X95K's tuner keeps it, or
      * where that is empty the store's own event_id, where the 2026 tuner does and whose 0 is none. A long description
      * that begins with the short one and a blank line gives only the rest, as `longTail`. The sibling services are
-     * read from the tuner's data where it holds them (Tuner.siblingsInData); the data is not served itself.
+     * read from the tuner's data (Tuner.siblings); the data is not served itself. `flag2` is the store's, and where the
+     * store has none and the row is a copy (Tuner.copyOf) it is 1, as the X95K's tuner marks one, since that is what
+     * RecBridge takes a copy by.
      */
     fun toJson(): JSONObject {
         val row = JSONObject()
@@ -67,11 +69,11 @@ class Program(
         }
         row.put("genre", genre ?: JSONObject.NULL)
         row.put("rating", rating ?: JSONObject.NULL)
-        if (flag2 != null) row.put("flag2", flag2)
-        if (data != null && Tuner.siblingsInData(channel.packageName)) {
-            val arrays = MsgPack.decode(data).filterIsInstance<List<*>>()
-            if (arrays.isNotEmpty()) row.put("siblings", JSONArray(arrays[0]))
-        }
+        val mark = flag2
+            ?: if (data != null && Tuner.copyOf(channel.packageName, channel.sid, eid, data) != null) 1L else null
+        if (mark != null) row.put("flag2", mark)
+        val siblings = data?.let { Tuner.siblings(channel.packageName, it) }
+        if (siblings != null) row.put("siblings", JSONArray(siblings))
         return row
     }
 }

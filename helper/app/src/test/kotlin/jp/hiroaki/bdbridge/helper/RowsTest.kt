@@ -89,16 +89,67 @@ class RowsTest {
         assertEquals("[]", of(bytes(0x90, 0x90)).getJSONArray("siblings").toString())
     }
 
+    /** The 2026 tuner's data of a programme shown on services 1024, 1025 and 1026, as the main one's row has it. */
+    private val onThree = bytes(0x22, 0x13, 0x2A, 0x06, 0x80, 0x08, 0x81, 0x08, 0x82, 0x08,
+        0x32, 0x09, 0x92, 0xA4, 0x01, 0x92, 0xA4, 0x01, 0x92, 0xA4, 0x01)
+
+    /** The same programme as a sub-channel's row has it: service 1024 and its event, 21010. */
+    private val onTheMain = bytes(0x22, 0x09, 0x2A, 0x02, 0x80, 0x08, 0x32, 0x03, 0x92, 0xA4, 0x01)
+
+    private val main2026 = channel(1, Tuner.JP_TUNER_PACKAGE, sid = 1024)
+    private val sub2026 = channel(2, Tuner.JP_TUNER_PACKAGE, sid = 1025)
+    private val text = setOf("sid", "startMs", "endMs", "title", "short", "genre", "rating")
+
     @Test
-    fun aProgrammeOfThe2026TunersChannelHasNoSiblingsWhateverItsDataHolds() {
-        val ofThe2026Tuner = channel(1, Tuner.JP_TUNER_PACKAGE, sid = 1024)
-        val text = setOf("sid", "startMs", "endMs", "title", "short", "genre", "rating")
-        // The first two hold an array where they are read as MessagePack; the third is a protobuf field, 1: 1024.
-        for (data in listOf(tunersData, bytes(0x91, 0x05), bytes(0x08, 0x80, 0x08), ByteArray(0), null)) {
-            assertEquals(text, program(ofThe2026Tuner, data = data).toJson().nameSet())
+    fun aMainServicesRowOfThe2026TunerHasItsSiblingsAndNoFlag() {
+        val json = program(main2026, eventId = 21010, data = onThree).toJson()
+        assertEquals("[1024,1025,1026]", json.getJSONArray("siblings").toString())
+        assertEquals(text + "eid" + "siblings", json.nameSet())
+    }
+
+    @Test
+    fun aSubChannelsCopyOfThe2026TunerHasItsParentAndTheFlagOfACopy() {
+        assertJson("""{"sid":1025,"eid":21010,"startMs":1,"endMs":2,"title":"t","short":null,"genre":null,
+            "rating":null,"flag2":1,"siblings":[1024]}""",
+            row(program(sub2026, startMs = 1, endMs = 2, title = "t", eventId = 21010, data = onTheMain)))
+        // By the event ID the row is served with, the third flag where there is one.
+        assertEquals(1L, program(sub2026, flag3 = 21010, eventId = 5, data = onTheMain).toJson().getLong("flag2"))
+    }
+
+    @Test
+    fun aRowWhoseParentsEventIsAnotherHasItsSiblingsAndNoFlag() {
+        for (eventId in listOf(21011L, null)) {
+            val json = program(sub2026, eventId = eventId, data = onTheMain).toJson()
+            assertEquals("$eventId", "[1024]", json.getJSONArray("siblings").toString())
+            assertEquals("$eventId", false, json.has("flag2"))
         }
-        // The same bytes on the X95K's tuner's channel.
-        assertEquals("[5]", program(station, data = bytes(0x91, 0x05)).toJson().getJSONArray("siblings").toString())
+    }
+
+    @Test
+    fun aRowOfThe2026TunerWhoseDataHasNeitherFieldHasNeither() {
+        for (data in listOf(bytes(0x08, 0x80, 0x08), ByteArray(0), null)) {
+            assertEquals(text, program(sub2026, data = data).toJson().nameSet())
+        }
+    }
+
+    @Test
+    fun theFlagTheStoreHasOnA2026RowIsServedAsItIs() {
+        for (flag2 in listOf(0L, 1L, 2L)) {
+            assertEquals(flag2, program(sub2026, flag2 = flag2, eventId = 21010, data = onTheMain).toJson().getLong("flag2"))
+            assertEquals(flag2, program(main2026, flag2 = flag2, eventId = 21010, data = onThree).toJson().getLong("flag2"))
+        }
+    }
+
+    @Test
+    fun messagePackOnThe2026TunerGivesNoSiblingsAndNoFlag() {
+        // The first two hold an array where they are read as MessagePack.
+        for (data in listOf(tunersData, bytes(0x91, 0x05))) {
+            assertEquals(text, program(sub2026, data = data).toJson().nameSet())
+        }
+        // The same bytes on the X95K's tuner's channel, which is given no flag of a copy either.
+        val json = program(station, data = bytes(0x91, 0x05), eventId = 21010).toJson()
+        assertEquals("[5]", json.getJSONArray("siblings").toString())
+        assertEquals(false, json.has("flag2"))
     }
 
     @Test

@@ -73,6 +73,8 @@ Mac か Windows のパソコンが、テレビと同じネットワークにあ�
 
 番組の行は `sid, eid, startMs, endMs, title, short, long または longTail, genre, rating, flag2, siblings`。文字はテレビにあるとおりで、記号の変換や並べ替えはしません（RecBridge の側で行います）。`long` が `short` と空行で始まるときは残りだけを `longTail` に入れます。
 
+サブチャンネルのある局では、同じ番組が、主チャンネルとサブチャンネルの両方の行に入っています。`flag2` と `siblings` は、RecBridge がそれを 1 つにまとめて出すためのものです。`siblings` はその番組を放送するサービスの一覧で、`flag2` が 1 の行は主チャンネルの番組の写しです。2026年の BRAVIA のチューナーは、番組表ストアにこの印を書きません。そのテレビでは、ヘルパーがチューナー独自のデータを読んで `flag2` を付けます。
+
 種別がテレビに無ければ 404 `{"error":"noSuchType"}`、写しをまだ作れていなければ 503 と `Retry-After`（理由は `noPermission / noTuner / building`）。
 
 写しは、テレビの番組表ストアが変わったあと、変更のない時間が 10 分続いたとき（遅くとも 1 時間後）に作り直し、1 世代だけ持ちます。
