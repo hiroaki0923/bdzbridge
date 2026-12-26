@@ -24,4 +24,16 @@ class ManifestTest {
         val packages = manifest.children("queries").flatMap { it.children("package") }.map { it.named() }
         assertEquals(Tuner.PACKAGES.sorted(), packages.sorted())
     }
+
+    /** From Android 14 a foreground service that names no type, or lacks what its type asks for, does not start. */
+    @Test
+    fun theServiceNamesItsTypeAndTheManifestAsksForWhatTheTypeNeeds() {
+        val service = manifest.children("application").single().children("service").single()
+        assertEquals(".HelperService", service.named())
+        assertEquals("connectedDevice", service.getAttributeNS(android, "foregroundServiceType"))
+        val permissions = manifest.children("uses-permission").map { it.named() }
+        for (needed in listOf("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "CHANGE_NETWORK_STATE")) {
+            assertEquals(needed, 1, permissions.count { it == "android.permission.$needed" })
+        }
+    }
 }

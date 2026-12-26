@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
@@ -42,7 +43,12 @@ class HelperService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startForeground(NOTIFICATION_ID, notification())
+        // The type the manifest names, said here too from Android 10, where the call first takes one.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification())
+        }
         worker = HandlerThread("helper-worker", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
         handler = Handler(worker.looper)
         server = HttpServer(Helper.PORT, warn = { Log.w("HelperHttp", it) }) { api.handle(it) }.also { it.start() }

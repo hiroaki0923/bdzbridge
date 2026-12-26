@@ -10,6 +10,11 @@
     <!-- A LAN listener only; nothing is sent anywhere else. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- From Android 14 the service names its type, connectedDevice (it answers phones and tablets on the LAN), and
+         asks for the type's permission and one of those the type goes with. That one is CHANGE_NETWORK_STATE, which
+         is granted as the helper is installed; the helper changes no network state with it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Android 11 and later hide other packages from an app that targets 30 or more: without these the helper would
@@ -44,7 +49,10 @@
             </intent-filter>
         </activity>
 
-        <service android:name=".HelperService" android:exported="false" />
+        <service
+            android:name=".HelperService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
