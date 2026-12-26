@@ -30,7 +30,8 @@ class SnapshotsTest {
     private val bs1 = channel(3, Tuner.PACKAGE, bt = "bs", sid = 101, onid = 4, tsid = 16625)
     private val logo = bytes(0x89, 0x50, 0x4e, 0x47, 1, 2, 3)
 
-    private fun snapshots(clock: () -> Long = { 0 }) = Snapshots(dir, store, { warned.add(it) }, clock)
+    /** The copies as the helper of the version code `version` keeps them. */
+    private fun snapshots(version: Int = 4) = Snapshots(dir, store, version, { warned.add(it) }, clock = { 0 })
 
     private fun inflate(gz: ByteArray) = GZIPInputStream(gz.inputStream()).use { it.readBytes() }
 
@@ -227,10 +228,62 @@ class SnapshotsTest {
         assertEquals(200L, s.typeStates().getValue("td").changedAt)
         assertEquals(60L, s.typeStates().getValue("bs").changedAt)
         val state = JSONObject(File(dir, "state.json").readText())
-        assertEquals(setOf("types", "tunerLastWrite", "storeRows"), state.nameSet())
+        assertEquals(setOf("types", "tunerLastWrite", "storeRows", "madeBy"), state.nameSet())
         val types = state.getJSONObject("types")
         for ((bt, t) in s.typeStates()) assertEquals(t.guideHash, types.getJSONObject(bt).getString("etag"))
         assertEquals(hashOf(emptyBsGuide.toByteArray()), s.typeStates().getValue("bs").guideHash)
+    }
+
+    private fun madeBy() = JSONObject(File(dir, "state.json").readText()).getInt("madeBy")
+
+    @Test
+    fun copiesTheSameVersionMadeAreNotDueWhenTheyAreReadBack() {
+        snapshots(version = 4).rebuild(now = 100)
+        assertEquals(4, madeBy())
+        assertFalse(snapshots(version = 4).isDue(100))
+    }
+
+    @Test
+    fun copiesAnotherVersionMadeAreServedAndDueAtOnceUntilTheyAreMadeAgain() {
+        // A version older than the helper's, and one newer, as where an older helper was put back.
+        for ((before, after) in listOf(4 to 5, 5 to 3)) {
+            val old = snapshots(before)
+            old.rebuild(now = 100)
+            store.programs = listOf(program(td1, title = "made again by $after"))
+            val s = snapshots(after)
+            assertTrue(s.isDue(100))
+            assertEquals(states(old), states(s))
+            assertArrayEquals(old.guide("td")!!, s.guide("td")!!)
+            assertArrayEquals(old.channels()!!, s.channels()!!)
+            assertArrayEquals(old.logos("td")!!, s.logos("td")!!)
+            assertEquals(before, madeBy())
+            s.rebuild(now = 200)
+            assertFalse(s.isDue(200))
+            assertEquals(after, madeBy())
+            assertTrue(guideOf(s, "td").contains("made again by $after"))
+            assertFalse(snapshots(after).isDue(200))
+        }
+    }
+
+    @Test
+    fun copiesOfAHelperThatDidNotKeepItsVersionAreDueAtOnce() {
+        aReleasedHelpersCopy(withStoreRows = true)
+        val s = snapshots()
+        assertTrue(s.isDue(40))
+        s.rebuild(now = 200)
+        assertFalse(s.isDue(200))
+    }
+
+    @Test
+    fun aRebuildThatFailsLeavesAnotherVersionsCopiesDue() {
+        snapshots(version = 4).rebuild(now = 100)
+        store.failure = NoAnswer("channel")
+        val s = snapshots(version = 5)
+        s.rebuild(now = 200)
+        assertEquals("noAnswer", s.lastBuildError)
+        assertTrue(s.isDue(200))
+        assertEquals(4, madeBy())
+        assertTrue(snapshots(version = 5).isDue(200))
     }
 
     @Test

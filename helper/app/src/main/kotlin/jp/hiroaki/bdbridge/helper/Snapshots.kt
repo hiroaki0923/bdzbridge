@@ -57,12 +57,15 @@ class StoreRows(val channels: Int, val tunerChannels: Int, val programs: Int, va
  * read took minutes on the X95K). Each file is replaced whole, and what is said of the types, their `changedAt`
  * among it, once every file is written: a request between the two, or after a rebuild that failed part of the way,
  * can be given a type's new guide while /v1/info still says its old `changedAt`, which costs a client one more read.
+ * The state keeps the helper's version code, `version`: copies another version made are served until the next is made,
+ * which is due at once (Freshness).
  * What goes wrong is told to `warn`, which on the television writes it to the log; the time is the clock's, the
  * platform's own on the television.
  */
 class Snapshots(
     private val dir: File,
     private val store: Store,
+    private val version: Int,
     private val warn: (String) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -195,6 +198,8 @@ class Snapshots(
             // The ETags of the channels and the logos the helpers up to 0.1.2 kept beside these are not read.
             freshness.lastWrite = if (o.isNull("tunerLastWrite")) null else o.getLong("tunerLastWrite")
             storeRows = o.optJSONObject("storeRows")?.let(StoreRows::fromJson)
+            // The helpers up to 0.1.2 kept no version.
+            if (o.isNull("madeBy") || o.getInt("madeBy") != version) freshness.noteAnotherVersion()
         } catch (e: Exception) {
             warn("state: $e")
             types.clear()
@@ -207,6 +212,7 @@ class Snapshots(
         val o = JSONObject().put("types", t)
             .put("tunerLastWrite", freshness.lastWrite ?: JSONObject.NULL)
             .put("storeRows", storeRows?.toJson() ?: JSONObject.NULL)
+            .put("madeBy", version)
         writeAtomic(stateFile, o.toString().toByteArray())
     }
 }

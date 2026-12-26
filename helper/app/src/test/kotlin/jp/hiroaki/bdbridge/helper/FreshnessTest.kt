@@ -104,6 +104,36 @@ class FreshnessTest {
     }
 
     @Test
+    fun copiesAnotherVersionMadeAreDueAtOnceWithNothingChanged() {
+        val f = Freshness()
+        f.noteAnotherVersion()
+        assertTrue(f.isDue(0, hasCopy = true))
+    }
+
+    @Test
+    fun copiesAnotherVersionMadeAreNotDueWhileACopyIsBeingMadeNorAfterIt() {
+        val f = Freshness()
+        f.noteAnotherVersion()
+        f.begin()
+        assertFalse(f.isDue(0, hasCopy = true))
+        f.end(made = true)
+        assertFalse(f.isDue(10 * MAX_WAIT_MS, hasCopy = true))
+        // Nor does a later copy that fails bring it back.
+        f.begin()
+        f.end(made = false)
+        assertFalse(f.isDue(10 * MAX_WAIT_MS, hasCopy = true))
+    }
+
+    @Test
+    fun aFailedCopyLeavesAnotherVersionsCopiesDueAtOnce() {
+        val f = Freshness()
+        f.noteAnotherVersion()
+        f.begin()
+        f.end(made = false)
+        assertTrue(f.isDue(0, hasCopy = true))
+    }
+
+    @Test
     fun theLastWriteIsWhenTheStoreLastToldOfAChange() {
         val f = Freshness()
         f.noteChange(5)

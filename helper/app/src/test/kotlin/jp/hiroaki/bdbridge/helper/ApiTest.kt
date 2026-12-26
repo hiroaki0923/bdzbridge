@@ -29,7 +29,7 @@ class ApiTest {
         store.channels = listOf(td)
         store.programs = listOf(program(td, title = "a"))
         store.logos = mapOf(td.id to bytes(1, 2, 3))
-        snapshots = Snapshots(File(folder.root, "snapshot"), store, {}, clock = { 0 })
+        snapshots = Snapshots(File(folder.root, "snapshot"), store, version = 1, warn = {}, clock = { 0 })
         devices = Devices(File(folder.root, "devices.json"), {})
         api = Api(snapshots, devices, tv)
     }

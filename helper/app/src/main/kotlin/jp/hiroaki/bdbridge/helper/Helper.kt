@@ -18,7 +18,7 @@ object Helper {
             snapshotsField?.let { return it }
             val app = context.applicationContext
             return Snapshots(File(app.filesDir, "snapshot"), TvGuide.store(app.contentResolver),
-                warn = { Log.w("HelperSnapshots", it) }).also { snapshotsField = it }
+                version = BuildConfig.VERSION_CODE, warn = { Log.w("HelperSnapshots", it) }).also { snapshotsField = it }
         }
     }
 

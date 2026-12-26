@@ -58,7 +58,7 @@ class ContractTest(private val name: String) {
         val given = given(sample.optJSONObject("given"))
         val television = SampleTelevision(given.getJSONObject("television"))
         val store = store(given.getJSONObject("store"))
-        val snapshots = Snapshots(File(folder.root, "snapshot"), store, {}, clock = { 0 })
+        val snapshots = Snapshots(File(folder.root, "snapshot"), store, version = 1, warn = {}, clock = { 0 })
         val copy = given.getJSONObject("copy").hasExactly("tunerWroteAt", "madeAt", "storeRefuses")
         if (copy.getBoolean("storeRefuses")) store.failure = SecurityException("READ_TV_LISTINGS not held")
         copy.long("tunerWroteAt")?.let { snapshots.noteChange(it) }
