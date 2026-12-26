@@ -3,6 +3,7 @@ package jp.hiroaki.bdbridge.helper
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -151,6 +152,19 @@ class ApiTest {
     }
 
     @Test
+    fun aCodeOfDigitsOtherThanTheAsciiOnesIs400AndNeitherCountsNorEndsTheCodeShown() {
+        val code = devices.showCode(tv.clock)!!
+        // Digits Char.isDigit takes that the television never shows: the code shown in full-width digits,
+        // Arabic-Indic and Devanagari ones, and one full-width digit among ASCII ones.
+        val others = listOf(code.map { it + 0xFEE0 }.joinToString(""), "١٢٣٤٥٦", "१२३४५६", "12345６")
+        assertTrue("set up wrong: a code is not six digits", others.all { it.length == 6 && it.all(Char::isDigit) })
+        repeat(Devices.MAX_FAILURES) {
+            for (other in others) assertError(400, "badRequest", pair("""{"code":"$other","label":"a"}"""))
+        }
+        assertEquals(200, pair("""{"code":"$code","label":"a"}""").status)
+    }
+
+    @Test
     fun aPairingWithNoCodeShownIs403NoCodeAndAWrongOne403BadCode() {
         assertError(403, "noCode", pair("""{"code":"123456"}"""))
         val code = devices.showCode(tv.clock)!!
@@ -269,5 +283,29 @@ class ApiTest {
             }
         }
         assertTrue(snapshots.typeStates().isEmpty())
+    }
+
+    @Test
+    fun aRebuildOverAStoreWithNoTunerChannelLeavesNoCopySoTheCopiesAre503BuildingAndInfoHasNoType() {
+        val token = register()
+        store.channels = emptyList()
+        store.programs = emptyList()
+        store.otherChannels = 2
+        snapshots.rebuild(now = 100)
+        assertFalse(snapshots.hasAnyCopy)
+        assertTrue(snapshots.typeStates().isEmpty())
+        // Nothing is building then, and the answer is the same as before the first copy.
+        for (path in listOf("/v1/channels", "/v1/guide/td", "/v1/logos/td")) {
+            val answer = get(path, token)
+            assertError(503, "building", answer)
+            assertEquals(path, mapOf("Retry-After" to "60"), answer.headers)
+        }
+        val info = get("/v1/info", token)
+        assertEquals(200, info.status)
+        assertJson("""{"helperVersion":"9.8.7","api":[1],"features":[],"listingsPermission":true,"tunerInstalled":true,
+            "now":${tv.clock},"timeZone":"Asia/Tokyo","bootedAt":1765990000000,"startedAt":1765999000000,"building":false,
+            "lastBuildMs":0,"lastBuildError":null,"tunerLastWrite":null,
+            "storeRows":{"channels":2,"tunerChannels":0,"programs":0,"tunerPrograms":0},"freeSpace":4000000000,
+            "types":{}}""", info.body)
     }
 }

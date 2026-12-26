@@ -50,7 +50,9 @@ class Api(private val snapshots: Snapshots, private val devices: Devices, privat
         val body = try { JSONObject(String(req.body, Charsets.UTF_8)) } catch (e: Exception) { return Response.error(400, "badRequest") }
         val code = body.optString("code")
         val label = body.optString("label")
-        if (code.length != 6 || !code.all { it.isDigit() }) return Response.error(400, "badRequest")
+        // Six ASCII digits, as the code is shown (Devices.showCode): digits of another kind, which Char.isDigit takes,
+        // could never be the code, and are not counted as a wrong one.
+        if (code.length != 6 || !code.all { it in '0'..'9' }) return Response.error(400, "badRequest")
         return when (val result = devices.redeem(code, label, television.now())) {
             is Pairing.Granted -> Response.json(200, JSONObject().put("token", result.token).put("deviceId", result.device.id)
                 .put("api", JSONArray().put(VERSION)).put("version", television.helperVersion))

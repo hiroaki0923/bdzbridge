@@ -2,6 +2,14 @@ import XCTest
 @testable import RecorderKit
 import RecorderKitTesting
 
+/// The helper's samples of where it has no guide to give, in pairs made from the same inputs: what it says it has
+/// (`/v1/info`), and its refusal of a file meanwhile (503), whose `error` is why, in its own words.
+enum HelperNotReady {
+    static let samples = [(info: "infoNotReadyWithNoPermission", refusal: "notReadyWithNoPermission"),
+                          (info: "infoNotReadyWithNoTuner", refusal: "notReadyWithNoTuner"),
+                          (info: "infoNotReadyBuilding", refusal: "notReadyBuilding")]
+}
+
 /// The client of the helper on the television, against a stubbed helper. What the helper answers is its samples
 /// (`HelperSamples`, docs/port/helper.json), which its own tests make; what it never gives is written here.
 final class TVHelperClientTests: XCTestCase {
@@ -73,24 +81,50 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertFalse(client.isRegistered)
     }
 
-    /// A code of six characters Swift calls figures and the helper does not take for six digits (circled ones here)
-    /// passes the sheet's rule (`HelperRegisterState.holdsThePress`), and the helper answers it 400 `badRequest`,
-    /// which the client has no reading of: it is unexpected, and nothing is kept. Pinned as it stands.
-    func testACodeTheHelperFindsNoSixDigitsInIsAnsweredAsUnexpected() async throws {
-        let code = try HelperSamples.request("pairWithACodeNotOfSixDigits").dictionary("body").string("code")
-        XCTAssertEqual(code.count, 6, "set up wrong: the sample's code is not six characters")
-        XCTAssertTrue(code.allSatisfy(\.isNumber), "set up wrong: Swift does not call the sample's code figures")
-        let tokens = MemoryTVHelperToken()
-        let helper = StubTransport(always: try HelperSamples.answer("pairWithACodeNotOfSixDigits"))
-        do {
-            try await TVHelperClient(host: Stub.host, transport: helper, tokens: tokens).pair(code: code, label: "iPhone")
-            XCTFail("paired on a code of no six digits")
-        } catch let error as TVHelperError {
-            XCTAssertEqual(error, .unexpected("HTTP 400"))
+    /// A code the helper could have shown is six of the ASCII digits 0 to 9 and nothing else, as the television
+    /// shows it whatever its language: figures of any other kind, which a paste or a hardware keyboard can get
+    /// past the number pad, are not, nor five or seven digits, nor a digit with a mark combined on it, which is one
+    /// character and two scalars.
+    func testACodeIsSixASCIIDigitsAndNothingElse() {
+        for code in ["123456", "000000", "999999"] {
+            XCTAssertTrue(TVHelperClient.isACode(code), code)
         }
-        XCTAssertNil(tokens.load())
-        let sent = await helper.requests.first?.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
-        XCTAssertEqual(sent?["code"], code, "the code was not sent as typed")
+        let others = [("１２３４５６", "full-width digits"), ("١٢٣٤٥٦", "Arabic-Indic digits"),
+                      ("①②③④⑤⑥", "circled digits"), ("一二三四五六", "kanji digits"), ("12345６", "a full-width digit"),
+                      ("12345", "five digits"), ("1234567", "seven digits"),
+                      ("12345" + "6\u{0301}", "a digit with a mark combined on it"), ("12345a", "a letter"),
+                      ("12 456", "a space"), ("", "nothing")]
+        for (code, what) in others {
+            XCTAssertFalse(TVHelperClient.isACode(code), what)
+        }
+        XCTAssertEqual(("12345" + "6\u{0301}").count, 6, "set up wrong: the combined digit is not one character")
+    }
+
+    /// A code of six characters Swift calls figures and the helper does not take for six digits (circled ones, and
+    /// full-width ones) is held back by the sheet (`TVHelperClient.isACode`), and the client sends it all the same
+    /// where it is asked to: the helper answers it 400 `badRequest`, which the client has no reading of. It is
+    /// unexpected, and nothing is kept. Pinned as it stands.
+    func testACodeTheHelperFindsNoSixDigitsInIsAnsweredAsUnexpected() async throws {
+        for sample in ["pairWithACodeNotOfSixDigits", "pairWithFullWidthDigits"] {
+            let code = try HelperSamples.request(sample).dictionary("body").string("code")
+            XCTAssertEqual(code.count, 6, "\(sample): set up wrong: the code is not six characters")
+            XCTAssertTrue(code.allSatisfy(\.isNumber), "\(sample): set up wrong: Swift does not call the code figures")
+            XCTAssertFalse(TVHelperClient.isACode(code), "\(sample): set up wrong: the code is one the helper could show")
+            let tokens = MemoryTVHelperToken()
+            let helper = StubTransport(always: try HelperSamples.answer(sample))
+            do {
+                try await TVHelperClient(host: Stub.host, transport: helper, tokens: tokens).pair(code: code,
+                                                                                                    label: "iPhone")
+                XCTFail("\(sample): paired on a code of no six digits")
+            } catch let error as TVHelperError {
+                XCTAssertEqual(error, .unexpected("HTTP 400"), sample)
+            }
+            XCTAssertNil(tokens.load(), sample)
+            let sent = await helper.requests.first?.body.flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: String]
+            }
+            XCTAssertEqual(sent?["code"], code, "\(sample): the code was not sent as typed")
+        }
     }
 
     /// A token the helper gave that the device could not keep -- a store whose save keeps nothing and says
@@ -127,6 +161,48 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertTrue(info(["td": 0, "bs": 0, "cs": 0]).showsNoProgrammes)
         XCTAssertFalse(info(["td": 0, "bs": 3, "cs": 0]).showsNoProgrammes)
         XCTAssertFalse(info([:]).showsNoProgrammes)
+    }
+
+    /// Why the helper has no guide to give now, in its own words and in its own order: no permission to read the
+    /// television's guide store first, then no tuner, whether or not copies made before are still there -- one whose
+    /// permission was taken away goes on serving its old copies and can make no new one -- and then no copy made
+    /// yet, whether or not one is being made. Nothing while it has a copy and both are in place, however few
+    /// programmes the copy holds.
+    func testWhyTheHelperHasNoGuideToGiveIsInItsOwnWordsAndOrder() {
+        func info(permission: Bool = true, tuner: Bool = true, copies: Bool, building: Bool = false) -> TVHelperInfo {
+            let copy = TVHelperTypeState(changedAt: Date(), snapshotAt: Date(), programs: 0, channels: 1)
+            return TVHelperInfo(version: "0.1.2", listingsPermission: permission, tunerInstalled: tuner,
+                                building: building, lastBuildError: nil, tunerLastWrite: nil,
+                                types: copies ? ["td": copy] : [:])
+        }
+        for copies in [false, true] {
+            XCTAssertEqual(info(permission: false, tuner: false, copies: copies).whyNotReady, "noPermission",
+                           "copies: \(copies)")
+            XCTAssertEqual(info(permission: false, copies: copies).whyNotReady, "noPermission", "copies: \(copies)")
+            XCTAssertEqual(info(tuner: false, copies: copies).whyNotReady, "noTuner", "copies: \(copies)")
+        }
+        XCTAssertEqual(info(copies: false).whyNotReady, "building")
+        XCTAssertEqual(info(copies: false, building: true).whyNotReady, "building")
+        XCTAssertNil(info(copies: true).whyNotReady)
+        XCTAssertNil(info(copies: true, building: true).whyNotReady)
+    }
+
+    /// The word the app reads in what the helper says it has is the one the helper's refusal of a file says
+    /// meanwhile, each pair of samples being made from the same inputs (`HelperNotReady`). Of the helper's other
+    /// answers of what it has, one with copies gives no word, one before its first copy says it has made none yet,
+    /// and one whose guide store refused a copy for want of the permission says that.
+    func testTheWordReadInWhatTheHelperHasIsTheOneItsRefusalOfAFileSays() async throws {
+        for (info, refusal) in HelperNotReady.samples {
+            let word = try HelperSamples.body(refusal).string("error")
+            let read = try await client(StubTransport(always: try HelperSamples.answer(info))).info()
+            XCTAssertEqual(read.whyNotReady, word, info)
+        }
+        let others: [(String, String?)] = [("info", nil), ("infoBeforeACopy", "building"),
+                                           ("infoAfterTheStoreRefusedACopy", "noPermission")]
+        for (info, word) in others {
+            let read = try await client(StubTransport(always: try HelperSamples.answer(info))).info()
+            XCTAssertEqual(read.whyNotReady, word, info)
+        }
     }
 
     func testReadsCarryTheTokenAndReadTheAnswersForWhatTheySay() async throws {

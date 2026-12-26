@@ -61,6 +61,18 @@ public struct TVHelperInfo: Sendable, Equatable {
     /// none. A 2015 set was seen to keep its programmes from every other app so, the tuner's channels readable;
     /// a television just set up may hold none yet. Not before the helper's first copy, which has no type.
     public var showsNoProgrammes: Bool { !types.isEmpty && types.values.allSatisfy { $0.programs == 0 } }
+
+    /// Why the helper has no guide to give now, nil where it has one: `noPermission` where it may not read the
+    /// television's guide store, else `noTuner` where it finds no tuner, else `building` where it has made no copy
+    /// yet. The words and their order are the helper's own, those its refusal of a file gives while it has no copy
+    /// (`Api.notReady` in `helper/`), so that what it has says what a file would. The first two hold whether or not
+    /// copies made before are still there: one whose permission was taken away goes on serving its old copies and
+    /// can make no new one, and the reader is to be told.
+    public var whyNotReady: String? {
+        if !listingsPermission { return "noPermission" }
+        if !tunerInstalled { return "noTuner" }
+        return types.isEmpty ? "building" : nil
+    }
 }
 
 /// What asking the helper came to that was not an answer.
@@ -76,7 +88,9 @@ public enum TVHelperError: Error, Equatable, Sendable {
     /// Registration was turned down: `noCode` with no code showing on the television, `badCode` for the wrong
     /// one, `locked` after too many wrong ones.
     case pairingRefused(String)
-    /// The helper has no copy to serve yet, and why: `noPermission`, `noTuner`, `building`.
+    /// The helper has no guide to give, and why, in its words: `noPermission`, `noTuner`, `building`. Its refusal
+    /// of a file says so while it has no copy, and what it says it has says so before any file is asked for
+    /// (`TVHelperInfo.whyNotReady`).
     case notReady(String)
     /// An answer of a shape the API does not promise, or a status it does not: what was found.
     case unexpected(String)
@@ -201,6 +215,14 @@ public actor TVHelperClient: GuideSource {
         default:
             throw TVHelperError.unexpected("HTTP \(answer.statusCode)")
         }
+    }
+
+    /// Whether `code` is one the helper could have shown: exactly six of the ASCII digits 0 to 9, which is what the
+    /// television shows whatever its language, and what the helper takes (`Api.pair` in `helper/`), which answers
+    /// anything else 400. Read by its unicode scalars, so that a digit with a mark combined on it is not taken for
+    /// one, and no figure of another kind is, full-width, of another script, circled or a kanji.
+    public static func isACode(_ code: String) -> Bool {
+        code.unicodeScalars.count == 6 && code.unicodeScalars.allSatisfy { ("0"..."9").contains($0) }
     }
 
     /// The helper registered the app, and the device could not keep the token it gave: the store kept nothing,
