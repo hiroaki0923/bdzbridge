@@ -2,6 +2,8 @@ package jp.hiroaki.bdbridge.helper
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import java.io.File
 
@@ -41,6 +43,15 @@ object Helper {
 
     fun hasListingsPermission(context: Context): Boolean =
         context.checkSelfPermission("android.permission.READ_TV_LISTINGS") == PackageManager.PERMISSION_GRANTED
+
+    /** What Low Power Standby leaves the helper while the television is in standby, as far as its Android can say. */
+    fun standby(context: Context): StandbyNetwork {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return StandbyNetwork(null, null)
+        val power = context.getSystemService(PowerManager::class.java) ?: return StandbyNetwork(null, null)
+        val exempt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) power.isExemptFromLowPowerStandby
+            else null
+        return StandbyNetwork(power.isLowPowerStandbyEnabled, exempt)
+    }
 
     /** Whether one of the tuners is there. The manifest's queries let the helper see them from Android 11. */
     fun tunerInstalled(context: Context): Boolean = Tuner.PACKAGES.any { name ->
