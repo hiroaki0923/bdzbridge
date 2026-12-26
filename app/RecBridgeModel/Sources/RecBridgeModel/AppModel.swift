@@ -328,6 +328,7 @@ public final class AppModel {
         self.surroundings = inPlay
         recorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: inPlay.memory)
         savedRecorderProduct = inPlay.memory.text(DefaultsKey.recorderProduct)
+        savedViewingRefused = inPlay.memory.text(DefaultsKey.tvViewingRefused)
         let days = GuideStore.broadcastDays()
         self.days = days
         // The address as saved, or the demo's, and nothing written while the model is made: the unit-test host
@@ -392,6 +393,12 @@ public final class AppModel {
     /// or answered: a copy of what is kept of it (`DefaultsKey.recorderProduct`), as `recorderGivesAGuide` is, written
     /// with it (`RecorderHost.keepWhatItIs`) and let go of with it (`RecorderHost.forgetWhatItIs`).
     var savedRecorderProduct: String?
+
+    /// The way of asking for a viewing reservation that the television in play has turned down as an operation it
+    /// does not have, nil while it has turned none down so: a copy of what is kept of it
+    /// (`DefaultsKey.tvViewingRefused`), as `savedRecorderProduct` is of the recorder's, written and let go of with it
+    /// (`keep(viewingRefused:)`). What the screens go by is `televisionHasNoViewing`.
+    var savedViewingRefused: String?
 
     /// True while something is going on that a second request would only get in the way of. Waking is not
     /// one of them, on purpose -- see `waking`.

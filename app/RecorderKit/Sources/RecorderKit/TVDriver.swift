@@ -774,13 +774,13 @@ public final class TVDriver: LinkDriver {
         }
     }
 
-    /// The flush, on the link's client as it stands now, with what stopped its round said and what it saw
-    /// of the disk written down. Whether the television can be asked is asked again here, in the turn the
-    /// client is read: the queue was read since the door, and a connect begun meanwhile has put a client of
-    /// its own in the link, which has yet to hear which television answers it; and the check may have heard
-    /// something else than the television (`mayBeSent`). The flush reads the queue afresh once it has its
-    /// turn, so one that set out only to drop what is over can come to send a row the reader has just freed:
-    /// its stop is said too.
+    /// The flush, on the link's client as it stands now, with what stopped its round said, what it saw of the
+    /// disk written down, and what it heard of viewing reservations told to the host. Whether the television
+    /// can be asked is asked again here, in the turn the client is read: the queue was read since the door,
+    /// and a connect begun meanwhile has put a client of its own in the link, which has yet to hear which
+    /// television answers it; and the check may have heard something else than the television (`mayBeSent`).
+    /// The flush reads the queue afresh once it has its turn, so one that set out only to drop what is over
+    /// can come to send a row the reader has just freed: its stop is said too.
     ///
     /// `only` and `consenting` are the queue's own (`PendingQueue.flush`), for a row the reader asked to have
     /// sent: with neither, as a sending of what waits passes them, every row goes and none with a consent.
@@ -790,6 +790,7 @@ public final class TVDriver: LinkDriver {
         let outcome = await PendingQueue.flush(client: client, store: store, consenting: consenting, only: only)
         say(stopped: outcome.stopped, on: link)
         noteTheDisk(seenBy: outcome)
+        noteViewing(heardBy: outcome, on: link)
         return outcome
     }
 
@@ -832,6 +833,24 @@ public final class TVDriver: LinkDriver {
                   (round.sent + round.alreadyThere + round.refused + round.deferred)
                     .contains(where: { $0.kind == .recording }) {
             facts.storage = TVStorage(mounted: true, freeMB: nil, totalMB: nil)
+        }
+    }
+
+    /// Tells the link's host what a round heard of viewing reservations (`heardOfViewing`), for what is offered for
+    /// the television from then on: the way the app asks by, to be kept, once the television has turned one down as
+    /// an operation it does not have; and that what was kept is to be forgotten once it has made one, as a held row
+    /// sent again can come to. A round that says nothing of them leaves what is kept as it is. Kept by the host and
+    /// not in `facts`, since it is to stand at the next launch, before the television is asked anything. A viewing
+    /// reservation the reader asks for is sent whatever is kept: only the offer goes by it.
+    ///
+    /// The rounds the screens send alone: one with no screen (`sendWithNoScreen`) tells no host, and what it heard
+    /// is only on the row it holds.
+    private func noteViewing(heardBy round: PendingQueue.Outcome, on link: DeviceLink) {
+        let host = link.owner as? any TVLinkHost
+        switch Self.heardOfViewing(in: round) {
+        case .hasNone: host?.keepTheWayViewingWasRefused(Self.viewingAskedBy)
+        case .hasThem: host?.keepTheWayViewingWasRefused(nil)
+        case .nothing: break
         }
     }
 
@@ -1037,6 +1056,42 @@ public final class TVDriver: LinkDriver {
     /// sheet, which offers 視聴予約する by it, where テレビで見る is offered for a programme on the air.
     public nonisolated static func whyNot(watching program: GuideProgramRow, now: Date = Date()) -> String? {
         program.start <= now ? watchingBegun : nil
+    }
+
+    /// The way the app asks a television for a viewing reservation now: the method, and the type its create names.
+    /// It is what is kept against a television that turned that create down as an operation it does not have
+    /// (`viewingNotTaken`, `TVLinkHost.keepTheWayViewingWasRefused`). To be given another value when the app comes
+    /// to ask another way, by another method or another version of this one: what was kept against this way is then
+    /// no longer held against any television, and each is offered the new one.
+    public nonisolated static let viewingAskedBy = "addSchedule:reminder"
+
+    /// Whether what is kept of a television's refusal, the way that was refused or nil for none, means that it has no
+    /// viewing reservations as the app asks for one now: only while that way is the one the app asks by
+    /// (`viewingAskedBy`).
+    public nonisolated static func hasNoViewing(refused way: String?) -> Bool {
+        way == viewingAskedBy
+    }
+
+    /// What a round heard of whether the television has viewing reservations as the app asks for one.
+    enum ViewingHeard: Sendable, Equatable {
+        /// It turned one down as an operation it does not have.
+        case hasNone
+        /// It made one.
+        case hasThem
+        /// Nothing the round came to says either.
+        case nothing
+    }
+
+    /// Reads `round` for that. A viewing reservation made says that the television has them, whatever else the
+    /// round came to. One refused with the sentence for an operation it does not have (`viewingNotTaken`) says that
+    /// it has none; one refused for anything else, one passed over, one held from before and every recording say
+    /// nothing. Nor does one found there already: a reminder set on the television itself is found so, by a
+    /// television that turns the app's create down all the same, and a reader turned away here may well set it
+    /// there.
+    nonisolated static func heardOfViewing(in round: PendingQueue.Outcome) -> ViewingHeard {
+        if round.sent.contains(where: { $0.kind == .viewing }) { return .hasThem }
+        let hasNone = round.refused.contains { $0.kind == .viewing && $0.problem == viewingNotTaken }
+        return hasNone ? .hasNone : .nothing
     }
 
     /// Reserves `program` on the television to watch (視聴予約): at its start the television switches itself to

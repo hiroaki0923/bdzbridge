@@ -60,6 +60,15 @@ public enum DefaultsKey {
     public static let tvHost = "tvHost"
     /// The MAC it wakes on, which is what tells it from any other. Kept to recognise it, never to wake it.
     static let tvMac = "tvMac"
+    /// The way a viewing reservation was asked for when the television turned it down as an operation it does not
+    /// have: `TVDriver.viewingAskedBy` as it then was, and no flag, so that a value that is no longer the way the app
+    /// asks counts for nothing (`TVDriver.hasNoViewing(refused:)`). Written by `TVHost` as a round the screens sent
+    /// hears it (`TVHost.keepTheWayViewingWasRefused`), so that the programme's sheet no longer offers what the
+    /// television does not have (`AppModel.televisionHasNoViewing`); never by the runs with no screen. Forgotten when
+    /// a round the screens sent makes a viewing reservation, when the television is registered and when it is taken
+    /// away. In the demo it is the demo's memory that holds it (`Surroundings.memory`): what is kept
+    /// of the real television stays through it.
+    static let tvViewingRefused = "tvViewingRefused"
     /// What the runs with no screen have told of it (`ToldOnce`), as JSON; forgotten when a television is
     /// registered or taken away. The recorder's is kept apart from it (`recorderTold`). The key is the package's
     /// (`KeptOnce.televisionKey`).

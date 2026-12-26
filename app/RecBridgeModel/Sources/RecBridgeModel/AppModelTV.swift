@@ -77,6 +77,23 @@ extension AppModel {
             && pending.contains { $0.target == .tv && $0.problem == nil && $0.kind == .recording }
     }
 
+    /// Whether the television in play is known to have no viewing reservations as the app asks for one now: it
+    /// turned one down so, and the app has not come to ask another way since (`TVDriver.hasNoViewing(refused:)`).
+    /// False until it has: only a create that is refused tells.
+    var televisionHasNoViewing: Bool { TVDriver.hasNoViewing(refused: savedViewingRefused) }
+
+    /// Keeps the way that was refused, or with nil forgets it, for the television in play: on the phone, or in the
+    /// demo in the demo's memory, and in the model's copy. Forgotten as a television is registered or taken away too,
+    /// as what the runs with no screen told is (`forgetWhatWasTold`): the next one is offered it afresh.
+    func keep(viewingRefused way: String?) {
+        if let way {
+            surroundings.memory.keep(way, as: DefaultsKey.tvViewingRefused)
+        } else {
+            surroundings.memory.forget(DefaultsKey.tvViewingRefused)
+        }
+        savedViewingRefused = way
+    }
+
     /// Makes the television's link from what is saved, when a television is saved -- in the demo, the demo's
     /// once it is added: known by the MAC saved with it from the first answer, and renewing its registration
     /// only with the app in front. Connects nothing.
@@ -220,6 +237,7 @@ extension AppModel {
             let memory = surroundings.memory
             memory.keep(host, as: DefaultsKey.tvHost)
             if let mac { memory.keep(mac, as: DefaultsKey.tvMac) } else { memory.forget(DefaultsKey.tvMac) }
+            keep(viewingRefused: nil)
             let kept = surroundings.toldOnce(of: .tv), notifications = surroundings.notificationsAsked
             Self.forgetWhatWasTold(by: .registration, in: kept, withdrawingBy: notifications)
             // Once more in the queue's turn, not waited for, as the runs with no screen tell and keep it: a run
@@ -280,6 +298,7 @@ extension AppModel {
         surroundings.tvCredentials.remove()
         surroundings.memory.forget(DefaultsKey.tvHost)
         surroundings.memory.forget(DefaultsKey.tvMac)
+        keep(viewingRefused: nil)
         Self.forgetWhatWasTold(by: .removal, in: surroundings.toldOnce(of: .tv),
                                withdrawingBy: surroundings.notificationsAsked)
         tvClientID = nil

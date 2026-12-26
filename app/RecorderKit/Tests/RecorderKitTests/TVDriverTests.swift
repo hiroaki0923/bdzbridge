@@ -2496,6 +2496,90 @@ final class TVDriverTests: TVDriverBench {
         XCTAssertNil(bench.world.line)
     }
 
+    /// What a round heard of whether the television has viewing reservations: that it has none, from one refused as
+    /// an operation it does not have, and from no other refusal; that it has them, from one made, beside one refused
+    /// so as well; and nothing from one found there already, which a reminder set on the television itself is, from
+    /// recordings, whatever is written on them, from rows passed over or held from before, from a round that
+    /// stopped, and from one that came to nothing.
+    func testWhatARoundHeardOfViewingReservationsIsReadFromItsViewingRows() {
+        func row(_ kind: Reservation.Kind, _ reason: String? = nil) -> PendingReservation {
+            var row = waiting("サンプル劇場", 50101, reason: reason)
+            row.kind = kind
+            return row
+        }
+        func round(_ change: (inout PendingQueue.Outcome) -> Void) -> PendingQueue.Outcome {
+            var outcome = PendingQueue.Outcome(slot: .tv)
+            change(&outcome)
+            return outcome
+        }
+        let notTaken = row(.viewing, TVDriver.viewingNotTaken)
+        let cases: [(String, PendingQueue.Outcome, TVDriver.ViewingHeard)] = [
+            ("refused so", round { $0.refused = [notTaken] }, .hasNone),
+            ("refused so among others", round { ($0.refused, $0.sent) = ([row(.recording, "断られました"), notTaken],
+                                                                         [row(.recording)]) }, .hasNone),
+            ("refused for another reason", round { $0.refused = [row(.viewing, TVDriver.rowStationNotListed)] },
+             .nothing),
+            ("made", round { $0.sent = [row(.viewing)] }, .hasThem),
+            ("there already", round { $0.alreadyThere = [row(.viewing)] }, .nothing),
+            ("one refused so and one there already", round { ($0.refused, $0.alreadyThere) = ([notTaken],
+                                                                                              [row(.viewing)]) },
+             .hasNone),
+            ("one refused so and one made", round { ($0.refused, $0.sent) = ([notTaken], [row(.viewing)]) }, .hasThem),
+            ("recordings alone", round {
+                ($0.sent, $0.alreadyThere) = ([row(.recording)], [row(.recording)])
+                $0.refused = [row(.recording, TVDriver.viewingNotTaken)]
+            }, .nothing),
+            ("passed over", round { $0.deferred = [row(.viewing)] }, .nothing),
+            ("held from before", round { $0.held = [notTaken] }, .nothing),
+            ("stopped", round { $0.stopped = .silent(afterSending: true) }, .nothing),
+            ("nothing", round { _ in }, .nothing),
+        ]
+        for (name, outcome, heard) in cases {
+            XCTAssertEqual(TVDriver.heardOfViewing(in: outcome), heard, name)
+        }
+    }
+
+    /// What is kept of a refusal is held against the television only while it is the way the app asks now: not with
+    /// nothing kept, and not with a way the app no longer asks by.
+    func testWhatIsKeptOfARefusalCountsOnlyWhileTheAppAsksThatWay() {
+        XCTAssertFalse(TVDriver.hasNoViewing(refused: nil))
+        XCTAssertTrue(TVDriver.hasNoViewing(refused: TVDriver.viewingAskedBy))
+        XCTAssertFalse(TVDriver.hasNoViewing(refused: "an older way"))
+    }
+
+    /// The host is told what a round the screens sent heard of viewing reservations: to keep the way that was
+    /// refused, as the television turns one down as an operation it does not have (15); to forget it, as the held
+    /// row sent again is made; and nothing as one is found there already, by another refusal, or by a recording,
+    /// made or turned down.
+    func testTheHostIsToldWhatARoundHeardOfViewingReservations() async throws {
+        let bench = try await attachedQueueBench()
+        await bench.television.atTheNextCreate(.answered(code: 15))
+        let refused = await bench.driver.reserveToWatch(programme("サンプル劇場", 50101))
+        XCTAssertEqual(bench.world.waysViewingWasRefused, [TVDriver.viewingAskedBy])
+
+        guard case .waiting(let row, _) = refused.reserved else {
+            return XCTFail("set up wrong: the refused one was not kept: \(refused.reserved)")
+        }
+        _ = await bench.driver.resend(row)
+        expectEqual(await bench.television.schedules.map(\.type), ["reminder"], "set up wrong: it was not made")
+        XCTAssertEqual(bench.world.waysViewingWasRefused, [TVDriver.viewingAskedBy, nil])
+        _ = await bench.driver.reserveToWatch(programme("サンプル劇場", 50101))
+        expectEqual(await bench.television.schedules.count, 1, "set up wrong: the second was not found there")
+        XCTAssertEqual(bench.world.waysViewingWasRefused, [TVDriver.viewingAskedBy, nil])
+
+        let another = try await attachedQueueBench()
+        await another.television.atTheNextCreate(.answered(code: 7))
+        _ = await another.driver.reserveToWatch(programme("サンプル劇場", 50101))
+        _ = await another.driver.reserve(programme("サンプル紀行", 50102, in: 4), repeating: "none")
+        await another.television.atTheNextCreate(.answered(code: 7))
+        _ = await another.driver.reserve(programme("サンプル天気", 50103, in: 6), repeating: "none")
+        expectEqual(await another.television.schedules.map(\.eventId), [50102],
+                    "set up wrong: one recording was meant to be made and one turned down")
+        expectEqual(try await another.store.pendingReservations().map(\.request.eventID), [50101, 50103],
+                    "set up wrong: two were meant to be held")
+        XCTAssertEqual(another.world.waysViewingWasRefused, [])
+    }
+
     /// What the door of a viewing reservation turns away, with nothing kept, nothing asked and no line, the
     /// sentence in the result: a programme that has begun, at its start as well, by the rule the sheet offers
     /// 視聴予約する by -- which lets one a second ahead through; a kind of broadcast the tables do not know; no
