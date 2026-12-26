@@ -53,6 +53,21 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "${missing[@]}"
           fi
 
+      # What Gradle downloads is kept between runs. The build fetches its plugins and libraries from Maven Central
+      # and Google's repository, which answer a runner with 429 now and then, and a run then fails before a test
+      # has started; with these kept, a run asks for little or nothing. A change to the build's files starts from
+      # the last ones kept. The release's workflow keeps nothing and fetches everything itself.
+      - name: Keep what Gradle downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: >-
+            gradle-helper-${{ runner.os }}-${{ hashFiles('helper/*.gradle.kts', 'helper/app/*.gradle.kts',
+            'helper/gradle.properties', 'helper/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-helper-${{ runner.os }}-
+
       - name: Test and lint
         working-directory: helper
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug
