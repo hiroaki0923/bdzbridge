@@ -520,8 +520,9 @@ extension RecorderDriver {
     /// Tells the recorder to come on and waits for it, as a play does and a key of the remote that turns it on
     /// (`RecorderRemote.swift`): `X_PowerControl` with `on`, then `X_GetPlayStatus` asked every `powerOnInterval`
     /// until `powerstatus` says `PowerOn`, for `powerOnLimit` at most. Whether it said so by then; and once it
-    /// has, it is heard to be on (`heardOn`). The line, when there is one, says the seconds waited so far, each
-    /// time round (`poweringOnLine`).
+    /// has, it is heard to be on (`heardOn`), and to have come on just now (`cameOn`), from when the keys of its
+    /// remote are held back for a while (`settle`). The line, when there is one, says the seconds waited so far,
+    /// each time round (`poweringOnLine`).
     ///
     /// Sent only to the recorder the operation began with, and only while it may be written to (`mayGoOn`), which is
     /// asked before the power and before each look at the power state: the wait ends there, turned away, once the
@@ -539,6 +540,7 @@ extension RecorderDriver {
             try mayGoOn(link, since: began)
             if try await client.playStatus()["powerstatus"] == Self.powerOnStatus {
                 heardOn(link, since: began)
+                cameOn(link, since: began)
                 return true
             }
         }
@@ -550,7 +552,8 @@ extension RecorderDriver {
     nonisolated static let powerOnStatus = "PowerOn"
 
     /// Turns the recorder on, which also turns on the television attached to it, and takes the offer to do so
-    /// away once the recorder has said it is on. As `play` otherwise.
+    /// away once the recorder has taken it. It is not waited on to say it is on; a key of its remote pressed just
+    /// after is held back as after any switching on (`cameOn`, `settle`), counted from here. As `play` otherwise.
     @discardableResult
     public func powerOn() async -> Altered {
         guard let link else { return .notDone(Self.notConnected) }
@@ -562,6 +565,7 @@ extension RecorderDriver {
                                since: began) { _, client in
             _ = try await client.powerOn()
             if !link.letGo(since: began) { facts.powerNeeded(false) }
+            self.cameOn(link, since: began)
         }
         return altered(came, on: link)
     }

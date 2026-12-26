@@ -322,6 +322,16 @@ public actor RecorderClient {
     /// the wait ends as soon as it says it is on.
     public static let powerOnLimit: TimeInterval = 30
 
+    /// How long after the driver has heard the recorder it switched on say it is on a key of its remote, or the way
+    /// to its recordings list, is held back (`RecorderDriver.settle`, the driver's own number unless it is given
+    /// another). For its first seconds on, a BDZ-FBT4100 answered a key with HTTP 200 and did nothing with it -- a
+    /// HOME sent half a second after it was heard to say `PowerOn` opened no home screen -- and said by turns that
+    /// it shows the broadcast and that it does not, so that nothing it says then tells when it is ready. A HOME sent
+    /// two and a half seconds after was taken, the home screen two or three seconds in opening; one sent four and a
+    /// half seconds after opened it within a second, and that is the wait kept. Measured on a recorder not long in
+    /// standby; one long in standby has not been timed (docs/xsrs-api.md).
+    public static let settlesOnceOn: TimeInterval = 4
+
     /// Presses one key of the recorder's remote: `X_InputRemoteKey`, its one argument the key's name
     /// (`RecorderRemoteKey.name`), and nothing in the answer. Sony's own app was seen to send the names
     /// `RecorderRemoteKey.all` lists to a recorder that was on, and each was answered as taken. What a recorder

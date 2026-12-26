@@ -97,6 +97,12 @@ public struct RecorderRemoteKey: Sendable, Hashable {
 /// light the television wired to it, so that is done for the power key alone, or once the reader has said yes
 /// (`switchOnAndPress`). The power is also read quietly, for the remote's screen to say before anything is
 /// pressed (`power`).
+///
+/// A recorder the driver has switched on is left alone for its first seconds on (`settle`): it answers a key then
+/// and does nothing with it. The remote's own switching on ends only once that time is over, under the power's
+/// line; and a key pressed a moment after a play or the recording's sheet switched the recorder on waits for what
+/// is left of `settlesOnceOn` before it goes. One switched on by its own remote is not known to have been, and is
+/// not waited for.
 extension RecorderDriver {
     /// Presses `key` on the recorder. What it came to, for the screen to say.
     ///
@@ -151,6 +157,8 @@ extension RecorderDriver {
         }
         let sent = await asked(nil, .aWrite(sending: Self.instructionMayHaveArrived), on: link,
                                since: began) { _, client -> Bool in
+            try await self.settle(link)
+            try self.mayGoOn(link, since: began)
             // Whatever comes of the power key, the recorder is not known to be on after it.
             if key == .power { self.heardOnAt = nil }
             do {
@@ -171,8 +179,8 @@ extension RecorderDriver {
     /// Switches the recorder on and then presses `key`, for the screen to call once the reader has said yes to
     /// switching it on, as Sony's own app sends a key it asked about: `X_PowerControl` with `on` and the wait for
     /// the recorder to say it is on, as a play waits (`turnOn`), under the power's line, which says the seconds
-    /// waited; then the key, once the recorder has said it is on, and only then. The offer to switch it on goes,
-    /// as `powerOn` takes it.
+    /// waited; then the key, once the recorder has said it is on and been left alone for `settlesOnceOn`, the line
+    /// counting on meanwhile, and only then. The offer to switch it on goes, as `powerOn` takes it.
     ///
     /// What it came to: the key taken; the power key, which is not sent once the recorder has come on, since it
     /// would switch it off again, answered as the recorder switched on (`Pressed.switchedOn`); and, for the power
@@ -215,17 +223,24 @@ extension RecorderDriver {
         return .on
     }
 
-    /// Switches the recorder on (`turnOn`) under the power's line, and then sends `key`, if there is one and it is
-    /// not the power key, once the recorder has said it is on: what `press` does for a recorder that is not on,
-    /// with no key, and what `switchOnAndPress` does. A recorder that has not said it is on by the end of the wait
-    /// is in standby still (`Pressed.inStandby`), with or without a key, so that the screen can say it did not
-    /// come on.
+    /// Switches the recorder on (`turnOn`) under the power's line, leaves it alone until it takes a key (`settle`),
+    /// the line counting on, and then sends `key`, if there is one and it is not the power key: what `press` does
+    /// for a recorder that is not on, with no key, and what `switchOnAndPress` does. So the recorder is said to be
+    /// switched on only once a key pressed next will be taken. A recorder that has not said it is on by the end of
+    /// the wait is in standby still (`Pressed.inStandby`), with or without a key, so that the screen can say it did
+    /// not come on.
     private func switchOn(then key: RecorderRemoteKey?, on link: DeviceLink, since began: Int) async -> Pressed {
         let came = await asked(Self.turningOnLine, .aWrite(sending: Self.instructionMayHaveArrived), on: link,
                                since: began) { line, client -> Pressed in
+            let started = Date()
             let on = try await self.turnOn(client, link, since: began, line: line)
             if !link.letGo(since: began) { facts.powerNeeded(false) }
             guard on else { return .inStandby }
+            let counting: Activities.Token? = line
+            try await self.settle(link) {
+                guard let counting else { return }
+                link.owner?.updateActivity(counting, to: Self.poweringOnLine(Int(Date().timeIntervalSince(started))))
+            }
             guard let key, key != .power else { return .switchedOn }
             try self.mayGoOn(link, since: began)
             do {
@@ -261,6 +276,31 @@ extension RecorderDriver {
     private func isHeardOn(_ link: DeviceLink) -> Bool {
         guard let heard = heardOnAt, heard.generation == link.generation else { return false }
         return Date().timeIntervalSince(heard.at) < powerKnownFor
+    }
+
+    /// The recorder has come on just now, switched on by the driver: heard to say so (`turnOn`), or told to come on
+    /// with nothing waited for (`powerOn`), which is a little before it says so. Not for an answer that came once
+    /// the recorder it was asked of was let go of since `began`.
+    func cameOn(_ link: DeviceLink, since began: Int) {
+        guard !link.letGo(since: began) else { return }
+        cameOnAt = (Date(), began)
+    }
+
+    /// Leaves the recorder in play alone until `settlesOnceOn` has gone by since it came on, switched on by the
+    /// driver (`cameOn`): at once where the driver did not, or did longer ago. The time left is waited a
+    /// second at a time by the link's pause (`pauseBetweenLooks`), `eachSecond` called before each, and is counted
+    /// out as it begins, so that it ends however that pause tells the time. Once through, the recorder has settled,
+    /// and nothing waits for it again. A pause cut short is thrown as it came, the wait not over.
+    func settle(_ link: DeviceLink, eachSecond: () -> Void = {}) async throws {
+        guard let came = cameOnAt, came.generation == link.generation else { return }
+        var left = settlesOnceOn - Date().timeIntervalSince(came.at)
+        while left > 0 {
+            eachSecond()
+            let step = min(left, 1)
+            try await link.environment.pauseBetweenLooks(.milliseconds(Int((step * 1000).rounded(.up))))
+            left -= step
+        }
+        cameOnAt = nil
     }
 }
 
@@ -310,9 +350,15 @@ extension RecorderDriver {
     /// recorder the way does not fit, by what it said it is (`opensTheRecordingsFromItsHome`), is sent nothing, and
     /// it is said that the list was not opened. Everything goes under the way's line.
     ///
-    /// Then what the recorder shows is read (`RecorderClient.watching`). Off the broadcast, HOME is sent and the
-    /// count read until it says the broadcast is back, twice at most. On it, HOME is sent and the count read until it
-    /// goes to 0, the home screen open with its cursor where the way needs it; then DOWN and EXEC, a moment apart.
+    /// A recorder the driver switched on a moment ago, by a play or from the recording's sheet, is first left alone
+    /// for what is left of `settlesOnceOn` (`settle`), nothing read and nothing sent: for its first seconds on it
+    /// takes a key and does nothing with it, and what it says it shows is not to be gone by. One the way itself
+    /// switched on has been left alone by then (`switchOn`). Then what the recorder shows is read
+    /// (`RecorderClient.watching`).
+    ///
+    /// Off the broadcast, HOME is sent and the count read until it says the broadcast is back, twice at most. On
+    /// it, HOME is sent and the count read until it goes to 0, the home screen open with its cursor where the way
+    /// needs it; then DOWN and EXEC, a moment apart.
     /// A count that never says what is waited for, or is neither 1 nor 0, ends the way with nothing more sent, and
     /// that is said (`recordingsNotOpened`): never an EXEC on a screen the way has not seen open. HOME stops a
     /// recording played, which is the way's to do.
@@ -354,7 +400,8 @@ extension RecorderDriver {
         return await openingTheRecordings(on: link, since: began)
     }
 
-    /// The way, past its door, under its line: the power and the first count, which are reads, and then the keys.
+    /// The way, past its door, under its line: the power, the wait for a recorder just switched on and the first
+    /// count, which send nothing, and then the keys.
     private func openingTheRecordings(on link: DeviceLink, since began: Int) async -> Pressed {
         await link.underALine(Self.openingTheRecordingsLine) { _ in
             let knowsItIsOn = isHeardOn(link)
@@ -365,6 +412,11 @@ extension RecorderDriver {
                         return .none
                     }
                     self.heardOn(link, since: began)
+                }
+                do {
+                    try await self.settle(link)
+                } catch {
+                    throw TurnedAway(why: Self.recordingsNotOpened)
                 }
                 return .some(try await client.watching())
             }

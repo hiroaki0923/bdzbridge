@@ -534,6 +534,97 @@ final class RecorderRemoteTests: RecorderDriverBench {
                        "a recorder that never said it was on was read or sent a key")
     }
 
+    /// A recorder the driver has just switched on is left alone before the way reads or sends anything: for its
+    /// first seconds on it takes a key and does nothing with it, and what it says it shows is not to be gone by.
+    /// The switching on waits out the time, a second at a time, and only then is what the recorder shows read; the
+    /// way after it does not wait again. So too a way begun a moment after the recording's sheet switched the
+    /// recorder on, which waits for nothing itself: the way waits, before its first read.
+    func testARecorderJustSwitchedOnIsLeftAloneBeforeTheWayBegins() async throws {
+        let (world, driver, recorder) = try await Self.playing([
+            Self.power: [Self.poweredOn], Self.status: [Self.inStandby, Self.isOn],
+            Self.watching: [1, 0].map { Self.showing($0) }, Self.key: [Self.taken],
+        ], settlesOnceOn: 8, looksPassAtOnce: true)
+        expectEqual(await driver.switchOnAndOpenTheRecordings(), .pressed)
+        expectEqual(await Self.keysSent(to: recorder), ["HOME", "DOWN", "EXEC"])
+        Self.expectSettled(Array(world.pausesBetweenLooks.dropLast(3)), for: 8)
+        XCTAssertEqual(Array(world.pausesBetweenLooks.suffix(3)), [Self.look, Self.gap, Self.gap])
+        expectEqual(await recorder.actions.filter { $0 == Self.watching }.count, 2)
+
+        let paused = world.pausesBetweenLooks.count
+        expectEqual(await driver.openTheRecordings(), .notDone(Self.notOpened))
+        XCTAssertFalse(world.pausesBetweenLooks.dropFirst(paused).contains { $0 > Self.look },
+                       "the way after one that had left the recorder alone left it alone again")
+
+        let (again, fromTheSheet, switched) = try await Self.playing([
+            Self.power: [Self.poweredOn], Self.status: [Self.isOn],
+            Self.watching: [1, 0].map { Self.showing($0) }, Self.key: [Self.taken],
+        ], settlesOnceOn: 8, looksPassAtOnce: true)
+        expectEqual(await fromTheSheet.powerOn(), .done(saying: nil))
+        XCTAssertEqual(again.pausesBetweenLooks, [], "the sheet's switching on waited for the recorder")
+        expectEqual(await fromTheSheet.openTheRecordings(), .pressed)
+        Self.expectSettled(Array(again.pausesBetweenLooks.dropLast(3)), for: 8)
+        let firstCount = await switched.actions.firstIndex(of: Self.watching)
+        expectEqual(await switched.actions.prefix(try XCTUnwrap(firstCount)).filter { $0 == Self.key }.count, 0)
+        expectEqual(await Self.keysSent(to: switched), ["HOME", "DOWN", "EXEC"])
+    }
+
+    /// A key waits as the way does. The one that follows the reader's yes goes once the recorder switched on has
+    /// been left alone, the power's line counting on meanwhile, and the key after it goes at once. The power key
+    /// that switches the recorder on answers only once that time is over, so that a key pressed next goes at once.
+    /// A key pressed a moment after the recording's sheet switched the recorder on waits for what is left. And
+    /// with no time to leave it alone for, a key follows the switching on at once, as it did.
+    func testAKeyWaitsForARecorderJustSwitchedOnToSettle() async throws {
+        let answers = [Self.power: [Self.poweredOn], Self.status: [Self.inStandby, Self.isOn],
+                       Self.key: [Self.taken]]
+        let (world, driver, recorder) = try await Self.playing(answers, settlesOnceOn: 8, looksPassAtOnce: true)
+        expectEqual(await driver.switchOnAndPress(.home), .pressed)
+        expectEqual(await Self.keysSent(to: recorder), ["HOME"])
+        Self.expectSettled(world.pausesBetweenLooks, for: 8)
+        let lastStatus = await recorder.actions.lastIndex(of: Self.status)
+        let key = await recorder.actions.firstIndex(of: Self.key)
+        XCTAssertLessThan(try XCTUnwrap(lastStatus), try XCTUnwrap(key))
+
+        let paused = world.pausesBetweenLooks.count
+        expectEqual(await driver.press(.guide), .pressed)
+        XCTAssertEqual(world.pausesBetweenLooks.count, paused, "a key waited for a recorder that had settled")
+        expectEqual(await Self.keysSent(to: recorder), ["HOME", "PROGRAM_LIST"])
+
+        let (again, byItsKey, switched) = try await Self.playing(answers, settlesOnceOn: 8, looksPassAtOnce: true)
+        expectEqual(await byItsKey.press(.power), .switchedOn)
+        Self.expectSettled(again.pausesBetweenLooks, for: 8)
+        expectEqual(await byItsKey.press(.home), .pressed)
+        XCTAssertEqual(again.pausesBetweenLooks.count, 8, "a key waited for a recorder its power key had waited for")
+        expectEqual(await Self.keysSent(to: switched), ["HOME"])
+
+        let (sheets, fromTheSheet, told) = try await Self.playing([
+            Self.power: [Self.poweredOn], Self.status: [Self.isOn], Self.key: [Self.taken],
+        ], settlesOnceOn: 8, looksPassAtOnce: true)
+        expectEqual(await fromTheSheet.powerOn(), .done(saying: nil))
+        XCTAssertEqual(sheets.pausesBetweenLooks, [])
+        expectEqual(await fromTheSheet.press(.home), .pressed)
+        Self.expectSettled(sheets.pausesBetweenLooks, for: 8)
+        expectEqual(await Self.keysSent(to: told), ["HOME"])
+
+        let (atOnce, noWait, taken) = try await Self.playing(answers, looksPassAtOnce: true)
+        expectEqual(await noWait.switchOnAndPress(.home), .pressed)
+        XCTAssertEqual(atOnce.pausesBetweenLooks, [])
+        expectEqual(await Self.keysSent(to: taken), ["HOME"])
+        // The power's line was written once more for each second the recorder was left alone, and is the power's.
+        XCTAssertEqual(world.updated.count, atOnce.updated.count + 8)
+        XCTAssertEqual(Set(world.updated), [RecorderDriver.poweringOnLine(0)])
+    }
+
+    /// The pauses a recorder left alone for `seconds` was waited through: one a second, the last what was left of
+    /// the time, which had begun a moment before.
+    private static func expectSettled(_ pauses: [Duration], for seconds: Int, file: StaticString = #filePath,
+                                      line: UInt = #line) {
+        let whole: Duration = pauses.reduce(.zero, +)
+        XCTAssertEqual(pauses.count, seconds, file: file, line: line)
+        XCTAssertFalse(pauses.contains { $0 > .seconds(1) }, "\(pauses)", file: file, line: line)
+        XCTAssertTrue(whole > .seconds(seconds - 1) && whole <= .seconds(seconds) + .milliseconds(seconds),
+                      "left alone for \(whole)", file: file, line: line)
+    }
+
     /// Turned away at the door as a key is, nothing sent and no line put up: with no link, the result says that the
     /// app is not connected; so too a recorder whose home the way fits once silence has lost it, which a screen may
     /// still offer the way for by what it said before -- as a key is, and not as a way given up on. And a recorder

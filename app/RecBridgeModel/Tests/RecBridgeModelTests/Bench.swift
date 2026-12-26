@@ -338,6 +338,7 @@ final class Bench {
             asksAboutNotifications: asksAboutNotifications,
             busyRetryDelay: 0...0,
             recorderPowerOnLimit: recorderPowerOnLimit,
+            recorderSettlesOnceOn: 0,
             storeBusyTimeoutMilliseconds: storeBusyTimeoutMilliseconds,
             slotReadAgainAfter: slotReadAgainAfter,
             slotSettling: slotSettling,

@@ -341,7 +341,8 @@ public final class AppModel {
             session: SessionState(mac: known.macs.wired, wirelessMac: known.macs.wireless,
                                   typedMac: known.macs.typed),
             driver: RecorderDriver(busyRetryDelay: surroundings.busyRetryDelay,
-                                   powerOnLimit: surroundings.recorderPowerOnLimit),
+                                   powerOnLimit: surroundings.recorderPowerOnLimit,
+                                   settlesOnceOn: surroundings.recorderSettlesOnceOn),
             environment: Self.nowhere)
         recorderHost = RecorderHost(link: recorder)
         // Anything else saved under these -- a type the app no longer offers, an order it has dropped -- is
