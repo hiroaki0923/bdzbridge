@@ -270,12 +270,12 @@ final class HelperOnTheTelevision: @unchecked Sendable {
         case "/ping":
             return Self.json(200, ["app": "recbridge-helper", "api": [1], "version": "0.1.0"])
         case "/v1/pair":
-            return Self.json(200, ["token": "token", "deviceId": "d1", "api": [1], "version": "0.1.0"])
+            return Self.json(200, ["token": "token"])
         case "/v1/info":
             var types: [String: Any] = [:]
             for (type, count) in programs where noCopy == nil {
-                types[type] = ["etag": "x", "changedAt": changedAt, "snapshotAt": changedAt,
-                               "programs": count, "channels": 1] as [String: Any]
+                types[type] = ["changedAt": changedAt, "snapshotAt": changedAt, "programs": count,
+                               "channels": 1] as [String: Any]
             }
             return Self.json(200, ["helperVersion": "0.1.0", "listingsPermission": noCopy != "noPermission",
                                    "tunerInstalled": noCopy != "noTuner", "building": false, "types": types])
