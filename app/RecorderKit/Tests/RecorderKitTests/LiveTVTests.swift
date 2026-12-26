@@ -427,8 +427,9 @@ import XCTest
 /// The second is the reader's yes: a television in standby switched on by its power key, its power read until it
 /// says it is on, and then the play, once. It runs only on a television that says `standby`, the owner at it
 /// watching it light; the seconds from the key to each read of the power, and to the play, are what it is run
-/// for, the numbers of the wait being provisional until then (`TVDriver.powerLookEvery`, `powerLooks`,
-/// `settleAfterPowerOn`):
+/// for. Until it is run, the numbers of the wait (`TVDriver.powerLookEvery`, `powerLooks`, `settleAfterPowerOn`)
+/// are known only to have been enough on one set, from the app's screens; how much room they leave is what it
+/// would say:
 ///
 ///     TV_HOST=… TV_JAR=… TV_RECORDING=<its place, 1 for the newest> TV_WRITE=testSwitchingOnToPlayARecording \
 ///         swift test --filter LiveTVTests/testSwitchingOnToPlayARecording
