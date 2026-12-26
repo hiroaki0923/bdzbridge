@@ -190,8 +190,10 @@ public final class HelperRegisterState {
 
     // MARK: - the reader's press
 
-    /// 登録する is held while the registration is out, and for a code that is not six figures.
-    public var holdsThePress: Bool { working || code.count != 6 || !code.allSatisfy(\.isNumber) }
+    /// 登録する is held while the registration is out, and for a code the helper could not have shown, which is six
+    /// ASCII digits (`TVHelperClient.isACode`): the field's number pad types nothing else, and a paste or a hardware
+    /// keyboard can.
+    public var holdsThePress: Bool { working || !TVHelperClient.isACode(code) }
 
     /// 登録する.
     public func press() {

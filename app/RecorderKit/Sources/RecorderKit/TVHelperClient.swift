@@ -217,6 +217,14 @@ public actor TVHelperClient: GuideSource {
         }
     }
 
+    /// Whether `code` is one the helper could have shown: exactly six of the ASCII digits 0 to 9, which is what the
+    /// television shows whatever its language, and what the helper takes (`Api.pair` in `helper/`), which answers
+    /// anything else 400. Read by its unicode scalars, so that a digit with a mark combined on it is not taken for
+    /// one, and no figure of another kind is, full-width, of another script, circled or a kanji.
+    public static func isACode(_ code: String) -> Bool {
+        code.unicodeScalars.count == 6 && code.unicodeScalars.allSatisfy { ("0"..."9").contains($0) }
+    }
+
     /// The helper registered the app, and the device could not keep the token it gave: the store kept nothing,
     /// as one that cannot write keeps nothing and says nothing (`TVHelperTokenStore.save`). Not a
     /// `TVHelperError`, which is what asking the helper came to: the helper answered, and what failed is the

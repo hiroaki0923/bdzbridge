@@ -138,6 +138,19 @@ final class TVSettingsTests: XCTestCase {
         XCTAssertFalse(model.helperRegistered)
     }
 
+    /// The helper's code is six ASCII digits (`TVHelperClient.isACode`): six full-width ones, which a paste or a
+    /// hardware keyboard can type past the number pad, hold the button, and so does a digit with a mark combined on
+    /// it.
+    func testAFullWidthCodeHoldsTheHelpersPress() async throws {
+        let sheet = HelperRegisterState(model: try aBench().modelWithNoRecorder())
+        sheet.code = "１２３４５６"
+        XCTAssertTrue(sheet.holdsThePress, "six full-width digits could be pressed")
+        sheet.code = "12345" + "6\u{0301}"
+        XCTAssertTrue(sheet.holdsThePress, "a digit with a mark combined on it could be pressed")
+        sheet.code = "123456"
+        XCTAssertFalse(sheet.holdsThePress)
+    }
+
     /// A registration the helper made and the phone could not keep the token of is said under the field, and the
     /// sheet stays: the settings go on saying 未登録, as the next fetch would find it.
     func testARegistrationThePhoneCouldNotKeepIsSaidAndTheSettingsSayNotRegistered() async throws {

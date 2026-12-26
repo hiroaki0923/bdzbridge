@@ -81,13 +81,34 @@ final class TVHelperClientTests: XCTestCase {
         XCTAssertFalse(client.isRegistered)
     }
 
+    /// A code the helper could have shown is six of the ASCII digits 0 to 9 and nothing else, as the television
+    /// shows it whatever its language: figures of any other kind, which a paste or a hardware keyboard can get
+    /// past the number pad, are not, nor five or seven digits, nor a digit with a mark combined on it, which is one
+    /// character and two scalars.
+    func testACodeIsSixASCIIDigitsAndNothingElse() {
+        for code in ["123456", "000000", "999999"] {
+            XCTAssertTrue(TVHelperClient.isACode(code), code)
+        }
+        let others = [("１２３４５６", "full-width digits"), ("١٢٣٤٥٦", "Arabic-Indic digits"),
+                      ("①②③④⑤⑥", "circled digits"), ("一二三四五六", "kanji digits"), ("12345６", "a full-width digit"),
+                      ("12345", "five digits"), ("1234567", "seven digits"),
+                      ("12345" + "6\u{0301}", "a digit with a mark combined on it"), ("12345a", "a letter"),
+                      ("12 456", "a space"), ("", "nothing")]
+        for (code, what) in others {
+            XCTAssertFalse(TVHelperClient.isACode(code), what)
+        }
+        XCTAssertEqual(("12345" + "6\u{0301}").count, 6, "set up wrong: the combined digit is not one character")
+    }
+
     /// A code of six characters Swift calls figures and the helper does not take for six digits (circled ones here)
-    /// passes the sheet's rule (`HelperRegisterState.holdsThePress`), and the helper answers it 400 `badRequest`,
-    /// which the client has no reading of: it is unexpected, and nothing is kept. Pinned as it stands.
+    /// is held back by the sheet (`TVHelperClient.isACode`), and the client sends it all the same where it is asked
+    /// to: the helper answers it 400 `badRequest`, which the client has no reading of. It is unexpected, and nothing
+    /// is kept. Pinned as it stands.
     func testACodeTheHelperFindsNoSixDigitsInIsAnsweredAsUnexpected() async throws {
         let code = try HelperSamples.request("pairWithACodeNotOfSixDigits").dictionary("body").string("code")
         XCTAssertEqual(code.count, 6, "set up wrong: the sample's code is not six characters")
         XCTAssertTrue(code.allSatisfy(\.isNumber), "set up wrong: Swift does not call the sample's code figures")
+        XCTAssertFalse(TVHelperClient.isACode(code), "set up wrong: the sample's code is one the helper could show")
         let tokens = MemoryTVHelperToken()
         let helper = StubTransport(always: try HelperSamples.answer("pairWithACodeNotOfSixDigits"))
         do {
