@@ -32,6 +32,15 @@ extension RecordedTitle {
         return Int((Double(bytes) / 1_048_576).rounded())
     }
 
+    /// The recorder's code for the genre a television wrote on a recording. A television writes 100 and ARIB's
+    /// first level of the genre, nought to fifteen, one number for each genre of the programme, and no second
+    /// level: two sets, of 2022 and of 2026, wrote nothing else. The code is that first level with the second
+    /// level that is none of its others, fifteen. Any other number is no genre: a recorder's own code, which a
+    /// television's was once taken for, would read as a film from 100 to 111.
+    static func genreCode(televisionGenre written: Int) -> Int? {
+        (100...115).contains(written) ? (written - 100) * 16 + 15 : nil
+    }
+
     /// A row of a television's list (`ScalarClient.recordings`), by what was measured of version 1.5: the uri, its
     /// name for the recording, as the id; the start with its offset written `+0900`; the length in `duration`; the
     /// size in `sizeMB`, since `fileSizeByte` is -1 on a large one; and `isProtected`, `isAlreadyPlayed` and
@@ -44,9 +53,7 @@ extension RecordedTitle {
     ///
     /// A row being recorded says nought for its length and its size, which do not grow until it ends: its size is
     /// none, and its length is not to be said (`lengthKnown`). The text may be absent, or there and empty, which is
-    /// none either way. The genre is the first of `broadcastGenreInfo`, taken to be the recorder's code for one,
-    /// level 1 times sixteen and level 2: which codes a television writes there has not been looked at beside its
-    /// own screen, and what is no such code is no genre.
+    /// none either way. The genre is the first of `broadcastGenreInfo` (`genreCode(televisionGenre:)`).
     ///
     /// Nil without a uri, or a start that reads as a time, so that such a row is left out, as a recorder's is,
     /// rather than the whole list refused for it.
@@ -65,9 +72,8 @@ extension RecordedTitle {
         func said(_ value: ScalarValue?) -> String? { value?.text.flatMap { $0.isEmpty ? nil : $0 } }
         let recording = flag(row["recordingInfo"]?["isRecording"])
         var genre: Int?
-        if case .list(let genres)? = row["broadcastGenreInfo"], let code = genres.first?["genreId"]?.whole,
-           (0...255).contains(code) {
-            genre = code
+        if case .list(let genres)? = row["broadcastGenreInfo"], let written = genres.first?["genreId"]?.whole {
+            genre = Self.genreCode(televisionGenre: written)
         }
         self.init(id: uri, title: row["title"]?.text ?? "", start: start,
                   durationSec: row["duration"]?["durationSec"]?.whole ?? row["durationSec"]?.whole ?? 0,

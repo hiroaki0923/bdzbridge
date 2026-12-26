@@ -138,6 +138,7 @@ public actor DemoTV: HTTPTransport {
         /// The text, where it has any: a real one left the field out, or wrote it empty, where it had none.
         public var summary: String?
         public var details: String?
+        /// Its genre as the recorder's code for one. Its row says 100 and the first level of it, as a real one's.
         public var genre: Int?
         /// Whether its row says -1 for its size, in every field and version that has one, as a real one wrote it
         /// on every recording. The disk counts `sizeMB` all the same.
@@ -181,7 +182,7 @@ public actor DemoTV: HTTPTransport {
             if summary != nil || details != nil {
                 fields["description"] = ["summary": summary ?? "", "detail": details ?? ""]
             }
-            if let genre { fields["broadcastGenreInfo"] = [["genreId": genre]] }
+            if let genre { fields["broadcastGenreInfo"] = [["genreId": 100 + genre / 16]] }
             return fields
         }
 

@@ -531,6 +531,51 @@ final class LiveTVTests: XCTestCase {
         }
     }
 
+    /// The genres a television writes on the recordings of its USB disk, by number alone: each list of
+    /// `broadcastGenreInfo[].genreId` that a row of `getContentList` 1.5 carries, and how many rows carry it,
+    /// never what the recordings are. It says too whether the disk is mounted and holds more than an empty one,
+    /// with no figure, so that a list with nothing in it is told from one that has not come yet. Reads, with the
+    /// jar of a registration; changes nothing.
+    ///
+    ///     TV_HOST=… TV_JAR=… swift test --filter LiveTVTests/testTheGenresOfTheRecordings
+    func testTheGenresOfTheRecordings() async throws {
+        let jar = try liveJar()
+        guard jar.load()?.cookie != nil else { throw XCTSkip("Nothing is registered in the jar yet.") }
+        let client = try liveClient(jar)
+        await byItsKind("reading the recordings' genres") {
+            var lists: [[Int]: Int] = [:]
+            var rowsRead = 0
+            var index = 0
+            for _ in 0..<ScalarClient.recordingPages {
+                let rows = try await client.contentPage(
+                    version: "1.5", params: ["uri": .string(ScalarClient.recordingsSource),
+                                             "stIdx": .int(index), "cnt": .int(ScalarClient.recordingsToAPage)])
+                for row in rows {
+                    var genres: [Int] = []
+                    if case .list(let written)? = row["broadcastGenreInfo"] {
+                        genres = written.compactMap { $0["genreId"]?.whole }
+                    }
+                    lists[genres, default: 0] += 1
+                }
+                rowsRead += rows.count
+                guard rows.count >= ScalarClient.recordingsToAPage else { break }
+                index += rows.count
+            }
+            print("recordings: \(rowsRead)")
+            // By the margin the app's own comparison of the list with the disk allows.
+            if let storage = try await client.storage() {
+                let used = storage.totalMB.flatMap { total in storage.freeMB.map { total - $0 } }
+                print("disk: mounted \(storage.mounted), more used than an empty disk has: "
+                      + "\(used.map { String($0 > TVDriver.titlesMarginMB) } ?? "not said")")
+            } else {
+                print("disk: not said")
+            }
+            for (genres, count) in lists.sorted(by: { $0.key.lexicographicallyPrecedes($1.key) }) {
+                print("genreId \(genres): \(count) rows")
+            }
+        }
+    }
+
     /// The reservations as each version of `getScheduleList` lists them -- 1.1, and 1.0, which an older television
     /// has alone -- by their count and the fields their rows carry, never what they are. Reads, with the jar of a
     /// registration; changes nothing.

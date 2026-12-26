@@ -341,11 +341,12 @@ Cookie も PIN も付けずに答える。
 | `sizeMB` | 大きさ（MB。「録画用の USB HDD」の「MB と GB」） |
 | `fileSizeByte` | 大きさ（バイト）。大きい録画では -1 |
 | `description.summary`、`description.detail` | 番組内容。無いことも、空のこともある |
-| `broadcastGenreInfo[].genreId` | ジャンル |
+| `broadcastGenreInfo[].genreId` | ジャンル。100 に ARIB の大分類（0〜15）を足した数。番組のジャンルごとに 1 つ |
 | `isProtected` | 保護されているか。文字列の `"true"` か `"false"` |
 | `isAlreadyPlayed` | 再生したことがあるか。文字列の `"true"` か `"false"` |
 | `recordingInfo.isRecording` | 録画中か。文字列の `"true"` か `"false"` |
 
+- `genreId` は、どの録画でも 100〜115 の数が 2 つか 3 つ並んでいた（測。XRJ-65X95K、2026-12-26。アプリのクライアントで）。K-55XR70M2（2026 年、Android 14）も同じだった（利用者の報告、2026-12-26）。レコーダーのジャンルのコード（大分類 × 16 + 中分類）ではない。中分類にあたるものは無い。
 - K-55XR70M2（2026 年、Android 14）は、録画の大きさに -1 を返した。1.5 では `sizeMB` と `fileSizeByte` の両方、1.2 と 1.0 では `fileSizeByte` が -1 だった（利用者の報告、2026-12-26）。
 - 番組 ID（`eventId`）も、局のサービス ID も無い。
 - 並びは日付順ではない。
@@ -531,7 +532,7 @@ Cookie: auth=<値>
 
 ### USB HDD の録画
 
-- `genreId` が、テレビ自身の画面のジャンルと同じものか。突き合わせていない。
+- `genreId` から 100 を引いた数が、同じ番組の番組表のジャンルの大分類と合うか。値がどれも 100〜115 であることから、そう読んでいる。番組と突き合わせてはいない。
 - 録画の `uri` が、再起動、ディスクの差し替え、削除のあとの新しい録画を越えて、同じ録画を指し続けるか。
 
 ### テレビに映すもの
