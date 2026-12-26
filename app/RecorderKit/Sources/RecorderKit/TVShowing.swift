@@ -23,9 +23,10 @@ extension TVDriver {
         + "もう一度お試しください。"
 
     /// The wait for a television switched on by its power key: its power read once every `powerLookEvery`,
-    /// `powerLooks` times at most, and once it says it is on, `settleAfterPowerOn` before the request. Provisional
-    /// until measured: how long a television takes from its power key to saying it is on, and from that to taking a
-    /// play, has not been measured, so the numbers are a guess with room in it, kept here in one place.
+    /// `powerLooks` times at most, and once it says it is on, `settleAfterPowerOn` before the request. A set of
+    /// 2022 switched on from standby took a play and a switch to a station by these numbers, from the app's
+    /// screens. How long it took from its power key to saying it is on, and from that to taking the request, was
+    /// not timed, so how much room the numbers leave is not known (docs/bravia-api.md). Kept here in one place.
     nonisolated static let powerLookEvery = Duration.seconds(1)
     nonisolated static let powerLooks = 15
     nonisolated static let settleAfterPowerOn = Duration.seconds(3)
