@@ -60,7 +60,7 @@ final class TVRecordingsTests: XCTestCase {
             "fileSizeByte": -1, "isProtected": "true", "isAlreadyPlayed": "true",
             "recordingInfo": .object(["isRecording": "false"]),
             "description": .object(["summary": "あらすじ", "detail": "くわしい内容"]),
-            "broadcastGenreInfo": .list([.object(["genreId": 48]), .object(["genreId": 96])]),
+            "broadcastGenreInfo": .list([.object(["genreId": 103]), .object(["genreId": 106])]),
         ]
         let title = try XCTUnwrap(RecordedTitle(televisionRow: row))
 
@@ -75,7 +75,7 @@ final class TVRecordingsTests: XCTestCase {
         XCTAssertFalse(title.recording)
         XCTAssertEqual(title.summary, "あらすじ")
         XCTAssertEqual(title.details, "くわしい内容")
-        XCTAssertEqual(title.genreCode, 48)
+        XCTAssertEqual(title.genreCode, 0x3F, "the first of its genres, by its first level")
         XCTAssertEqual(title.device, .tv)
         XCTAssertEqual(title.destination, TVDriver.recordsTo)
         XCTAssertNil(title.readFrom)
@@ -114,6 +114,48 @@ final class TVRecordingsTests: XCTestCase {
         XCTAssertNil(RecordedTitle(televisionRow: ["startDateTime": .string(Self.written)]), "a row with no uri")
         XCTAssertNil(RecordedTitle(televisionRow: ["uri": "x", "startDateTime": "yesterday"]), "a start that does not read")
         XCTAssertNil(RecordedTitle(televisionRow: ["uri": "x"]), "a row with no start")
+    }
+
+    /// A television writes a genre as 100 and ARIB's first level of it, nought to fifteen, and says no second
+    /// level: the code is the recorder's for that first level with the second that is none of its others. The
+    /// first of several is the recording's. Any other number is no genre, the recorder's own codes among them.
+    func testAGenreIsAHundredAndItsFirstLevel() throws {
+        func code(_ written: [ScalarValue]?) throws -> Int? {
+            var row: [String: ScalarValue] = ["uri": "usb:recStorage?contentId=7",
+                                              "startDateTime": .string(Self.written)]
+            if let written { row["broadcastGenreInfo"] = .list(written.map { .object(["genreId": $0]) }) }
+            return try XCTUnwrap(RecordedTitle(televisionRow: row)).genreCode
+        }
+        XCTAssertEqual(try code([100]), 0x0F)
+        XCTAssertEqual(try code([107, 110, 101]), 0x7F)
+        XCTAssertEqual(try code([115]), 0xFF)
+        XCTAssertEqual(try XCTUnwrap(RecordedTitle(televisionRow: [
+            "uri": "usb:recStorage?contentId=7", "startDateTime": .string(Self.written),
+            "broadcastGenreInfo": .list([.object(["genreId": 108])]),
+        ])).genre?.level1, 8)
+        for other in [99, 116, 48, 0, -1, 255, 1000] {
+            XCTAssertNil(try code([.int(other)]), "\(other)")
+        }
+        XCTAssertNil(try code([99, 105]), "by the first alone")
+        XCTAssertNil(try code([]))
+        XCTAssertNil(try code(nil))
+        XCTAssertNil(try code(["105"]), "a number written as text is none")
+    }
+
+    /// A television that writes -1 for a size has said none. `sizeMB` of -1 is passed over, and the bytes are read
+    /// where they say a size; -1 in both is no size, in 1.5 and in the older rows, which have the bytes alone.
+    func testASizeOfMinusOneIsNoSize() throws {
+        func size(_ fields: [String: ScalarValue]) throws -> Int? {
+            var row: [String: ScalarValue] = ["uri": "usb:recStorage?contentId=7",
+                                              "startDateTime": .string(Self.written)]
+            row.merge(fields) { _, new in new }
+            return try XCTUnwrap(RecordedTitle(televisionRow: row)).sizeMB
+        }
+        XCTAssertNil(try size(["sizeMB": -1, "fileSizeByte": -1]), "1.5 with neither")
+        XCTAssertEqual(try size(["sizeMB": -1, "fileSizeByte": 10_485_760]), 10, "the bytes, where they say")
+        XCTAssertNil(try size(["sizeMB": -1]), "-1 and no bytes")
+        XCTAssertEqual(try size(["sizeMB": 3011, "fileSizeByte": 10_485_760]), 3011, "`sizeMB` where it says")
+        XCTAssertNil(try size(["durationSec": 1500, "fileSizeByte": -1]), "1.2 and 1.0")
     }
 
     /// Rows of the two devices are told apart in one list: a television's by its uri behind the device, whatever
@@ -218,7 +260,7 @@ final class TVRecordingsTests: XCTestCase {
             "fileSizeByte": -1, "isProtected": "false", "isAlreadyPlayed": "true",
             "recordingInfo": .object(["isRecording": "false"]),
             "description": .object(["summary": "あらすじ", "detail": "くわしい内容"]),
-            "broadcastGenreInfo": .list([.object(["genreId": 48])]),
+            "broadcastGenreInfo": .list([.object(["genreId": 103])]),
         ])
         XCTAssertEqual(page[1]["fileSizeByte"], 104_857_600, "its MB is 1,048,576 bytes, as a real one's are")
         XCTAssertEqual(page[1]["index"], 1)

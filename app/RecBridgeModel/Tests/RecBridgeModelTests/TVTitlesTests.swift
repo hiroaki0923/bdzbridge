@@ -264,6 +264,51 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertEqual(model.whyNot(deleting: being), TVDriver.stillRecording)
     }
 
+    /// A television that writes -1 for a size: the row's line says the length and no size, and so does the question
+    /// before it is deleted.
+    func testARowWhoseSizeTheTelevisionDoesNotSaySaysNone() async throws {
+        var recording = Self.recording(1)
+        recording.writesNoSize = true
+        let home = try await atHome([recording])
+        let row = try tvRow(home.model)
+        XCTAssertNil(row.sizeMB)
+        XCTAssertEqual(home.model.listRow(for: row).afterTheStation, ["30分"])
+        XCTAssertFalse(AppModel.deleteMessage(row).contains("GB"))
+        XCTAssertNil(home.model.problem(for: .tv))
+    }
+
+    /// A total over rows none of which says its size is not said: a programme's row has no size, and neither the
+    /// delete's button nor its question has a figure. With one size known among them, the total is of that.
+    func testATotalWithNoSizeKnownIsNotSaid() async throws {
+        var unsized = [1, 2].map { Self.recording($0, title: "大きさのない番組") }
+        for index in unsized.indices { unsized[index].writesNoSize = true }
+        var mixed = [3, 4].map { Self.recording($0, title: "大きさが一部の番組") }
+        mixed[0].writesNoSize = true
+        let home = try await atHome(unsized + mixed)
+        func page(_ name: String) throws -> (GroupSheetState, [RecordedTitle]) {
+            let group = try XCTUnwrap(home.model.titleGroups.first { $0.name == name })
+            let sheet = GroupSheetState(group: group, model: home.model)
+            sheet.toggleSelecting()
+            sheet.selectWhatCanBeDeleted(among: sheet.members)
+            sheet.deleteChosen()
+            return (sheet, sheet.chosen(among: sheet.members))
+        }
+
+        let (none, chosen) = try page("大きさのない番組")
+        XCTAssertNil(none.group.sizeSaid)
+        XCTAssertEqual(GroupSheetState.deleteLabel(chosen), "選択した 2 件を削除")
+        let asked = try XCTUnwrap(none.asked(among: none.members, chosen: chosen))
+        XCTAssertTrue(asked.message.hasPrefix("保護された録画と録画中のものは削除されません。\n"), asked.message)
+        XCTAssertFalse(asked.message.contains("合計"), asked.message)
+        XCTAssertFalse(asked.message.contains("GB"), asked.message)
+
+        let (some, both) = try page("大きさが一部の番組")
+        XCTAssertEqual(some.group.sizeSaid, "3.0 GB")
+        XCTAssertEqual(GroupSheetState.deleteLabel(both), "選択した 2 件を削除（3.0 GB）")
+        let said = try XCTUnwrap(some.asked(among: some.members, chosen: both))
+        XCTAssertTrue(said.message.hasPrefix("合計 3.0 GB。保護された録画と録画中のものは削除されません。\n"), said.message)
+    }
+
     /// A television's work holds its rows' buttons and not the recorder's, and the reverse; a run holds them all.
     /// 削除する under a recording's question is held as the row's other buttons are.
     func testEachDevicesWorkHoldsItsOwnRows() async throws {

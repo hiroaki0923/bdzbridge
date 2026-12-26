@@ -58,6 +58,9 @@ public struct TitleGroup: Sendable, Equatable, Identifiable {
 
     /// What its recordings come to, each as its own device shows it (`Gigabytes.of(_:)`).
     public var sizeGB: Double = 0
+    /// Whether any of its recordings says its size. Where none does, `sizeMB` and `sizeGB` are nought and are no
+    /// figure to show.
+    public var sizeKnown = false
 
     public var id: String { key }
 
@@ -102,6 +105,7 @@ public struct TitleGroup: Sendable, Equatable, Identifiable {
         private var count = 0
         private var sizeMB = 0
         private var sizeGB = 0.0
+        private var sizeKnown = false
         private var protectedCount = 0
         private var newCount = 0
         private var latest: Date
@@ -125,6 +129,7 @@ public struct TitleGroup: Sendable, Equatable, Identifiable {
             count += 1
             sizeMB += title.sizeMB ?? 0
             sizeGB += Gigabytes.of([title])
+            sizeKnown = sizeKnown || title.sizeMB != nil
             latest = max(latest, title.start)
             earliest = min(earliest, title.start)
             lastEnd = max(lastEnd, title.end)
@@ -135,7 +140,7 @@ public struct TitleGroup: Sendable, Equatable, Identifiable {
         func group(key: String) -> TitleGroup {
             TitleGroup(key: key, name: names.max { $0.count < $1.count }?.name ?? "", count: count,
                        sizeMB: sizeMB, latest: latest, earliest: earliest, lastEnd: lastEnd, protectedCount: protectedCount,
-                       newCount: newCount, sizeGB: sizeGB)
+                       newCount: newCount, sizeGB: sizeGB, sizeKnown: sizeKnown)
         }
     }
 }

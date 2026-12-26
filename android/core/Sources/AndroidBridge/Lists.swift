@@ -385,7 +385,7 @@ public struct RecordingRow: Sendable {
 }
 
 /// A programme's row in まとめ: its name, how many recordings and how big, how many are new or protected where any
-/// are, and from when to when they run.
+/// are, and from when to when they run. `size` is empty where none of the recordings says its size.
 public struct GroupRow: Sendable {
     public var id: String
     public var name: String
@@ -549,7 +549,7 @@ public final class RecordingsWindow: Sendable {
             tvNote: model.tvTitlesNote?.asABody ?? "",
             rows: rows,
             groups: groups.map {
-                GroupRow(id: $0.id, name: $0.name, count: $0.countSaid, size: $0.sizeSaid, unwatched: $0.newSaid ?? "",
+                GroupRow(id: $0.id, name: $0.name, count: $0.countSaid, size: $0.sizeSaid ?? "", unwatched: $0.newSaid ?? "",
                          locked: $0.protectedSaid ?? "", span: $0.span)
             },
             asked: Asked(asked), actionHeld: asked?.action?.held ?? false,

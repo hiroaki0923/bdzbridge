@@ -87,7 +87,16 @@ final class TVDriverRecordingsTests: XCTestCase {
         func storage(used: Int) -> TVStorage { TVStorage(mounted: true, freeMB: 500_000 - used, totalMB: 500_000) }
         expectEqual(TVDriver.account(of: [], on: storage(used: 1001)), .mayStillBeComing)
         expectEqual(TVDriver.account(of: [title(5000)], on: storage(used: 6001)), .someAreMissing)
-        expectEqual(TVDriver.account(of: [title(nil)], on: storage(used: 6001)), .someAreMissing, "a row of no size")
+    }
+
+    /// Beside a row whose size is not known, what the rows come to is not known either: nothing is said, whether no
+    /// row has a size or one among others. With no rows there is nothing unknown, and the list may still be coming.
+    func testNothingIsComparedBesideARowOfNoSize() {
+        let full = TVStorage(mounted: true, freeMB: 100, totalMB: 500_000)
+        expectEqual(TVDriver.account(of: [title(nil), title(nil)], on: full), .addsUp, "no row with a size")
+        expectEqual(TVDriver.account(of: [title(5000), title(nil)], on: full), .addsUp, "one row without")
+        expectEqual(TVDriver.account(of: [title(5000), title(5000)], on: full), .someAreMissing, "every size known")
+        expectEqual(TVDriver.account(of: [], on: full), .mayStillBeComing)
     }
 
     /// A row being recorded fills the disk while it says nought: nothing can be compared, and nothing is said. Nor
@@ -122,6 +131,20 @@ final class TVDriverRecordingsTests: XCTestCase {
         XCTAssertEqual(bench.world.begun.last, TVDriver.titlesLine)
         XCTAssertNil(bench.world.problem, "a read that went through left the line")
         expectEqual(Array(await bench.gate.asked.dropFirst(before)), ["getStorageList", Self.read])
+    }
+
+    /// A television that writes -1 for every size: the rows come with none, and nothing is said under the list,
+    /// though the disk has far more used than the rows come to.
+    func testRowsOfNoSizeAreReadWithNoneAndNothingSaidOfThem() async throws {
+        var rows = [Self.recording(1), Self.recording(2)]
+        for index in rows.indices { rows[index].writesNoSize = true }
+        let bench = await attached(rows, diskMB: 20_000)
+        let kept = Kept()
+        expectTrue(await bench.driver.titles { kept.lists.append($0) })
+        XCTAssertEqual(kept.last?.rows.map(\.id), rows.map(\.uri))
+        XCTAssertEqual(kept.last?.rows.map(\.sizeMB), [nil, nil])
+        XCTAssertEqual(kept.last?.account, .addsUp)
+        XCTAssertEqual(bench.driver.facts.storage?.freeMB, 13_400, "the disk counts them all the same")
     }
 
     /// Rows short of the disk with no wait under way are said at once, and no wait begins: only an empty list may

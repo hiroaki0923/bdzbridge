@@ -109,7 +109,7 @@ public final class GroupSheetState {
     private func message(for asked: Ask, chosen: [RecordedTitle]) -> String {
         switch asked {
         case .bulk:
-            "合計 \(Self.gigabytes(chosen))。保護された録画と録画中のものは削除されません。\n"
+            (Self.gigabytes(chosen).map { "合計 \($0)。" } ?? "") + "保護された録画と録画中のものは削除されません。\n"
                 + chosen.deletedForGood.asABody
         case .one(let title): AppModel.deleteMessage(title)
         case .failed(let reason), .told(let reason): reason.asABody
@@ -206,7 +206,7 @@ public final class GroupSheetState {
     public func offersActions(on chosen: [RecordedTitle]) -> Bool { selecting && !chosen.isEmpty }
 
     public static func deleteLabel(_ chosen: [RecordedTitle]) -> String {
-        "選択した \(Format.count(chosen.count)) 件を削除（\(gigabytes(chosen))）"
+        "選択した \(Format.count(chosen.count)) 件を削除" + (gigabytes(chosen).map { "（\($0)）" } ?? "")
     }
 
     /// 選択した N 件を削除: asked first.
@@ -260,8 +260,9 @@ public final class GroupSheetState {
         request { await self.model.setProtected(title, false) }
     }
 
-    private static func gigabytes(_ titles: [RecordedTitle]) -> String {
-        Format.gigabytes(Gigabytes.of(titles))
+    /// What `titles` come to, as said, or nil where none of them says its size.
+    private static func gigabytes(_ titles: [RecordedTitle]) -> String? {
+        Gigabytes.ofKnown(titles).map(Format.gigabytes)
     }
 }
 
@@ -274,9 +275,10 @@ public extension TitleGroup {
         return "\(Format.dateTime.string(from: earliest)) 〜 \(end)"
     }
 
-    /// How many and how big, and how many are new or protected where any are: the parts of one line.
+    /// How many and how big, and how many are new or protected where any are: the parts of one line. No size where
+    /// none of the recordings says one.
     var countSaid: String { "\(Format.count(count)) 件" }
-    var sizeSaid: String { Format.gigabytes(sizeGB) }
+    var sizeSaid: String? { sizeKnown ? Format.gigabytes(sizeGB) : nil }
     var newSaid: String? { newCount > 0 ? "未視聴 \(Format.count(newCount))" : nil }
     var protectedSaid: String? { protectedCount > 0 ? "🔒 \(Format.count(protectedCount))" : nil }
 }

@@ -138,11 +138,16 @@ public actor DemoTV: HTTPTransport {
         /// The text, where it has any: a real one left the field out, or wrote it empty, where it had none.
         public var summary: String?
         public var details: String?
+        /// Its genre as the recorder's code for one. Its row says 100 and the first level of it, as a real one's.
         public var genre: Int?
+        /// Whether its row says -1 for its size, in every field and version that has one, as a real one wrote it
+        /// on every recording. The disk counts `sizeMB` all the same.
+        public var writesNoSize: Bool
 
         public init(contentID: Int, title: String = "サンプル番組", station: String = "サンプルテレビ", start: Date,
                     durationSec: Int = 1800, sizeMB: Int = 3000, protected: Bool = false, played: Bool = false,
-                    recording: Bool = false, summary: String? = nil, details: String? = nil, genre: Int? = nil) {
+                    recording: Bool = false, summary: String? = nil, details: String? = nil, genre: Int? = nil,
+                    writesNoSize: Bool = false) {
             self.contentID = contentID
             self.title = title
             self.station = station
@@ -155,6 +160,7 @@ public actor DemoTV: HTTPTransport {
             self.summary = summary
             self.details = details
             self.genre = genre
+            self.writesNoSize = writesNoSize
         }
 
         public var uri: String { "\(DemoTV.recordingsSource)?contentId=\(contentID)" }
@@ -168,14 +174,15 @@ public actor DemoTV: HTTPTransport {
             var fields: [String: Any] = [
                 "title": title, "channelName": station, "uri": uri, "index": index,
                 "startDateTime": DemoTV.startText(start), "duration": ["durationSec": recording ? 0 : durationSec],
-                "sizeMB": size, "fileSizeByte": bytes > Int(Int32.max) ? -1 : bytes,
+                "sizeMB": writesNoSize ? -1 : size,
+                "fileSizeByte": writesNoSize || bytes > Int(Int32.max) ? -1 : bytes,
                 "isProtected": String(protected), "isAlreadyPlayed": String(played),
                 "recordingInfo": ["isRecording": String(recording)],
             ]
             if summary != nil || details != nil {
                 fields["description"] = ["summary": summary ?? "", "detail": details ?? ""]
             }
-            if let genre { fields["broadcastGenreInfo"] = [["genreId": genre]] }
+            if let genre { fields["broadcastGenreInfo"] = [["genreId": 100 + genre / 16]] }
             return fields
         }
 
@@ -185,7 +192,7 @@ public actor DemoTV: HTTPTransport {
             return [
                 "title": title, "channelName": station, "uri": uri, "index": index,
                 "startDateTime": DemoTV.startText(start), "durationSec": recording ? 0 : durationSec,
-                "fileSizeByte": bytes > Int(Int32.max) ? -1 : bytes,
+                "fileSizeByte": writesNoSize || bytes > Int(Int32.max) ? -1 : bytes,
                 "isProtected": protected, "isAlreadyPlayed": played,
             ]
         }

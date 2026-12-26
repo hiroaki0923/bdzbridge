@@ -331,7 +331,8 @@ struct GroupRowView: View {
 
     /// How many, how big, and how many are new or protected, as one line of text that wraps as a line does.
     private var counts: Text {
-        var line = Text(group.countSaid) + Text.rowGap + Text(group.sizeSaid)
+        var line = Text(group.countSaid)
+        if let size = group.sizeSaid { line = line + Text.rowGap + Text(size) }
         if let new = group.newSaid { line = line + Text.rowGap + Text(new).foregroundStyle(Color.accentColor) }
         if let protected = group.protectedSaid { line = line + Text.rowGap + Text(protected) }
         return line

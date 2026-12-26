@@ -214,6 +214,33 @@ final class RecorderDiskTests: XCTestCase {
         XCTAssertEqual(TitleGroup.group(mixed).first?.sizeGB ?? 0, 1.7, accuracy: 1e-9)
     }
 
+    /// A total is of the sizes that are known: where no recording says its size there is none to say, and where
+    /// some do, it is the sum of those.
+    func testATotalIsOfTheSizesThatAreKnown() throws {
+        func title(_ number: Int, _ sizeMB: Int?) -> RecordedTitle {
+            RecordedTitle(id: "\(number)", title: "サンプル番組", start: Date(timeIntervalSince1970: 0),
+                          durationSec: 60, broadcastingType: 0, serviceID: 0, qualityCode: 0, protected: false,
+                          isNew: true, recording: false, destination: "TV", sizeMB: sizeMB, device: .tv)
+        }
+        let unsized = [title(1, nil), title(2, nil)]
+        XCTAssertNil(Gigabytes.ofKnown(unsized))
+        XCTAssertNil(Gigabytes.ofKnown([]))
+        XCTAssertEqual(Gigabytes.of(unsized), 0)
+        let none = try XCTUnwrap(TitleGroup.group(unsized).first)
+        XCTAssertFalse(none.sizeKnown)
+
+        let mixed = [title(1, nil), title(2, 2048), title(3, nil)]
+        XCTAssertEqual(Gigabytes.ofKnown(mixed), 2.0)
+        let some = try XCTUnwrap(TitleGroup.group(mixed).first)
+        XCTAssertTrue(some.sizeKnown)
+        XCTAssertEqual(some.sizeMB, 2048)
+        XCTAssertEqual(some.sizeGB, 2.0)
+
+        let sized = [title(1, 1024), title(2, 2048)]
+        XCTAssertEqual(Gigabytes.ofKnown(sized), Gigabytes.of(sized))
+        XCTAssertEqual(TitleGroup.group(sized).first?.sizeKnown, true)
+    }
+
     // MARK: - what is offered, what is sent and what is named
 
     /// Nothing to choose without a USB disk that takes recordings -- none known, one not mounted, one of no size --

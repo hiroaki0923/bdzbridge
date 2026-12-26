@@ -9,6 +9,23 @@ import XCTest
 /// The recordings window: its views and a row's swipe, a programme's page selected and run over, the duplicates scanned,
 /// ticked and deleted, and the list narrowed and sorted by the menu.
 final class RecordingsWindowTests: WindowTestCase {
+    /// A programme none of whose recordings says its size is handed over with an empty size, for the screen to leave
+    /// out. The demo's television is made to hold one such recording, under a name the recorder has nothing of.
+    @MainActor
+    func testAProgrammeWithNoSizeKnownHandsNoSizeOver() async throws {
+        let app = await demo()
+        await addTheDemosTelevision(app)
+        let television = try XCTUnwrap(app.model.theDemo?.television)
+        await television.records([DemoTV.Recording(contentID: 901, title: "大きさのない番組", start: Date(),
+                                                   writesNoSize: true)])
+        await app.model.loadTVTitles()
+        let recordings = await app.recordings()
+        await recordings.load()
+        await recordings.chooseMode("groups")
+        let grouped = await until(recordings.read) { $0.groups.contains { $0.name == "大きさのない番組" } }
+        XCTAssertEqual(grouped.groups.first { $0.name == "大きさのない番組" }?.size, "")
+    }
+
     /// The recordings' three views, kept as picked; what a row offers under a swipe; a delete asked first and gone
     /// with its question's own key; and 保護解除 from a protected row. Writes only to the demo's recorder.
     @MainActor
