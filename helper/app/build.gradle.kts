@@ -7,8 +7,10 @@ plugins {
 
 android {
     namespace = "jp.hiroaki.bdbridge.helper"
-    // Built against the same API and build-tools as the Android app. It still targets 33: what it asks of the
-    // television, a foreground service started at boot among it, behaves as it was measured to.
+    // Built against the same API and build-tools as the Android app, and targets it too. Play Protect warns of an app
+    // put on a television by hand whose target is well behind the television's own Android, and a 2026 Google TV
+    // BRAVIA was reported to refuse the helper at 33. What the target asks for in turn is in the manifest: the type
+    // of the service, and the packages the helper may see.
     compileSdk = 36
     buildToolsVersion = "36.0.0"
 
@@ -19,9 +21,9 @@ android {
         // Not lower: Android 6.0's store has the same rule but not recording_prohibited, which the helper read when this
         // was set, and before 6.0 the store shows an app its own rows alone.
         minSdk = 24
-        targetSdk = 33
-        versionCode = 3
-        versionName = "0.1.2"
+        targetSdk = 36
+        versionCode = 4
+        versionName = "0.1.3"
     }
 
     buildFeatures {

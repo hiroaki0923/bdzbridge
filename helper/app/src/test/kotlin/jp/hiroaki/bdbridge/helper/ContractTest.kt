@@ -58,7 +58,7 @@ class ContractTest(private val name: String) {
         val given = given(sample.optJSONObject("given"))
         val television = SampleTelevision(given.getJSONObject("television"))
         val store = store(given.getJSONObject("store"))
-        val snapshots = Snapshots(File(folder.root, "snapshot"), store, {}, clock = { 0 })
+        val snapshots = Snapshots(File(folder.root, "snapshot"), store, version = 1, warn = {}, clock = { 0 })
         val copy = given.getJSONObject("copy").hasExactly("tunerWroteAt", "madeAt", "storeRefuses")
         if (copy.getBoolean("storeRefuses")) store.failure = SecurityException("READ_TV_LISTINGS not held")
         copy.long("tunerWroteAt")?.let { snapshots.noteChange(it) }
@@ -132,7 +132,8 @@ class ContractTest(private val name: String) {
         o.hasExactly("channels", "programs", "logos")
         val channels = o.objects("channels").map {
             it.hasExactly("id", "bt", "sid", "onid", "tsid", "number", "name", "browsable")
-            Channel(it.getLong("id"), it.getString("bt"), it.getInt("sid"), it.getInt("onid"), it.getInt("tsid"),
+            // The samples' data is the MessagePack the X95K's tuner writes, so their channels are that tuner's.
+            Channel(it.getLong("id"), Tuner.PACKAGE, it.getString("bt"), it.getInt("sid"), it.getInt("onid"), it.getInt("tsid"),
                 it.string("number"), it.string("name"), it.getBoolean("browsable"))
         }
         val byId = channels.associateBy { it.id }
@@ -142,7 +143,7 @@ class ContractTest(private val name: String) {
                 "data")
             Program(channel(it), it.string("title"), it.getLong("startMs"), it.getLong("endMs"), it.string("short"),
                 it.string("long"), it.string("genre"), it.string("rating"), it.long("flag2"), it.long("flag3"),
-                it.bytes("data"))
+                eventId = null, data = it.bytes("data"))
         }
         return FakeStore().also { store ->
             store.channels = channels

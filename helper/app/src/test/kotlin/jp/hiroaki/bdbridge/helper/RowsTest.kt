@@ -5,7 +5,7 @@ import org.junit.Test
 
 /** The JSON a programme and a channel of the store are served as (Program, Channel). */
 class RowsTest {
-    private val station = channel(1, sid = 1024)
+    private val station = channel(1, Tuner.PACKAGE, sid = 1024)
 
     private fun row(program: Program) = program.toJson().toString()
 
@@ -22,6 +22,21 @@ class RowsTest {
             genre = "NEWS", rating = "com.android.tv/ARIB/ARIB_TV_10", flag2 = 12, flag3 = 0x1234, data = tunersData)
         assertJson("""{"sid":1024,"eid":4660,"startMs":1000,"endMs":2000,"title":"番組","short":"短い","long":"長い説明",
             "genre":"NEWS","rating":"com.android.tv/ARIB/ARIB_TV_10","flag2":12,"siblings":[256,257]}""", row(p))
+    }
+
+    @Test
+    fun theEventIdIsTheStoresOwnColumnWhereTheThirdFlagIsEmpty() {
+        fun eid(flag3: Long?, eventId: Long?): Any? =
+            program(station, flag3 = flag3, eventId = eventId).toJson().opt("eid")
+        assertEquals(4660L, eid(flag3 = null, eventId = 4660))
+        assertEquals(77L, eid(flag3 = 77, eventId = 4660))
+        assertEquals(77L, eid(flag3 = 77, eventId = null))
+        // A third flag that is there is served as it is, whatever it says.
+        assertEquals(0L, eid(flag3 = 0, eventId = 4660))
+        // The column's 0 is none.
+        assertEquals(null, eid(flag3 = null, eventId = 0))
+        assertEquals(null, eid(flag3 = null, eventId = -1))
+        assertEquals(null, eid(flag3 = null, eventId = null))
     }
 
     @Test
@@ -75,11 +90,26 @@ class RowsTest {
     }
 
     @Test
+    fun aProgrammeOfThe2026TunersChannelHasNoSiblingsWhateverItsDataHolds() {
+        val ofThe2026Tuner = channel(1, Tuner.JP_TUNER_PACKAGE, sid = 1024)
+        val text = setOf("sid", "startMs", "endMs", "title", "short", "genre", "rating")
+        // The first two hold an array where they are read as MessagePack; the third is a protobuf field, 1: 1024.
+        for (data in listOf(tunersData, bytes(0x91, 0x05), bytes(0x08, 0x80, 0x08), ByteArray(0), null)) {
+            assertEquals(text, program(ofThe2026Tuner, data = data).toJson().nameSet())
+        }
+        // The same bytes on the X95K's tuner's channel.
+        assertEquals("[5]", program(station, data = bytes(0x91, 0x05)).toJson().getJSONArray("siblings").toString())
+    }
+
+    @Test
     fun aChannelHasWhatTheStoreHasNullWhereItHasNone() {
-        val ch = channel(7, bt = "bs", sid = 101, onid = 4, tsid = 16625, number = null, name = null, browsable = false)
+        val ch = channel(7, Tuner.PACKAGE, bt = "bs", sid = 101, onid = 4, tsid = 16625, number = null, name = null, browsable = false)
         assertJson("""{"bt":"bs","sid":101,"onid":4,"tsid":16625,"number":null,"name":null,"browsable":false,
             "hasPrograms":true}""", ch.toJson(hasPrograms = true).toString())
         assertJson("""{"bt":"td","sid":1024,"onid":32736,"tsid":32736,"number":"011","name":"テスト局","browsable":true,
             "hasPrograms":false}""", station.toJson(hasPrograms = false).toString())
+        // Which tuner wrote it is not served.
+        assertEquals(station.toJson(hasPrograms = false).toString(),
+            channel(1, Tuner.JP_TUNER_PACKAGE, sid = 1024).toJson(hasPrograms = false).toString())
     }
 }
