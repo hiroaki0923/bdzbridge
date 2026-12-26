@@ -237,9 +237,12 @@ class SnapshotsTest {
     fun aStateThatIsNotJsonGivesNoCopiesAndIsWarnedOf() {
         dir.mkdirs()
         File(dir, "state.json").writeText("not json")
+        File(dir, "channels.json").writeText("""{"channels":[]}""")
         val s = snapshots()
         assertFalse(s.hasAnyCopy)
         assertTrue(s.typeStates().isEmpty())
+        // The files left beside it are not served on their own.
+        assertNull(s.channels())
         assertTrue(warned.single(), warned.single().startsWith("state: "))
         assertTrue(s.isDue(0))
     }
@@ -290,6 +293,27 @@ class SnapshotsTest {
         assertEquals(listOf("rebuild: java.io.IOException: rename channels.json.tmp"), warned)
         assertEquals(states, states(s))
         assertTrue(s.isDue(200 + QUIET_MS))
+    }
+
+    @Test
+    fun aTypeAFailedBuildWroteFilesForIsNotServedUntilABuildEnds() {
+        store.channels = listOf(td1, td2)
+        store.programs = listOf(program(td1, startMs = 1000, title = "a"))
+        val s = snapshots()
+        s.rebuild(now = 100)
+        // bs comes, and the build that writes its guide and its logos fails after them, at the channels.
+        store.channels = listOf(td1, td2, bs1)
+        File(dir, "channels.json").delete()
+        File(dir, "channels.json").mkdirs()
+        File(dir, "channels.json/inside").writeText("x")
+        s.noteChange(200)
+        s.rebuild(now = 300)
+        assertEquals("IOException", s.lastBuildError)
+        assertTrue(File(dir, "guide-bs.json.gz").exists())
+        assertTrue(File(dir, "logos-bs.json").exists())
+        assertEquals(setOf("td"), s.typeStates().keys)
+        assertNull(s.guide("bs"))
+        assertNull(s.logos("bs"))
     }
 
     @Test
