@@ -91,16 +91,12 @@ class ContractTest(private val name: String) {
             Request(request.getString("method"), request.getString("path"), headers, body))
 
         val expected = sample.getJSONObject("answer").hasOnly("status", "headers", "body", "leftOut")
-        val leftOut = (expected.optJSONObject("leftOut") ?: JSONObject()).hasOnly("headers", "body")
+        val leftOut = (expected.optJSONObject("leftOut") ?: JSONObject()).hasOnly("body")
         assertEquals(name, expected.getInt("status"), answer.status)
         assertNull("$name: sent compressed to a client that does not accept it", answer.encoding)
-        val answeredHeaders = HashMap(answer.headers)
-        for (header in leftOut.strings("headers")) {
-            assertTrue("$name: no $header header", answeredHeaders.remove(header)?.isNotEmpty() == true)
-        }
-        assertEquals(name, plain(expected.optJSONObject("headers") ?: JSONObject()), answeredHeaders)
+        assertEquals(name, plain(expected.optJSONObject("headers") ?: JSONObject()), answer.headers)
         var answered = plain(JSONObject(String(answer.body, Charsets.UTF_8)))
-        for (path in leftOut.strings("body")) answered = without(answered, path.split('.'), path)
+        for (key in leftOut.strings("body")) answered = without(answered, key)
         assertEquals(name, plain(expected.getJSONObject("body")), answered)
     }
 
@@ -155,20 +151,13 @@ class ContractTest(private val name: String) {
         }
     }
 
-    /**
-     * `value` with what `path` names taken away: a name of an object, or `*` for every item of a list. What is taken
-     * away is to be there, and a string that is not empty.
-     */
-    private fun without(value: Any?, path: List<String>, whole: String): Any? {
-        val step = path.first()
-        val rest = path.drop(1)
-        if (step == "*") return (value as? List<*> ?: broken("$whole: not a list")).map { without(it, rest, whole) }
+    /** The body `value`, an object, with its name `key` taken away, which is to be there and a string not empty. */
+    private fun without(value: Any?, key: String): Any? {
         @Suppress("UNCHECKED_CAST")
-        val map = value as? Map<String, Any?> ?: broken("$whole: not an object")
-        if (rest.isNotEmpty()) return map + (step to without(map[step], rest, whole))
-        val taken = map[step]
-        assertTrue("$name: $whole is not there, or empty", taken is String && taken.isNotEmpty())
-        return map - step
+        val map = value as? Map<String, Any?> ?: broken("$key: the body is not an object")
+        val taken = map[key]
+        assertTrue("$name: $key is not there, or empty", taken is String && taken.isNotEmpty())
+        return map - key
     }
 
     private fun broken(why: String): Nothing = throw AssertionError("$name: $why")

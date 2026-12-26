@@ -29,9 +29,9 @@ class Api(private val snapshots: Snapshots, private val devices: Devices, privat
                 authenticate(req) ?: return Response.error(401, "unauthorized")
                 when {
                     req.path == "/v1/info" -> info()
-                    req.path == "/v1/channels" -> cached(req, snapshots.channels())
+                    req.path == "/v1/channels" -> channels()
                     req.path.startsWith("/v1/guide/") -> guide(req, req.path.removePrefix("/v1/guide/"))
-                    req.path.startsWith("/v1/logos/") -> logos(req, req.path.removePrefix("/v1/logos/"))
+                    req.path.startsWith("/v1/logos/") -> logos(req.path.removePrefix("/v1/logos/"))
                     else -> Response.error(404, "notFound")
                 }
             }
@@ -79,26 +79,22 @@ class Api(private val snapshots: Snapshots, private val devices: Devices, privat
         return Response.json(200, o)
     }
 
+    private fun channels(): Response {
+        if (!snapshots.hasAnyCopy) return notReady()
+        return Response(200, snapshots.channels() ?: return Response.error(404, "notFound"))
+    }
+
     private fun guide(req: Request, bt: String): Response {
         if (bt !in Tuner.TYPES) return Response.error(404, "noSuchType")
         if (!snapshots.hasAnyCopy) return notReady()
-        val (gz, etag) = snapshots.guide(bt) ?: return Response.error(404, "noSuchType")
-        if (req.header("if-none-match") == etag) return Response.notModified(etag)
-        return if (req.accepts("gzip")) Response(200, gz, headers = mapOf("ETag" to etag), encoding = "gzip")
-        else Response(200, snapshots.inflate(gz), headers = mapOf("ETag" to etag))
+        val gz = snapshots.guide(bt) ?: return Response.error(404, "noSuchType")
+        return if (req.accepts("gzip")) Response(200, gz, encoding = "gzip") else Response(200, snapshots.inflate(gz))
     }
 
-    private fun logos(req: Request, bt: String): Response {
+    private fun logos(bt: String): Response {
         if (bt !in Tuner.TYPES) return Response.error(404, "noSuchType")
         if (!snapshots.hasAnyCopy) return notReady()
-        return cached(req, snapshots.logos(bt) ?: return Response.error(404, "noSuchType"))
-    }
-
-    private fun cached(req: Request, found: Pair<ByteArray, String>?): Response {
-        if (!snapshots.hasAnyCopy) return notReady()
-        val (body, etag) = found ?: return Response.error(404, "notFound")
-        if (req.header("if-none-match") == etag) return Response.notModified(etag)
-        return Response(200, body, headers = mapOf("ETag" to etag))
+        return Response(200, snapshots.logos(bt) ?: return Response.error(404, "noSuchType"))
     }
 
     private fun notReady(): Response {

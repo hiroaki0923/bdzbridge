@@ -102,5 +102,8 @@ fun assertJson(expected: String, actual: ByteArray) = assertJson(expected, Strin
 
 fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-/** The ETag the helper gives a body: the first half of its SHA-256, quoted. */
-fun etagOf(bytes: ByteArray) = "\"" + sha256(bytes).take(32) + "\""
+/**
+ * The hash the helper keeps of a type's guide, which a released helper (0.1.2) also gave a guide, the channels and the
+ * logos as their ETag: the first half of the bytes' SHA-256 in hex, quoted.
+ */
+fun hashOf(bytes: ByteArray) = "\"" + sha256(bytes).take(32) + "\""

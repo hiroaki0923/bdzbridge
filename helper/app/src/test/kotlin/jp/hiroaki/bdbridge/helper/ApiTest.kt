@@ -201,54 +201,54 @@ class ApiTest {
     }
 
     @Test
-    fun theChannelsAreServedWithTheirETagAnd304ForIt() {
+    fun theChannelsAreServedAsTheCopyHasThemWithNoHeaderOfTheirOwnWhateverTheRequestNames() {
         val token = register()
         snapshots.rebuild(now = 100)
-        val (body, etag) = snapshots.channels()!!
-        val answer = get("/v1/channels", token)
-        assertEquals(200, answer.status)
-        assertArrayEquals(body, answer.body)
-        assertEquals(mapOf("ETag" to etag), answer.headers)
-        assertNull(answer.encoding)
-        val same = get("/v1/channels", token, "if-none-match" to etag)
-        assertEquals(304, same.status)
-        assertEquals(0, same.body.size)
-        assertEquals(mapOf("ETag" to etag), same.headers)
-        assertEquals(200, get("/v1/channels", token, "if-none-match" to "\"other\"").status)
+        val body = snapshots.channels()!!
+        // The ETag a released helper gave the same bytes, sent back, is answered as any request is.
+        for (answer in listOf(get("/v1/channels", token), get("/v1/channels", token, "if-none-match" to hashOf(body)))) {
+            assertEquals(200, answer.status)
+            assertArrayEquals(body, answer.body)
+            assertEquals(emptyMap<String, String>(), answer.headers)
+            assertNull(answer.encoding)
+        }
     }
 
     @Test
     fun aGuideIsSentGzippedToAClientThatAcceptsItAndInflatedToOneThatDoesNot() {
         val token = register()
         snapshots.rebuild(now = 100)
-        val (gz, etag) = snapshots.guide("td")!!
+        val gz = snapshots.guide("td")!!
         val zipped = get("/v1/guide/td", token, "accept-encoding" to "gzip")
         assertEquals(200, zipped.status)
         assertEquals("gzip", zipped.encoding)
         assertArrayEquals(gz, zipped.body)
-        assertEquals(mapOf("ETag" to etag), zipped.headers)
+        assertEquals(emptyMap<String, String>(), zipped.headers)
         val inflated = get("/v1/guide/td", token, "accept-encoding" to "deflate")
         assertEquals(200, inflated.status)
         assertNull(inflated.encoding)
         assertArrayEquals(inflate(gz), inflated.body)
-        assertEquals(mapOf("ETag" to etag), inflated.headers)
+        assertEquals(emptyMap<String, String>(), inflated.headers)
         assertJson("""{"bt":"td","programs":[${program(td, title = "a").toJson()}]}""", inflated.body)
-        val same = get("/v1/guide/td", token, "if-none-match" to etag, "accept-encoding" to "gzip")
-        assertEquals(304, same.status)
-        assertEquals(mapOf("ETag" to etag), same.headers)
-        assertNull(same.encoding)
+        // The ETag a released helper gave the same guide, sent back, is answered as any request is.
+        val again = get("/v1/guide/td", token, "if-none-match" to hashOf(inflate(gz)), "accept-encoding" to "gzip")
+        assertEquals(200, again.status)
+        assertEquals("gzip", again.encoding)
+        assertArrayEquals(gz, again.body)
+        assertEquals(emptyMap<String, String>(), again.headers)
     }
 
     @Test
-    fun aTypesLogosAreServedWithTheirETagAnd304ForIt() {
+    fun aTypesLogosAreServedAsTheCopyHasThemWithNoHeaderOfTheirOwnWhateverTheRequestNames() {
         val token = register()
         snapshots.rebuild(now = 100)
-        val (body, etag) = snapshots.logos("td")!!
-        val answer = get("/v1/logos/td", token)
-        assertEquals(200, answer.status)
-        assertArrayEquals(body, answer.body)
-        assertEquals(mapOf("ETag" to etag), answer.headers)
-        assertEquals(304, get("/v1/logos/td", token, "if-none-match" to etag).status)
+        val body = snapshots.logos("td")!!
+        // The ETag a released helper gave the same bytes, sent back, is answered as any request is.
+        for (answer in listOf(get("/v1/logos/td", token), get("/v1/logos/td", token, "if-none-match" to hashOf(body)))) {
+            assertEquals(200, answer.status)
+            assertArrayEquals(body, answer.body)
+            assertEquals(emptyMap<String, String>(), answer.headers)
+        }
     }
 
     @Test

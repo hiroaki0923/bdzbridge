@@ -1,5 +1,5 @@
 {
- "about": "Kept by hand, not generated: bdzbridge.tools.portkit neither writes nor checks this file. Samples of what the television's helper (helper/) answers, each made from fixed inputs. The helper's ContractTest builds its fakes from the inputs, asks Api and compares the answer with the sample by meaning (parsed JSON, whatever the order of the names). RecorderKit's TVGuideDecoderTests, TVHelperClientTests and TVHelperGuideTests decode the answers. given is what every sample's helper is given; a sample's own given replaces a key of it, television field by field. television is what Television answers. store is the guide store's rows as Channel and Program have them: a programme names its channel by the channel's id, and data and png are base64. copy says when the tuner last wrote (null for never) and when a copy was made (null for none); storeRefuses makes the store's read fail as it does without READ_TV_LISTINGS. codeShown is whether the television shows a registration code, and wrongCodesBefore how many wrong codes were sent before the request. A request's token is registered (one a registration on the television gave), unregistered (one nobody was given), or absent for none. In a registration's body, <the code shown> stands for the code the television shows and <another code> for six digits that are not it. Left out of the answers, and named under each sample's leftOut: the ETag header, which hashes the JSON the helper wrote, whose names the tests' JSON library orders otherwise than the television's; and the token a registration gives, which is random. The helper's test asserts that each is there and not empty, and takes exactly those away before comparing. A guide's body is what a client that does not accept gzip is given; one that does is given the same bytes gzipped. A refusal's sample is one route's: 401 is what every route under /v1/ but /v1/pair answers without a registered token, and 503 what /v1/channels, /v1/guide/{bt} and /v1/logos/{bt} answer while there is no copy. Everything here is invented: the stations, the programmes, the logos and the times, which are milliseconds since 1970 and mean nothing.",
+ "about": "Kept by hand, not generated: bdzbridge.tools.portkit neither writes nor checks this file. Samples of what the television's helper (helper/) answers, each made from fixed inputs. The helper's ContractTest builds its fakes from the inputs, asks Api and compares the answer with the sample by meaning (parsed JSON, whatever the order of the names). RecorderKit's TVGuideDecoderTests, TVHelperClientTests and TVHelperGuideTests decode the answers. given is what every sample's helper is given; a sample's own given replaces a key of it, television field by field. television is what Television answers. store is the guide store's rows as Channel and Program have them: a programme names its channel by the channel's id, and data and png are base64. copy says when the tuner last wrote (null for never) and when a copy was made (null for none); storeRefuses makes the store's read fail as it does without READ_TV_LISTINGS. codeShown is whether the television shows a registration code, and wrongCodesBefore how many wrong codes were sent before the request. A request's token is registered (one a registration on the television gave), unregistered (one nobody was given), or absent for none. In a registration's body, <the code shown> stands for the code the television shows and <another code> for six digits that are not it. Left out of an answer, and named under its sample's leftOut: the token a registration gives, which is random. The helper's test asserts that it is there and not empty, and takes it away before comparing. A guide's body is what a client that does not accept gzip is given; one that does is given the same bytes gzipped. A refusal's sample is one route's: 401 is what every route under /v1/ but /v1/pair answers without a registered token, and 503 what /v1/channels, /v1/guide/{bt} and /v1/logos/{bt} answer while there is no copy. Everything here is invented: the stations, the programmes, the logos and the times, which are milliseconds since 1970 and mean nothing.",
  "given": {
   "television": {
    "helperVersion": "0.1.0",
@@ -143,7 +143,7 @@
      "browsable": true, "hasPrograms": true},
     {"bt": "bs", "sid": 101, "onid": 4, "tsid": 16625, "number": "101", "name": null,
      "browsable": false, "hasPrograms": false}
-   ]}, "leftOut": {"headers": ["ETag"]}}
+   ]}}
   },
   {
    "name": "guide",
@@ -160,12 +160,12 @@
     {"sid": 1025, "eid": 4660, "startMs": 1800000000000, "endMs": 1800003600000, "title": "🈑ニュース🈞",
      "short": "きょうの出来事", "longTail": "出演 ほか", "genre": "news:weather report,weal:captions",
      "rating": "com.android.tv/ISDB/ISDB_15", "flag2": 1, "siblings": [1024]}
-   ]}, "leftOut": {"headers": ["ETag"]}}
+   ]}}
   },
   {
    "name": "guideOfATypeWithNoProgrammes",
    "request": {"method": "GET", "path": "/v1/guide/bs", "token": "registered"},
-   "answer": {"status": 200, "body": {"bt": "bs", "programs": []}, "leftOut": {"headers": ["ETag"]}}
+   "answer": {"status": 200, "body": {"bt": "bs", "programs": []}}
   },
   {
    "name": "logos",
@@ -174,12 +174,12 @@
     {"sid": 1032, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mPQ0DgBAAGUARnCxv80AAAAAElFTkSuQmCC"},
     {"sid": 1024, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mM4oaEBAALUARk7rVwIAAAAAElFTkSuQmCC"},
     {"sid": 1025, "png": "bm90YXBuZw=="}
-   ]}, "leftOut": {"headers": ["ETag"]}}
+   ]}}
   },
   {
    "name": "logosOfATypeWithNone",
    "request": {"method": "GET", "path": "/v1/logos/bs", "token": "registered"},
-   "answer": {"status": 200, "body": {"bt": "bs", "logos": []}, "leftOut": {"headers": ["ETag"]}}
+   "answer": {"status": 200, "body": {"bt": "bs", "logos": []}}
   },
   {
    "name": "guideOfATypeTheTelevisionHasNot",
