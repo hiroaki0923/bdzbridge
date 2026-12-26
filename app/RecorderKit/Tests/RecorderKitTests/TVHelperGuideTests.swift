@@ -60,7 +60,7 @@ final class TVHelperGuideTests: XCTestCase {
                 let changedAt = changedAt
                 let types: [String: Any] = Dictionary(uniqueKeysWithValues: programs.map { type, count -> (String, Any) in
                     let changed = Int((changedAt[type] ?? copiesChanged).timeIntervalSince1970 * 1000)
-                    let state: [String: Any] = ["etag": "x", "changedAt": changed, "snapshotAt": 1_800_000_500_000,
+                    let state: [String: Any] = ["changedAt": changed, "snapshotAt": 1_800_000_500_000,
                                                 "programs": count, "channels": 1]
                     return (type, state)
                 })
@@ -101,7 +101,7 @@ final class TVHelperGuideTests: XCTestCase {
 
         /// The helper's registration, with the token the tests look for in place of the random one the sample
         /// leaves out.
-        static let paired = try! HelperSamples.answer("pairMade", adding: ["token": "secret", "deviceId": "d1"])
+        static let paired = try! HelperSamples.answer("pairMade", adding: ["token": "secret"])
     }
 
     private var helper = Helper()

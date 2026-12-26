@@ -16,19 +16,23 @@ class TypeState(
     val programs: Int,
     val channels: Int,
 ) {
-    fun toJson(): JSONObject = JSONObject().put("etag", etag).put("snapshotAt", snapshotAt).put("changedAt", changedAt)
+    /** The type as /v1/info serves it. */
+    fun toJson(): JSONObject = JSONObject().put("snapshotAt", snapshotAt).put("changedAt", changedAt)
         .put("programs", programs).put("channels", channels)
 
+    /** The type as the state file keeps it. */
+    fun toState(): JSONObject = toJson().put("etag", etag)
+
     companion object {
-        fun fromJson(o: JSONObject) = TypeState(o.getString("etag"), o.getLong("snapshotAt"), o.getLong("changedAt"),
+        fun fromState(o: JSONObject) = TypeState(o.getString("etag"), o.getLong("snapshotAt"), o.getLong("changedAt"),
             o.getInt("programs"), o.getInt("channels"))
     }
 }
 
 /**
  * How many rows the last read of the store gave, of every app, and how many of them were the tuner's: channels of
- * the tuner's package and a type the helper knows, programmes of those channels. Shown on the screen and by
- * `/v1/info`, for a television whose copies hold channels and no programmes.
+ * the tuner's package and a type the helper knows, programmes of those channels. Shown on the helper's screen, for a
+ * television whose copies hold channels and no programmes.
  */
 class StoreRows(val channels: Int, val tunerChannels: Int, val programs: Int, val tunerPrograms: Int) {
     fun toJson(): JSONObject = JSONObject().put("channels", channels).put("tunerChannels", tunerChannels)
@@ -63,7 +67,6 @@ class Snapshots(
     private val freshness = Freshness()
     val building: Boolean get() = freshness.building
     val tunerLastWrite: Long? get() = freshness.lastWrite
-    @Volatile var lastBuildMs: Long? = null; private set
     @Volatile var lastBuildError: String? = null; private set
     @Volatile var storeRows: StoreRows? = null; private set
 
@@ -82,7 +85,6 @@ class Snapshots(
 
     fun rebuild(now: Long = clock()) {
         if (!freshness.begin()) return
-        val started = clock()
         var done = false
         try {
             val channelRead = store.channels()
@@ -127,7 +129,6 @@ class Snapshots(
                 channelsEtag = etagOf(channelsBody)
                 lastBuildError = null
                 storeRows = rows
-                lastBuildMs = clock() - started
                 save()
             }
             done = true
@@ -191,7 +192,7 @@ class Snapshots(
         try {
             val o = JSONObject(stateFile.readText())
             val t = o.getJSONObject("types")
-            for (bt in t.keys()) types[bt] = TypeState.fromJson(t.getJSONObject(bt))
+            for (bt in t.keys()) types[bt] = TypeState.fromState(t.getJSONObject(bt))
             channelsEtag = o.optString("channelsEtag").ifEmpty { null }
             val l = o.optJSONObject("logosEtag") ?: JSONObject()
             for (bt in l.keys()) logosEtag[bt] = l.getString(bt)
@@ -205,7 +206,7 @@ class Snapshots(
 
     private fun save() {
         val t = JSONObject()
-        for ((bt, s) in types) t.put(bt, s.toJson())
+        for ((bt, s) in types) t.put(bt, s.toState())
         val l = JSONObject()
         for ((bt, e) in logosEtag) l.put(bt, e)
         val o = JSONObject().put("types", t).put("channelsEtag", channelsEtag ?: JSONObject.NULL).put("logosEtag", l)

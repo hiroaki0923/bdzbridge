@@ -32,8 +32,8 @@ class SnapshotsTest {
 
     private fun guideOf(s: Snapshots, bt: String) = String(inflate(s.guide(bt)!!.first), Charsets.UTF_8)
 
-    /** Each type's state, by meaning. */
-    private fun states(s: Snapshots) = s.typeStates().mapValues { plain(it.value.toJson()) }
+    /** Each type's state, by meaning, as the state file keeps it. */
+    private fun states(s: Snapshots) = s.typeStates().mapValues { plain(it.value.toState()) }
 
     @Before
     fun aTelevisionWithTwoTypes() {
@@ -144,14 +144,6 @@ class SnapshotsTest {
     }
 
     @Test
-    fun theTimeABuildTookIsTheClocks() {
-        var t = 0L
-        val s = snapshots(clock = { t += 125; t })
-        s.rebuild(now = 100)
-        assertEquals(125L, s.lastBuildMs)
-    }
-
-    @Test
     fun theStateIsReadBackByNewSnapshots() {
         val s = snapshots()
         s.noteChange(50)
@@ -166,7 +158,6 @@ class SnapshotsTest {
         assertEquals(50L, again.tunerLastWrite)
         assertEquals(plain(s.storeRows!!.toJson()), plain(again.storeRows!!.toJson()))
         // What a build came to is the process's own.
-        assertNull(again.lastBuildMs)
         assertNull(again.lastBuildError)
     }
 

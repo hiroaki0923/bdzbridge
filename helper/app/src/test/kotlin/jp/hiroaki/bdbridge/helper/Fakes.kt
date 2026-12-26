@@ -39,15 +39,10 @@ class FixedTelevision : Television {
     var permission = true
     var tuner = true
     var clock = 1_766_000_000_000L
-    var started: Long? = 1_765_999_000_000L
     override val helperVersion = "9.8.7"
     override fun hasListingsPermission() = permission
     override fun tunerInstalled() = tuner
     override fun now() = clock
-    override fun timeZone() = "Asia/Tokyo"
-    override fun bootedAt() = 1_765_990_000_000L
-    override fun startedAt() = started
-    override fun freeSpace() = 4_000_000_000L
 }
 
 fun channel(

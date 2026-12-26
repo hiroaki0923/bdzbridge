@@ -2,10 +2,8 @@ package jp.hiroaki.bdbridge.helper
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.SystemClock
 import android.util.Log
 import java.io.File
-import java.util.TimeZone
 
 /** What the service and the screen share: the copies and the registered phones. Made once per process. */
 object Helper {
@@ -13,7 +11,6 @@ object Helper {
 
     @Volatile private var snapshotsField: Snapshots? = null
     @Volatile private var devicesField: Devices? = null
-    @Volatile var startedAt: Long? = null
 
     fun snapshots(context: Context): Snapshots {
         snapshotsField?.let { return it }
@@ -40,10 +37,6 @@ object Helper {
         override fun hasListingsPermission() = hasListingsPermission(context)
         override fun tunerInstalled() = tunerInstalled(context)
         override fun now() = System.currentTimeMillis()
-        override fun timeZone(): String = TimeZone.getDefault().id
-        override fun bootedAt() = System.currentTimeMillis() - SystemClock.elapsedRealtime()
-        override fun startedAt() = startedAt
-        override fun freeSpace() = context.filesDir.usableSpace
     }
 
     fun hasListingsPermission(context: Context): Boolean =

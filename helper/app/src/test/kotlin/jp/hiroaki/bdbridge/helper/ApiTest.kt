@@ -106,13 +106,14 @@ class ApiTest {
     }
 
     @Test
-    fun aPairingWithTheCodeShownGivesATokenTheDeviceItsApiAndItsVersion() {
+    fun aPairingWithTheCodeShownGivesATokenAlone() {
         val code = devices.showCode(tv.clock)!!
         val answer = pair("""{"code":"$code","label":"居間の iPad"}""")
         assertEquals(200, answer.status)
         val json = JSONObject(String(answer.body))
         val device = devices.list().single()
-        assertJson("""{"token":"${json.getString("token")}","deviceId":"${device.id}","api":[1],"version":"9.8.7"}""", answer.body)
+        assertEquals(setOf("token"), json.nameSet())
+        assertTrue(json.getString("token").isNotEmpty())
         assertEquals("居間の iPad", device.label)
         assertEquals(tv.clock, device.createdAt)
         assertEquals(200, get("/v1/info", json.getString("token")).status)
@@ -187,22 +188,15 @@ class ApiTest {
     @Test
     fun infoSaysWhatTheTelevisionAndTheCopiesSay() {
         val token = register()
-        tv.started = null
-        assertJson("""{"helperVersion":"9.8.7","api":[1],"features":[],"listingsPermission":true,"tunerInstalled":true,
-            "now":${tv.clock},"timeZone":"Asia/Tokyo","bootedAt":1765990000000,"startedAt":null,"building":false,
-            "lastBuildMs":null,"lastBuildError":null,"tunerLastWrite":null,"storeRows":null,"freeSpace":4000000000,
-            "types":{}}""", get("/v1/info", token).body)
-        tv.started = 1_765_999_000_000L
+        assertJson("""{"helperVersion":"9.8.7","listingsPermission":true,"tunerInstalled":true,"building":false,
+            "lastBuildError":null,"tunerLastWrite":null,"types":{}}""", get("/v1/info", token).body)
         tv.permission = false
         tv.tuner = false
         snapshots.noteChange(50)
         snapshots.rebuild(now = 100)
-        val etag = snapshots.guide("td")!!.second
-        assertJson("""{"helperVersion":"9.8.7","api":[1],"features":[],"listingsPermission":false,"tunerInstalled":false,
-            "now":${tv.clock},"timeZone":"Asia/Tokyo","bootedAt":1765990000000,"startedAt":1765999000000,"building":false,
-            "lastBuildMs":0,"lastBuildError":null,"tunerLastWrite":50,
-            "storeRows":{"channels":1,"tunerChannels":1,"programs":1,"tunerPrograms":1},"freeSpace":4000000000,
-            "types":{"td":{"etag":${JSONObject.quote(etag)},"snapshotAt":100,"changedAt":100,"programs":1,"channels":1}}}""",
+        assertJson("""{"helperVersion":"9.8.7","listingsPermission":false,"tunerInstalled":false,"building":false,
+            "lastBuildError":null,"tunerLastWrite":50,
+            "types":{"td":{"snapshotAt":100,"changedAt":100,"programs":1,"channels":1}}}""",
             get("/v1/info", token).body)
     }
 
@@ -302,10 +296,10 @@ class ApiTest {
         }
         val info = get("/v1/info", token)
         assertEquals(200, info.status)
-        assertJson("""{"helperVersion":"9.8.7","api":[1],"features":[],"listingsPermission":true,"tunerInstalled":true,
-            "now":${tv.clock},"timeZone":"Asia/Tokyo","bootedAt":1765990000000,"startedAt":1765999000000,"building":false,
-            "lastBuildMs":0,"lastBuildError":null,"tunerLastWrite":null,
-            "storeRows":{"channels":2,"tunerChannels":0,"programs":0,"tunerPrograms":0},"freeSpace":4000000000,
-            "types":{}}""", info.body)
+        assertJson("""{"helperVersion":"9.8.7","listingsPermission":true,"tunerInstalled":true,"building":false,
+            "lastBuildError":null,"tunerLastWrite":null,"types":{}}""", info.body)
+        // The helper's own screen has the rows the read gave: others' channels, and none of the tuner's.
+        val rows = snapshots.storeRows!!
+        assertEquals(listOf(2, 0, 0, 0), listOf(rows.channels, rows.tunerChannels, rows.programs, rows.tunerPrograms))
     }
 }

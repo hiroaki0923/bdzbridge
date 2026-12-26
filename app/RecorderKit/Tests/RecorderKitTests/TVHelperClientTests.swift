@@ -7,7 +7,7 @@ import RecorderKitTesting
 enum HelperNotReady {
     static let samples = [(info: "infoNotReadyWithNoPermission", refusal: "notReadyWithNoPermission"),
                           (info: "infoNotReadyWithNoTuner", refusal: "notReadyWithNoTuner"),
-                          (info: "infoNotReadyBuilding", refusal: "notReadyBuilding")]
+                          (info: "infoBeforeACopy", refusal: "notReadyBuilding")]
 }
 
 /// The client of the helper on the television, against a stubbed helper. What the helper answers is its samples
@@ -19,7 +19,7 @@ final class TVHelperClientTests: XCTestCase {
 
     /// The helper's registration, with a token of the test's own in place of the random one the sample leaves out.
     private func paired() throws -> HTTPResponse {
-        try HelperSamples.answer("pairMade", adding: ["token": "secret", "deviceId": "d1"])
+        try HelperSamples.answer("pairMade", adding: ["token": "secret"])
     }
 
     private func client(_ transport: StubTransport, token: String? = "tok") -> TVHelperClient {
@@ -189,16 +189,15 @@ final class TVHelperClientTests: XCTestCase {
 
     /// The word the app reads in what the helper says it has is the one the helper's refusal of a file says
     /// meanwhile, each pair of samples being made from the same inputs (`HelperNotReady`). Of the helper's other
-    /// answers of what it has, one with copies gives no word, one before its first copy says it has made none yet,
-    /// and one whose guide store refused a copy for want of the permission says that.
+    /// answers of what it has, one with copies gives no word, and one whose guide store refused a copy for want of
+    /// the permission says that.
     func testTheWordReadInWhatTheHelperHasIsTheOneItsRefusalOfAFileSays() async throws {
         for (info, refusal) in HelperNotReady.samples {
             let word = try HelperSamples.body(refusal).string("error")
             let read = try await client(StubTransport(always: try HelperSamples.answer(info))).info()
             XCTAssertEqual(read.whyNotReady, word, info)
         }
-        let others: [(String, String?)] = [("info", nil), ("infoBeforeACopy", "building"),
-                                           ("infoAfterTheStoreRefusedACopy", "noPermission")]
+        let others: [(String, String?)] = [("info", nil), ("infoAfterTheStoreRefusedACopy", "noPermission")]
         for (info, word) in others {
             let read = try await client(StubTransport(always: try HelperSamples.answer(info))).info()
             XCTAssertEqual(read.whyNotReady, word, info)

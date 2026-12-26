@@ -1,15 +1,11 @@
 {
- "about": "Kept by hand, not generated: bdzbridge.tools.portkit neither writes nor checks this file. Samples of what the television's helper (helper/) answers, each made from fixed inputs. The helper's ContractTest builds its fakes from the inputs, asks Api and compares the answer with the sample by meaning (parsed JSON, whatever the order of the names). RecorderKit's TVGuideDecoderTests, TVHelperClientTests and TVHelperGuideTests decode the answers. given is what every sample's helper is given; a sample's own given replaces a key of it, television field by field. television is what Television answers. store is the guide store's rows as Channel and Program have them: a programme names its channel by the channel's id, data and png are base64, and otherApps is how many rows of other apps the store gives besides. copy says when the tuner last wrote (null for never) and when a copy was made (null for none), the copy taking no time by the helper's clock; storeRefuses makes the store's read fail as it does without READ_TV_LISTINGS. codeShown is whether the television shows a registration code, and wrongCodesBefore how many wrong codes were sent before the request. A request's token is registered (one a registration on the television gave), unregistered (one nobody was given), or absent for none. In a registration's body, <the code shown> stands for the code the television shows and <another code> for six digits that are not it. Left out of the answers, and named under each sample's leftOut: the ETag header and the ETags in /v1/info's types, which hash the JSON the helper wrote, whose names the tests' JSON library orders otherwise than the television's; and the token and the device id a registration gives, which are random. The helper's test asserts that each is there and not empty, and takes exactly those away before comparing. A guide's body is what a client that does not accept gzip is given; one that does is given the same bytes gzipped. A refusal's sample is one route's: 401 is what every route under /v1/ but /v1/pair answers without a registered token, and 503 what /v1/channels, /v1/guide/{bt} and /v1/logos/{bt} answer while there is no copy. Everything here is invented: the stations, the programmes, the logos and the times, which are milliseconds since 1970 and mean nothing.",
+ "about": "Kept by hand, not generated: bdzbridge.tools.portkit neither writes nor checks this file. Samples of what the television's helper (helper/) answers, each made from fixed inputs. The helper's ContractTest builds its fakes from the inputs, asks Api and compares the answer with the sample by meaning (parsed JSON, whatever the order of the names). RecorderKit's TVGuideDecoderTests, TVHelperClientTests and TVHelperGuideTests decode the answers. given is what every sample's helper is given; a sample's own given replaces a key of it, television field by field. television is what Television answers. store is the guide store's rows as Channel and Program have them: a programme names its channel by the channel's id, and data and png are base64. copy says when the tuner last wrote (null for never) and when a copy was made (null for none); storeRefuses makes the store's read fail as it does without READ_TV_LISTINGS. codeShown is whether the television shows a registration code, and wrongCodesBefore how many wrong codes were sent before the request. A request's token is registered (one a registration on the television gave), unregistered (one nobody was given), or absent for none. In a registration's body, <the code shown> stands for the code the television shows and <another code> for six digits that are not it. Left out of the answers, and named under each sample's leftOut: the ETag header, which hashes the JSON the helper wrote, whose names the tests' JSON library orders otherwise than the television's; and the token a registration gives, which is random. The helper's test asserts that each is there and not empty, and takes exactly those away before comparing. A guide's body is what a client that does not accept gzip is given; one that does is given the same bytes gzipped. A refusal's sample is one route's: 401 is what every route under /v1/ but /v1/pair answers without a registered token, and 503 what /v1/channels, /v1/guide/{bt} and /v1/logos/{bt} answer while there is no copy. Everything here is invented: the stations, the programmes, the logos and the times, which are milliseconds since 1970 and mean nothing.",
  "given": {
   "television": {
    "helperVersion": "0.1.0",
    "listingsPermission": true,
    "tunerInstalled": true,
-   "now": 1800000900000,
-   "timeZone": "Asia/Tokyo",
-   "bootedAt": 1799990000000,
-   "startedAt": 1799990060000,
-   "freeSpace": 4000000000
+   "now": 1800000900000
   },
   "store": {
    "channels": [
@@ -39,8 +35,7 @@
     {"channel": 1, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mM4oaEBAALUARk7rVwIAAAAAElFTkSuQmCC"},
     {"channel": 3, "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mPQ0DgBAAGUARnCxv80AAAAAElFTkSuQmCC"},
     {"channel": 2, "png": "bm90YXBuZw=="}
-   ],
-   "otherApps": {"channels": 2, "programs": 10}
+   ]
   },
   "copy": {"tunerWroteAt": 1800000000000, "madeAt": 1800000600000, "storeRefuses": false},
   "codeShown": false,
@@ -56,7 +51,7 @@
    "name": "pairMade",
    "given": {"codeShown": true},
    "request": {"method": "POST", "path": "/v1/pair", "body": {"code": "<the code shown>", "label": "Phone"}},
-   "answer": {"status": 200, "body": {"api": [1], "version": "0.1.0"}, "leftOut": {"body": ["token", "deviceId"]}}
+   "answer": {"status": 200, "body": {}, "leftOut": {"body": ["token"]}}
   },
   {
    "name": "pairWithNoCodeShown",
@@ -89,28 +84,24 @@
   },
   {
    "name": "infoBeforeACopy",
-   "given": {"television": {"startedAt": null}, "copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
+   "given": {"copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
    "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
    "answer": {"status": 200, "body": {
-    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": true, "tunerInstalled": true,
-    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": null, "building": false,
-    "lastBuildMs": null, "lastBuildError": null, "tunerLastWrite": null, "storeRows": null, "freeSpace": 4000000000,
-    "types": {}
+    "helperVersion": "0.1.0", "listingsPermission": true, "tunerInstalled": true, "building": false,
+    "lastBuildError": null, "tunerLastWrite": null, "types": {}
    }}
   },
   {
    "name": "info",
    "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
    "answer": {"status": 200, "body": {
-    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": true, "tunerInstalled": true,
-    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": 1799990060000,
-    "building": false, "lastBuildMs": 0, "lastBuildError": null, "tunerLastWrite": 1800000000000,
-    "storeRows": {"channels": 6, "tunerChannels": 4, "programs": 14, "tunerPrograms": 4}, "freeSpace": 4000000000,
+    "helperVersion": "0.1.0", "listingsPermission": true, "tunerInstalled": true, "building": false,
+    "lastBuildError": null, "tunerLastWrite": 1800000000000,
     "types": {
      "td": {"snapshotAt": 1800000600000, "changedAt": 1800000600000, "programs": 4, "channels": 3},
      "bs": {"snapshotAt": 1800000600000, "changedAt": 1800000600000, "programs": 0, "channels": 1}
     }
-   }, "leftOut": {"body": ["types.td.etag", "types.bs.etag"]}}
+   }}
   },
   {
    "name": "infoAfterTheStoreRefusedACopy",
@@ -118,10 +109,8 @@
              "copy": {"tunerWroteAt": 1800000000000, "madeAt": 1800000600000, "storeRefuses": true}},
    "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
    "answer": {"status": 200, "body": {
-    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": false, "tunerInstalled": true,
-    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": 1799990060000,
-    "building": false, "lastBuildMs": null, "lastBuildError": "noPermission", "tunerLastWrite": 1800000000000,
-    "storeRows": null, "freeSpace": 4000000000, "types": {}
+    "helperVersion": "0.1.0", "listingsPermission": false, "tunerInstalled": true, "building": false,
+    "lastBuildError": "noPermission", "tunerLastWrite": 1800000000000, "types": {}
    }}
   },
   {
@@ -129,10 +118,8 @@
    "given": {"television": {"listingsPermission": false}, "copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
    "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
    "answer": {"status": 200, "body": {
-    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": false, "tunerInstalled": true,
-    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": 1799990060000,
-    "building": false, "lastBuildMs": null, "lastBuildError": null, "tunerLastWrite": null, "storeRows": null,
-    "freeSpace": 4000000000, "types": {}
+    "helperVersion": "0.1.0", "listingsPermission": false, "tunerInstalled": true, "building": false,
+    "lastBuildError": null, "tunerLastWrite": null, "types": {}
    }}
   },
   {
@@ -140,21 +127,8 @@
    "given": {"television": {"tunerInstalled": false}, "copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
    "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
    "answer": {"status": 200, "body": {
-    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": true, "tunerInstalled": false,
-    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": 1799990060000,
-    "building": false, "lastBuildMs": null, "lastBuildError": null, "tunerLastWrite": null, "storeRows": null,
-    "freeSpace": 4000000000, "types": {}
-   }}
-  },
-  {
-   "name": "infoNotReadyBuilding",
-   "given": {"copy": {"tunerWroteAt": null, "madeAt": null, "storeRefuses": false}},
-   "request": {"method": "GET", "path": "/v1/info", "token": "registered"},
-   "answer": {"status": 200, "body": {
-    "helperVersion": "0.1.0", "api": [1], "features": [], "listingsPermission": true, "tunerInstalled": true,
-    "now": 1800000900000, "timeZone": "Asia/Tokyo", "bootedAt": 1799990000000, "startedAt": 1799990060000,
-    "building": false, "lastBuildMs": null, "lastBuildError": null, "tunerLastWrite": null, "storeRows": null,
-    "freeSpace": 4000000000, "types": {}
+    "helperVersion": "0.1.0", "listingsPermission": true, "tunerInstalled": false, "building": false,
+    "lastBuildError": null, "tunerLastWrite": null, "types": {}
    }}
   },
   {

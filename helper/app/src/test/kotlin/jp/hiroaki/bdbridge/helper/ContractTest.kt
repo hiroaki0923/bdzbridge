@@ -49,10 +49,6 @@ class ContractTest(private val name: String) {
         override fun hasListingsPermission() = o.getBoolean("listingsPermission")
         override fun tunerInstalled() = o.getBoolean("tunerInstalled")
         override fun now() = o.getLong("now")
-        override fun timeZone(): String = o.getString("timeZone")
-        override fun bootedAt() = o.getLong("bootedAt")
-        override fun startedAt() = if (o.isNull("startedAt")) null else o.getLong("startedAt")
-        override fun freeSpace() = o.getLong("freeSpace")
     }
 
     @Test
@@ -131,14 +127,13 @@ class ContractTest(private val name: String) {
                 given.put(key, own.get(key))
             }
         }
-        given.getJSONObject("television").hasExactly("helperVersion", "listingsPermission", "tunerInstalled", "now",
-            "timeZone", "bootedAt", "startedAt", "freeSpace")
+        given.getJSONObject("television").hasExactly("helperVersion", "listingsPermission", "tunerInstalled", "now")
         return given
     }
 
-    /** The guide store the sample gives: its channels by their ids, their programmes, their logos, and others' rows. */
+    /** The guide store the sample gives: its channels by their ids, their programmes and their logos. */
     private fun store(o: JSONObject): FakeStore {
-        o.hasExactly("channels", "programs", "logos", "otherApps")
+        o.hasExactly("channels", "programs", "logos")
         val channels = o.objects("channels").map {
             it.hasExactly("id", "bt", "sid", "onid", "tsid", "number", "name", "browsable")
             Channel(it.getLong("id"), it.getString("bt"), it.getInt("sid"), it.getInt("onid"), it.getInt("tsid"),
@@ -153,13 +148,10 @@ class ContractTest(private val name: String) {
                 it.string("long"), it.string("genre"), it.string("rating"), it.long("flag2"), it.long("flag3"),
                 it.bytes("data"))
         }
-        val others = o.getJSONObject("otherApps").hasExactly("channels", "programs")
         return FakeStore().also { store ->
             store.channels = channels
             store.programs = programs
             store.logos = o.objects("logos").associate { it.hasExactly("channel", "png"); channel(it).id to it.bytes("png")!! }
-            store.otherChannels = others.getInt("channels")
-            store.otherPrograms = others.getInt("programs")
         }
     }
 
