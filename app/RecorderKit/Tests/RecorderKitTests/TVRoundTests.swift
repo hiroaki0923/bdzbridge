@@ -1175,7 +1175,7 @@ final class TVRoundTests: XCTestCase {
         XCTAssertEqual(TVDriver.reservedOnFewerDays,
                        "テレビにあるこの番組の予約は、選んだ毎回録画より録画する日が少ない設定です。"
                        + "選んだ設定にするには、テレビの予約の毎回録画を変更してから「もう一度送る」を選んでください。")
-        XCTAssertEqual(TVDriver.diskNotFound, "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません")
+        XCTAssertEqual(TVDriver.diskNotFound, "録画用の USB ハードディスクが見つからないため、テレビへの録画予約は送っていません")
         XCTAssertEqual(TVDriver.refusals.keys.sorted(), [7])
         XCTAssertEqual(ScalarClient.slot, .tv)
 

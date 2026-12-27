@@ -70,7 +70,7 @@ extension TVDriver {
     /// Said of the television and of no reservation, and nothing is written on any. Of recordings alone: a
     /// viewing reservation needs no disk, and is sent all the same. The screens say it too, while a reservation
     /// waits for the disk to come back (`facts.storage`).
-    public nonisolated static let diskNotFound = "録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません"
+    public nonisolated static let diskNotFound = "録画用の USB ハードディスクが見つからないため、テレビへの録画予約は送っていません"
 
     /// The reason written on a reservation that asks for more than `held`, the recording the television
     /// holds for it, or nil when that does not fall short of it (`TVScheduleRow.fallsShort`). Which of the

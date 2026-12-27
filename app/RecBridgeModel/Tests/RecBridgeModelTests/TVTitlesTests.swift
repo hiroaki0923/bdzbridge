@@ -925,7 +925,7 @@ final class TVTitlesTests: XCTestCase {
         await gone.television.unmount()
         XCTAssertTrue(gone.model.startBulk(.delete, ids: [try tvRow(gone.model).id]))
         try await until("the rows stayed with the disk gone") { gone.model.tvHost?.titles.isEmpty == true }
-        XCTAssertEqual(gone.model.job?.stopped, .said("録画用の USB HDD が見つかりません"))
+        XCTAssertEqual(gone.model.job?.stopped, .said("録画用の USB ハードディスクが見つかりません"))
         XCTAssertEqual(gone.model.titleDestinations, [], "the filter offered a disk that has gone")
     }
 
@@ -1329,7 +1329,7 @@ final class TVTitlesTests: XCTestCase {
 
         XCTAssertEqual(model.tvTitlesNote, TVDriver.titlesMissing)
         XCTAssertEqual(TVDriver.titlesMissing.asABody,
-                       "テレビには、ここに出ていない録画があります。テレビで一度再生すると出ることがあります。")
+                       "テレビには、ここに出ていない録画があります。テレビで再生すると出ることがあります。")
         XCTAssertNil(model.strip())
         XCTAssertNil(model.problem(for: .tv))
         model.titleDestination = RecorderDisk.internalID

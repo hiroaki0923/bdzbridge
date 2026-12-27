@@ -717,10 +717,10 @@ final class TVDriverRecordingsTests: XCTestCase {
 
         let came = await bench.driver.delete(title) { XCTFail("kept") }
 
-        XCTAssertEqual(came.altered, .notDone("録画用の USB HDD が見つかりません"))
+        XCTAssertEqual(came.altered, .notDone("録画用の USB ハードディスクが見つかりません"))
         XCTAssertTrue(came.readAgain)
-        XCTAssertEqual(bench.world.problem, "録画用の USB HDD が見つかりません")
-        expectEqual(await bench.driver.delete(title, in: run), .stopped(.said("録画用の USB HDD が見つかりません")))
+        XCTAssertEqual(bench.world.problem, "録画用の USB ハードディスクが見つかりません")
+        expectEqual(await bench.driver.delete(title, in: run), .stopped(.said("録画用の USB ハードディスクが見つかりません")))
     }
 
     /// A check that heard something else than the television saying which it is has nothing sent, and what it

@@ -921,8 +921,8 @@ public final class TVDriver: LinkDriver {
         + "テレビへの登録が済むと送ります。予約タブで削除できます。"
     /// Said of one kept because the disk the television records to is away: it goes by itself once the
     /// disk is back.
-    public static let waitsForTheDisk = "録画用の USB HDD が見つからないため、予約をこの端末に保存しました。"
-        + "USB HDD が見つかったあと、次にテレビにつながったときに送ります。予約タブで削除できます。"
+    public static let waitsForTheDisk = "録画用の USB ハードディスクが見つからないため、予約をこの端末に保存しました。"
+        + "USB ハードディスクが見つかったあと、次にテレビにつながったときに送ります。予約タブで削除できます。"
     /// Said of one kept because the television's answers said nothing that reads. Its second sentence ends the
     /// sentence for silence at a create, the same thing following: the next sending reads the television's list
     /// before it sends anything.
@@ -934,8 +934,8 @@ public final class TVDriver: LinkDriver {
         + "次にテレビにつながったときに送ります。予約タブで削除できます。"
     public static let stillWaitsForTheRegistration = "テレビの登録が必要なため、予約はこの端末に残しています。"
         + "テレビへの登録が済むと送ります。予約タブで削除できます。"
-    public static let stillWaitsForTheDisk = "録画用の USB HDD が見つからないため、予約はこの端末に残しています。"
-        + "USB HDD が見つかったあと、次にテレビにつながったときに送ります。予約タブで削除できます。"
+    public static let stillWaitsForTheDisk = "録画用の USB ハードディスクが見つからないため、予約はこの端末に残しています。"
+        + "USB ハードディスクが見つかったあと、次にテレビにつながったときに送ります。予約タブで削除できます。"
     public static let stillWaitsUnanswered = "テレビの応答を読み取れなかったため、予約はこの端末に残しています。"
         + "次にテレビにつながったときに一覧で確かめ、届いていなければ送ります。予約タブで削除できます。"
     /// Said of a reservation the television's list held already. Nothing was made, and what is held is the

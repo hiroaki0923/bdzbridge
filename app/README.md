@@ -1941,7 +1941,7 @@ What a round saw of the disk is written into what the app knows of the televisio
 round stopped for want of it, and there again once a round got past the read it begins with. The settings
 read it from there, and while it is away and a recording reservation with no reason on it waits for the
 television, the strip says so as the last of its lines:
-録画用の USB HDD が見つからないため、テレビへの録画予約は送っていません. What the reservations tab says under
+録画用の USB ハードディスクが見つからないため、テレビへの録画予約は送っていません. What the reservations tab says under
 what waits ends with the same sentence. A viewing reservation needs no disk: a round with one waiting goes with
 the disk away, sending the viewing reservations and keeping the recordings back, and a viewing reservation
 waiting is not one the strip says the disk for.
