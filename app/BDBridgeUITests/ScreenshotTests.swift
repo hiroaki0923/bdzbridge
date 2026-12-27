@@ -25,6 +25,7 @@ final class ScreenshotTests: XCTestCase {
         super.tearDown()
     }
 
+    /// The iPhone's set, in the order the store shows it.
     func testAppStoreScreenshots() throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["BDBRIDGE_SHOTS"] == nil,
                       "set BDBRIDGE_SHOTS to take the App Store screenshots")
@@ -43,29 +44,24 @@ final class ScreenshotTests: XCTestCase {
             self.waitFor(app.staticTexts["サンプルテレビ"], "01_guide_grid")
         }
 
-        // 2. The same guide as a list, which is the other way the screen is read: logos, genres, what is
-        //    already set to record, and the description under each programme. What is at the top depends on
-        //    the hour (`evening`), so the wait is for any of the demo's programmes, not for one of them.
-        try shot("02_guide_list",
-                 arguments: ["-startTab", "guide", "-guideMode", "list"] + Self.evening) { app in
-            self.waitFor(app.staticTexts.matching(labelContains("サンプル")).firstMatch, "02_guide_list")
+        // 2. One programme that is on the air, with the demo's television registered: テレビで見る, and under it
+        //    what a reservation of it would be, on either device. It is opened from the grid as that opens at now,
+        //    since only a programme on the air is offered to watch, so which programme it is goes by the hour. The
+        //    television is kept in memory only, so it is added here, in the launch that is photographed, as a
+        //    reader adds it, and so in every scene below that has it.
+        try shot("02_watch", arguments: ["-startTab", "settings", "-guideMode", "grid",
+                                         "-gridPointsPerMinute", "<real>1.5</real>"], sheet: true) { app in
+            self.addTheDemosTelevision(app)
+            app.tab(.guide).tap()
+            self.openWhatIsOnTheAir(app, "02_watch")
         }
 
-        // 3. One programme, and what a reservation of it would be. Reached through the search, which is the
-        //    one route to a named programme that does not depend on the time of day.
-        try shot("03_program", arguments: ["-startTab", "search"], sheet: true) { app in
-            let field = app.searchFields.firstMatch
-            XCTAssertTrue(field.waitForExistence(timeout: 20), "the search field never appeared")
-            field.tap()
-            field.typeText("遠い灯台")
-            let result = app.staticTexts.matching(labelContains("遠い灯台")).firstMatch
-            XCTAssertTrue(result.waitForExistence(timeout: 20), "the search found nothing")
-            result.tap()
-            let reserve = app.buttons["録画予約する"]
-            XCTAssertTrue(reserve.waitForExistence(timeout: 20), "the programme sheet never opened")
-            // The sheet asks the recorder whether anything clashes; wait for the answer, which is the line
-            // worth having in the picture.
-            _ = app.staticTexts["時間が重なる予約はありません"].waitForExistence(timeout: 20)
+        // 3. The remote, open on the recorder at its basic page, with the television registered so that the picker
+        //    offers both. The remote's button is on the recordings screen the scene ends on.
+        try shot("03_remote", arguments: ["-startTab", "settings", "-recordingsMode", "list"], sheet: true) { app in
+            self.addTheDemosTelevision(app)
+            app.tab(.recordings).tap()
+            self.openTheRemote(app)
         }
 
         // 4. What the recorder is going to record, the recorder's own おまかせ reservations among them.
@@ -73,29 +69,39 @@ final class ScreenshotTests: XCTestCase {
             self.waitFor(app.staticTexts.matching(labelContains("ひかりの街")).firstMatch, "04_reservations")
         }
 
-        // 5. What is on the disk, with the free space in the title bar.
-        try shot("05_recordings", arguments: ["-startTab", "recordings", "-recordingsMode", "list"]) { app in
-            self.waitFor(app.staticTexts.matching(labelContains("空色パズル")).firstMatch, "05_recordings")
+        // 5. A viewing reservation: the question before one, which says what the television will do, over a
+        //    programme not yet begun.
+        try shot("05_viewing", arguments: ["-startTab", "settings"], sheet: true) { app in
+            self.addTheDemosTelevision(app)
+            self.openTheFilmFromTheSearch(app, "05_viewing")
+            app.buttons["視聴予約する"].tap()
+            self.waitFor(app.staticTexts["視聴予約しますか？"], "05_viewing")
         }
 
-        // 6. The same recordings gathered into programmes.
-        try shot("06_groups", arguments: ["-startTab", "recordings", "-recordingsMode", "groups"]) { app in
-            self.waitFor(app.staticTexts.matching(labelContains("ひかりの街")).firstMatch, "06_groups")
+        // 6. What is on the disks, the television's recordings among the recorder's in the one list, with the
+        //    recorder's free space in the title bar.
+        try shot("06_recordings", arguments: ["-startTab", "settings", "-recordingsMode", "list"]) { app in
+            self.addTheDemosTelevision(app)
+            app.tab(.recordings).tap()
+            self.waitFor(app.staticTexts.matching(labelContains("  テレビ  ")).firstMatch, "06_recordings")
         }
 
-        // 7. The recorder's own keyword recording, which the app can read and write.
-        try shot("07_rules", arguments: ["-startTab", "reservations"]) { app in
-            let rules = app.buttons["おまかせ・まる録"]
-            XCTAssertTrue(rules.waitForExistence(timeout: 20), "the toolbar button never appeared")
-            rules.tap()
-            let condition = app.staticTexts.matching(labelContains("サンプル劇場")).firstMatch
-            XCTAssertTrue(condition.waitForExistence(timeout: 20), "the conditions never loaded")
+        // 7. One of the television's recordings, with its playback on the television.
+        try shot("07_tv_playback", arguments: ["-startTab", "settings", "-recordingsMode", "list"],
+                 sheet: true) { app in
+            self.addTheDemosTelevision(app)
+            self.openARecordingOfTheTelevisions(app, "07_tv_playback")
         }
 
-        // 8. The search finding a programme by a name in its cast, which only its details carry, and the row
+        // 8. The recordings gathered into programmes.
+        try shot("08_groups", arguments: ["-startTab", "recordings", "-recordingsMode", "groups"]) { app in
+            self.waitFor(app.staticTexts.matching(labelContains("ひかりの街")).firstMatch, "08_groups")
+        }
+
+        // 9. The search finding a programme by a name in its cast, which only its details carry, and the row
         //    saying where it was found. The return key puts the keyboard away; a picture of a keyboard over
         //    the results would show nothing of them.
-        try shot("08_search", arguments: ["-startTab", "search"]) { app in
+        try shot("09_search", arguments: ["-startTab", "search"]) { app in
             let field = app.searchFields.firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 20), "the search field never appeared")
             field.tap()
@@ -104,125 +110,68 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(found.waitForExistence(timeout: 20), "no result said it was found in the details")
         }
 
-        // 9. A television's recordings among the recorder's in the one list. The demo's television is kept in
-        //    memory only, so it is added here, in the launch that is photographed, as a reader adds it.
-        try shot("09_television", arguments: ["-startTab", "settings", "-recordingsMode", "list"]) { app in
-            self.addTheDemosTelevision(app)
-            app.tab(.recordings).tap()
-            self.waitFor(app.staticTexts.matching(labelContains("  テレビ  ")).firstMatch, "09_television")
-        }
-
-        // 10. The remote, open on the recorder at its basic page, with the demo's television registered so that the
-        //     picker offers both. The television is added in this launch, as for 09; the remote's button is on the
-        //     recordings screen it ends on.
-        try shot("10_remote", arguments: ["-startTab", "settings", "-recordingsMode", "list"], sheet: true) { app in
-            self.addTheDemosTelevision(app)
-            app.tab(.recordings).tap()
-            self.openTheRemote(app)
+        // 10. The recorder's own keyword recording, which the app can read and write.
+        try shot("10_rules", arguments: ["-startTab", "reservations"]) { app in
+            self.openTheKeywordConditions(app)
         }
     }
 
-    /// The 13-inch iPad's set, in landscape: the iPhone's scenes that still mean something on a wide screen, and
-    /// what an iPad adds, a row open in the column beside its list -- a programme beside the guide and beside the
-    /// search's results, a reservation beside the reservations, a recording beside the recordings. The names are
-    /// the iPhone's for the same scenes. The simulator is to be set to full-screen apps first
-    /// (`checkTheAppFillsTheScreen`).
+    /// The 13-inch iPad's set, in landscape, in the order the store shows it. An iPad has a row open in the column
+    /// beside its list, so one picture holds what an iPhone takes two for: a programme beside the guide and beside
+    /// the search's results, a recording beside the recordings, a reservation beside the reservations with the
+    /// remote over them. A scene whose screen another of the set shows already is left out, so the set is shorter
+    /// than the iPhone's. The names are the iPhone's words for the same scenes, numbered in this set's own order.
+    /// The simulator is to be set to full-screen apps first (`checkTheAppFillsTheScreen`).
     func testIPadScreenshots() throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["BDBRIDGE_SHOTS"] == nil,
                       "set BDBRIDGE_SHOTS to take the App Store screenshots")
         try XCTSkipUnless(onAnIPad, "an iPhone takes its own set, testAppStoreScreenshots")
 
-        // 1. The guide as a grid, with the evening's drama at eight open beside it -- or, once the evening is under
-        //    way and the guide opens at now (`evening`), what is on that channel now. The scale is the iPhone's.
-        try shot("01_guide_grid",
-                 arguments: ["-startTab", "guide", "-guideMode", "grid",
-                             "-gridPointsPerMinute", "<real>1.5</real>"] + Self.evening, column: true) { app in
-            self.waitFor(app.staticTexts["サンプルテレビ"], "01_guide_grid")
-            // A block of the grid says its channel first, then when it starts (`GuideProgramRow.spoken`).
-            let block = Self.evening.isEmpty
-                ? NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "サンプルテレビ、", "放送中")
-                : NSPredicate(format: "label BEGINSWITH %@", "サンプルテレビ、20:00から")
-            let programme = app.buttons.matching(block).firstMatch
-            XCTAssertTrue(programme.waitForExistence(timeout: 20), "01_guide_grid: the programme was not on the grid")
-            programme.tap()
-            self.waitFor(app.staticTexts["放送、サンプルテレビ"], "01_guide_grid's column")
-        }
-
-        // 2. The same guide as a list, as the iPhone's.
-        try shot("02_guide_list",
-                 arguments: ["-startTab", "guide", "-guideMode", "list"] + Self.evening) { app in
-            self.waitFor(app.staticTexts.matching(labelContains("サンプル")).firstMatch, "02_guide_list")
-        }
-
-        // 3. One programme, and what a reservation of it would be, beside the search's results. The return key
-        //    puts the keyboard away, which would otherwise cover the lower part of the screen.
-        try shot("03_program", arguments: ["-startTab", "search"], column: true) { app in
-            let field = app.searchFields.firstMatch
-            XCTAssertTrue(field.waitForExistence(timeout: 20), "the search field never appeared")
-            field.tap()
-            field.typeText("遠い灯台\n")
-            let result = app.staticTexts.matching(labelContains("遠い灯台")).firstMatch
-            XCTAssertTrue(result.waitForExistence(timeout: 20), "the search found nothing")
-            result.tap()
-            let reserve = app.buttons["録画予約する"]
-            XCTAssertTrue(reserve.waitForExistence(timeout: 20), "the programme's column never opened")
-            _ = app.staticTexts["時間が重なる予約はありません"].waitForExistence(timeout: 20)
-        }
-
-        // 4. What the recorder is going to record, with the weekly drama open beside it.
-        try shot("04_reservations", arguments: ["-startTab", "reservations"], column: true) { app in
-            let row = app.staticTexts.matching(labelContains("ひかりの街")).firstMatch
-            self.waitFor(row, "04_reservations")
-            row.tap()
-            // Its first rows: in landscape its buttons are below the column's fold.
-            self.waitFor(app.staticTexts["放送、サンプルテレビ"], "04_reservations' column")
-        }
-
-        // 5. What is on the disk, with the free space in the title bar and the newest episode of the drama open.
-        try shot("05_recordings", arguments: ["-startTab", "recordings", "-recordingsMode", "list"],
-                 column: true) { app in
-            let row = app.staticTexts.matching(labelContains("ひかりの街」第４話")).firstMatch
-            self.waitFor(row, "05_recordings")
-            row.tap()
-            self.waitFor(app.staticTexts["放送、サンプルテレビ"], "05_recordings' column")
-        }
-
-        // 6. to 9. As the iPhone's.
-        try shot("06_groups", arguments: ["-startTab", "recordings", "-recordingsMode", "groups"]) { app in
-            self.waitFor(app.staticTexts.matching(labelContains("ひかりの街")).firstMatch, "06_groups")
-        }
-        try shot("07_rules", arguments: ["-startTab", "reservations"]) { app in
-            let rules = app.buttons["おまかせ・まる録"]
-            XCTAssertTrue(rules.waitForExistence(timeout: 20), "the toolbar button never appeared")
-            rules.tap()
-            let condition = app.staticTexts.matching(labelContains("サンプル劇場")).firstMatch
-            XCTAssertTrue(condition.waitForExistence(timeout: 20), "the conditions never loaded")
-        }
-        try shot("08_search", arguments: ["-startTab", "search"]) { app in
-            let field = app.searchFields.firstMatch
-            XCTAssertTrue(field.waitForExistence(timeout: 20), "the search field never appeared")
-            field.tap()
-            field.typeText("みほん花子\n")
-            let found = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "詳細：")).firstMatch
-            XCTAssertTrue(found.waitForExistence(timeout: 20), "no result said it was found in the details")
-        }
-        try shot("09_television", arguments: ["-startTab", "settings", "-recordingsMode", "list"]) { app in
+        // 1. The guide as a grid, opened at now, with a programme that is on the air open beside it: テレビで見る,
+        //    and what a reservation of it would be. The scale is the iPhone's, and the television is added in the
+        //    launch, as in the iPhone's set.
+        try shot("01_watch", arguments: ["-startTab", "settings", "-guideMode", "grid",
+                                         "-gridPointsPerMinute", "<real>1.5</real>"], column: true) { app in
             self.addTheDemosTelevision(app)
-            app.tab(.recordings).tap()
-            self.waitFor(app.staticTexts.matching(labelContains("  テレビ  ")).firstMatch, "09_television")
+            app.tab(.guide).tap()
+            self.openWhatIsOnTheAir(app, "01_watch")
         }
 
-        // 10. The reservations with a row open in the column, and the remote open over the list as a popover, on the
-        //     recorder at its basic page, with the demo's television registered so that the picker offers both. The
-        //     television is added first, from the settings, and the reservations are opened after it.
-        try shot("10_remote", arguments: ["-startTab", "settings"], column: true) { app in
+        // 2. The reservations with a row open in the column, and the remote open over the list as a popover, on the
+        //    recorder at its basic page, with the television registered so that the picker offers both. The
+        //    television is added first, from the settings, and the reservations are opened after it.
+        try shot("02_remote", arguments: ["-startTab", "settings"], column: true) { app in
             self.addTheDemosTelevision(app)
             app.tab(.reservations).tap()
             let row = app.staticTexts.matching(labelContains("ひかりの街")).firstMatch
-            self.waitFor(row, "10_remote")
+            self.waitFor(row, "02_remote")
             row.tap()
-            self.waitFor(app.staticTexts["放送、サンプルテレビ"], "10_remote's column")
+            // Its first rows: in landscape its buttons are below the column's fold.
+            self.waitFor(app.staticTexts["放送、サンプルテレビ"], "02_remote's column")
             self.openTheRemote(app)
+        }
+
+        // 3. What is on the disks, the television's recordings among the recorder's, with one of the television's
+        //    open beside them and its playback on the television.
+        try shot("03_tv_playback", arguments: ["-startTab", "settings", "-recordingsMode", "list"],
+                 column: true) { app in
+            self.addTheDemosTelevision(app)
+            self.openARecordingOfTheTelevisions(app, "03_tv_playback")
+        }
+
+        // 4. The search's results with a programme not yet begun open beside them: 視聴予約する, and what a
+        //    reservation of it would be. Its question, the iPhone's picture, would dim the whole of a wide screen.
+        try shot("04_viewing", arguments: ["-startTab", "settings"], column: true) { app in
+            self.addTheDemosTelevision(app)
+            self.openTheFilmFromTheSearch(app, "04_viewing")
+        }
+
+        // 5. and 6. As the iPhone's.
+        try shot("05_groups", arguments: ["-startTab", "recordings", "-recordingsMode", "groups"]) { app in
+            self.waitFor(app.staticTexts.matching(labelContains("ひかりの街")).firstMatch, "05_groups")
+        }
+        try shot("06_rules", arguments: ["-startTab", "reservations"]) { app in
+            self.openTheKeywordConditions(app)
         }
     }
 
@@ -273,6 +222,58 @@ final class ScreenshotTests: XCTestCase {
         number.tap()
         app.type("1234", into: number, thenPress: app.buttons["登録する"])
         XCTAssertTrue(app.navigationBars["テレビを追加"].waitForNonExistence(timeout: 20), "the sheet did not close")
+    }
+
+    /// Opens a programme that is on the air, from the grid as it opens at now, and waits for what its sheet offers
+    /// with a television registered: テレビで見る, and the answer to whether anything clashes on the recorder. It
+    /// is one that nothing is set to record, whose sheet offers a reservation on either device -- where the
+    /// recorder holds one already, only the television is left to choose --: the first station's where there is
+    /// such a one, and otherwise the first on the grid.
+    private func openWhatIsOnTheAir(_ app: XCUIApplication, _ name: String) {
+        waitFor(app.staticTexts["サンプルテレビ"], name)
+        // A block says its channel first and its mark last (`spoken(mark:at:)`): one that ends at 放送中 has none.
+        let unmarked = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "、放送中"))
+        XCTAssertTrue(unmarked.firstMatch.waitForExistence(timeout: 20),
+                      "\(name): nothing on the air and not set to record was on the grid")
+        let ofTheFirstStation = unmarked.matching(NSPredicate(format: "label BEGINSWITH %@", "サンプルテレビ、"))
+        (ofTheFirstStation.firstMatch.exists ? ofTheFirstStation : unmarked).firstMatch.tap()
+        waitFor(app.buttons["テレビで見る"], name)
+        _ = app.staticTexts["時間が重なる予約はありません"].waitForExistence(timeout: 20)
+    }
+
+    /// Opens the film the search finds by its name, at the last of its showings, which has not begun whatever the
+    /// hour -- the first is on the air for two hours of the evening --, and waits for what its sheet offers with a
+    /// television registered: 視聴予約する, and the answer to whether anything clashes on the recorder. The return
+    /// key puts the keyboard away, which on an iPad would cover the lower part of the screen.
+    private func openTheFilmFromTheSearch(_ app: XCUIApplication, _ name: String) {
+        app.tab(.search).tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "\(name): the search field never appeared")
+        field.tap()
+        field.typeText("遠い灯台\n")
+        let showings = app.staticTexts.matching(labelContains("遠い灯台"))
+        XCTAssertTrue(showings.firstMatch.waitForExistence(timeout: 20), "\(name): the search found nothing")
+        showings.element(boundBy: showings.count - 1).tap()
+        waitFor(app.buttons["視聴予約する"], name)
+        _ = app.staticTexts["時間が重なる予約はありません"].waitForExistence(timeout: 20)
+    }
+
+    /// Opens the recorder's keyword conditions from the reservations' bar, and waits for them.
+    private func openTheKeywordConditions(_ app: XCUIApplication) {
+        let rules = app.buttons["おまかせ・まる録"]
+        XCTAssertTrue(rules.waitForExistence(timeout: 20), "the toolbar button never appeared")
+        rules.tap()
+        let condition = app.staticTexts.matching(labelContains("サンプル劇場")).firstMatch
+        XCTAssertTrue(condition.waitForExistence(timeout: 20), "the conditions never loaded")
+    }
+
+    /// Opens the first of the television's recordings from the recordings' list.
+    private func openARecordingOfTheTelevisions(_ app: XCUIApplication, _ name: String) {
+        app.tab(.recordings).tap()
+        let row = app.staticTexts.matching(labelContains("  テレビ  ")).firstMatch
+        waitFor(row, name)
+        row.tap()
+        waitFor(app.buttons["再生"], name)
     }
 
     /// Opens the remote from its round button and waits for its power button and its device picker, which is there

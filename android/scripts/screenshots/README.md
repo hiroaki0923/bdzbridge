@@ -10,8 +10,8 @@ App Store 用（`app/scripts/screenshots/README.md`）と同じもの。チュ�
 あることを言っている帯なので、そのまま出して構わない。
 
 撮るのは `app/src/androidTest/kotlin/jp/hiroaki/bdbridge/ScreenshotTests.kt`。`shots=1` を渡したときだけ
-動き、普段の `connectedDebugAndroidTest` では skip する。場面の名前と順は iOS と同じ（01_guide_grid 〜
-10_remote）。
+動き、普段の `connectedDebugAndroidTest` では skip する。場面の名前と順は、iOS の 0.6 までの組と同じ
+（01_guide_grid 〜 10_remote）。
 
 ## 撮る
 
