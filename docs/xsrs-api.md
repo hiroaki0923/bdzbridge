@@ -124,6 +124,17 @@ RecorderKit の `RecorderClient` は、名前を渡されると、すべての�
   `testAReservationToTheSlotAsItAnswersNow` を、ネットワークから外れたレコーダーに `RECORDER_MAC` を付けて）。
 - `desiredMatchingID` を付けて作成すると、`title` はレコーダー自身の番組表の番組名で上書きされる。
 - 時刻指定で作成した予約に、レコーダーが後から event_id を補うことはない。
+- **同じ枠の時刻指定の予約を、レコーダーは断らない。** 同じ局、同じ開始、同じ長さ（300 秒）の時刻指定の予約を 2 回、
+  続けて同じ局と開始で長さだけ 180 秒のものを 1 回送ると、3 回とも受け付けられ、一覧には 3 件が別々に載った。
+  作成の前の `X_GetConflictList` は、1 回目に 0 件、2 回目に 1 件、3 回目に 2 件を返した（どれも、先に作った
+  その予約）。一覧の 3 件に `conflictID` の印は付かず、3 件とも消せた（実測。BDZ-FBT4100、2026-12-29、
+  `LiveRecorderTests.testTheSameTimesTwice`、書き込みあり）。
+- 番組追従の予約と、その番組の枠（同じ局、開始、長さ）の時刻指定の予約も、どちらを先に作っても両方作れる。
+  あとに作るほうの `X_GetConflictList` は先に作った 1 件を返し、作成は受け付けられ、一覧には 2 件が載って、
+  どちらにも `conflictID` の印は付かなかった（実測。同じ日、`testByItsTimesAndByItsProgramme`、書き込みあり）。
+- そのため、同じ枠の時刻指定を 2 件にしないためには、送る側が、作成の前に、一覧か `X_GetConflictList` の答えにある
+  予約の局と開始と長さを見るしかない。同じ枠に 4 件以上を作ったときと、重なった予約がどれも録られるかは
+  確かめていない。
 - 一覧の item には上記に加えて `conflictID`、`recordingFlag`（録画中）、`reservationCreatorID`、`recordSize`（MB）などが付く。一覧に付く `mediaRemainAlertID`・`recordSize`・`portableRecordFile`（値付き）などを作成要求に含めると 402 になる。
 
 ### 予約を入れたのは誰か

@@ -102,8 +102,8 @@ import XCTest
 /// - `TV_WRITE` is leave to make something, and is **the name of the test being run**, as in
 ///   `TV_WRITE=testTheSameProgrammeTwice`. Set to anything else, the test is skipped with nothing sent;
 ///   without it, or while the television says `standby`, a check that makes something is skipped with
-///   nothing made. The two checks for a television in standby, further down, are skipped unless it says just
-///   that.
+///   nothing made. The two checks for a television in standby, further down, and those by times with
+///   `TV_POWER=standby`, are skipped unless it says just that.
 /// - **Every command that carries `TV_WRITE` is given ten minutes** by whatever runs it, and is not
 ///   interrupted. Cut off between a create and its delete, any of them leaves a reservation on the
 ///   television and its entry open in the ledger.
@@ -358,6 +358,88 @@ import XCTest
 /// **Afterwards** the owner takes the client registered for the sitting off the television's list of
 /// registered devices; `testReadingWhatNeedsTheRegistration` is then to fail with HTTP 403, and the jar is
 /// deleted.
+///
+/// ## The sitting of reservations by their times
+///
+/// Four checks are for a reservation made by a station, a start and a length alone, with no programme id
+/// (`addSchedule` 1.0). The television is on and showing a broadcast, or in standby (below), its USB disk
+/// connected, and everything said above of a command and of a check that fails holds. The registration, the picks
+/// and the build are as for the sitting that changes a reservation; there is no viewing reservation and nothing to
+/// set with the remote. A station of each other kind of broadcast the second command is to be run for is named as
+/// the picks are written:
+///
+///     RECORDER_HOST=… TV_PICKS=<repository>/notes/<a file> TV_PICKS_ALSO=bs:<service id>,cs:<service id> \
+///         swift test --filter LiveTVTests/testWritingThePicks
+///
+/// **Then these**, each from `app/RecorderKit`, with one `TV_LEDGER` for all of them that is not there before the
+/// first. Each asks, before every create, what it would stop from recording, says what each create was answered
+/// and which rows the list then has on that station at that start -- by a programme or by times, the length, the
+/// overlap status -- and takes off everything it made. A create refused or taken where another is there is what
+/// they are run to see, and fails none of them.
+///
+/// 1. `testTheSameTimesTwice`: one reservation by its times, the same again, and one of half the length.
+///
+///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testTheSameTimesTwice \
+///            swift test --filter LiveTVTests/testTheSameTimesTwice
+///
+/// 2. `testATimeReservationInVersionOne`, once for each kind of broadcast, which `TV_KIND` names: `td`, which it is
+///    when nothing is said, `bs`, `cs`, `bs4k` or `cs4k`. A kind no programme among the picks is of is skipped with
+///    nothing sent, and one the television has no station of with nothing made.
+///
+///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_KIND=bs TV_WRITE=testATimeReservationInVersionOne \
+///            swift test --filter LiveTVTests/testATimeReservationInVersionOne
+///
+/// 3. `testByItsTimesAndByItsProgramme`: a programme reserved by its id and then by its times, both taken off, and
+///    then the other way round.
+///
+///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testByItsTimesAndByItsProgramme \
+///            swift test --filter LiveTVTests/testByItsTimesAndByItsProgramme
+///
+/// 4. `testAChangeOfARowMadeByItsTimes`: one made by its times, changed to its own weekday. It fails where the
+///    change is not taken, or where anything but the repeat reads otherwise afterwards. The title read after the
+///    change is said by its kind; with `RECORDER_HOST=…` put in the command, a recorder awake at that address has
+///    its guide read first, and the title is held against the programme's name in it, which is not said.
+///
+///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testAChangeOfARowMadeByItsTimes \
+///            swift test --filter LiveTVTests/testAChangeOfARowMadeByItsTimes
+///
+/// 5. `testWhatIsLeftAfterwards`, with the same ledger, as above: it has passed only when it says `nothing of the
+///    sitting is left`.
+///
+/// What they made they take off in `deleteSchedule` 1.1, the second in 1.0 first. Where 1.1 is refused for a row
+/// made by its times, with an error's code, the delete in 1.0 is sent for that row once, and both answers are said:
+/// `a delete: error …`, and then `the same row's delete in 1.0: …`. Where neither takes it, the reservation is on
+/// the television and its entry open in the ledger: it is deleted with the remote before anything more is run.
+///
+/// **At a television in standby**, `TV_POWER=standby` is put in each of the first four commands, which then runs only
+/// at a television that says `standby`:
+///
+///     TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_POWER=standby TV_WRITE=testTheSameTimesTwice \
+///         swift test --filter LiveTVTests/testTheSameTimesTwice
+///
+///     TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_KIND=td TV_POWER=standby \
+///         TV_WRITE=testATimeReservationInVersionOne \
+///         swift test --filter LiveTVTests/testATimeReservationInVersionOne
+///
+///     TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_POWER=standby TV_WRITE=testByItsTimesAndByItsProgramme \
+///         swift test --filter LiveTVTests/testByItsTimesAndByItsProgramme
+///
+///     TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_POWER=standby TV_WRITE=testAChangeOfARowMadeByItsTimes \
+///         swift test --filter LiveTVTests/testAChangeOfARowMadeByItsTimes
+///
+/// Any other word in `TV_POWER` is skipped with nothing sent. The programme is then none that starts between midnight
+/// and five or that the television holds a recording of. What the television says it is is asked after every request
+/// and said beside it; once that is anything but `standby` the check goes no further than taking off what it made,
+/// and fails. Its last line is `the television said standby throughout:`, and `yes`, `no` with the request after
+/// which it first said otherwise, or `not known`. The count afterwards is run as it is, without `TV_POWER`: it only
+/// reads the list, whatever the television says it is.
+///
+/// **What a run in standby with nobody at the television does not tell**: whether the panel or the lamp lit, and
+/// whether the disk was heard to start. Nobody looks at them, and all that is known is what the television says it is,
+/// between requests and not during one: `standby` throughout is not a panel seen to stay dark. Nor is there anybody to
+/// take off with the remote what a check could not: that waits until somebody is there.
+///
+/// Afterwards the client registered for the sitting is taken off and the jar deleted, as above.
 ///
 /// ## The remote's keys
 ///
@@ -763,9 +845,11 @@ final class LiveTVTests: XCTestCase {
 
     /// A reservation by its times in `addSchedule` 1.0 and its delete in `deleteSchedule` 1.0, which an older
     /// television has in place of 1.1 (`TVSitting.aTimeReservationInVersionOne`): the television on, as for a
-    /// whole write.
+    /// whole write, or in standby with `TV_POWER=standby`. `TV_KIND` names the kind of broadcast it is made on,
+    /// terrestrial when it is not set.
     func testATimeReservationInVersionOne() async throws {
-        try await sitting { try await $0.aTimeReservationInVersionOne() }
+        let kind = Self.environment("TV_KIND") ?? "td"
+        try await sitting { try await $0.aTimeReservationInVersionOne(on: kind, at: Self.power) }
     }
 
     func testARecordingWhereAViewingReservationIs() async throws {
@@ -831,6 +915,35 @@ final class LiveTVTests: XCTestCase {
 
     func testWhatIsLeftAfterwards() async throws {
         try await sitting { try await $0.whatIsLeft() }
+    }
+
+    // MARK: - the sitting of reservations by their times
+
+    /// Where a check by times is run: `standby` for a television in standby, not set for one that is on.
+    private static var power: String? { environment("TV_POWER") }
+
+    func testTheSameTimesTwice() async throws {
+        try await sitting { try await $0.theSameTimesTwice(at: Self.power) }
+    }
+
+    func testByItsTimesAndByItsProgramme() async throws {
+        try await sitting { try await $0.byItsTimesAndByItsProgramme(at: Self.power) }
+    }
+
+    /// With `RECORDER_HOST` set beside the rest, the recorder's guide is read before the check begins, and the
+    /// title read after the change is held against the programme's name in it (`TVNames`): the names are held
+    /// in memory alone, and the check sends the recorder nothing. A guide that cannot be read ends the test
+    /// with nothing sent to the television.
+    func testAChangeOfARowMadeByItsTimes() async throws {
+        var names: TVNames?
+        if let host = Self.environment("RECORDER_HOST") {
+            let read = try await TVNames.read(from: RecorderClient(host: host))
+            XCTAssertFalse(read.isEmpty, "the recorder's guide gave no programme")
+            names = read
+            print("the recorder's guide was read for the programmes' names")
+        }
+        let held = names
+        try await sitting { try await $0.aChangeOfARowMadeByItsTimes(at: Self.power, names: held) }
     }
 
     // MARK: - the sitting that changes a reservation

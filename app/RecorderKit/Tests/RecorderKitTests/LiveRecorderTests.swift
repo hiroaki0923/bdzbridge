@@ -946,6 +946,8 @@ extension LiveRecorderTests {
     fileprivate static let ownKeyword = "BDBridge検証USB"
     /// The same for the condition deleted twice, so that one left by either test is told apart.
     fileprivate static let ownKeywordDeletedTwice = "BDBridge検証削除"
+    /// The title of the reservations made by their times where another is there already (`SlotCheck`).
+    fileprivate static let ownTitleByTimes = "BD Bridge 検証 時刻"
 
     /// Five minutes tomorrow from two in the morning, Japan time, moved on five minutes at a time until no
     /// reservation overlaps them; nil when none are clear by five. A repeating reservation is listed once, at its
@@ -1024,6 +1026,277 @@ extension LiveRecorderTests {
         world.devices[host] = URLSessionTransport()
         try await DriverCheck.run(link, driver: driver, world: world, now: Date(),
                                   pause: { try await Task.sleep(for: .seconds(1)) }, say: { print($0) })
+    }
+}
+
+extension LiveRecorderTests {
+    /// **Writes to the recorder.** The same times twice: a reservation of five minutes by time alone (no programme
+    /// id) tomorrow in the small hours on the first terrestrial channel, clear of every reservation and of the time
+    /// of day of every repeating one; the same again; and one of the same station and start and three minutes. Each
+    /// after the clash check for it. What the recorder answers the second and the third, and how many it then
+    /// lists, is what it is run to find out, and neither answer fails it (`SlotCheck`).
+    ///
+    ///     RECORDER_HOST=192.0.2.63 RECORDER_MAC=<the recorder's MAC> RECORDER_WRITE=1 \
+    ///         swift test --filter LiveRecorderTests/testTheSameTimesTwice
+    ///
+    /// Skipped unless RECORDER_WRITE=1 as well as RECORDER_HOST. It prints counts, codes, lengths and times, and no
+    /// title but its own, 「BD Bridge 検証 時刻」, under which the recorder's own screen shows what it made. It
+    /// deletes everything it made, on any failure too, and says what may be left where it could not.
+    @MainActor
+    func testTheSameTimesTwice() async throws {
+        let (client, before) = try await clientToWriteWith()
+        let terrestrial = try XCTUnwrap(Codes.broadcasting["td"])
+        let channels = try await Self.byItsCode("the channels") {
+            try await client.liveChannelIDs(broadcastingType: terrestrial)
+        }
+        guard let channel = channels.first else { throw XCTSkip("no terrestrial channel") }
+        let start = try XCTUnwrap(Self.fiveFreeMinutes(clearOf: before),
+                                  "no five minutes clear of every reservation tomorrow between two and five")
+        let check = SlotCheck(client, before: before, serviceID: channel, start: start,
+                              pause: { try await Task.sleep(for: .seconds(1)) }, say: { print($0) })
+        try await check.theSameTimesTwice()
+    }
+
+    /// **Writes to the recorder.** A programme of the terrestrial guide, the first four hours or more ahead at a time
+    /// no reservation overlaps, reserved by its programme id and then by its times alone; both deleted; and then the
+    /// other way round. Each after the clash check for it. What the recorder answers the second of each, and how
+    /// many it then lists, is what it is run to find out, and neither answer fails it (`SlotCheck`).
+    ///
+    ///     RECORDER_HOST=192.0.2.63 RECORDER_MAC=<the recorder's MAC> RECORDER_WRITE=1 \
+    ///         swift test --filter LiveRecorderTests/testByItsTimesAndByItsProgramme
+    ///
+    /// Skipped, printing and deleting as `testTheSameTimesTwice` does. The recorder lists the one that follows its
+    /// programme under the programme's own title, which is not printed.
+    @MainActor
+    func testByItsTimesAndByItsProgramme() async throws {
+        let (client, before) = try await clientToWriteWith()
+        guard let services = try await Self.byItsCode("the guide", { try await client.guide("td") }) else {
+            throw XCTSkip("no terrestrial channels")
+        }
+        let soon = Date().addingTimeInterval(4 * 3600)
+        let program = try XCTUnwrap(services
+            .flatMap { $0.programs.filter { !$0.isReference && $0.start > soon && $0.durationSec > 0 } }
+            .filter { program in !before.contains { $0.start < program.end && program.start < $0.end } }
+            .sorted { $0.start < $1.start }.first, "the guide should have a programme no reservation overlaps")
+        let check = SlotCheck(client, before: before, serviceID: program.serviceID, start: program.start,
+                              pause: { try await Task.sleep(for: .seconds(1)) }, say: { print($0) })
+        try await check.byItsTimesAndByItsProgramme(program.eventID, durationSec: program.durationSec)
+    }
+
+    /// The client of a check that writes, and the reservations before it: skipped, with nothing sent, without leave.
+    @MainActor
+    private func clientToWriteWith() async throws -> (client: RecorderClient, before: [Reservation]) {
+        guard ProcessInfo.processInfo.environment["RECORDER_WRITE"] == "1" else {
+            throw XCTSkip("set RECORDER_WRITE=1 to let this write to the recorder")
+        }
+        let client = try liveClient()
+        _ = try await Self.byItsCode("the description") { try await client.describe() }
+        let before = try await Self.byItsCode("the reservations") { try await client.reservations() }
+        // One read lists at most 200, the latest first: past that, with the check's own three beside them, one held
+        // at the chosen time could be missed.
+        guard before.count < 197 else { throw XCTSkip("more reservations than one read lists") }
+        for left in before where left.title == Self.ownTitleByTimes {
+            print("left by an earlier run: 「\(Self.ownTitleByTimes)」 at \(RecorderTime.format(left.start)), not"
+                  + " touched here; delete it on the recorder")
+        }
+        return (client, before)
+    }
+}
+
+/// The steps of the checks of a reservation made by its times where another is there already, written once for the
+/// recorder (`LiveRecorderTests`) and for their rehearsal on an invented one (`SlotCheckRehearsalTests`).
+///
+/// **Which rows are the check's own**: those not in the list read before it, on its channel at its start, made by an
+/// app -- and no more of them than it has made. The recorder can make a row of its own for the same programme, marked
+/// as an app's (`DriverCheck`): with more rows there than creates, which are the check's cannot be told, and it
+/// writes nothing more, deletes none of them and says that some may be left.
+///
+/// It goes no further where the clash check names a reservation that is not its own. It throws no error as it came,
+/// which can hold the address or a title, but its code.
+@MainActor
+final class SlotCheck {
+    private let client: RecorderClient
+    private let before: Int
+    private let held: Set<String>
+    private let terrestrial = Codes.broadcasting["td"] ?? 2
+    private let serviceID: Int
+    private let start: Date
+    /// What goes by between two reads of the list.
+    private let pause: @MainActor () async throws -> Void
+    private let say: @MainActor (String) -> Void
+
+    /// How many creates may have made a row since everything was last deleted, taken or met by silence.
+    private var made = 0
+    /// The ids of the rows they were seen to make.
+    private var seen: Set<String> = []
+    private var cannotBeTold = false
+
+    init(_ client: RecorderClient, before: [Reservation], serviceID: Int, start: Date,
+         pause: @escaping @MainActor () async throws -> Void, say: @escaping @MainActor (String) -> Void) {
+        self.client = client
+        self.before = before.count
+        held = Set(before.map(\.id))
+        self.serviceID = serviceID
+        self.start = start
+        self.pause = pause
+        self.say = say
+    }
+
+    func theSameTimesTwice() async throws {
+        try await run {
+            try await self.createFirst("the first, 300 s", 300)
+            try await self.create("the same again", 300)
+            try await self.create("the same start and 180 s", 180)
+        }
+    }
+
+    func byItsTimesAndByItsProgramme(_ eventID: Int, durationSec: Int) async throws {
+        try await run {
+            try await self.createFirst("round 1, by its programme", durationSec, following: eventID)
+            try await self.create("round 1, then by its times", durationSec)
+            try await self.deleteAll()
+            try await self.createFirst("round 2, by its times", durationSec)
+            try await self.create("round 2, then by its programme", durationSec, following: eventID)
+        }
+    }
+
+    /// The steps, and whatever became of them the check's own deleted and the reservations counted again.
+    private func run(_ steps: @MainActor () async throws -> Void) async throws {
+        say("reservations: \(before); the slot starts at \(RecorderTime.format(start))")
+        var failure: (any Error)?
+        do { try await steps() } catch { failure = error }
+        let mayBeLeft = "may be left on the recorder: a reservation at \(RecorderTime.format(start))"
+        if !cannotBeTold {
+            do {
+                try await deleteAll()
+            } catch {
+                say("\(mayBeLeft) (\(error))")
+                failure = failure ?? error
+            }
+        }
+        if cannotBeTold { say("\(mayBeLeft), among more new ones at that time than the check made: none was deleted") }
+        do {
+            let after = try await LiveRecorderTests.byItsCode("the count at the end") {
+                try await client.reservations().count
+            }
+            say("reservations before \(before), after \(after)")
+            if after != before, failure == nil {
+                failure = TurnedDown(description: "the recorder does not hold as many reservations as before")
+            }
+        } catch {
+            failure = failure ?? error
+        }
+        if let failure { throw failure }
+    }
+
+    /// The check's own, as the list has them now.
+    private func listed() async throws -> [Reservation] {
+        let rows = try await LiveRecorderTests.byItsCode("the list") { try await client.reservations() }.filter {
+            !held.contains($0.id) && $0.createdByApp && $0.broadcastingType == terrestrial
+                && $0.serviceID == serviceID && $0.start == start
+        }
+        guard rows.count <= made else {
+            cannotBeTold = true
+            throw TurnedDown(description: "\(rows.count) new reservations at the check's time, and it made \(made)")
+        }
+        seen.formUnion(rows.map(\.id))
+        return rows
+    }
+
+    /// The first of a slot, which has to be made for the next to say anything.
+    private func createFirst(_ name: String, _ durationSec: Int, following eventID: Int? = nil) async throws {
+        guard try await create(name, durationSec, following: eventID) else {
+            throw TurnedDown(description: "\(name): not made, so nothing more was tried")
+        }
+    }
+
+    /// The clash check, the create, sent once, and the list, read again for five pauses while it does not show a row
+    /// more than before a create that was taken. Whether the create was taken.
+    @discardableResult
+    private func create(_ name: String, _ durationSec: Int, following eventID: Int? = nil) async throws -> Bool {
+        let request = ReservationRequest(title: LiveRecorderTests.ownTitleByTimes, start: start,
+                                         durationSec: durationSec, repeatCode: Codes.repeatCodes["none"] ?? "1",
+                                         broadcastingType: terrestrial, serviceID: serviceID,
+                                         qualityCode: Codes.quality["LSR"] ?? 220, eventID: eventID)
+        let there = try await listed()
+        do {
+            let clashes: [Reservation]
+            do {
+                clashes = try await client.conflicts(elements: XsrsElements.create(request))
+            } catch where !LiveRecorderTests.refusedWithACode(error) {
+                throw TurnedDown(description: "\(name): the clash check: \(LiveRecorderTests.code(error))")
+            }
+            let own = Set(there.map(\.id))
+            let others = clashes.filter { !own.contains($0.id) }.count
+            say("\(name): the clash check names \(clashes.count), of them the check's own \(clashes.count - others)")
+            guard others == 0 else {
+                let why = "the clash check named a reservation that is not the check's own"
+                guard made > 0 else { throw XCTSkip(why) }
+                throw TurnedDown(description: "\(name): \(why)")
+            }
+        } catch where LiveRecorderTests.refusedWithACode(error) && !there.isEmpty {
+            // An answer about the check's own row: the slot was clear of any other before the first was made.
+            say("\(name): the clash check: \(LiveRecorderTests.code(error))")
+        } catch let error as RecorderError {
+            throw TurnedDown(description: "\(name): the clash check: \(LiveRecorderTests.code(error))")
+        }
+
+        made += 1
+        var taken = true
+        do {
+            try await client.create(request)
+        } catch where LiveRecorderTests.refusedWithACode(error) {
+            made -= 1
+            taken = false
+            say("\(name): \(LiveRecorderTests.code(error))")
+        } catch {
+            // Silence after sending: it may have been made, and is looked for as everything is deleted.
+            throw TurnedDown(description: "\(name): \(LiveRecorderTests.code(error))")
+        }
+        if taken { say("\(name): accepted") }
+        var now = try await listed()
+        var reads = 1
+        while taken, now.count <= there.count, reads <= 5 {
+            try await pause()
+            now = try await listed()
+            reads += 1
+        }
+        let each = now.map { row in
+            "\(row.eventID == nil ? "by its times" : "by its programme") \(row.durationSec) s"
+                + (row.conflict ? " in a clash" : "")
+        }
+        say("\(name): of the check's own listed \(now.count)"
+            + (each.isEmpty ? "" : " (\(each.joined(separator: "; ")))")
+            + (taken && now.count <= there.count ? ", none more after \(reads) reads" : ""))
+        return taken
+    }
+
+    /// Deletes the check's own, each by the id just read, until the list shows none in two reads running -- or in ten,
+    /// while fewer rows were ever seen than creates may have made: one met by silence may be listed late.
+    private func deleteAll() async throws {
+        guard made > 0 else { return }
+        var none = 0, gone: Set<String> = []
+        for _ in 0..<20 {
+            let rows = try await listed()
+            none = rows.isEmpty ? none + 1 : 0
+            if none >= (seen.count < made ? 10 : 2) { break }
+            for row in rows {
+                do {
+                    try await client.deleteReservation(id: row.id)
+                    gone.insert(row.id)
+                } catch where LiveRecorderTests.refusedWithACode(error) {
+                    say("a delete: \(LiveRecorderTests.code(error))")
+                } catch {
+                    throw TurnedDown(description: "a delete: \(LiveRecorderTests.code(error))")
+                }
+            }
+            try await pause()
+        }
+        guard none >= 2 else { throw TurnedDown(description: "the check's own are still listed after their deletes") }
+        say("deleted: \(gone.count); of the check's own listed now: 0"
+            + (seen.count < made ? "; creates that may have been taken \(made), rows ever listed \(seen.count)" : ""))
+        made = 0
+        seen = []
     }
 }
 
@@ -1429,7 +1702,8 @@ extension LiveRecorderTests {
 
     /// What `request` hands back, or a failure thrown by its code alone: the error as it came can hold the
     /// address, the URL or the SOAP body.
-    fileprivate static func byItsCode<T>(_ what: String, _ request: () async throws -> T) async throws -> T {
+    fileprivate static func byItsCode<T>(_ what: String, isolation: isolated (any Actor)? = #isolation,
+                                         _ request: () async throws -> T) async throws -> T {
         do { return try await request() } catch { throw TurnedDown(description: "\(what): \(code(error))") }
     }
 
