@@ -2628,12 +2628,13 @@ final class TVSittingTests: XCTestCase {
 
     // MARK: - the sitting of reservations by their times
 
-    /// The checks of a reservation made by its times, by name, each as it is run.
-    private static let byTimes: [(String, @Sendable (World) async throws -> Void)] = [
-        ("the same times twice", { try await $0.sitting.theSameTimesTwice() }),
-        ("on CS", { try await $0.sitting.aTimeReservationInVersionOne(on: "cs") }),
-        ("by its times and by its programme", { try await $0.sitting.byItsTimesAndByItsProgramme() }),
-        ("a change of a row made by its times", { try await $0.sitting.aChangeOfARowMadeByItsTimes() }),
+    /// The checks of a reservation made by its times, by name, each as it is run at a television of the power
+    /// asked for: nil for one that is on.
+    private static let byTimes: [(String, @Sendable (World, String?) async throws -> Void)] = [
+        ("the same times twice", { try await $0.sitting.theSameTimesTwice(at: $1) }),
+        ("on CS", { try await $0.sitting.aTimeReservationInVersionOne(on: "cs", at: $1) }),
+        ("by its times and by its programme", { try await $0.sitting.byItsTimesAndByItsProgramme(at: $1) }),
+        ("a change of a row made by its times", { try await $0.sitting.aChangeOfARowMadeByItsTimes(at: $1) }),
     ]
 
     /// Every check of a reservation made by its times: what each sends, each request once and the question in
@@ -2655,7 +2656,7 @@ final class TVSittingTests: XCTestCase {
         ]
         for (name, check) in Self.byTimes {
             await world.line.forget()
-            let ended = await thrown { try await check(world) }
+            let ended = await thrown { try await check(world, nil) }
             XCTAssertNil(ended, "\(name) did not run to its end")
             expectEqual(await world.line.sent, sent[name], name)
             expectEqual(await world.television.schedules, Self.owners, "after \(name)")
@@ -2718,10 +2719,10 @@ final class TVSittingTests: XCTestCase {
         for (name, check) in Self.byTimes {
             for (world, why) in [(unasked, "writing to the television was not asked for"),
                                  (standby, "the television says it is standby")] {
-                let refused = await thrown { try await check(world) } as? TVSitting.Refused
+                let refused = await thrown { try await check(world, nil) } as? TVSitting.Refused
                 XCTAssertEqual(refused?.why.hasPrefix(why), true, "\(name): \(refused?.why ?? "it ran")")
             }
-            let stopped = await thrown { try await check(behind) } as? TVSitting.Stopped
+            let stopped = await thrown { try await check(behind, nil) } as? TVSitting.Stopped
             XCTAssertEqual(stopped?.what.hasPrefix("entries of the ledger not struck out: 1."), true, name)
         }
         expectEqual(await unasked.line.sent, [])
@@ -2800,5 +2801,199 @@ final class TVSittingTests: XCTestCase {
         let entry = try XCTUnwrap(TVLedger.read(world.ledger).entries.first)
         XCTAssertFalse(entry.mayHaveLeft(Self.owned("recording.50", on: 0, "サンプル体操", Self.at(3, 17)).row))
         XCTAssertFalse(entry.mayHaveLeft(Self.owned("recording.51", on: 1, "サンプル体操", Self.at(3, 16)).row))
+    }
+
+    // MARK: - the same at a television in standby
+
+    /// A world for a check by times in standby: the household and the picks of the sitting that changes a
+    /// reservation, and for the one on CS, which those have no station of, the first sitting's without the
+    /// household's recording of the very programme there, which no standby check reserves beside.
+    private func standbyWorld(for name: String, power: String = "standby",
+                              faults: [String: Line.Fault] = [:]) async -> (World, household: [DemoTV.Schedule]) {
+        guard name == "on CS" else {
+            return (await changeWorld(power: power, faults: faults), Self.household)
+        }
+        let owners = Self.owners.filter { $0.id != "recording.43" }
+        return (await world(power: power, faults: faults, owners: owners), owners)
+    }
+
+    /// The four checks by times on the invented television in standby: what each sends is what it sends to one that
+    /// is on, with the question of what the television says it is after every request. The programme is the first
+    /// that does not start in the small hours and that the household holds no recording of. The household's rows are
+    /// as they were, the ledger is closed, and the last line says the television said standby throughout. That the
+    /// television takes a create by times in standby as it does when on is the invented one's own.
+    func testTheChecksByTimesInStandbyLeaveTheInventedTelevisionAsTheyFoundIt() async throws {
+        let made = Self.made, takenOff = Self.takenOff
+        let bothOff = ["deleteSchedule", "deleteSchedule", "getScheduleList"]
+        let expected: [String: (sent: [String], entries: [String])] = [
+            "the same times twice": (made + made + made + takenOff, Array(repeating: "1502 60103 1", count: 3)),
+            "on CS": (made + takenOff, ["1601 50112 1"]),
+            "by its times and by its programme": (made + made + bothOff + made + made + bothOff,
+                                                  Array(repeating: "1502 60103 1", count: 4)),
+            "a change of a row made by its times": (made + ["getScheduleList"] + Self.changed + takenOff,
+                                                    ["1501 60108 1"]),
+        ]
+        for (name, check) in Self.byTimes {
+            let (world, household) = await standbyWorld(for: name)
+            let ended = await thrown { try await check(world, "standby") }
+
+            XCTAssertNil(ended, "\(name) did not run to its end")
+            let wanted = try XCTUnwrap(expected[name])
+            expectEqual(await world.line.sent, Self.standbyChangeOpening + Self.asked(wanted.sent), name)
+            expectEqual(await world.television.schedules, household, "after \(name)")
+            XCTAssertEqual(try entries(world), wanted.entries, name)
+            XCTAssertEqual(try TVLedger.read(world.ledger).open, 0, "after \(name)")
+            XCTAssertEqual(world.said.lines.first, "before anything, the television says it is: standby", name)
+            XCTAssertEqual(world.said.lines.suffix(2), [
+                "the television's list reads as it did before the check",
+                "the television said standby throughout: yes, before anything and after every request,"
+                    + " \(3 + wanted.sent.count) in all",
+            ], name)
+            XCTAssertFalse(world.said.text.contains("the change was taken in standby"), name)
+            expectTheChangeNamesNothing(world.said.text)
+            try await world.sitting.whatIsLeft()
+        }
+
+        // Among the first sitting's picks two earlier ones have an empty slot: a programme the household holds a
+        // recording of, and one at three in the morning. In standby neither is reserved.
+        let first = await self.world(power: "standby")
+        try await first.sitting.theSameTimesTwice(at: "standby")
+        XCTAssertEqual(try entries(first), Array(repeating: "1502 50110 1", count: 3))
+    }
+
+    /// Once the television says anything but standby a check goes no further: after the question for the first
+    /// create, with nothing made; and after the first create, with its row taken off, still asking after each
+    /// request. It fails, saying after which request it was said. After silence nothing more is asked, and whether
+    /// it said standby throughout is said not to be known.
+    func testAByTimesCheckGoesNoFurtherOnceTheTelevisionIsNoLongerInStandby() async throws {
+        let active = #"{"result":[{"status":"active"}],"id":1}"#
+        let steps = ["the same times twice": "the first", "on CS": "the create in 1.0",
+                     "by its times and by its programme": "round 1, by its programme",
+                     "a change of a row made by its times": "the create"]
+        for (name, check) in Self.byTimes {
+            let step = try XCTUnwrap(steps[name])
+            for (nth, method, sent) in [(4, "getConflictScheduleList", ["getConflictScheduleList"]),
+                                        (5, "addSchedule", Self.made + Self.takenOff)] {
+                let (world, household) = await standbyWorld(for: name,
+                                                            faults: ["getPowerStatus \(nth)": .answered(active)])
+                let stopped = await thrown { try await check(world, "standby") } as? TVSitting.Stopped
+                let point = "after request \(nth) (\(method), in \(step)): active"
+                XCTAssertEqual(stopped?.what, TVSitting.leftStandby
+                               + "; and the television did not say standby throughout: " + point, name)
+                expectEqual(await world.line.sent, Self.standbyChangeOpening + Self.asked(sent), "\(name), \(method)")
+                expectEqual(await world.television.schedules, household, "\(name), \(method)")
+                XCTAssertEqual(try TVLedger.read(world.ledger).open, 0, "\(name), \(method)")
+                XCTAssertEqual(world.said.lines.last, "the television said standby throughout: no: " + point)
+                expectTheChangeNamesNothing((stopped?.what ?? "") + world.said.text)
+            }
+        }
+
+        let (silent, household) = await standbyWorld(for: "the same times twice",
+                                                     faults: ["addSchedule 0": .answerLost])
+        let silence = await thrown { try await silent.sitting.theSameTimesTwice(at: "standby") } as? TVSitting.Stopped
+        XCTAssertEqual(silence?.what, "a create met no answer, and nothing is sent again; rows it made: 1")
+        expectEqual(await silent.line.sent, Self.standbyChangeOpening + Self.asked(["getConflictScheduleList"])
+                    + ["addSchedule", "getScheduleList"] + Self.takenOff)
+        expectEqual(await silent.television.schedules, household)
+        XCTAssertEqual(silent.said.lines.last, "the television said standby throughout: not known: it was asked after 4"
+                       + " of the 8 requests, and after none once one met no answer")
+    }
+
+    /// Asked to run in standby, a check by times makes nothing at a television that is on, where the one request is
+    /// the one that asks; and a power by any other word is refused with nothing sent. Not asked, it makes nothing at
+    /// one in standby.
+    func testAByTimesCheckRunsOnlyAtTheTelevisionItIsAskedFor() async throws {
+        for (name, check) in Self.byTimes {
+            for (asked, power, why, sent) in [
+                ("standby", "active", "the television says it is active, and this is a check for one that is in"
+                    + " standby", ["getPowerStatus"]),
+                (nil, "standby", "the television says it is standby, and this is a check for one that is on",
+                 ["getPowerStatus"]),
+                ("active", "active", "a check by times is run at a television that is on, or in standby: the power"
+                    + " asked for is standby or is not set", []),
+            ] as [(String?, String, String, [String])] {
+                let (world, _) = await standbyWorld(for: name, power: power)
+                let refused = await thrown { try await check(world, asked) } as? TVSitting.Refused
+                XCTAssertEqual(refused?.why, why, name)
+                expectEqual(await world.line.sent, sent, name)
+                XCTAssertEqual(world.said.lines, [], name)
+                XCTAssertFalse(FileManager.default.fileExists(atPath: world.ledger.path), name)
+            }
+        }
+    }
+
+    // MARK: - a delete in 1.0 after one in 1.1 was refused
+
+    /// What a check says where the one row it could not take off is still listed: a recording that was not there
+    /// before it, beside which no entry is struck out.
+    private static let leftOnTheTelevision = afterTheDeletes(unanswered: 1, left: 1, new: 1)
+    private static let andOneRowMore = "; and the list does not read as it did before the check: rows then 9, now 10,"
+        + " of those gone or read otherwise 0"
+
+    /// The versions of every delete the television carried out or refused itself, in order: one that a fault
+    /// answered never came to it.
+    private func deletesSeen(by world: World) async -> [String] {
+        await world.television.bodies.compactMap { body in
+            let object = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any]
+            return object?["method"] as? String == "deleteSchedule" ? object?["version"] as? String : nil
+        }
+    }
+
+    /// The delete in 1.1 of a row made by its times refused with an error's code: the delete in 1.0 is sent for it,
+    /// once, both answers are said, and with the row gone from the list its entry is struck. In standby the same,
+    /// with the question after each. Refused in both, the row and its entry are left, and that is said. A real
+    /// television has not been seen to refuse the first: the refusal is this test's.
+    func testARowMadeByItsTimesIsTakenOffInOnePointZeroWhereTheNewerDeleteIsRefused() async throws {
+        let refusal = Line.Fault.answered(#"{"error":[\#(DemoTV.inventedError),"refused"],"id":1}"#)
+        let twice = ["deleteSchedule", "deleteSchedule", "getScheduleList"]
+        let answers = ["  a delete: error \(DemoTV.inventedError)", "  the same row's delete in 1.0: "]
+
+        for power in [nil, "standby"] as [String?] {
+            let world = await changeWorld(power: power ?? "active", faults: ["deleteSchedule 0": refusal])
+            try await world.sitting.aChangeOfARowMadeByItsTimes(at: power)
+            expectEqual(Array(await world.line.sent.suffix(power == nil ? 3 : 6)),
+                        power == nil ? twice : Self.asked(twice))
+            expectEqual(await deletesSeen(by: world), ["1.0"])
+            XCTAssertEqual(world.said.lines.filter { answers.contains($0) || $0.hasPrefix(answers[1]) },
+                           [answers[0], answers[1] + "taken"])
+            expectEqual(await world.television.schedules, Self.household)
+            XCTAssertEqual(try TVLedger.read(world.ledger).open, 0)
+        }
+
+        let both = await changeWorld(faults: ["deleteSchedule 0": refusal, "deleteSchedule 1": refusal])
+        let stopped = await thrown { try await both.sitting.theSameTimesTwice() } as? TVSitting.Stopped
+        XCTAssertEqual(stopped?.what, Self.leftOnTheTelevision + Self.andOneRowMore)
+        expectEqual(await count("deleteSchedule", in: both), 2)
+        XCTAssertTrue(both.said.lines.contains(answers[1] + "error \(DemoTV.inventedError)"), both.said.text)
+        expectEqual(await both.television.schedules.count, Self.household.count + 1)
+        XCTAssertEqual(try TVLedger.read(both.ledger).entries.map(\.struck), [false, true, true])
+        expectTheChangeNamesNothing((stopped?.what ?? "") + both.said.text)
+    }
+
+    /// No delete in 1.0 follows silence, nor the refusal of a delete of a row with a programme id, nor a delete in
+    /// 1.0 that the check has sent for the row already.
+    func testNoSecondDeleteIsSentWhereNoneIsToBe() async throws {
+        let refusal = Line.Fault.answered(#"{"error":[\#(DemoTV.inventedError),"refused"],"id":1}"#)
+
+        let silent = await changeWorld(faults: ["deleteSchedule 0": .neverArrives])
+        let silence = await thrown { try await silent.sitting.theSameTimesTwice() } as? TVSitting.Stopped
+        XCTAssertEqual(silence?.what, Self.leftOnTheTelevision + Self.andOneRowMore)
+        expectEqual(await count("deleteSchedule", in: silent), 1)
+        XCTAssertFalse(silent.said.text.contains("in 1.0"), silent.said.text)
+
+        // The first deleted is the one by its programme, and the other, by its times, is taken in 1.1.
+        let programme = await changeWorld(faults: ["deleteSchedule 0": refusal])
+        let left = await thrown { try await programme.sitting.byItsTimesAndByItsProgramme() } as? TVSitting.Stopped
+        XCTAssertEqual(left?.what, Self.leftOnTheTelevision + Self.andOneRowMore)
+        expectEqual(await count("deleteSchedule", in: programme), 2)
+        expectEqual(await deletesSeen(by: programme), ["1.1"])
+        XCTAssertEqual(try TVLedger.read(programme.ledger).entries.map(\.struck), [false, false])
+
+        // The check that deletes in 1.0 first: refused there, its row is sent 1.1, and 1.0 no second time.
+        let older = await changeWorld(faults: ["deleteSchedule 0": refusal, "deleteSchedule 1": refusal])
+        let open = await thrown { try await older.sitting.aTimeReservationInVersionOne() } as? TVSitting.Stopped
+        XCTAssertEqual(open?.what, Self.leftOnTheTelevision)
+        expectEqual(await count("deleteSchedule", in: older), 2)
+        XCTAssertEqual(try TVLedger.read(older.ledger).open, 1)
     }
 }
