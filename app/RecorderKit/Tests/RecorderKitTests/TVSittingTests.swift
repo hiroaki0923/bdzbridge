@@ -2996,4 +2996,34 @@ final class TVSittingTests: XCTestCase {
         expectEqual(await count("deleteSchedule", in: older), 2)
         XCTAssertEqual(try TVLedger.read(older.ledger).open, 1)
     }
+
+    /// A title read back is said by how it stands to the one it is held against and by counts of characters,
+    /// and never by what it says.
+    func testATitleReadBackIsSaidByItsKind() {
+        let sent = "サンプル ABC"
+        XCTAssertEqual(TVSitting.titleRead(nil, against: sent), "none")
+        XCTAssertEqual(TVSitting.titleRead("", against: sent), "empty")
+        XCTAssertEqual(TVSitting.titleRead(sent, against: sent), "the one sent")
+        XCTAssertEqual(TVSitting.titleRead("サンプル　ＡＢＣ", against: sent), "the one sent in other characters")
+        XCTAssertEqual(TVSitting.titleRead(sent + "[字]", against: sent), "the one sent and 3 characters more")
+        XCTAssertEqual(TVSitting.titleRead("サンプル", against: sent), "the first 4 of the 8 characters sent")
+        XCTAssertEqual(TVSitting.titleRead("新 サンプル ABC", against: sent),
+                       "another with the one sent in it, 10 characters")
+        XCTAssertEqual(TVSitting.titleRead("サンプル体操", against: sent), "another, of 6 characters")
+        XCTAssertEqual(TVSitting.titleRead("サンプル体操", against: nil), "another, of 6 characters")
+    }
+
+    /// The pages of one list are followed by one question, after the last of them, and a check that read two
+    /// pages of stations still says that the television said standby throughout: a real one has more than fifty
+    /// stations on BS and on CS.
+    func testTwoPagesOfStationsAreAskedAfterTogether() async throws {
+        let (world, _) = await standbyWorld(for: "on CS")
+        let more = (0..<60).map { DemoTV.Station(scheme: "isdbcs", serviceID: 1700 + $0, name: "サンプルCS\($0)") }
+        await world.television.receives(Self.stations + more)
+        try await world.sitting.aTimeReservationInVersionOne(on: "cs", at: "standby")
+        XCTAssertTrue(world.said.lines.contains("  4. getContentList answered, getContentList answered; the television"
+                                                + " says it is: standby"), world.said.text)
+        XCTAssertEqual(world.said.lines.last, "the television said standby throughout: yes, before anything and after"
+                       + " every request, 9 in all, the pages of a list asked after together")
+    }
 }

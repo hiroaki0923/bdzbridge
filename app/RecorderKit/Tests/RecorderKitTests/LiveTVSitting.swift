@@ -382,6 +382,9 @@ actor TVSitting {
         var seen: Int
         /// How many of the check's own requests have gone, the questions of what the television is aside.
         var requests = 0
+        /// How many of them were followed by the question only together with the one after them: every page of
+        /// a list but its last.
+        var together = 0
         /// What the television said it is after each, in order: its status, or what kept it from being read.
         var readings: [String] = []
         /// Each point after which it said anything but standby, said as when and what.
@@ -1071,6 +1074,7 @@ actor TVSitting {
         guard let request = new.last else { return }
         watch.seen = kept.count
         watch.requests += new.count
+        watch.together += new.count - 1
         let said = "  \(watch.requests). " + new.map(\.said).joined(separator: ", ")
         if new.contains(where: { $0.answer == TVLine.noAnswer }) { watch.silenced = true }
         watching = watch
@@ -2098,6 +2102,23 @@ extension TVSitting {
         return fields.filter { !$0.1 }.map(\.0).joined(separator: ", ")
     }
 
+    /// How a title read from the list stands to the one it is held against, by its kind and by counts of
+    /// characters, and never by what it says: a television may give a row a title of its own, which is a
+    /// programme's name.
+    static func titleRead(_ read: String?, against sent: String?) -> String {
+        guard let read else { return "none" }
+        guard !read.isEmpty else { return "empty" }
+        let sent = sent ?? ""
+        if Array(read.unicodeScalars) == Array(sent.unicodeScalars) { return "the one sent" }
+        let (folded, held) = (read.precomposedStringWithCompatibilityMapping,
+                              sent.precomposedStringWithCompatibilityMapping)
+        if folded == held { return "the one sent in other characters" }
+        if !sent.isEmpty, read.hasPrefix(sent) { return "the one sent and \(read.count - sent.count) characters more" }
+        if sent.hasPrefix(read) { return "the first \(read.count) of the \(sent.count) characters sent" }
+        if !held.isEmpty, folded.contains(held) { return "another with the one sent in it, \(read.count) characters" }
+        return "another, of \(read.count) characters"
+    }
+
     /// The owner's reservation, as the list has it: the one recording that starts within a minute of the
     /// start named; the newest recording in the list by the number in its id, since a television's ids only
     /// grow and the owner made it last -- or, where the owner named two, the two newest are the two named; and
@@ -2385,6 +2406,8 @@ extension TVSitting {
             let changed = try await change(row, to: repeatType, "the change to \(repeatType): ")
             let otherwise = changed.row.map { Self.otherwise($0, than: row) } ?? "the whole row"
             say("fields that read otherwise after the change: \(otherwise.isEmpty ? "none" : otherwise)")
+            say("the title: before the change \(Self.titleRead(row.title, against: Self.title)); after it"
+                + " \(Self.titleRead(changed.row?.title, against: row.title))")
             try stillInStandby()
             watching?.step = "the delete"
             try await takeOff()
@@ -2478,11 +2501,13 @@ extension TVSitting {
         if let first = watched.otherwise.first {
             let all = watched.otherwise.count
             throughout = "no: " + first + (all > 1 ? "; points at which it did not, in all: \(all)" : "")
-        } else if watched.readings.count < watched.requests {
+        } else if watched.readings.count + watched.together < watched.requests {
             throughout = "not known: it was asked after \(watched.readings.count) of the \(watched.requests)"
                 + " requests, and after none once one met no answer"
         } else {
+            // The pages of one list go one after another, and the question follows the last of them.
             throughout = "yes, before anything and after every request, \(watched.requests) in all"
+                + (watched.together > 0 ? ", the pages of a list asked after together" : "")
         }
         say("the television said standby throughout: \(throughout)")
         let wrong: String? = watched.otherwise.isEmpty ? nil
