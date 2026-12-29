@@ -116,12 +116,15 @@ struct TVLedger: Codable, Equatable {
 
         /// Whether `row` is a recording this entry may have left behind: on its channel, for its programme,
         /// and at its start -- or with its repeat, a television being free to list a repeat at another of
-        /// its starts. Not the programme alone: the household may hold a reservation of its own for it.
+        /// its starts. Not the programme alone: the household may hold a reservation of its own for it. A row
+        /// made by its times has no programme to go by, and is known by its channel and its start.
         func mayHaveLeft(_ row: TVScheduleRow) -> Bool {
-            guard row.type == "recording", row.eventId == String(eventID),
+            guard row.type == "recording",
                   let channel = TVScheduleRow.channel(of: row.uri), channel.broadcastingType == broadcastingType,
                   channel.serviceID == serviceID else { return false }
-            return RecorderTime.parse(row.startDateTime) == start || (repeatType != "1" && row.repeatType == repeatType)
+            let atItsStart = RecorderTime.parse(row.startDateTime) == start
+            guard let programme = row.eventId, !programme.isEmpty else { return atItsStart }
+            return programme == String(eventID) && (atItsStart || (repeatType != "1" && row.repeatType == repeatType))
         }
     }
 
@@ -548,16 +551,21 @@ actor TVSitting {
     /// with no `quality`, which the version's signature lists, and with `DR` where it does not; how it lists the
     /// row it made (a programme or none, the title sent or its own, its quality); and that the delete in 1.0 takes
     /// it off. The programme chosen is reserved by its times only, so the television follows nothing.
-    func aTimeReservationInVersionOne() async throws {
+    ///
+    /// `kind` is the kind of broadcast it is made on, by its name in `kinds`. One that is no such name, or that
+    /// no programme among the picks is of, is refused with nothing sent; one the television has no station of,
+    /// once its stations have been read, with nothing made.
+    func aTimeReservationInVersionOne(on kind: String = "td") async throws {
+        guard Self.kinds.contains(kind), let type = Codes.broadcasting[kind] else {
+            throw Refused(why: "no such kind of broadcast: it is one of \(Self.kinds.joined(separator: ", "))")
+        }
+        guard picks.programmes.contains(where: { $0.broadcastingType == type }) else {
+            throw Refused(why: "no programme among the picks is of \(kind): a station of it is named when they are"
+                          + " written")
+        }
         try await making {
-            guard let disk = try await ask("getStorageList", { try await client.storage() }) else {
-                throw Refused(why: "the television does not say its disk")
-            }
-            say("the disk: \(disk.mounted ? "mounted" : "not mounted")")
-            guard disk.mounted else { throw Refused(why: "the television has no disk to record to") }
-            let listed = try await list()
-            say("the list: \(TVLedger.Counts(listed).said)")
-            let (pick, station) = try choose(on: try await stations(of: Self.terrestrial), in: listed)
+            let (pick, station) = try await emptySlot(of: type)
+            say("the kind of broadcast: \(kind)")
             let body = try body(pick, on: station)
             var created = try await create(leave(for: body), of: pick) { try await self.client.addSchedule(byTime: $0) }
             say("the create in 1.0 with no quality: \(created.answer); rows made: \(created.rows.count)")
@@ -1148,10 +1156,19 @@ actor TVSitting {
     /// The question before a create, said under `label`, and the leave it gives. Without leave the check
     /// goes no further: it did not run, when it has sent no create yet, and is stopped on the way otherwise,
     /// with what it made taken off as it ends.
-    private func leave(for body: TVReservationBody, _ label: String = "",
-                       sparing reminder: TVScheduleRow? = nil) async throws -> Leave {
+    ///
+    /// `withStatuses` says as well how the list last read each row named: the question's own rows carry no
+    /// overlap status.
+    private func leave(for body: TVReservationBody, _ label: String = "", sparing reminder: TVScheduleRow? = nil,
+                       withStatuses: Bool = false) async throws -> Leave {
         let asked = try await ask("getConflictScheduleList") { try await question(body, sparing: reminder) }
         var said = label + asked.said
+        if withStatuses, !asked.named.isEmpty {
+            let read = asked.named.map { row in
+                (last?.first { $0.id == row.id } ?? row).overlapStatus ?? "with no overlap status"
+            }
+            said += ", listed as \(read.joined(separator: ", "))"
+        }
         if let reminder {
             let among = asked.named.contains { $0.id == reminder.id }
             said += "; the viewing reservation among them: \(among ? "yes" : "no")"
@@ -2156,6 +2173,152 @@ extension TVSitting {
             }
         }
         return nil
+    }
+}
+
+// MARK: - the sitting of reservations by their times
+
+/// The checks of a reservation made by its times alone (`addSchedule` 1.0, `ScalarClient.addSchedule(byTime:)`)
+/// where something is reserved in its slot already, and of a change of one. Every rule of a check that makes
+/// something holds for them. What a television answers here is what they are run to find out, so neither a
+/// create that is refused nor one that is taken fails them. They take off what they made in `deleteSchedule`
+/// 1.1, as the app deletes any row of a television that has it.
+///
+/// A television that took a second create and listed no new row for it -- by changing the first in place, say --
+/// ends the check as any create does that was taken and shows nothing: what it answered and how the slot then
+/// reads are said, the first row is taken off, and the second's entry is left open for somebody to look.
+extension TVSitting {
+    /// What a check that reserves by times opens with: the disk, which has to be there, the list and the stations
+    /// of one kind of broadcast, and then the programme chosen (`choose`). A television that answers the stations
+    /// of a kind with an error, or lists none, has none of it, and the check does not run.
+    private func emptySlot(of broadcastingType: Int, everyDay: Bool = false,
+                           where suits: (TVPick) -> Bool = { _ in true }) async throws -> (TVPick, TVStation) {
+        guard let disk = try await ask("getStorageList", { try await client.storage() }) else {
+            throw Refused(why: "the television does not say its disk")
+        }
+        say("the disk: \(disk.mounted ? "mounted" : "not mounted")")
+        guard disk.mounted else { throw Refused(why: "the television has no disk to record to") }
+        let listed = try await list()
+        say("the list: \(TVLedger.Counts(listed).said)")
+        let stations: [TVStation]
+        do {
+            stations = try await client.stations(of: broadcastingType)
+        } catch {
+            guard case .rpc? = error as? ScalarError else {
+                throw Stopped(what: "getContentList: \(Self.said(error))")
+            }
+            throw Refused(why: "the television answers the stations of the kind asked for with \(Self.said(error))")
+        }
+        guard !stations.isEmpty else { throw Refused(why: "the television has no station of the kind asked for") }
+        return try choose(on: stations, in: listed, everyDay: everyDay, where: suits)
+    }
+
+    /// The recordings a list has on a programme's station at its start, whatever they were made by: how many,
+    /// and of each whether it has a programme id, its length and its overlap status.
+    private static func slot(of pick: TVPick, in listed: [TVScheduleRow]) -> String {
+        let rows = listed.filter { row in
+            row.type == "recording" && RecorderTime.parse(row.startDateTime) == pick.start
+                && TVScheduleRow.channel(of: row.uri).map { $0 == (pick.broadcastingType, pick.serviceID) } == true
+        }
+        let each = rows.map { row in
+            "\(row.eventId?.isEmpty == false ? "by its programme" : "by its times") \(row.durationSec) s"
+                + " \(row.overlapStatus ?? "with no overlap status")"
+        }
+        return "rows of that station and start: \(rows.count)"
+            + (each.isEmpty ? "" : " (\(each.joined(separator: "; ")))")
+    }
+
+    /// One reservation of `pick`, by its times or by its programme: the question, the create, sent once, and the
+    /// list, with what each said under `name`. Where the create ends the check, how the slot was last read is
+    /// said before it does.
+    @discardableResult
+    private func reserve(_ pick: TVPick, on station: TVStation, byItsTimes: Bool,
+                         _ name: String) async throws -> Created {
+        let leave = try await leave(for: body(pick, on: station), "\(name): ", withStatuses: true)
+        let created: Created
+        do {
+            if byItsTimes {
+                created = try await create(leave, of: pick) { try await self.client.addSchedule(byTime: $0) }
+            } else {
+                created = try await create(leave, of: pick)
+            }
+        } catch {
+            say("\(name): the check ends here; as the list was last read, \(Self.slot(of: pick, in: last ?? []))")
+            throw error
+        }
+        say("\(name): \(created.answer); rows made: \(created.rows.count);"
+            + " \(Self.slot(of: pick, in: last ?? []))")
+        return created
+    }
+
+    /// The first reservation of a slot, which has to make one row for the second to say anything.
+    private func reserveFirst(_ pick: TVPick, on station: TVStation, byItsTimes: Bool,
+                              _ name: String) async throws -> TVScheduleRow {
+        let created = try await reserve(pick, on: station, byItsTimes: byItsTimes, name)
+        guard created.taken, created.rows.count == 1 else { throw Stopped(what: "\(name) did not make one row") }
+        return created.rows[0]
+    }
+
+    /// The same times twice: one reservation by its times, the same again, and one of the same station and start
+    /// and half the length, each after its question. Whether a television takes a second, and what the list then
+    /// holds. The programme chosen is ten minutes long or more, and the half is of whole minutes.
+    func theSameTimesTwice() async throws {
+        try await making {
+            let (pick, station) = try await emptySlot(of: Self.terrestrial) { $0.durationSec >= 600 }
+            _ = try await reserveFirst(pick, on: station, byItsTimes: true, "the first")
+            try await reserve(pick, on: station, byItsTimes: true, "the same again")
+            var half = pick
+            half.durationSec = pick.durationSec / 120 * 60
+            try await reserve(half, on: station, byItsTimes: true, "half the length")
+            try await takeOff()
+        }
+    }
+
+    /// A reservation by its times where the programme of those times is reserved, and one by its programme where
+    /// those times are: two rounds of one programme, the first taken off before the second is begun.
+    func byItsTimesAndByItsProgramme() async throws {
+        try await making {
+            let (pick, station) = try await emptySlot(of: Self.terrestrial)
+            _ = try await reserveFirst(pick, on: station, byItsTimes: false, "round 1, by its programme")
+            try await reserve(pick, on: station, byItsTimes: true, "round 1, then by its times")
+            try await takeOff()
+            _ = try await reserveFirst(pick, on: station, byItsTimes: true, "round 2, by its times")
+            try await reserve(pick, on: station, byItsTimes: false, "round 2, then by its programme")
+            try await takeOff()
+        }
+    }
+
+    /// A change of a reservation made by its times: made once, in a slot nothing is listed at on any day, and
+    /// changed to its own weekday by the request the app's change sends (`change`), with the row as the list just
+    /// read gives it. Not through the app's door (`TVDriver.whyNot(changing:)`), which turns away a row with no
+    /// programme id, none having been changed by this client. Whether it was taken and what of the row reads as
+    /// before is said, and the row is taken off. The check fails where the change is not taken, or where anything
+    /// but the repeat reads otherwise after it.
+    func aChangeOfARowMadeByItsTimes() async throws {
+        try await making {
+            let (pick, station) = try await emptySlot(of: Self.terrestrial, everyDay: true) {
+                TVDriver.repeats(startingAt: $0.start).contains(Codes.weekdayRepeat(for: $0.start))
+            }
+            say("the programme: \(Self.when(pick.start))")
+            let made = try await reserveFirst(pick, on: station, byItsTimes: true, "the create")
+            let weekday = Codes.weekdayRepeat(for: pick.start)
+            guard let code = Codes.repeatCodes[weekday],
+                  let repeatType = TVReservationBody.repeatType(for: code, start: pick.start) else {
+                throw Stopped(what: "the programme chosen has no weekday code")
+            }
+            guard let row = try await list().first(where: { $0.id == made.id }), made.isStill(row) else {
+                throw Stopped(what: "the list read before the change does not have the check's row under its id")
+            }
+            let changed = try await change(row, to: repeatType, "the change to \(repeatType): ")
+            let otherwise = changed.row.map { Self.otherwise($0, than: row) } ?? "the whole row"
+            say("fields that read otherwise after the change: \(otherwise.isEmpty ? "none" : otherwise)")
+            try await takeOff()
+            guard changed.taken else { throw Stopped(what: "the change was not taken: \(changed.answer)") }
+            guard otherwise == "repeatType" else {
+                throw Stopped(what: "the row does not read back after the change with the new repeat and nothing"
+                              + " else changed")
+            }
+        }
     }
 }
 

@@ -359,6 +359,52 @@ import XCTest
 /// registered devices; `testReadingWhatNeedsTheRegistration` is then to fail with HTTP 403, and the jar is
 /// deleted.
 ///
+/// ## The sitting of reservations by their times
+///
+/// Four checks are for a reservation made by a station, a start and a length alone, with no programme id
+/// (`addSchedule` 1.0). The television is on and showing a broadcast, its USB disk connected, and everything said
+/// above of a command and of a check that fails holds. The registration, the picks and the build are as for the
+/// sitting that changes a reservation; there is no viewing reservation and nothing to set with the remote. A
+/// station of each other kind of broadcast the second command is to be run for is named as the picks are written:
+///
+///     RECORDER_HOST=… TV_PICKS=<repository>/notes/<a file> TV_PICKS_ALSO=bs:<service id>,cs:<service id> \
+///         swift test --filter LiveTVTests/testWritingThePicks
+///
+/// **Then these**, each from `app/RecorderKit`, with one `TV_LEDGER` for all of them that is not there before the
+/// first. Each asks, before every create, what it would stop from recording, says what each create was answered
+/// and which rows the list then has on that station at that start -- by a programme or by times, the length, the
+/// overlap status -- and takes off everything it made. A create refused or taken where another is there is what
+/// they are run to see, and fails none of them.
+///
+/// 1. `testTheSameTimesTwice`: one reservation by its times, the same again, and one of half the length.
+///
+///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testTheSameTimesTwice \
+///            swift test --filter LiveTVTests/testTheSameTimesTwice
+///
+/// 2. `testATimeReservationInVersionOne`, once for each kind of broadcast, which `TV_KIND` names: `td`, which it is
+///    when nothing is said, `bs`, `cs`, `bs4k` or `cs4k`. A kind no programme among the picks is of is skipped with
+///    nothing sent, and one the television has no station of with nothing made.
+///
+///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_KIND=bs TV_WRITE=testATimeReservationInVersionOne \
+///            swift test --filter LiveTVTests/testATimeReservationInVersionOne
+///
+/// 3. `testByItsTimesAndByItsProgramme`: a programme reserved by its id and then by its times, both taken off, and
+///    then the other way round.
+///
+///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testByItsTimesAndByItsProgramme \
+///            swift test --filter LiveTVTests/testByItsTimesAndByItsProgramme
+///
+/// 4. `testAChangeOfARowMadeByItsTimes`: one made by its times, changed to its own weekday. It fails where the
+///    change is not taken, or where anything but the repeat reads otherwise afterwards.
+///
+///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testAChangeOfARowMadeByItsTimes \
+///            swift test --filter LiveTVTests/testAChangeOfARowMadeByItsTimes
+///
+/// 5. `testWhatIsLeftAfterwards`, with the same ledger, as above: it has passed only when it says `nothing of the
+///    sitting is left`.
+///
+/// Afterwards the client registered for the sitting is taken off and the jar deleted, as above.
+///
 /// ## The remote's keys
 ///
 /// Three checks are for the remote: the keys the television lists, one of them pressed, and where its keys go, by
@@ -763,9 +809,10 @@ final class LiveTVTests: XCTestCase {
 
     /// A reservation by its times in `addSchedule` 1.0 and its delete in `deleteSchedule` 1.0, which an older
     /// television has in place of 1.1 (`TVSitting.aTimeReservationInVersionOne`): the television on, as for a
-    /// whole write.
+    /// whole write. `TV_KIND` names the kind of broadcast it is made on, terrestrial when it is not set.
     func testATimeReservationInVersionOne() async throws {
-        try await sitting { try await $0.aTimeReservationInVersionOne() }
+        let kind = Self.environment("TV_KIND") ?? "td"
+        try await sitting { try await $0.aTimeReservationInVersionOne(on: kind) }
     }
 
     func testARecordingWhereAViewingReservationIs() async throws {
@@ -831,6 +878,20 @@ final class LiveTVTests: XCTestCase {
 
     func testWhatIsLeftAfterwards() async throws {
         try await sitting { try await $0.whatIsLeft() }
+    }
+
+    // MARK: - the sitting of reservations by their times
+
+    func testTheSameTimesTwice() async throws {
+        try await sitting { try await $0.theSameTimesTwice() }
+    }
+
+    func testByItsTimesAndByItsProgramme() async throws {
+        try await sitting { try await $0.byItsTimesAndByItsProgramme() }
+    }
+
+    func testAChangeOfARowMadeByItsTimes() async throws {
+        try await sitting { try await $0.aChangeOfARowMadeByItsTimes() }
     }
 
     // MARK: - the sitting that changes a reservation
