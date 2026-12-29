@@ -12,28 +12,45 @@ final class SlotCheckRehearsalTests: XCTestCase {
     private static let host = "192.0.2.63"
     private static let service = 1024
 
-    /// The demo's recorder behind a line that answers the nth create, counted from nought, otherwise: refused with a
-    /// code and not carried out, or carried out and its answer lost.
+    /// The demo's recorder behind a line that answers the nth create or the nth change, counted from nought,
+    /// otherwise: refused with a code and not carried out, or carried out and its answer lost; or, for a change, taken
+    /// by making a reservation of what it asks beside the one it names.
     private actor Line: HTTPTransport {
-        enum Fault: Sendable { case refused, answerLost }
+        enum Fault: Sendable { case refused, answerLost, makesAnother }
 
         private let recorder = DemoRecorder()
-        private let faults: [Int: Fault]
-        private var creates = 0
+        private let faults: [Int: Fault], changes: [Int: Fault]
+        private var creates = 0, updates = 0
         private(set) var deletes = 0
 
-        init(_ faults: [Int: Fault]) { self.faults = faults }
+        init(_ faults: [Int: Fault], changes: [Int: Fault]) {
+            self.faults = faults
+            self.changes = changes
+        }
 
         func send(_ request: HTTPRequest) async throws -> HTTPResponse {
             let action = request.headers.first { $0.key.lowercased() == "soapaction" }?.value ?? ""
             if action.contains("X_DeleteRecordSchedule") { deletes += 1 }
-            guard action.contains("X_CreateRecordSchedule") else { return try await recorder.send(request) }
-            creates += 1
-            switch faults[creates - 1] {
+            let fault: Fault?
+            if action.contains("X_CreateRecordSchedule") {
+                fault = faults[creates]
+                creates += 1
+            } else if action.contains("X_UpdateRecordSchedule") {
+                fault = changes[updates]
+                updates += 1
+            } else {
+                return try await recorder.send(request)
+            }
+            switch fault {
             case nil: return try await recorder.send(request)
             case .answerLost?:
                 _ = try await recorder.send(request)
                 throw TransportError.transport("The request timed out.")
+            case .makesAnother?:
+                var create = request
+                create.headers = request.headers.mapValues { Self.asACreate($0) }
+                create.body = request.body.map { Data(Self.asACreate(String(decoding: $0, as: UTF8.self)).utf8) }
+                return try await recorder.send(create)
             case .refused?:
                 let body = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><s:Fault><detail>"
                     + "<UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>899</errorCode></UPnPError>"
@@ -41,14 +58,18 @@ final class SlotCheckRehearsalTests: XCTestCase {
                 return HTTPResponse(statusCode: 500, body: Data(body.utf8))
             }
         }
+
+        private static func asACreate(_ text: String) -> String {
+            text.replacingOccurrences(of: "X_UpdateRecordSchedule", with: "X_CreateRecordSchedule")
+        }
     }
 
     /// One check on a recorder of its own: what it said, what it threw, how many deletes it sent, and that the
     /// recorder's reservations are as they were.
-    private func rehearse(_ faults: [Int: Line.Fault] = [:],
+    private func rehearse(_ faults: [Int: Line.Fault] = [:], changes: [Int: Line.Fault] = [:],
                           _ steps: @MainActor (SlotCheck) async throws -> Void) async throws
         -> (said: [String], failure: String?, deletes: Int) {
-        let line = Line(faults)
+        let line = Line(faults, changes: changes)
         let client = RecorderClient(host: Self.host, transport: line)
         let before = try await client.reservations()
         var said: [String] = []
@@ -112,5 +133,53 @@ final class SlotCheckRehearsalTests: XCTestCase {
         let silent = try await rehearse([1: .answerLost]) { try await $0.theSameTimesTwice() }
         XCTAssertEqual(silent.failure, "the same again: no answer")
         XCTAssertEqual(silent.deletes, 2)
+    }
+
+    /// The demo's recorder takes a change of the times in place, which is its own doing: a real one has not been sent
+    /// one. The check reads each back as it was sent, and deletes the one reservation at its new start.
+    func testAChangeOfTheTimesLeavesNothing() async throws {
+        let (said, failure, deletes) = try await rehearse { try await $0.aChangeOfTheTimes() }
+        XCTAssertNil(failure)
+        XCTAssertEqual(deletes, 1)
+        XCTAssertEqual(Array(said.dropFirst(4).dropLast()), [
+            "the length alone, to 180 s: accepted",
+            "the length alone, to 180 s: of the check's own listed 1; one under its id: yes; the length: the one sent;"
+                + " the start as before: yes; a programme id: no; reads of the list: 1",
+            "the start alone, to a minute later: accepted",
+            "the start alone, to a minute later: of the check's own listed 1; one under its id: yes; the start: the one"
+                + " sent; the length as before: yes; a programme id: no; reads of the list: 1",
+            "deleted: 1; of the check's own listed now: 0",
+        ])
+    }
+
+    /// Changes that are refused are said by their code and fail nothing. One that met silence ends the check, its
+    /// reservation deleted at the start it was moved to. And one taken by making a second reservation beside the first
+    /// is said by the count, and both are deleted.
+    func testWhatAChangeOfTheTimesIsAnsweredLeavesNothingEither() async throws {
+        let refused = try await rehearse(changes: [0: .refused, 1: .refused]) { try await $0.aChangeOfTheTimes() }
+        XCTAssertNil(refused.failure)
+        XCTAssertEqual(refused.deletes, 1)
+        for line in [
+            "the length alone, to 180 s: X_UpdateRecordSchedule refused, HTTP 500, code 899",
+            "the length alone, to 180 s: of the check's own listed 1; one under its id: yes; the length: as before; the"
+                + " start as before: yes; a programme id: no; reads of the list: 1",
+            "the start alone, to a minute later: X_UpdateRecordSchedule refused, HTTP 500, code 899",
+            "the start alone, to a minute later: of the check's own listed 1; one under its id: yes; the start: as"
+                + " before; the length as before: yes; a programme id: no; reads of the list: 1",
+            "deleted: 1; of the check's own listed now: 0",
+        ] {
+            XCTAssertTrue(refused.said.contains(line), "not said: \(line) in \(refused.said)")
+        }
+
+        let silent = try await rehearse(changes: [1: .answerLost]) { try await $0.aChangeOfTheTimes() }
+        XCTAssertEqual(silent.failure, "the start alone, to a minute later: no answer")
+        XCTAssertEqual(silent.deletes, 1)
+
+        let another = try await rehearse(changes: [1: .makesAnother]) { try await $0.aChangeOfTheTimes() }
+        XCTAssertNil(another.failure)
+        XCTAssertEqual(another.deletes, 2)
+        XCTAssertTrue(another.said.contains("the start alone, to a minute later: of the check's own listed 2; one under"
+                                            + " its id: yes; the start: as before; the length as before: yes; a"
+                                            + " programme id: no; reads of the list: 6"), "\(another.said)")
     }
 }

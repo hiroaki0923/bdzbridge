@@ -952,8 +952,9 @@ extension LiveRecorderTests {
     /// Five minutes tomorrow from two in the morning, Japan time, moved on five minutes at a time until no
     /// reservation overlaps them; nil when none are clear by five. A repeating reservation is listed once, at its
     /// next time, which is today's when the test runs before the morning: so the five minutes are kept clear of its
-    /// time of day on every day, tomorrow's among them.
-    fileprivate static func fiveFreeMinutes(clearOf reservations: [Reservation], now: Date = Date()) -> Date? {
+    /// time of day on every day, tomorrow's among them. `minutes` for a check that needs another number of them.
+    fileprivate static func fiveFreeMinutes(clearOf reservations: [Reservation], minutes: Int = 5,
+                                            now: Date = Date()) -> Date? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = RecorderTime.timeZone
         guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else {
@@ -972,7 +973,7 @@ extension LiveRecorderTests {
         }
         var start = tomorrow.addingTimeInterval(2 * 3600)
         while start < tomorrow.addingTimeInterval(5 * 3600) {
-            let end = start.addingTimeInterval(300)
+            let end = start.addingTimeInterval(TimeInterval(minutes * 60))
             if !reservations.contains(where: { overlaps($0, start, end) }) { return start }
             start = end
         }
@@ -1083,6 +1084,31 @@ extension LiveRecorderTests {
         try await check.byItsTimesAndByItsProgramme(program.eventID, durationSec: program.durationSec)
     }
 
+    /// **Writes to the recorder.** One reservation of five minutes by time alone, made as `testTheSameTimesTwice`
+    /// makes its first, in six minutes that are clear; changed to three minutes and nothing else; and then to a start
+    /// one minute later and nothing else (`X_UpdateRecordSchedule`). The app changes only the mode, the repeat and
+    /// the disk that way. What the recorder answers each, and how it then lists the reservation, is what it is run
+    /// to find out, and neither answer fails it (`SlotCheck`).
+    ///
+    ///     RECORDER_HOST=192.0.2.63 RECORDER_MAC=<the recorder's MAC> RECORDER_WRITE=1 \
+    ///         swift test --filter LiveRecorderTests/testAChangeOfTheTimesOfOneMadeByItsTimes
+    ///
+    /// Skipped, printing and deleting as `testTheSameTimesTwice` does.
+    @MainActor
+    func testAChangeOfTheTimesOfOneMadeByItsTimes() async throws {
+        let (client, before) = try await clientToWriteWith()
+        let terrestrial = try XCTUnwrap(Codes.broadcasting["td"])
+        let channels = try await Self.byItsCode("the channels") {
+            try await client.liveChannelIDs(broadcastingType: terrestrial)
+        }
+        guard let channel = channels.first else { throw XCTSkip("no terrestrial channel") }
+        let start = try XCTUnwrap(Self.fiveFreeMinutes(clearOf: before, minutes: 6),
+                                  "no six minutes clear of every reservation tomorrow between two and five")
+        let check = SlotCheck(client, before: before, serviceID: channel, start: start,
+                              pause: { try await Task.sleep(for: .seconds(1)) }, say: { print($0) })
+        try await check.aChangeOfTheTimes()
+    }
+
     /// The client of a check that writes, and the reservations before it: skipped, with nothing sent, without leave.
     @MainActor
     private func clientToWriteWith() async throws -> (client: RecorderClient, before: [Reservation]) {
@@ -1111,6 +1137,11 @@ extension LiveRecorderTests {
 /// as an app's (`DriverCheck`): with more rows there than creates, which are the check's cannot be told, and it
 /// writes nothing more, deletes none of them and says that some may be left.
 ///
+/// Once the check has sent a change of a row's times, its own may stand at the start it sent as well, and a row whose
+/// id was seen as its own is its own at whatever start it is listed. A change may turn out to make a row beside the
+/// one it changes: one row more for each change that may have been taken is the check's own too, but only while every
+/// row there carries the check's own title, which a reservation made by its times keeps.
+///
 /// It goes no further where the clash check names a reservation that is not its own. It throws no error as it came,
 /// which can hold the address or a title, but its code.
 @MainActor
@@ -1130,6 +1161,10 @@ final class SlotCheck {
     /// The ids of the rows they were seen to make.
     private var seen: Set<String> = []
     private var cannotBeTold = false
+    /// The starts the check's own may be listed at: the slot's, and one it has asked to change a row to.
+    private var starts: Set<Date>
+    /// How many changes may have been carried out since everything was last deleted, taken or met by silence.
+    private var changed = 0
 
     init(_ client: RecorderClient, before: [Reservation], serviceID: Int, start: Date,
          pause: @escaping @MainActor () async throws -> Void, say: @escaping @MainActor (String) -> Void) {
@@ -1138,6 +1173,7 @@ final class SlotCheck {
         held = Set(before.map(\.id))
         self.serviceID = serviceID
         self.start = start
+        starts = [start]
         self.pause = pause
         self.say = say
     }
@@ -1160,12 +1196,87 @@ final class SlotCheck {
         }
     }
 
+    func aChangeOfTheTimes() async throws {
+        try await run {
+            try await self.createFirst("the first, 300 s", 300)
+            let made = try await self.listed()
+            guard made.count == 1, let first = made.first else {
+                throw TurnedDown(description: "the first, 300 s: listed \(made.count) times, so nothing was changed")
+            }
+            let now = try await self.change("the length alone, to 180 s", of: first, durationSec: 180)
+            _ = try await self.change("the start alone, to a minute later", of: now,
+                                      start: now.start.addingTimeInterval(60))
+        }
+    }
+
+    /// One change of the times of `row`, the check's own, sent once as the reservation was made with the one time
+    /// new, and the list, read again for five pauses while the row still reads as before a change that was taken.
+    /// What it was answered and how the row then reads is said. The row as the list then has it: the one under its
+    /// id, or the only one of the check's own.
+    private func change(_ name: String, of row: Reservation, start newStart: Date? = nil,
+                        durationSec newLength: Int? = nil) async throws -> Reservation {
+        let request = ReservationRequest(title: LiveRecorderTests.ownTitleByTimes, start: newStart ?? row.start,
+                                         durationSec: newLength ?? row.durationSec,
+                                         repeatCode: Codes.repeatCodes["none"] ?? "1",
+                                         broadcastingType: terrestrial, serviceID: serviceID,
+                                         qualityCode: Codes.quality["LSR"] ?? 220, eventID: nil)
+        starts.insert(request.start)
+        changed += 1
+        var taken = true
+        do {
+            try await client.updateReservation(id: row.id, request)
+        } catch where LiveRecorderTests.refusedWithACode(error) {
+            changed -= 1
+            taken = false
+            say("\(name): \(LiveRecorderTests.code(error))")
+        } catch {
+            // Silence after sending: it may have been changed, and is looked for at either start as it is deleted.
+            throw TurnedDown(description: "\(name): \(LiveRecorderTests.code(error))")
+        }
+        if taken { say("\(name): accepted") }
+
+        func own(_ rows: [Reservation]) -> Reservation? {
+            rows.first { $0.id == row.id } ?? (rows.count == 1 ? rows.first : nil)
+        }
+        func asBefore(_ read: Reservation?) -> Bool {
+            read.map { $0.start == row.start && $0.durationSec == row.durationSec } ?? true
+        }
+        var now = try await listed()
+        var reads = 1
+        while taken, asBefore(own(now)), reads <= 5 {
+            try await pause()
+            now = try await listed()
+            reads += 1
+        }
+        func yes(_ value: Bool) -> String { value ? "yes" : "no" }
+        func reading<T: Equatable>(_ read: T, sent: T, before: T) -> String {
+            read == sent ? "the one sent" : read == before ? "as before" : "another"
+        }
+        var said = "\(name): of the check's own listed \(now.count);"
+            + " one under its id: \(yes(now.contains { $0.id == row.id }))"
+        if let read = own(now) {
+            said += newStart == nil
+                ? "; the length: \(reading(read.durationSec, sent: request.durationSec, before: row.durationSec));"
+                    + " the start as before: \(yes(read.start == row.start))"
+                : "; the start: \(reading(read.start, sent: request.start, before: row.start));"
+                    + " the length as before: \(yes(read.durationSec == row.durationSec))"
+            said += "; a programme id: \(yes(read.eventID != nil))"
+        }
+        say(said + "; reads of the list: \(reads)")
+        guard let read = own(now) else {
+            throw TurnedDown(description: "\(name): which of the check's own it was cannot be told, so nothing more was"
+                             + " changed")
+        }
+        return read
+    }
+
     /// The steps, and whatever became of them the check's own deleted and the reservations counted again.
     private func run(_ steps: @MainActor () async throws -> Void) async throws {
         say("reservations: \(before); the slot starts at \(RecorderTime.format(start))")
         var failure: (any Error)?
         do { try await steps() } catch { failure = error }
-        let mayBeLeft = "may be left on the recorder: a reservation at \(RecorderTime.format(start))"
+        let mayBeLeft = "may be left on the recorder: a reservation at "
+            + starts.sorted().map { RecorderTime.format($0) }.joined(separator: " or ")
         if !cannotBeTold {
             do {
                 try await deleteAll()
@@ -1192,10 +1303,11 @@ final class SlotCheck {
     /// The check's own, as the list has them now.
     private func listed() async throws -> [Reservation] {
         let rows = try await LiveRecorderTests.byItsCode("the list") { try await client.reservations() }.filter {
-            !held.contains($0.id) && $0.createdByApp && $0.broadcastingType == terrestrial
-                && $0.serviceID == serviceID && $0.start == start
+            !held.contains($0.id) && $0.broadcastingType == terrestrial && $0.serviceID == serviceID
+                && (($0.createdByApp && starts.contains($0.start)) || (changed > 0 && seen.contains($0.id)))
         }
-        guard rows.count <= made else {
+        let titled = rows.allSatisfy { $0.title == LiveRecorderTests.ownTitleByTimes }
+        guard rows.count <= made + (titled ? changed : 0) else {
             cannotBeTold = true
             throw TurnedDown(description: "\(rows.count) new reservations at the check's time, and it made \(made)")
         }
@@ -1297,6 +1409,8 @@ final class SlotCheck {
             + (seen.count < made ? "; creates that may have been taken \(made), rows ever listed \(seen.count)" : ""))
         made = 0
         seen = []
+        changed = 0
+        starts = [start]
     }
 }
 

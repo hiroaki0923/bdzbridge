@@ -88,10 +88,14 @@ public struct TVScheduleRow: Sendable, Equatable {
     /// has none, and an empty one is not what it was read with. Nothing the list alone gives is sent (the
     /// station's name, the two statuses, the mode), nor anything else the method takes: none of it was ever
     /// sent to a television.
-    func changing(to repeatType: String) -> [String: Any] {
+    ///
+    /// `startDateTime`, in the television's own spelling (`TVReservationBody.start(_:)`), and `durationSec` go in
+    /// place of the row's own where they are given. Only a sitting's check has ever sent times other than the
+    /// row's: the app gives neither, and sends the row's own.
+    func changing(to repeatType: String, startDateTime: String? = nil, durationSec: Int? = nil) -> [String: Any] {
         var fields: [String: Any] = ["id": id, "type": type, "uri": uri, "title": title ?? "",
-                                     "startDateTime": startDateTime, "durationSec": durationSec,
-                                     "repeatType": repeatType]
+                                     "startDateTime": startDateTime ?? self.startDateTime,
+                                     "durationSec": durationSec ?? self.durationSec, "repeatType": repeatType]
         if let eventId { fields["eventId"] = eventId }
         return fields
     }

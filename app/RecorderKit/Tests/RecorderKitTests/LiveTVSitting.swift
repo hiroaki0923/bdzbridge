@@ -414,6 +414,29 @@ actor TVSitting {
     private var sent = 0
     /// The ids of the rows the check under way has sent a delete in 1.0 for: none is sent a second.
     private var deletedInOnePointZero: Set<String> = []
+    /// The new start the check under way has asked for a row of its own, once it is written down; nil for every
+    /// check that changes no start.
+    private var moved: Moved?
+
+    /// A change of the start of a row the check made, as it was written in the ledger before it was sent.
+    private struct Moved {
+        /// The row's id, and the start asked for it.
+        var id: String
+        var start: Date
+        /// The entry the row's create wrote, and the one written for the new start, which is struck out with it where
+        /// no row is held under it (`takeOff`).
+        var made: Int
+        var entry: Int
+
+        /// Whether `listed` is `held`, the check's row, at the start asked for it: its id, and nothing it is known
+        /// by read otherwise but the start (`TVScheduleRow.isStill`).
+        func isStill(_ held: TVScheduleRow, _ listed: TVScheduleRow) -> Bool {
+            guard held.id == id, RecorderTime.parse(listed.startDateTime) == start else { return false }
+            var there = held
+            there.startDateTime = listed.startDateTime
+            return there.isStill(listed)
+        }
+    }
     /// What the check under way keeps of what the television says it is after each of its requests, when it
     /// is one that asks that (`makingInStandby`); nil for every other check, which asks nothing between
     /// its requests.
@@ -1051,6 +1074,7 @@ actor TVSitting {
     private func making(in power: String = "active", _ check: () async throws -> Void) async throws {
         (mine, found, last, keptOpen, noted, sent) = ([], nil, nil, [], [:], 0)
         deletedInOnePointZero = []
+        moved = nil
         watching = nil
         try await mayMake(in: power)
         var failure: (any Error)?
@@ -1165,11 +1189,19 @@ actor TVSitting {
     @discardableResult
     private func list() async throws -> [TVScheduleRow] {
         let rows = try await ask("getScheduleList") { try await client.schedules() }
+        try keep(rows)
+        return rows
+    }
+
+    /// Keeps a list just read, and holds the check's own rows to it (`list`). A row made by its times is known by its
+    /// start, so one whose start the check has asked to change is still it at that start as well (`moved`), and at
+    /// no third.
+    private func keep(_ rows: [TVScheduleRow]) throws {
         var still: [(row: TVScheduleRow, entry: Int)] = []
         var others = 0
         for held in mine {
             let listed = rows.first { $0.id == held.row.id }
-            if let listed, !held.row.isStill(listed) {
+            if let listed, !held.row.isStill(listed), moved?.isStill(held.row, listed) != true {
                 keptOpen.insert(held.entry)
                 others += 1
             } else {
@@ -1184,7 +1216,6 @@ actor TVSitting {
                           + " \(others). They are not the check's any more: no delete is sent for them, and their"
                           + " entries are left in the ledger")
         }
-        return rows
     }
 
     private func stations(of broadcastingType: Int) async throws -> [TVStation] {
@@ -1486,7 +1517,10 @@ actor TVSitting {
         let new = after.filter { $0.type == "recording" && !before.contains($0.id) }
         let open = Set(unanswered + left.map(\.entry)).union(keptOpen)
         if new.isEmpty {
-            for entry in Set(taking.map(\.entry)) where !open.contains(entry) { try strike(entry) }
+            var gone = Set(taking.map(\.entry)).subtracting(open)
+            // The entry of a new start goes with the create's, unless it has a row of its own to go by or is to stay.
+            if let moved, gone.contains(moved.made), !open.contains(moved.entry) { gone.insert(moved.entry) }
+            for entry in gone.sorted() { try strike(entry) }
         }
         guard left.isEmpty, unanswered.isEmpty, new.isEmpty else {
             throw Stopped(what: "deletes that were not answered as taken: \(unanswered.count); rows the check made"
@@ -2364,6 +2398,12 @@ extension TVSitting {
 ///
 /// They are run at a television that is on, or, asked for it, at one in standby (`makingByTimes`).
 ///
+/// A change of a row's start is the one change that writes in the ledger: a row made by its times is found again by
+/// its start, so the new one is written down before it is asked for, and both entries are struck out once the row is
+/// gone. And after a change of the times one recording new in the list may be the check's own: the one that is what
+/// the change asked for, on its station, at its start, of its length and with no programme id
+/// (`changeTheTimes`). A television that carries a change out by making a second row is not left with it.
+///
 /// A television that took a second create and listed no new row for it -- by changing the first in place, say --
 /// ends the check as any create does that was taken and shows nothing: what it answered and how the slot then
 /// reads are said, the first row is taken off, and the second's entry is left open for somebody to look.
@@ -2545,6 +2585,240 @@ extension TVSitting {
                               + " else changed")
             }
         }
+    }
+
+    /// A change of the times of a reservation made by its times: made once, and changed twice by the version that
+    /// takes the list's id, its repeat as it reads -- to half its length and nothing else, and then, with whatever
+    /// length it then reads, to a start one minute later and nothing else. Each is sent once and followed by the
+    /// list, read once (`changeTheTimes`). The new start is written in the ledger before it is asked for. Then the
+    /// row is taken off as the list last gave it, at the start and of the length it reads by then.
+    ///
+    /// The app sends neither change. What a television answers them is what the check is run to find out, so neither a
+    /// refusal nor a change that is taken fails it, whatever the row then reads: its last two lines say which it was
+    /// of each. Nor does a change that makes a second row, which is taken off with the first; where the change of the
+    /// length makes one, the change of the start is not sent. The check fails where what the list shows cannot be
+    /// accounted for, and where a change is answered with neither a yes nor the television's own error. The
+    /// programme chosen is ten minutes long or more, and the half is of whole minutes, as in `theSameTimesTwice`.
+    func aChangeOfTheTimesOfARowMadeByItsTimes(at power: String? = nil) async throws {
+        try await makingByTimes(at: power) {
+            let (pick, station) = try await emptySlot(of: Self.terrestrial) { $0.durationSec >= 600 }
+            say("the programme: \(Self.when(pick.start)), \(pick.durationSec) s")
+            let made = try await reserveFirst(pick, on: station, byItsTimes: true, "the create")
+
+            watching?.step = "the change of the length"
+            guard let row = try await list().first(where: { $0.id == made.id }), made.isStill(row) else {
+                throw Stopped(what: "the list read before the change does not have the check's row under its id")
+            }
+            try stillInStandby()
+            let length = try await changeTheTimes(of: row, to: .length(pick.durationSec / 120 * 60), of: pick)
+            try stillInStandby()
+            guard !length.madeASecondRow else {
+                say("the change of the start is not sent: the change of the length made a second row")
+                defer {
+                    say("a change of the length alone: \(length.verdict)")
+                    say("a change of the start alone: not sent")
+                }
+                watching?.step = "the deletes"
+                return try await takeOff()
+            }
+
+            watching?.step = "the change of the start"
+            guard let start = RecorderTime.parse(length.row.startDateTime)?.addingTimeInterval(60),
+                  let entry = mine.first(where: { $0.row.id == length.row.id })?.entry else {
+                throw Stopped(what: "the check's row is not one whose start can be changed")
+            }
+            var later = pick
+            later.start = start
+            later.durationSec = length.row.durationSec
+            moved = Moved(id: length.row.id, start: start, made: entry,
+                          entry: try note(later, repeating: length.row.repeatType ?? "1"))
+            let moving = try await changeTheTimes(of: length.row, to: .start(start), of: pick)
+            // Said last, and said as well where the check ends at the delete: they are what it was run for.
+            defer {
+                say("a change of the length alone: \(length.verdict)")
+                say("a change of the start alone: \(moving.verdict)")
+            }
+            try stillInStandby()
+
+            watching?.step = moving.madeASecondRow ? "the deletes" : "the delete"
+            try await takeOff()
+        }
+    }
+
+    /// The one thing a change of a row's times asks for.
+    private enum NewTime {
+        case length(Int), start(Date)
+
+        /// What is changed, as it is said.
+        var what: String {
+            switch self {
+            case .length: "the length"
+            case .start: "the start"
+            }
+        }
+    }
+
+    /// What a change of a row's times came to: the television's own error where it was refused, the row as the list
+    /// then has it, how what was changed reads in it, and whether the change made a second row beside it.
+    private struct Retimed {
+        var refusal: (any Error)?
+        var row: TVScheduleRow
+        var reads: String
+        var underANewID: Bool
+        var madeASecondRow: Bool
+
+        /// The change in a line: whether it was taken, and how the row reads after it. A refusal after which the row
+        /// reads as before is a refusal and nothing more, and one after which it does not is said with how it reads.
+        var verdict: String {
+            let how = (reads == TVSitting.asSent ? "read back as sent"
+                       : reads == TVSitting.asBefore ? "it reads as before" : "it reads as neither")
+                + (underANewID ? ", under a new id" : "")
+            let second = madeASecondRow ? "; a second row was made as sent" : ""
+            guard let refusal else { return "taken, and \(how)\(second)" }
+            return "refused: \(TVSitting.said(refusal))"
+                + (reads == TVSitting.asBefore && !underANewID ? "" : ", and yet \(how)") + second
+        }
+    }
+
+    private static let asSent = "the one sent", asBefore = "as before"
+
+    /// How a value read back stands to the one a change was sent with and to the one before it: never the value.
+    private static func reads<T: Equatable>(_ read: T, sent: T, before: T) -> String {
+        read == sent ? asSent : read == before ? asBefore : "another"
+    }
+
+    /// One change of the times of `row`, a row the check made for `pick`, sent once with the row as it is handed in,
+    /// its repeat as it reads and the one time new, and then the list, read once whatever the answer and after none.
+    /// What it came to is said first, whatever becomes of the check, by yes and no and never by value.
+    ///
+    /// It is `change` for a change that keeps the repeat and not the times, and ends the check where that does, but
+    /// for two things. The row under its id at the start that was sent is still the check's (`moved`); at a third
+    /// start it is not known to be, as none made by its times is, and no delete is sent for it.
+    ///
+    /// And a recording new in the list is the check's own where it is what the request asked for: on the row's
+    /// station, at the start and of the length the request carried, with no programme id, and the only such one. With
+    /// nothing listed under the row's id it is the row under a new id. With the row there still, the change made a
+    /// second row, which is held from here on under the entry that finds it: the new start's, or for a change of the
+    /// length the create's. Nobody may be at the television, and what a request of the check's made is not to stay on
+    /// it. Any other recording that is new is left alone, and the check's entries left open.
+    ///
+    /// An answer that is neither taken nor the television's own error may come from a change that was carried out all
+    /// the same: the check ends there with no other change sent, as the change in place does.
+    private func changeTheTimes(of row: TVScheduleRow, to new: NewTime, of pick: TVPick) async throws -> Retimed {
+        let before = Set((last ?? []).map(\.id)), old = RecorderTime.parse(row.startDateTime)
+        var failure: (any Error)?
+        var annotation: Int?
+        // What the request carries: the one time that is new, and the other as the row has it.
+        var sentStart = old, sentLength = row.durationSec
+        do {
+            let repeatType = row.repeatType ?? "1"
+            switch new {
+            case .length(let seconds):
+                sentLength = seconds
+                annotation = try await client.changeSchedule(row, repeatType: repeatType, durationSec: seconds)
+            case .start(let start):
+                sentStart = start
+                annotation = try await client.changeSchedule(row, repeatType: repeatType,
+                                                             startDateTime: TVReservationBody.start(start))
+            }
+        } catch {
+            failure = error
+        }
+        await watched()
+        let answer = failure.map(Self.said(_:)) ?? Self.taken(annotation)
+        let after: [TVScheduleRow]
+        do {
+            after = try await ask("getScheduleList") { try await client.schedules() }
+        } catch {
+            throw Stopped(what: "\(Self.told(error)) after a change of \(new.what) (\(answer)): what it did is not"
+                          + " known")
+        }
+
+        func onItsStation(at start: Date?) -> [TVScheduleRow] {
+            after.filter { other in
+                other.type == "recording" && RecorderTime.parse(other.startDateTime) == start
+                    && TVScheduleRow.channel(of: other.uri).map { $0 == (pick.broadcastingType, pick.serviceID) } == true
+            }
+        }
+        let read = after.first { $0.id == row.id }
+        let added = after.filter { $0.type == "recording" && !before.contains($0.id) }
+        let asAsked = onItsStation(at: sentStart).filter {
+            !before.contains($0.id) && $0.eventId?.isEmpty != false && $0.durationSec == sentLength
+        }
+        let own = asAsked.count == 1 ? asAsked[0] : nil
+        let renumbered = read == nil ? own : nil, second = read == nil ? nil : own
+
+        func yes(_ value: Bool) -> String { value ? "yes" : "no" }
+        var said = "the change of \(new.what) alone: \(answer); the row under its id: \(yes(read != nil))"
+        if renumbered != nil { said += "; the row is listed under a new id" }
+        var reads = ""
+        if let now = read ?? renumbered {
+            let sameStart = now.startDateTime == row.startDateTime, sameLength = now.durationSec == row.durationSec
+            let kept: String
+            switch new {
+            case .length(let seconds):
+                reads = Self.reads(now.durationSec, sent: seconds, before: row.durationSec)
+                kept = "start \(yes(sameStart))"
+            case .start(let start):
+                reads = Self.reads(RecorderTime.parse(now.startDateTime), sent: start, before: old)
+                kept = "length \(yes(sameLength))"
+            }
+            let title = (now.title ?? "").unicodeScalars.elementsEqual((row.title ?? "").unicodeScalars)
+            let otherwise = Self.otherwise(now, than: row)
+            said += "; \(new.what) read back: \(reads); as before: uri \(yes(now.uri.utf8.elementsEqual(row.uri.utf8))),"
+                + " \(kept), programme \(yes(now.eventId == row.eventId)), title \(yes(title));"
+                + " fields that read otherwise: \(otherwise.isEmpty ? "none" : otherwise)"
+        }
+        if second != nil { said += "; the change made a second row" }
+        switch new {
+        case .length:
+            if !added.isEmpty { said += "; recordings on that station at its start: \(onItsStation(at: old).count)" }
+        case .start:
+            said += "; recordings on that station at the old start: \(onItsStation(at: old).count),"
+                + " at the new one: \(onItsStation(at: sentStart).count)"
+        }
+        say(said)
+        // The row's own entry, read before the list is held against what the check has: `keep` may let the row go.
+        let entry = mine.first { $0.row.id == row.id }?.entry
+        func hold() {
+            guard let second, let entry else { return }
+            if case .start = new, let moved { mine.append((second, moved.entry)) } else { mine.append((second, entry)) }
+        }
+
+        do {
+            try keep(after)
+        } catch {
+            hold()
+            throw Stopped(what: "the list after a change of \(new.what) has under the row's id one that is not known to"
+                          + " be the check's: on another channel, with another programme id, or at a start that is"
+                          + " neither its own nor one it was sent. No delete is sent for it, and the check's entries"
+                          + " are left in the ledger. Look at the television's own list")
+        }
+        if let renumbered, let place = mine.firstIndex(where: { $0.row.id == row.id }) {
+            mine[place].row = renumbered
+        }
+        hold()
+        let silent = (failure as? ScalarError)?.failure == .silent
+        let others = added.filter { $0.id != own?.id }
+        guard others.isEmpty else {
+            keptOpen.formUnion(mine.map(\.entry))
+            throw Stopped(what: "recordings new in the list after a change of \(new.what)"
+                          + "\(silent ? " that met no answer" : ""): \(others.count). They may be somebody else's, or"
+                          + " made by the change: they are left alone, and the check's entries are left in the ledger."
+                          + " Look at the television's own list")
+        }
+        if silent { throw Stopped(what: "a change of \(new.what) met no answer, and nothing is sent again") }
+        if let failure {
+            guard case .rpc? = failure as? ScalarError else {
+                throw Stopped(what: "a change of \(new.what) was neither taken nor refused: \(answer). It may have been"
+                              + " carried out, and no other change is sent")
+            }
+        }
+        guard let now = read ?? renumbered else {
+            throw Stopped(what: "the list after a change of \(new.what) has nothing under the row's id")
+        }
+        return Retimed(refusal: failure, row: now, reads: reads, underANewID: renumbered != nil,
+                       madeASecondRow: second != nil)
     }
 }
 
