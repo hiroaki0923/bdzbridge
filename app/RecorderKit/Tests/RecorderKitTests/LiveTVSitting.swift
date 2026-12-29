@@ -99,6 +99,52 @@ extension TVPicks {
     }
 }
 
+/// The names of the programmes in a recorder's guide, read as a check is about to begin and held in memory
+/// alone, for the one check that holds a title a television gave a row against the programme's name. They are
+/// never written to a file, the picks carrying none, and never said: a check says how a title stands to a
+/// name, and counts of characters.
+struct TVNames: Sendable {
+    private struct Programme: Hashable {
+        var broadcastingType: Int
+        var serviceID: Int
+        var eventID: Int
+    }
+
+    private var names: [Programme: String] = [:]
+
+    /// From a guide given by kind of broadcast, as `TVPicks` is picked from one.
+    init(guide: [String: [GuideService]]) {
+        for (kind, services) in guide {
+            guard let type = Codes.broadcasting[kind] else { continue }
+            for service in services {
+                for programme in service.programs where !programme.isReference {
+                    names[Programme(broadcastingType: type, serviceID: service.serviceID,
+                                    eventID: programme.eventID)] = programme.title
+                }
+            }
+        }
+    }
+
+    /// From a recorder itself: its description, to see that it is one, and its guide for the kinds of broadcast
+    /// asked for. What goes wrong is thrown by its kind alone, as for the picks.
+    static func read(from recorder: RecorderClient, of kinds: [String] = ["td"]) async throws -> TVNames {
+        var guide: [String: [GuideService]] = [:]
+        do {
+            _ = try await recorder.describe()
+            for kind in kinds { guide[kind] = try await recorder.guide(kind) ?? [] }
+        } catch {
+            throw TVSitting.Stopped(what: "the recorder's guide was not read: \(TVSitting.said(ofTheRecorder: error))")
+        }
+        return TVNames(guide: guide)
+    }
+
+    var isEmpty: Bool { names.isEmpty }
+
+    func name(of pick: TVPick) -> String? {
+        names[Programme(broadcastingType: pick.broadcastingType, serviceID: pick.serviceID, eventID: pick.eventID)]
+    }
+}
+
 /// What a sitting has made on the television, kept in a file outside the repository so that it outlives a
 /// check that is killed half way. What is about to be made is written here before its create is sent --
 /// the channel, the programme, the start, the length and the repeat, and no title -- and struck out once the
@@ -2119,6 +2165,74 @@ extension TVSitting {
         return "another, of \(read.count) characters"
     }
 
+    /// What a title a television gave a row of its own accord is like, by kinds and counts and never by what it
+    /// says: its length; how it stands to the programme's name in the recorder's guide, with the longest run of
+    /// characters the two share, a television's name for a programme and a recorder's not having to be spelt
+    /// alike to the last mark; whether the station's name as the list gives it is in it; and what of numbers
+    /// is, the digits counted, and whether the start's time of day and its day are among them. Every text is
+    /// held as its compatibility mapping gives it, a full-width digit being a digit.
+    static func titleKind(_ read: String?, againstTheGuides name: String?, station: String?, start: Date) -> String {
+        guard let read else { return "none" }
+        guard !read.isEmpty else { return "empty" }
+        let folded = read.precomposedStringWithCompatibilityMapping
+        var parts = ["\(read.count) characters"]
+        if let name, !name.isEmpty {
+            let held = name.precomposedStringWithCompatibilityMapping
+            let stands: String
+            if Array(read.unicodeScalars) == Array(name.unicodeScalars) {
+                stands = "the same"
+            } else if folded == held {
+                stands = "the same in other characters"
+            } else if folded.hasPrefix(held) {
+                stands = "it and \(folded.count - held.count) characters more"
+            } else if held.hasPrefix(folded) {
+                stands = "its first \(folded.count) characters"
+            } else if folded.contains(held) {
+                stands = "another with it in it"
+            } else {
+                stands = "another"
+            }
+            parts.append("against the programme's name in the recorder's guide, of \(name.count) characters: \(stands)")
+            parts.append("the longest run of characters the two share: \(longestRun(folded, held))")
+        } else {
+            parts.append("no recorder's guide was read for the programme's name")
+        }
+        if let station, !station.isEmpty {
+            let inIt = folded.contains(station.precomposedStringWithCompatibilityMapping)
+            parts.append("the station's name as the list gives it in it: \(inIt ? "yes" : "no")")
+        } else {
+            parts.append("the list gives the row no station's name")
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = RecorderTime.timeZone
+        func has(_ formats: [String]) -> Bool {
+            formats.contains { format in
+                formatter.dateFormat = format
+                return folded.contains(formatter.string(from: start))
+            }
+        }
+        parts.append("digits in it: \(folded.filter { $0.isASCII && $0.isNumber }.count)")
+        parts.append("the start's time of day in it: \(has(["H:mm", "HH:mm", "H時m分", "H時mm分"]) ? "yes" : "no")")
+        parts.append("its day: \(has(["M/d", "MM/dd", "M月d日"]) ? "yes" : "no")")
+        return parts.joined(separator: "; ")
+    }
+
+    /// How many characters the longest run that two texts share has.
+    private static func longestRun(_ one: String, _ other: String) -> Int {
+        let other = Array(other)
+        var longest = 0, row = [Int](repeating: 0, count: other.count + 1)
+        for character in one {
+            var next = [Int](repeating: 0, count: other.count + 1)
+            for (index, theirs) in other.enumerated() where theirs == character {
+                next[index + 1] = row[index] + 1
+                longest = max(longest, next[index + 1])
+            }
+            row = next
+        }
+        return longest
+    }
+
     /// The owner's reservation, as the list has it: the one recording that starts within a minute of the
     /// start named; the newest recording in the list by the number in its id, since a television's ids only
     /// grow and the owner made it last -- or, where the owner named two, the two newest are the two named; and
@@ -2386,12 +2500,21 @@ extension TVSitting {
     /// programme id, none having been changed by this client. Whether it was taken and what of the row reads as
     /// before is said, and the row is taken off. The check fails where the change is not taken, or where anything
     /// but the repeat reads otherwise after it.
-    func aChangeOfARowMadeByItsTimes(at power: String? = nil) async throws {
+    ///
+    /// The title read after the change is said by its kind (`titleKind`). Given the names of a recorder's guide,
+    /// it is held against the name of the programme whose slot the row was made in; a programme that guide has
+    /// no name for is then not gone on with, with nothing made.
+    func aChangeOfARowMadeByItsTimes(at power: String? = nil, names: TVNames? = nil) async throws {
         try await makingByTimes(at: power) {
             let (pick, station) = try await emptySlot(of: Self.terrestrial, everyDay: true) {
                 TVDriver.repeats(startingAt: $0.start).contains(Codes.weekdayRepeat(for: $0.start))
             }
             say("the programme: \(Self.when(pick.start))")
+            let name = names?.name(of: pick)
+            if names != nil, name == nil {
+                throw Refused(why: "the recorder's guide that was read has no name for the programme chosen: the"
+                              + " picks are to be written again from it")
+            }
             let made = try await reserveFirst(pick, on: station, byItsTimes: true, "the create")
             let weekday = Codes.weekdayRepeat(for: pick.start)
             guard let code = Codes.repeatCodes[weekday],
@@ -2408,6 +2531,11 @@ extension TVSitting {
             say("fields that read otherwise after the change: \(otherwise.isEmpty ? "none" : otherwise)")
             say("the title: before the change \(Self.titleRead(row.title, against: Self.title)); after it"
                 + " \(Self.titleRead(changed.row?.title, against: row.title))")
+            if let after = changed.row {
+                say("the title after the change, by its kind: "
+                    + Self.titleKind(after.title, againstTheGuides: name, station: after.channelName,
+                                     start: pick.start))
+            }
             try stillInStandby()
             watching?.step = "the delete"
             try await takeOff()

@@ -3013,6 +3013,76 @@ final class TVSittingTests: XCTestCase {
         XCTAssertEqual(TVSitting.titleRead("サンプル体操", against: nil), "another, of 6 characters")
     }
 
+    /// A title a television gave a row is said by its kind: how it stands to the programme's name in a
+    /// recorder's guide, whether the station's name is in it, and what of the start's numbers is. Never by what
+    /// it says.
+    func testATitleATelevisionGaveIsSaidByItsKind() {
+        let name = "サンプル体操 第3回", station = "サンプル第一", start = Self.at(4, 21, 5)
+        func kind(_ read: String?, name: String? = name, station: String? = station) -> String {
+            TVSitting.titleKind(read, againstTheGuides: name, station: station, start: start)
+        }
+        let nothingOfTheStart = "the station's name as the list gives it in it: no; digits in it: 1; the start's time"
+            + " of day in it: no; its day: no"
+        func against(_ stands: String, sharing run: Int) -> String {
+            "against the programme's name in the recorder's guide, of 10 characters: \(stands); the longest run of"
+                + " characters the two share: \(run); "
+        }
+
+        XCTAssertEqual(kind(nil), "none")
+        XCTAssertEqual(kind(""), "empty")
+        XCTAssertEqual(kind(name), "10 characters; " + against("the same", sharing: 10) + nothingOfTheStart)
+        XCTAssertEqual(kind("サンプル体操　第３回"),
+                       "10 characters; " + against("the same in other characters", sharing: 10) + nothingOfTheStart)
+        XCTAssertEqual(kind(name + "\u{1F211}"),
+                       "11 characters; " + against("it and 1 characters more", sharing: 10) + nothingOfTheStart)
+        XCTAssertTrue(kind("サンプル体操").contains(against("its first 6 characters", sharing: 6)))
+        XCTAssertTrue(kind("新 " + name).contains(against("another with it in it", sharing: 10)))
+        // One a television made up of the day, the time of day and the station, the digits full-width.
+        XCTAssertEqual(kind("１１/４ ２１：０５ サンプル第一"),
+                       "17 characters; " + against("another", sharing: 4) + "the station's name as the list gives it"
+                       + " in it: yes; digits in it: 7; the start's time of day in it: yes; its day: yes")
+        XCTAssertEqual(kind("サンプル落語", name: nil, station: nil),
+                       "6 characters; no recorder's guide was read for the programme's name; the list gives the row no"
+                       + " station's name; digits in it: 0; the start's time of day in it: no; its day: no")
+    }
+
+    /// The change of a row made by its times says the kind of the title read after it, held against the
+    /// programme's name where a recorder's guide was read for it, and names neither. Where that guide has no
+    /// name for the programme chosen, nothing is made.
+    func testTheTitleAfterAChangeOfARowMadeByItsTimesIsSaidByItsKind() async throws {
+        let kind = "the title after the change, by its kind: 12 characters; "
+        let rest = "the station's name as the list gives it in it: no; digits in it: 0; the start's time of day in it:"
+            + " no; its day: no"
+
+        let unnamed = await changeWorld()
+        try await unnamed.sitting.aChangeOfARowMadeByItsTimes()
+        XCTAssertTrue(unnamed.said.lines.contains(kind + "no recorder's guide was read for the programme's name; "
+                                                  + rest), unnamed.said.text)
+
+        let services = Dictionary(grouping: Self.changing.programmes, by: \.serviceID).map { serviceID, picks in
+            GuideService(serviceID: serviceID, name: "サンプル", programs: picks.map {
+                GuideProgram(serviceID: serviceID, eventID: $0.eventID, start: $0.start, end: $0.end,
+                             title: DemoTV.title(ofProgramme: $0.eventID))
+            })
+        }
+        let world = await changeWorld()
+        try await world.sitting.aChangeOfARowMadeByItsTimes(names: TVNames(guide: ["td": services]))
+        // The invented television keeps the title it was sent, which shares one space with a programme's name.
+        XCTAssertTrue(world.said.lines.contains(kind + "against the programme's name in the recorder's guide, of 13"
+                                                + " characters: another; the longest run of characters the two share:"
+                                                + " 1; " + rest), world.said.text)
+        expectTheChangeNamesNothing(world.said.text)
+        expectEqual(await world.television.schedules, Self.household)
+
+        let nameless = await changeWorld()
+        let refused = await thrown {
+            try await nameless.sitting.aChangeOfARowMadeByItsTimes(names: TVNames(guide: [:]))
+        } as? TVSitting.Refused
+        XCTAssertEqual(refused?.why.hasPrefix("the recorder's guide that was read has no name for the programme"), true)
+        expectEqual(await count("addSchedule", in: nameless), 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: nameless.ledger.path))
+    }
+
     /// The pages of one list are followed by one question, after the last of them, and a check that read two
     /// pages of stations still says that the television said standby throughout: a real one has more than fifty
     /// stations on BS and on CS.

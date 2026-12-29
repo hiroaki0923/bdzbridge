@@ -396,7 +396,9 @@ import XCTest
 ///            swift test --filter LiveTVTests/testByItsTimesAndByItsProgramme
 ///
 /// 4. `testAChangeOfARowMadeByItsTimes`: one made by its times, changed to its own weekday. It fails where the
-///    change is not taken, or where anything but the repeat reads otherwise afterwards.
+///    change is not taken, or where anything but the repeat reads otherwise afterwards. The title read after the
+///    change is said by its kind; with `RECORDER_HOST=…` put in the command, a recorder awake at that address has
+///    its guide read first, and the title is held against the programme's name in it, which is not said.
 ///
 ///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testAChangeOfARowMadeByItsTimes \
 ///            swift test --filter LiveTVTests/testAChangeOfARowMadeByItsTimes
@@ -928,8 +930,20 @@ final class LiveTVTests: XCTestCase {
         try await sitting { try await $0.byItsTimesAndByItsProgramme(at: Self.power) }
     }
 
+    /// With `RECORDER_HOST` set beside the rest, the recorder's guide is read before the check begins, and the
+    /// title read after the change is held against the programme's name in it (`TVNames`): the names are held
+    /// in memory alone, and the check sends the recorder nothing. A guide that cannot be read ends the test
+    /// with nothing sent to the television.
     func testAChangeOfARowMadeByItsTimes() async throws {
-        try await sitting { try await $0.aChangeOfARowMadeByItsTimes(at: Self.power) }
+        var names: TVNames?
+        if let host = Self.environment("RECORDER_HOST") {
+            let read = try await TVNames.read(from: RecorderClient(host: host))
+            XCTAssertFalse(read.isEmpty, "the recorder's guide gave no programme")
+            names = read
+            print("the recorder's guide was read for the programmes' names")
+        }
+        let held = names
+        try await sitting { try await $0.aChangeOfARowMadeByItsTimes(at: Self.power, names: held) }
     }
 
     // MARK: - the sitting that changes a reservation
