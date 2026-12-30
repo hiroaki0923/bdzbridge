@@ -78,6 +78,8 @@ struct SearchScreen: View {
             }
             // On the results' side of the column, whatever the screen shows.
             .remoteButton()
+            // The strip, where the width has it above the results alone (`recorderActivity(_:inColumn:)`).
+            .recorderActivity(.onTheListsSide, inColumn: inColumn)
             // On a regular width a result opens beside the results, under the bar, rather than over them: in the
             // one column, whichever kind it is.
             .inspectorColumn(row, inColumn: inColumn) { opened in
@@ -87,7 +89,8 @@ struct SearchScreen: View {
                 case .title(let sheet): TitleColumn(sheet: sheet, close: row.close)
                 }
             }
-            .recorderActivity()
+            // And where the width has it above the two.
+            .recorderActivity(.outsideTheColumn, inColumn: inColumn)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {

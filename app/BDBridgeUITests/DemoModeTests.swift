@@ -143,6 +143,55 @@ final class DemoModeTests: XCTestCase {
         endTheDemo(app)
     }
 
+    /// The strip stands above a list and covers nothing of it: the programme on the air the guide's list opens at, the
+    /// first of the recordings, the day the reservations begin with and the first programme the search found are below
+    /// it as each list opens. An iPhone under iOS 26 and later drew a strip put outside the list's column over them,
+    /// the list there taking no inset from it.
+    func testTheStripCoversNothingOfAList() {
+        let app = launchWithoutARecorder()
+        startTheDemo(app)
+
+        // The guide's list opens at the first programme still on the air, the first row there to say so.
+        let onAir = app.collectionViews.firstMatch.cells.containing(labelContains("放送中")).firstMatch
+        XCTAssertTrue(onAir.waitForExistence(timeout: 20), "the guide listed nothing on the air")
+        XCTAssertGreaterThanOrEqual(onAir.frame.minY, app.buttons["終了"].frame.maxY,
+                                    "the guide's list opened with the programme on the air under the strip")
+
+        app.tab(.recordings).tap()
+        XCTAssertTrue(beginsBelowTheStrip(app), "the recordings began under the strip")
+        app.tab(.reservations).tap()
+        XCTAssertTrue(beginsBelowTheStrip(app), "the reservations began under the strip")
+        app.tab(.search).tap()
+        let field = openTheSearch(app)
+        // The return key puts the keyboard away, which otherwise covers the results.
+        field.typeText("サンプル\n")
+        XCTAssertTrue(beginsBelowTheStrip(app), "what the search found began under the strip")
+
+        clearTheSearchOnAnIPad(app)
+        endTheDemo(app)
+    }
+
+    /// The line at the foot of the reservations' list lifts the remote's button and covers nothing of it. Under iOS 26
+    /// and later a line put outside the list's column was drawn over the button's lower half, the button there taking
+    /// nothing from it.
+    func testTheLineAtTheReservationsFootLiftsTheRemotesButton() {
+        // With no demo left on, and then with a recorder that never answers, at the simulator's own address: the line
+        // is up for as long as the app tries it, and after it has given up.
+        launchWithoutARecorder().terminate()
+        let app = XCUIApplication()
+        app.launchArguments = ["-recorderHost", "127.0.0.1", "-recorderMac", "", "-tvHost", "", "-tvMac", "",
+                               "-startTab", "reservations"] + ScreenshotTests.pinned
+        app.launch()
+
+        let line = app.descendants(matching: .any).matching(identifier: "reservations-line").firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 30), "the reservations' screen said nothing at its foot")
+        let button = remoteButton(app)
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "the reservations' screen had no remote's button")
+        XCTAssertLessThanOrEqual(button.frame.maxY, line.frame.minY,
+                                 "the line at the foot, at \(line.frame), was over the remote's button, at \(button.frame)")
+        app.terminate()
+    }
+
     /// Channels are hidden from the settings, and the guide follows at once. A list narrowed to the channel
     /// hidden goes back to every channel rather than staying empty with nothing to say why, and a switch of
     /// broadcasting type lets go of the channel as well. The demo has no CS guide, and the guide says so
@@ -1076,6 +1125,15 @@ final class DemoModeTests: XCTestCase {
     /// strip's bottom.
     private func isBelowTheStrip(_ app: XCUIApplication, _ close: XCUIElement) -> Bool {
         close.frame.minY >= app.buttons["終了"].frame.maxY
+    }
+
+    /// Whether the list on the screen begins below the demo's strip, by its topmost text, a heading's or a row's. The
+    /// 終了's frame reaches the strip's bottom.
+    private func beginsBelowTheStrip(_ app: XCUIApplication) -> Bool {
+        let texts = app.collectionViews.firstMatch.staticTexts
+        guard texts.firstMatch.waitForExistence(timeout: 20) else { return false }
+        let top = texts.allElementsBoundByIndex.prefix(12).map { $0.frame.minY }.min() ?? 0
+        return top >= app.buttons["終了"].frame.maxY
     }
 
     /// The first row of the guide's list on the screen whose line under the title names this channel. A row the list has

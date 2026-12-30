@@ -53,9 +53,12 @@ struct GuideScreen: View {
             }
             // On the guide's side of the column, in its lower right corner, the grid's or the list's.
             .remoteButton()
+            // The strip, where the width has it above the guide alone (`recorderActivity(_:inColumn:)`).
+            .recorderActivity(.onTheListsSide, inColumn: inColumn)
             // On a regular width a programme opens beside the guide, under the bar, rather than over it.
             .inspectorColumn(row, inColumn: inColumn) { ProgramColumn(sheet: $0, close: row.close) }
-            .recorderActivity()
+            // And where the width has it above the two.
+            .recorderActivity(.outsideTheColumn, inColumn: inColumn)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // what the screen is showing: the broadcasting type and the channel on the left, the day in
