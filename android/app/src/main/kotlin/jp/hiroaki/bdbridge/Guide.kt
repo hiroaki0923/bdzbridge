@@ -232,7 +232,7 @@ private fun WhatIsShown(guide: GuideScreen, arrange: () -> Unit) {
 
 /** A menu's item, ticked when it is the one chosen. */
 @Composable
-private fun Choosable(label: String, chosen: Boolean, choose: () -> Unit) {
+internal fun Choosable(label: String, chosen: Boolean, choose: () -> Unit) {
     DropdownMenuItem(text = { Text(label) }, onClick = choose, leadingIcon = {
         if (chosen) Icon(Icons.Default.Check, contentDescription = null) else Spacer(Modifier.width(24.dp))
     })

@@ -183,6 +183,134 @@ final class GuideStoreTests: XCTestCase {
         XCTAssertFalse(whole.more, "exactly the limit is not more than it")
     }
 
+    // MARK: - by genre
+
+    private static let genresFrom = "2026-09-14T00:00:00+09:00"
+
+    /// Programmes of one to three genres on two terrestrial stations and a BS one, an hour each, and a reference to
+    /// the first.
+    private func genreStore() async throws -> GuideStore {
+        let store = try GuideStore(path: ":memory:")
+        func program(_ service: Int, _ id: Int, at hour: Int, _ title: String, _ genres: [(Int, Int)],
+                     summary: String = "", refersTo parent: (service: Int, event: Int)? = nil) -> GuideProgram {
+            let start = jst(Self.genresFrom).addingTimeInterval(TimeInterval(hour * 3600))
+            return GuideProgram(serviceID: service, eventID: id, start: start, end: start.addingTimeInterval(3600),
+                                title: title, summary: summary,
+                                genres: genres.map { Genre(level1: $0.0, level2: $0.1) },
+                                referenceServiceID: parent?.service, referenceEventID: parent?.event)
+        }
+        try await store.replace([
+            GuideService(serviceID: 1024, name: "サンプルテレビ", programs: [
+                program(1024, 1, at: 8, "野球中継", [(1, 1)]),
+                program(1024, 2, at: 9, "釣りの時間", [(10, 0)], summary: "野球選手が釣りに行く。"),
+                program(1024, 3, at: 10, "福祉の窓", [(11, 1)]),
+                program(1024, 4, at: 11, "野球選手の休日", [(5, 1), (1, 1), (8, 6)]),
+            ]),
+            GuideService(serviceID: 1025, name: "サンプルテレビ２", programs: [
+                program(1025, 1, at: 8, "", [], refersTo: (1024, 1)),
+            ]),
+            GuideService(serviceID: 1032, name: "みほんテレビ", programs: [
+                program(1032, 1, at: 8, "相撲", [(1, 5)], summary: "野球はありません。"),
+                program(1032, 2, at: 12, "舞台中継", [(9, 1)]),
+            ]),
+        ], broadcasting: "td")
+        try await store.replace([
+            GuideService(serviceID: 101, name: "サンプルＢＳ", programs: [program(101, 1, at: 8, "ゴルフ", [(1, 3)])]),
+        ], broadcasting: "bs")
+        return store
+    }
+
+    /// Any of a programme's genres finds it, by its level 1 alone and whole: 1 is neither 10 nor 11, nor the level 2
+    /// of another. In the order they are broadcast, then by the type, then by the station.
+    func testAGenreFindsEveryProgrammeThatHasItAmongItsOwn() async throws {
+        let store = try await genreStore()
+        func titles(_ genre: Int) async throws -> [String] {
+            try await store.programs(genre: genre).map(\.title)
+        }
+        expectEqual(try await titles(1), ["ゴルフ", "野球中継", "相撲", "野球選手の休日"])
+        expectEqual(try await titles(8), ["野球選手の休日"], "its third genre does not find it")
+        expectEqual(try await titles(10), ["釣りの時間"])
+        expectEqual(try await titles(11), ["福祉の窓"])
+        expectEqual(try await titles(0), [], "found by the 0 at the end of 10, or by a level 2")
+        expectEqual(try await store.programs(genre: 1, includeReferences: true).map(\.serviceID),
+                    [101, 1024, 1025, 1032, 1024], "a reference has its parent's genres")
+    }
+
+    /// The pages of a genre, one after the other, are the whole of its listing, and the count is how many that is;
+    /// what has ended, what a hidden station has and the references are in neither.
+    func testThePagesOfAGenreAreItsListingAndTheCountAgrees() async throws {
+        let store = try await genreStore()
+        let from = jst(Self.genresFrom)
+        let whole = try await store.programs(genre: 1, since: from)
+        XCTAssertEqual(whole.count, 4)
+        var read: [GuideProgramRow] = []
+        for offset in stride(from: 0, to: 6, by: 2) {
+            let page = try await store.page(ofGenre: 1, since: from, limit: 2, offset: offset)
+            XCTAssertEqual(page.total, 4)
+            read += page.programs
+        }
+        XCTAssertEqual(read, whole)
+
+        let afterEight = try await store.page(ofGenre: 1, since: from.addingTimeInterval(9 * 3600), limit: 10)
+        XCTAssertEqual(afterEight.programs.map(\.title), ["野球選手の休日"], "one that has ended is still listed")
+        XCTAssertEqual(afterEight.total, 1)
+        let stillOn = try await store.page(ofGenre: 1, since: from.addingTimeInterval(9 * 3600 - 1), limit: 10)
+        XCTAssertEqual(stillOn.total, 4, "one still on the air is not listed")
+
+        try await store.setChannelPreferences(broadcasting: "td", hidden: [1032])
+        let shown = try await store.page(ofGenre: 1, since: from, limit: 10)
+        XCTAssertEqual(shown.programs.map(\.title), ["ゴルフ", "野球中継", "野球選手の休日"])
+        XCTAssertEqual(shown.total, 3)
+    }
+
+    /// Words with a genre are the words' search with the others left out: the same order, and the limit and `more`
+    /// by what is left.
+    func testWordsAndAGenreKeepTheRanking() async throws {
+        let store = try await genreStore()
+        expectEqual(try await store.search("野球").hits.map(\.program.title),
+                    ["野球中継", "野球選手の休日", "相撲", "釣りの時間"])
+        let sports = try await store.search("野球", genre: 1)
+        XCTAssertEqual(sports.hits.map(\.program.title), ["野球中継", "野球選手の休日", "相撲"],
+                       "the titles are no longer before the description")
+        XCTAssertFalse(sports.more)
+        let cut = try await store.search("野球", genre: 1, limit: 2)
+        XCTAssertEqual(cut.hits.map(\.program.title), ["野球中継", "野球選手の休日"])
+        XCTAssertTrue(cut.more)
+        expectTrue(try await store.search("野球", genre: 9).hits.isEmpty)
+    }
+
+    /// The genres offered are the ones a listing has something of: every genre of every programme that has not
+    /// ended, on the stations shown.
+    func testTheGenresOfferedAreThoseOfWhatIsStillToCome() async throws {
+        let store = try await genreStore()
+        let from = jst(Self.genresFrom)
+        expectEqual(try await store.genres(since: from), [1, 5, 8, 9, 10, 11])
+        expectEqual(try await store.genres(since: from.addingTimeInterval(11 * 3600)), [1, 5, 8, 9])
+        try await store.setChannelPreferences(broadcasting: "td", hidden: [1032])
+        expectEqual(try await store.genres(since: from), [1, 5, 8, 10, 11], "a hidden station's genre is offered")
+        expectEqual(try await store.genres(since: from.addingTimeInterval(24 * 3600)), [])
+    }
+
+    /// The extension area is no genre to pick. A CS programme has it before the genre it has, or alone: it is not
+    /// among the genres offered, and the programme that has a genre is found by that one.
+    func testTheExtensionAreaIsNotOfferedAsAGenre() async throws {
+        let store = try GuideStore(path: ":memory:")
+        let start = jst(Self.genresFrom)
+        func program(_ id: Int, _ title: String, _ genres: [(Int, Int)]) -> GuideProgram {
+            GuideProgram(serviceID: 301, eventID: id, start: start, end: start.addingTimeInterval(3600), title: title,
+                         summary: "", genres: genres.map { Genre(level1: $0.0, level2: $0.1) },
+                         referenceServiceID: nil, referenceEventID: nil)
+        }
+        try await store.replace([
+            GuideService(serviceID: 301, name: "サンプルＣＳ", programs: [
+                program(1, "サンプル洋画劇場", [(Codes.genreExtension, 1), (6, 0)]),
+                program(2, "サンプル案内", [(Codes.genreExtension, 1)]),
+            ]),
+        ], broadcasting: "cs")
+        expectEqual(try await store.genres(since: start), [6])
+        expectEqual(try await store.programs(genre: 6).map(\.title), ["サンプル洋画劇場"])
+    }
+
     // MARK: - a cache from before the details were searched
 
     /// What an older build left: the guide in place, its search text made of the title and the description

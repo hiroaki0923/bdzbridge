@@ -143,6 +143,53 @@ final class DemoModeTests: XCTestCase {
         endTheDemo(app)
     }
 
+    /// The guide's genre in the search. Its bar is there before the field is tapped, below the strip, saying that every
+    /// programme is looked through; a genre picked with no words lists its programmes with how many there are; and the
+    /// list's end reads the next of its pages, until all of them are listed. The pages are short here (`-searchPage`),
+    /// no genre of the demo's guide being longer than one of the app's.
+    func testAGenreAloneListsItsProgrammesAndTheListsEndReadsOn() {
+        let app = launchWithoutARecorder(also: ["-searchPage", "20"])
+        startTheDemo(app)
+
+        app.tab(.search).tap()
+        let genre = app.buttons["番組表のジャンル"]
+        XCTAssertTrue(genre.waitForExistence(timeout: 20), "the search offered no genre")
+        XCTAssertEqual(genre.value as? String, "すべて")
+        // By its frame: a press of a button the strip covers is taken all the same.
+        XCTAssertTrue(isBelowTheStrip(app, genre), "the genre's bar was under the strip: \(genre.frame)")
+        genre.tap()
+        let news = app.buttons["ニュース／報道"]
+        XCTAssertTrue(news.waitForExistence(timeout: 10), "the genre's menu had no news")
+        news.tap()
+
+        let count = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "番組表 [0-9,]+ 件")).firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 20), "a genre alone listed nothing")
+        XCTAssertGreaterThan(Int(count.label.filter(\.isNumber)) ?? 0, 40,
+                             "set up wrong: the demo's news is not three of these pages")
+        XCTAssertEqual(genre.value as? String, "ニュース／報道")
+
+        // Down the list until it moves no more. While a page is still to come the list ends with the wheel that asks
+        // for it, so a list that ends with no wheel has had every page read.
+        let wheel = app.activityIndicators["search-reading-on"]
+        var before: [String] = []
+        for _ in 0..<40 {
+            app.swipeUp(velocity: .fast)
+            let now = app.staticTexts.allElementsBoundByIndex.map { $0.label }
+            if now == before, !wheel.exists { break }
+            before = now
+        }
+        XCTAssertFalse(wheel.exists, "the list's end did not read on")
+
+        genre.tap()
+        let every = app.buttons["すべて"]
+        XCTAssertTrue(every.waitForExistence(timeout: 10), "the genre's menu had no way back to every programme")
+        every.tap()
+        XCTAssertTrue(app.staticTexts.matching(labelContains("ジャンルを選んで探すこと")).firstMatch
+            .waitForExistence(timeout: 10), "with no genre and no words the screen did not say what it is for")
+
+        endTheDemo(app)
+    }
+
     /// The strip stands above a list and covers nothing of it: the programme on the air the guide's list opens at, the
     /// first of the recordings, the day the reservations begin with and the first programme the search found are below
     /// it as each list opens. An iPhone under iOS 26 and later drew a strip put outside the list's column over them,
@@ -1120,11 +1167,11 @@ final class DemoModeTests: XCTestCase {
         close.frame.maxX > app.windows.firstMatch.frame.maxX - 60
     }
 
-    /// Whether a column's close is below the demo's strip, which runs across the window above the list and the column,
-    /// rather than under it, where the strip's 終了 took its place (iPadOS 17 and 18). The 終了's frame reaches the
-    /// strip's bottom.
-    private func isBelowTheStrip(_ app: XCUIApplication, _ close: XCUIElement) -> Bool {
-        close.frame.minY >= app.buttons["終了"].frame.maxY
+    /// Whether something of a screen is below the demo's strip rather than under it: a column's close, which the strip,
+    /// running across the window above the list and the column, took the place of (iPadOS 17 and 18), or the bar of
+    /// the search's genre. The 終了's frame reaches the strip's bottom.
+    private func isBelowTheStrip(_ app: XCUIApplication, _ element: XCUIElement) -> Bool {
+        element.frame.minY >= app.buttons["終了"].frame.maxY
     }
 
     /// Whether the list on the screen begins below the demo's strip, by its topmost text, a heading's or a row's. The
@@ -1291,13 +1338,16 @@ final class DemoModeTests: XCTestCase {
     /// to be able to turn the demo on itself. The broadcasting type and the orders are pinned, since the app
     /// keeps them between launches and a test that switched to CS would otherwise start the next one there.
     /// `textSize` is a content size category's name, for the reader's text size. `guideMode` is the guide's form, `list`
-    /// or `grid`, pinned at the start as the rest are: the app reads it once, as it starts.
-    private func launchWithoutARecorder(textSize: String? = nil, guideMode: String = "list") -> XCUIApplication {
+    /// or `grid`, pinned at the start as the rest are: the app reads it once, as it starts. `also` is whatever else a
+    /// test starts the app with.
+    private func launchWithoutARecorder(textSize: String? = nil, guideMode: String = "list",
+                                        also arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-recorderHost", "", "-recorderMac", "", "-tvHost", "", "-tvMac", "",
                                "-startTab", "guide", "-guideMode", guideMode]
             + ScreenshotTests.pinned
             + (textSize.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? [])
+            + arguments
         app.launch()
         // A previous run on this simulator may have left the demo on. The tutorial comes up only at launch,
         // so once the demo is over the app is launched again.

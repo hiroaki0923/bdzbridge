@@ -6,7 +6,7 @@ import RecorderKitTesting
 import XCTest
 @testable import AndroidBridge
 
-/// The search window: programmes, reservations and recordings found by one word.
+/// The search window: programmes, reservations and recordings found by one word, and the guide's by a genre.
 final class SearchWindowTests: WindowTestCase {
     @MainActor
     func testTheSearchFindsProgrammesReservationsAndRecordings() async throws {
@@ -97,6 +97,62 @@ final class SearchWindowTests: WindowTestCase {
         XCTAssertEqual(away.shows, .waiting)
         await search.shown(true)
         _ = await until(search.read) { $0.shows == .results }
+        await search.shown(false)
+    }
+
+    /// The genre's chip and its menu, a genre alone listed and read on to its end, and neither in another scope.
+    @MainActor
+    func testAGenreIsPickedAndItsListReadOn() async throws {
+        let app = await demo()
+        _ = await until(app.guide().read) { $0.shows == .programmes }
+        let search = SearchWindow(app.model, pageSize: 20)
+        await search.shown(true)
+        let offered = await until(search.read) { !$0.genres.isEmpty }
+        XCTAssertEqual(offered.genres.first?.label, "すべて")
+        XCTAssertEqual(offered.genres.first?.code, "")
+        XCTAssertEqual(offered.genre, "", "the code of the one ticked")
+        XCTAssertEqual(offered.genreHeading, "番組表のジャンル")
+        XCTAssertEqual(offered.genreLabel, "ジャンル")
+        XCTAssertFalse(offered.genrePicked)
+        XCTAssertEqual(offered.shows, .scopeExplained)
+        XCTAssertTrue(offered.said.detail.contains("ジャンル"))
+
+        // News, which the demo's stations have more of than these short pages hold.
+        let news = try XCTUnwrap(offered.genres.first { $0.label == "ニュース／報道" })
+        await search.chooseGenre(news.code)
+        var listed = await until(search.read) { $0.shows == .results }
+        XCTAssertEqual(listed.genre, news.code)
+        XCTAssertEqual(listed.genreLabel, news.label)
+        XCTAssertTrue(listed.genrePicked)
+        XCTAssertEqual(listed.moreLine, "")
+        XCTAssertTrue(listed.programmes.allSatisfy { !$0.hasSnippet && $0.row.genre == news.label })
+        XCTAssertFalse(listed.nextPage.isEmpty, "set up wrong: the demo's news fits in one page")
+        var pages = 1
+        while !listed.nextPage.isEmpty, pages < 20 {
+            let before = listed
+            await search.readOn()
+            listed = await until(search.read) { $0.nextPage != before.nextPage }
+            XCTAssertGreaterThan(listed.programmes.count, before.programmes.count)
+            pages += 1
+        }
+        XCTAssertEqual(listed.nextPage, "")
+        XCTAssertEqual(Set(listed.programmes.map(\.row.id)).count, listed.programmes.count, "a key twice in one list")
+        XCTAssertEqual(listed.countLine, "番組表 \(listed.programmes.count) 件", "the rows are the ones counted")
+
+        await search.chooseScope("recordings")
+        let elsewhere = await until(search.read) { $0.scope == .recordings }
+        XCTAssertTrue(elsewhere.genres.isEmpty)
+        XCTAssertEqual(elsewhere.shows, .scopeExplained)
+        XCTAssertEqual(elsewhere.nextPage, "")
+
+        await search.chooseScope("guide")
+        await search.type("どこにもない言葉")
+        let nothing = await until(search.read) { $0.shows == .nothingFound }
+        XCTAssertTrue(nothing.said.detail.contains(news.label), "the genre is not named among why nothing was found")
+        await search.type("")
+        await search.chooseGenre("")
+        let blank = await until(search.read) { $0.shows == .scopeExplained }
+        XCTAssertFalse(blank.genrePicked)
         await search.shown(false)
     }
 }

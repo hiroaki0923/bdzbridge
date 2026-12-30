@@ -152,6 +152,7 @@ extension AppModel {
                 },
                 uniquingKeysWith: { first, _ in first })
             programs = try await store.day(day, broadcasting: broadcasting)
+            guideReadsDone += 1
             phoneProblem = nil
         } catch {
             phoneProblem = GuideWords.cacheNotRead(error)
@@ -179,11 +180,26 @@ extension AppModel {
 
     /// Programmes still to come with every word of this in their title, description or details, across every
     /// broadcasting type: the ones named for it first. The search runs against the cache, so it works away
-    /// from home too. At most 300, which is more than anyone reads down; `more` says when any were left out.
-    func search(_ query: String) async -> GuideSearchResults {
+    /// from home too. At most 300, which is more than anyone reads down; `more` says when any were left out. `genre`
+    /// narrows it to the programmes with that top-level genre among theirs.
+    func search(_ query: String, genre: Int? = nil) async -> GuideSearchResults {
         await start()
         guard let store else { return GuideSearchResults() }
-        return (try? await store.search(query, since: Date(), limit: 300)) ?? GuideSearchResults()
+        return (try? await store.search(query, genre: genre, since: Date(), limit: 300)) ?? GuideSearchResults()
+    }
+
+    /// The programmes of one top-level genre that have not ended at `since`, soonest first, `limit` of them from the
+    /// one at `offset`, with how many there are in all; nil where the cache could not be read.
+    func programmes(ofGenre genre: Int, since: Date, limit: Int, offset: Int) async -> GuideGenrePage? {
+        await start()
+        return try? await store?.page(ofGenre: genre, since: since, limit: limit, offset: offset)
+    }
+
+    /// The top-level genres that programmes still to come have, on the stations shown; nil where the cache could not
+    /// be read.
+    func genresStillToCome() async -> [Int]? {
+        await start()
+        return try? await store?.genres(since: Date())
     }
 
     /// What the list shows: the day, narrowed to one channel when the reader picked one.

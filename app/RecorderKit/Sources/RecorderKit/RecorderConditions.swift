@@ -270,7 +270,8 @@ public struct RecorderRuleDraft: Sendable, Equatable {
     /// The genres a condition can name: the twelve kinds of programme. The table also holds the extension area
     /// (0xE), which says what the bytes after it are for and is no kind of programme. It has sub-genres of its
     /// own, so the test for those, which keeps その他 (0xF) out, lets it in: it is left out by name.
-    public static let genres = Codes.genreLabel.keys.sorted().filter { $0 != 0xE && Codes.subGenreLabel[$0] != nil }
+    public static let genres = Codes.genreLabel.keys.sorted()
+        .filter { $0 != Codes.genreExtension && Codes.subGenreLabel[$0] != nil }
 
     /// The sub-genres of `genre`, none without one.
     public static func subGenres(of genre: Int?) -> [Int] {

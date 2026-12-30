@@ -70,6 +70,10 @@ public enum Codes {
         0x6: "映画", 0x7: "アニメ／特撮", 0x8: "ドキュメンタリー／教養", 0x9: "劇場／公演", 0xA: "趣味／教育", 0xB: "福祉",
         0xE: "拡張", 0xF: "その他",
     ]
+    /// The level 1 that is no genre: the standard's extension area, whose level 2 names the kind of broadcast whose
+    /// own table the rest of the entry is read by, as a CS programme's own genres are given. It has its name above
+    /// for a programme that says nothing else of itself, and is not offered as a genre to pick.
+    public static let genreExtension = 0xE
 
     /// ARIB STD-B10 content_nibble_level_2, the sub-genre within each level-1 genre. Checked entry by entry
     /// against version 5.13-E1, Annex H (2026-09-20): of the 108 codes the standard names, 107 are here and

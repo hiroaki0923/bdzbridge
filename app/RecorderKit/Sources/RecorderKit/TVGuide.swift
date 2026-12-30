@@ -185,7 +185,7 @@ public enum TVGenres {
         if label == "other" { return Genre(level1: 0xF, level2: 0xF) }
         // The CS extension: `cs-sports:…`, `cs-movie,overseas movies:…`. The recorder's decoder keeps the
         // extension's nibbles alone and not the sub-genre after them, and so does this.
-        if label.hasPrefix("cs-") { return Genre(level1: 0xE, level2: 0x1) }
+        if label.hasPrefix("cs-") { return Genre(level1: Codes.genreExtension, level2: 0x1) }
         guard let colon = label.firstIndex(of: ":") else { return nil }
         let level1Label = String(label[..<colon])
         let level2Label = String(label[label.index(after: colon)...])

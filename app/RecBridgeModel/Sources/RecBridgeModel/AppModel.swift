@@ -193,6 +193,10 @@ public final class AppModel {
     /// How many reads of the guide from the cache are under way (`reloadFromCache`). While one is, what the
     /// guide lists is about to be replaced: see `GuideScreen.scroll`.
     public var guideReads = 0
+    /// Counts the reads of the guide from the cache that went through. One follows every change of what the cache
+    /// holds and of which stations are shown, and the guide's own tab turning to another day or type as well: what
+    /// the search is asked again by (`SearchState.guideRequest`), more often than it needs and never less.
+    var guideReadsDone = 0
     /// The last of the saves of which channels the guide shows and in what order (`ChannelsState.save`), each
     /// waiting for the one before it: a save carries the whole of the order, or the whole of what is hidden, so
     /// two quick changes arriving the wrong way round would undo the second. The model's and not a screen's: the

@@ -3,9 +3,9 @@ import RecorderKit
 import SwiftUI
 
 /// One box that searches the three lists the app holds: programmes still to come, what is set to record,
-/// and what is already recorded. The guide half reads the on-device cache, so it works away from home; the
-/// other two read what the recorder has said, which needs it to be reachable -- and, of what is set to record,
-/// what the television has said as well.
+/// and what is already recorded. The guide's can be narrowed to a genre, or listed by one alone. The guide half reads
+/// the on-device cache, so it works away from home; the other two read what the recorder has said, which needs it to
+/// be reachable -- and, of what is set to record, what the television has said as well.
 struct SearchScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -58,9 +58,9 @@ struct SearchScreen: View {
                 switch search.shows {
                 case .invitation:
                     ContentUnavailableView {
-                        Label(SearchState.invitation.title, systemImage: "magnifyingglass")
+                        Label(search.invitation.title, systemImage: "magnifyingglass")
                     } description: {
-                        Text(SearchState.invitation.detail ?? "")
+                        Text(search.invitation.detail ?? "")
                     }
                 case .scopeExplained:
                     ContentUnavailableView {
@@ -71,11 +71,23 @@ struct SearchScreen: View {
                 case .waiting:
                     ProgressView().controlSize(.large)
                 case .nothingFound:
-                    ContentUnavailableView.search(text: search.query)
+                    if let said = search.nothingFoundInTheGenre {
+                        ContentUnavailableView {
+                            Label(said.title, systemImage: "magnifyingglass")
+                        } description: {
+                            Text(said.detail ?? "")
+                        }
+                    } else {
+                        ContentUnavailableView.search(text: search.query)
+                    }
                 case .results:
                     results
                 }
             }
+            // Over whatever the screen shows, so that a genre can be picked before anything is typed, and with the
+            // field in use, which takes the navigation bar's own buttons away. On the results' side of the column and
+            // under the strip, which is put on after it.
+            .safeAreaInset(edge: .top, spacing: 0) { if search.offersGenres { genreBar } }
             // On the results' side of the column, whatever the screen shows.
             .remoteButton()
             // The strip, where the width has it above the results alone (`recorderActivity(_:inColumn:)`).
@@ -109,8 +121,9 @@ struct SearchScreen: View {
             .searchScopes($search.scope, activation: .onSearchPresentation) {
                 ForEach(SearchState.Scope.allCases) { Text($0.label).tag($0) }
             }
-            // Cancelled whenever the words or the scope change, so the model's wait is the debounce.
+            // Cancelled whenever what is asked changes, so the model's wait is the debounce.
             .task(id: search.guideRequest) { await search.searchTheGuide() }
+            .task(id: search.genresWanted) { await search.readTheGenres() }
             .task(id: search.listsWanted) { await search.readTheRecordersList() }
             .task(id: search.scope) { await search.readTheTelevisionsList() }
             .sheet(item: row.sheetShown(inColumn: inColumn)) { opened in
@@ -122,7 +135,39 @@ struct SearchScreen: View {
             }
             .onChange(of: search.query) { closeOffTheResults() }
             .onChange(of: search.scope) { closeOffTheResults() }
+            .onChange(of: search.genre) { closeOffTheResults() }
         }
+    }
+
+    /// The guide's genre, as a bar over the content: its name, which says that it is the guide's, and the menu, which
+    /// says what is picked.
+    private var genreBar: some View {
+        @Bindable var search = search
+        return HStack(spacing: 10) {
+            Text(SearchState.genreHeading)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                // Read with the menu, as its name.
+                .accessibilityHidden(true)
+            Menu {
+                Picker(SearchState.genreHeading, selection: $search.genre) {
+                    ForEach(search.genreChoices) { Text($0.label).tag($0.genre) }
+                }
+            } label: {
+                Label(search.genreSaid, systemImage: search.narrowedToAGenre
+                    ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    .font(.subheadline)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .accessibilityLabel(SearchState.genreHeading)
+            .accessibilityValue(search.genreSaid)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     /// Where the field goes: where the system puts it, except on an iPad's regular width under iPadOS 26. There the
@@ -156,8 +201,8 @@ struct SearchScreen: View {
         return sheet.title.listKey
     }
 
-    /// Other words or another scope take what the column shows off the results beside it, and the column goes too,
-    /// unless a request of its own is out. A sheet covers the results and stays.
+    /// Other words, another scope or another genre take what the column shows off the results beside it, and the
+    /// column goes too, unless a request of its own is out. A sheet covers the results and stays.
     private func closeOffTheResults() {
         if inColumn { row.closeUnlessAsking() }
     }
@@ -180,6 +225,16 @@ struct SearchScreen: View {
                     }
                     .buttonStyle(.plain)
                     .markedOpen(markedProgram == program.id)
+                }
+                // The end of a genre's list, while there is more of it: the next page is asked for as this comes into
+                // view, and again after a page that left it there.
+                if let next = search.nextPage {
+                    ProgressView()
+                        .id(next)
+                        .accessibilityIdentifier("search-reading-on")
+                        .frame(maxWidth: .infinity)
+                        .listRowSeparator(.hidden)
+                        .task(id: next) { await search.readOn() }
                 }
             }
             .listStyle(.plain)
