@@ -684,8 +684,11 @@ public final class RecorderDriver: LinkDriver {
     /// on could not say it was not there for being too long -- 200 reservations returned, the most one read lists,
     /// or more said to be there -- so that nothing was sent (`RecorderClient.send`). It keeps its reason. The way
     /// out it names goes by no look: a reservation made from the guide is sent as any reservation is.
-    public static let notKnownThere = "レコーダーの予約が多いため、この予約が届いているか一覧で確かめられませんでした。送っていません。"
-        + "レコーダー本体の予約一覧で確かめ、届いていなければ、この送信待ちの予約を削除してから番組表で予約し直してください。"
+    public static let notKnownThere = tooManyToTell
+        + "届いていなければ、この送信待ちの予約を削除してから番組表で予約し直してください。"
+    /// Its beginning, whichever way the reservation is to be made again (`ReservationRequest.saysNotKnownThere`).
+    static let tooManyToTell = "レコーダーの予約が多いため、この予約が届いているか一覧で確かめられませんでした。送っていません。"
+        + "レコーダー本体の予約一覧で確かめ、"
     /// The same, when that list could not be read -- the recorder busy with somebody else, a fault, an answer that
     /// does not read: the next try may read it.
     public static let notKnownThereUnread = "レコーダーの予約一覧を読めなかったため、この予約が届いているか確かめられませんでした。"
@@ -745,6 +748,13 @@ public final class RecorderDriver: LinkDriver {
     /// was not taken: it then goes by itself, as any row passed over does. Only while the reason is still the
     /// one handed in, and never when the recorder was let go of while the round was out.
     ///
+    /// A row held for the question whether to make it over others on its station (`PendingReservation.Hold.asks`) keeps
+    /// its reason too, and sending it again is the consent to the sentence the reader pressed on, as on a television
+    /// (`TVDriver.resend`): where the queue's reason is another by now nothing is sent, and the question is handed
+    /// back as it is now. That consent is for one round: a round that passed the row over, or stopped at it or
+    /// before, takes the question off it -- but for silence at its create, which holds it as above -- and the next
+    /// one asks afresh.
+    ///
     /// Any row sent again, held after silence or not, whose recorder was let go of while its round was out
     /// (`DeviceLink.letGo(since:)`) has had written on it by the arrival of another that it is held for the one
     /// before, which stands, whatever its create was answered with. What the round came to is not the one in
@@ -771,7 +781,10 @@ public final class RecorderDriver: LinkDriver {
         guard var row = (try? await store.pendingReservations())?.first(where: { $0.id == waiting.id }) else {
             return (nil, nil, nil)
         }
-        let consent = row.hold == .afterSilence ? row.problem : nil
+        let asks = row.hold?.asks == true
+        // The sentence the reader pressed on is what a consent is to, and not the one just read.
+        if asks, row.problem != waiting.problem { return (nil, nil, .asks(row)) }
+        let consent = asks || row.hold == .afterSilence ? row.problem : nil
         func takeTheReasonOff() async {
             if consent == nil, let reason = row.problem,
                (try? await store.clearPendingProblem(row.id, ifItIs: reason)) != nil {
@@ -824,7 +837,8 @@ public final class RecorderDriver: LinkDriver {
             return (sent.round, sent.list, acrossALetGo(await came(row, sent, from: store), sent, on: link,
                                                         since: began))
         }
-        if let consent, let round = sent.round, round.deferred.contains(where: { $0.id == row.id }),
+        if let consent, let round = sent.round,
+           round.deferred.contains(where: { $0.id == row.id }) || (asks && round.stopped != nil),
            (try? await store.clearPendingProblem(row.id, ifItIs: consent)) != nil {
             (row.problem, row.hold) = (nil, nil)
             await link.owner?.queueWritten()
@@ -859,11 +873,12 @@ public final class RecorderDriver: LinkDriver {
     ///
     /// - Gone: nil. That sending made it or dropped it as over, and the host says which. Nil too where the
     ///   queue cannot be read, and nothing is known of the row.
-    /// - There with the reason it was sent again with (`consent`), a row held after silence: that sending, which
-    ///   sends no row with a reason, did not send it, nor did this, and why is that the app is not connected
-    ///   (`notSent`), as for such a row whose round could not run. Its reason tells the reader to send it again.
-    /// - There with another reason: that sending wrote it -- a refusal, or silence at its create -- and it is
-    ///   said as it stands.
+    /// - There with the reason it was sent again with (`consent`), a row held after silence or for a question: that
+    ///   sending, which sends no row with a reason, did not send it, nor did this, and why is that the app is not
+    ///   connected (`notSent`), as for such a row whose round could not run. Its reason tells the reader to send it
+    ///   again.
+    /// - There with another reason: that sending wrote it -- a refusal, silence at its create, or a question, which
+    ///   is asked (`held`) -- and it is said as it stands.
     /// - There with none, and the recorder still cannot be asked: it goes when the recorder answers
     ///   (`keptUnsent`).
     /// - There with none, and the recorder can be asked: the connect got through, and its sending passed the
@@ -873,7 +888,7 @@ public final class RecorderDriver: LinkDriver {
         guard let waits = (try? await store.pendingReservations())?.first(where: { $0.id == row.id }) else {
             return nil
         }
-        if let reason = waits.problem { return reason == consent ? notSent(waits) : .waiting(waits, saying: reason) }
+        if let reason = waits.problem { return reason == consent ? notSent(waits) : held(waits, for: reason) }
         return .waiting(waits, saying: canBeAsked(on: link) ? Self.waitsPassedOver : keptUnsentSentence)
     }
 
@@ -1539,15 +1554,47 @@ public final class RecorderDriver: LinkDriver {
                         disk: String, now: Date = Date()) async -> (reserved: Reserved, list: [Reservation]?) {
         clearTheDiskNotHad()
         guard let link else { return (.notDone(Self.notConnected), nil) }
-        let owner = link.owner
         guard RecorderDisk.offers(disk, with: facts.usbDisk) else {
             return (.notDone(RecorderDisk.chooseAnother(than: disk, usb: facts.usbDisk)), nil)
         }
         guard let request = ReservationRequest(program: program, quality: quality, repeating: repeating,
                                                destination: disk)
         else { return (.notDone(Self.notInTheTables), nil) }
+        return await reserve(request, onStation: program.serviceName, now: now, on: link)
+    }
+
+    /// Reserves a station on the recorder by time, following no programme: `times` as the reader gave them, with the
+    /// mode, the repeat and the disk a programme's reservation has. What it came to and the list, as `reserve` of a
+    /// programme hands them back, by its road from the request on: silence, the disk's wait, a recorder let go of and
+    /// every reason are the same here, and where the recorder has recordings that overlap it on its station the row is
+    /// held with that question (`RecorderClient.send`).
+    ///
+    /// Turned away at the door in a programme's order, with nothing kept and nothing sent; and besides, before
+    /// anything is asked, a start that is not ahead, or no length (`ReservationTimes.whyNot`), and a repeat that is
+    /// not offered for the start (`repeats(byTimeAt:)`). One of the same station and start that waits for the
+    /// recorder already is turned away as it comes to be written, and the one that waits is not replaced
+    /// (`PendingQueue.keep`).
+    public func reserve(at times: ReservationTimes, quality: String, repeating: String, disk: String,
+                        now: Date = Date()) async -> (reserved: Reserved, list: [Reservation]?) {
+        clearTheDiskNotHad()
+        guard let link else { return (.notDone(Self.notConnected), nil) }
+        if let why = times.whyNot(now: now) { return (.notDone(why), nil) }
+        guard RecorderDisk.offers(disk, with: facts.usbDisk) else {
+            return (.notDone(RecorderDisk.chooseAnother(than: disk, usb: facts.usbDisk)), nil)
+        }
+        guard Self.repeats(byTimeAt: times.start).contains(repeating),
+              let request = ReservationRequest(at: times, quality: quality, repeating: repeating, destination: disk)
+        else { return (.notDone(Self.notInTheTables), nil) }
+        return await reserve(request, onStation: times.stationName, now: now, on: link)
+    }
+
+    /// The road of both from the request on, once each one's own door has let it through (`reserve`).
+    private func reserve(_ request: ReservationRequest, onStation serviceName: String, now: Date,
+                         on link: DeviceLink) async -> (reserved: Reserved, list: [Reservation]?) {
+        let owner = link.owner
+        let disk = request.destination
         guard link.client is RecorderClient, !link.offline, canBeAsked(on: link) else {
-            return (await keep(request, serviceName: program.serviceName, on: link), nil)
+            return (await keep(request, serviceName: serviceName, on: link), nil)
         }
         let began = link.generation
         // Kept for the recorder it was asked of, and that one alone, in one turn of the queue's, so that no sending
@@ -1558,7 +1605,7 @@ public final class RecorderDriver: LinkDriver {
             let kept = await PendingQueue.betweenFlushes { @MainActor () -> PendingQueue.Kept? in
                 guard !link.letGo(since: began) else { return nil }
                 guard let store = link.owner?.cache else { return .not(PendingQueue.noCache) }
-                let kept = await PendingQueue.keep(request, serviceName: program.serviceName,
+                let kept = await PendingQueue.keep(request, serviceName: serviceName,
                                                    for: RecorderClient.slot, in: store)
                 guard case .row(let row) = kept, link.letGo(since: began) else { return kept }
                 try? await store.removePending(row.id)
@@ -1808,9 +1855,12 @@ extension RecorderDriver: OneRowDriver {
 
     func saysFoundThere(_ row: PendingReservation) -> String { Self.foundThere }
 
-    func saysLapsed(_ row: PendingReservation) -> String { Self.programmeIsOver }
+    func saysLapsed(_ row: PendingReservation) -> String { row.request.saysItIsOver }
 
-    func held(_ row: PendingReservation, for reason: String) -> Reserved { .waiting(row, saying: reason) }
+    /// A row held for a question is told apart by its hold, as a television's is.
+    func held(_ row: PendingReservation, for reason: String) -> Reserved {
+        row.hold?.asks == true ? .asks(row) : .waiting(row, saying: reason)
+    }
 
     /// Silence at the create holds the row with the reason the round wrote on it (`heldAfterSilence`). Silence
     /// before it, at the list or the USB slot, sent nothing (`notSent`), nor did a client retired. A recorder that has
@@ -1824,7 +1874,7 @@ extension RecorderDriver: OneRowDriver {
             (held.problem, held.hold) = (Self.heldAfterSilence, .afterSilence)
             return .waiting(held, saying: Self.heldAfterSilence)
         case .notKnownThere(let listRead):
-            return .waiting(row, saying: listRead ? Self.notKnownThere : Self.notKnownThereUnread)
+            return .waiting(row, saying: listRead ? row.request.saysNotKnownThere : Self.notKnownThereUnread)
         case .needsPairing:
             return .waiting(row, saying: Self.waitsForTheRegistration)
         case .silent(afterSending: false), .cannotRecord, .saysNothing, .letGo:

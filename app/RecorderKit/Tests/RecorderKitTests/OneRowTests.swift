@@ -153,7 +153,7 @@ final class OneRowTests: XCTestCase {
                               (TVDriver.waitsUnanswered, TVDriver.stillWaitsUnanswered)] {
             XCTAssertEqual(TVDriver.sentAgain(.waiting(row, saying: kept)), .waiting(row, saying: still))
         }
-        for came in [nil, .made(saying: nil), .wouldStop(row), .waiting(row, saying: "この局は録画できません"),
+        for came in [nil, .made(saying: nil), .asks(row), .waiting(row, saying: "この局は録画できません"),
                      .notDone(RecorderDriver.keptUnsent)] as [Reserved?] {
             XCTAssertEqual(RecorderDriver.sentAgain(came), came)
             XCTAssertEqual(TVDriver.sentAgain(came), came)

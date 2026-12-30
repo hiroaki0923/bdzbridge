@@ -56,7 +56,7 @@ final class ProgramSheetTests: XCTestCase {
         case .failed?: "failed"
         case .kept(_, let stays)?: stays ? "kept, staying" : "kept"
         case .said?: "said"
-        case .wouldStop?: "would stop"
+        case .asks?: "asks"
         case .switchOnToWatch?: "switch on to watch"
         case .reserveToWatch?: "reserve to watch"
         }
@@ -384,7 +384,7 @@ final class ProgramSheetTests: XCTestCase {
         try press(sheet, acting: true)
         try await until("the television's answer never came back") { !sheet.holdsTheSheet }
 
-        XCTAssertEqual(shown(sheet), "would stop")
+        XCTAssertEqual(shown(sheet), "asks")
         let value = try XCTUnwrap(sheet.asked)
         XCTAssertEqual(value.title, "それでも予約しますか？")
         XCTAssertTrue(value.message.hasPrefix("\(TVDriver.wouldStop): 「サンプル寄席」"), value.message)

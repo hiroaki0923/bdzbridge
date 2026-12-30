@@ -313,10 +313,12 @@ public enum PendingQueue {
             case .keptBack(let stop):
                 outcome.stopped = outcome.stopped ?? stop
             case .stopped(let stop, let passedOver):
-                // Only on a row with no reason yet: one another recorder's arrival held while the create was
-                // out stays held for the recorder before, and counted so.
+                // Only over the reason the row went with, none for most and the one consented to for the rest: a
+                // row another recorder's arrival held while the create was out stays held for the recorder before,
+                // and counted so.
                 if stop == .silent(afterSending: true), let held = Target.heldAfterSilence {
-                    try? await store.setPendingProblemIfNone(pending.id, held, holding: .afterSilence)
+                    try? await store.setPendingProblem(pending.id, held, holding: .afterSilence,
+                                                       ifItIs: pending.problem)
                 }
                 if passedOver { outcome.deferred.append(pending) }
                 outcome.stopped = stop
@@ -370,20 +372,29 @@ extension PendingQueue {
     }
 
     /// Writes a reservation to the phone's queue, to wait for `device`. The write alone says whether it was kept:
-    /// the queue is not read back, and a row written is one that goes. It replaces one already waiting for the
-    /// same programme on the device, its reason with it (`PendingReservation.id`). Queued at a whole second, as the
-    /// cache keeps the moment, so that the row handed back is the row that waits.
+    /// the queue is not read back, and a row written is one that goes. It replaces one already waiting for the same
+    /// programme on the device, its reason with it (`PendingReservation.id`). But one by its times replaces none:
+    /// where one of its station and start waits already it is not written (`waitsAlready`). Queued at a whole
+    /// second, as the cache keeps the moment, so that the row handed back is the row that waits.
     static func keep(_ request: ReservationRequest, serviceName: String, for device: DeviceSlot,
                      kind: Reservation.Kind = .recording, in store: GuideStore) async -> Kept {
         let queuedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         let row = PendingReservation(request: request, serviceName: serviceName, queuedAt: queuedAt,
                                      target: device, kind: kind)
+        if await waitsAlready(row, in: store) { return .not(ReservationTimes.waitsAlready) }
         do {
             try await store.queue(row)
         } catch {
             return .not(couldNotBeKept(error))
         }
         return .row(row)
+    }
+
+    /// Whether `row`, made by its times, would replace one that waits. A row that follows a programme never says so:
+    /// it is the same programme asked for again. A queue that cannot be read says nothing, and the write says why.
+    private static func waitsAlready(_ row: PendingReservation, in store: GuideStore) async -> Bool {
+        guard row.request.eventID == nil else { return false }
+        return (try? await store.pendingReservations())?.contains { $0.id == row.id } == true
     }
 }
 

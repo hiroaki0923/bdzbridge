@@ -117,6 +117,8 @@ extension StripAction {
         case .reconnectTV: self = .reconnectTV
         // The tutorial's search and an empty guide's two (`GuideOffer`): never a strip's (`Strip.offer`).
         case .search, .arrangeStations, .everyStation: return nil
+        // A reservation by time: offered on the reservations' screen and by an empty guide, never by a strip.
+        case .reserveByTime: return nil
         }
     }
 }

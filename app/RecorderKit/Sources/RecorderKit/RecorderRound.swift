@@ -10,8 +10,8 @@ extension RecorderClient: DeviceEndpoint {
 extension RecorderClient: GuideSource {}
 
 /// What the recorder's round carries from one row to the next: whether a USB disk is kept with the cache, whether
-/// the list read as the round opened was the whole of it, and what the slot came to once a row that names it was
-/// reached.
+/// the list read as the round opened was the whole of it, that list, and what the slot came to once a row that names
+/// it was reached.
 public struct RecorderRound: Sendable {
     let knowsADisk: Bool
     /// Whether the list read as the round opened is all the recorder holds: read, and fewer items returned than
@@ -21,6 +21,9 @@ public struct RecorderRound: Sendable {
     /// Whether that list was read at all: what a row that goes only on a whole list is told when it was not
     /// (`SendingStop.notKnownThere`).
     let listRead: Bool
+    /// The reservations in that list, none where it was not read, and after them each the round has made since: what
+    /// a row made by its times is asked about (`send`). The list itself is read once in a round.
+    var listed: [Reservation]
     /// Nil until the slot is settled in the round, which it is once at most.
     var slot: SlotSettled?
 }
@@ -79,13 +82,15 @@ extension RecorderClient: QueueTarget {
         } catch is DeviceLetGo {
             return .stopped(.letGo)
         } catch {
-            return .open(RecorderRound(knowsADisk: knowsADisk, listIsWhole: false, listRead: false), alreadyThere: [])
+            return .open(RecorderRound(knowsADisk: knowsADisk, listIsWhole: false, listRead: false, listed: []),
+                         alreadyThere: [])
         }
         let whole = read.returned < asked && (read.total.map { $0 <= read.returned } ?? true)
         let there = waiting.filter { row in
             row.hold != .forAnotherRecorder && ByProgram.lists(row, in: read.reservations)
         }
-        return .open(RecorderRound(knowsADisk: knowsADisk, listIsWhole: whole, listRead: true),
+        return .open(RecorderRound(knowsADisk: knowsADisk, listIsWhole: whole, listRead: true,
+                                   listed: read.reservations),
                      alreadyThere: Set(there.map(\.id)))
     }
 
@@ -103,16 +108,32 @@ extension RecorderClient: QueueTarget {
     /// known the slot is not read, and the recorder's answer decides. The slot is read here whatever the screens
     /// know of it, the runs with no screen knowing nothing: one read more, where the disk answers at once.
     ///
-    /// `consented`: the reader has sent again a row held after silence at its create, whose reason they handed in
+    /// A row made by its times overlaps no recording on its station without the reader's yes: where the list the round
+    /// opened on has one or more, or the round itself has made one (`overlapping`), it is held with the question that
+    /// names them (`PendingReservation.overlapping(_:on:)`) and nothing is sent, unless the reader consented to that
+    /// very sentence. With no list read, what the round has made is all it is asked about.
+    ///
+    /// `consented`, for a row held after silence at its create: the reader has sent it again, handing in its reason
     /// (`RecorderDriver.resend`): it may be on the recorder already, and goes only where the list the round opened
     /// on was whole and did not hold it -- had it, the row would have left the queue as there. Otherwise nothing is
     /// sent, and the round stops there, saying whether that list was read (`SendingStop.notKnownThere`), so that the
     /// row keeps its reason and nothing is said of it on the strip: why it could not be known is the screen's to
-    /// say. A consent comes only with the one row the reader asked for, so the round has no other.
+    /// say. A row by time is never found by the list, and on a whole one meets the question above instead: whether
+    /// the one listed is the one its silent create made, the reader alone can say. A consent comes only with the one
+    /// row the reader asked for, so the round has no other.
     public func send(_ waiting: PendingReservation, consented: Bool,
                      in round: RecorderRound) async -> (sent: RowSent, round: RecorderRound) {
-        if consented, !round.listIsWhole {
+        if consented, waiting.hold == .afterSilence, !round.listIsWhole {
             return (.stopped(.notKnownThere(listRead: round.listRead), passedOver: false), round)
+        }
+        let overlapping = round.listed.overlapping(waiting.request)
+        if !overlapping.isEmpty {
+            // The station is the row's own, and so is its name.
+            let names = overlapping.map { TVDriver.name($0.title, station: waiting.serviceName, start: $0.start) }
+            let reason = PendingReservation.overlapping(names, on: Self.slot) + TVDriver.sendAgainToMakeIt
+            guard consented, waiting.problem == reason else {
+                return (.refused(reason: reason, holding: .forWhatItOverlaps), round)
+            }
         }
         var round = round
         if waiting.request.destination == RecorderDisk.usbID, round.knowsADisk {
@@ -126,6 +147,18 @@ extension RecorderClient: QueueTarget {
             case .answered?, nil: break
             }
         }
-        return (await sentByCreating(waiting) { try await self.create($0) }, round)
+        let sent = await sentByCreating(waiting) { try await self.create($0) }
+        if case .made = sent { round.listed.append(Self.made(waiting.request)) }
+        return (sent, round)
+    }
+
+    /// A reservation the round has just made, as far as a later row is asked about it: by the values it was sent
+    /// with, under no id, the list not being read again for it.
+    private static func made(_ request: ReservationRequest) -> Reservation {
+        Reservation(id: "", title: request.title, start: request.start, durationSec: request.durationSec,
+                    repeatCode: request.repeatCode, broadcastingType: request.broadcastingType,
+                    serviceID: request.serviceID, eventID: request.eventID, qualityCode: request.qualityCode,
+                    recording: false, conflict: false, destination: request.destination, sizeMB: nil, creator: nil,
+                    genreCode: nil)
     }
 }

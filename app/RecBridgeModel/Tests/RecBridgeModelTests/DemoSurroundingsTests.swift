@@ -391,7 +391,7 @@ final class DemoSurroundingsTests: XCTestCase {
         let keys = [DefaultsKey.recorderHost, DefaultsKey.recorderMac, DefaultsKey.recorderMacHost,
                     DefaultsKey.recorderWirelessMac, DefaultsKey.recorderTypedMac, DefaultsKey.recorderGivesAGuide,
                     DefaultsKey.recorderProduct, DefaultsKey.recorderTold, DefaultsKey.tvHost, DefaultsKey.tvMac,
-                    DefaultsKey.tvViewingRefused, DefaultsKey.tvTold, DefaultsKey.remoteDevice,
+                    DefaultsKey.tvViewingRefused, DefaultsKey.tvStations, DefaultsKey.tvTold, DefaultsKey.remoteDevice,
                     DefaultsKey.hostBeforeDemo, DefaultsKey.macBeforeDemo]
         return keys.reduce(into: [:]) { kept, key in kept[key] = bench.defaults.object(forKey: key).map { "\($0)" } }
     }

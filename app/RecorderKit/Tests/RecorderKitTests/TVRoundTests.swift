@@ -268,14 +268,18 @@ final class TVRoundTests: XCTestCase {
         }
     }
 
-    /// What a television is not sent is held with its reason before anything is asked: a reservation with
+    /// What a television is not sent is held with its reason before anything is asked: a viewing reservation with
     /// no programme id, and a repeat that is not sent for its programme -- Monday's weekly code and Monday to
-    /// Friday, on a Sunday's programme. Not even the stations are read for them.
+    /// Friday, on a Sunday's programme, and by the programme's name for one made by its
+    /// times. Not even the stations are read for them.
     func testWhatATelevisionIsNotSentIsHeldAndNothingIsAsked() async throws {
         let bench = await bench()
         var round = try await open(bench).round
+        var viewing = row("サンプル体操", nil)
+        viewing.kind = .viewing
         let notSent: [(PendingReservation, String)] = [
-            (row("サンプル体操", nil), "時刻を指定した予約は、テレビにはまだ送れません。"),
+            (viewing, "番組を指定しない視聴予約は、テレビに送れません。"),
+            (row("サンプル園芸", nil, repeating: "S001"), ReservationTimes.repeatNotTaken),
             (row("サンプル将棋", 50101, repeating: "w1"), TVDriver.repeatNotTaken),
             (row("サンプル料理", 50102, repeating: "w15"), TVDriver.repeatNotTaken),
         ]
@@ -784,7 +788,8 @@ final class TVRoundTests: XCTestCase {
             ("one whose station is not in the list in between",
              [.unknownAtTheCreate, .stationNotListed, .unknownAtTheCreate],
              [.passedOver, held(TVDriver.rowStationNotListed), stopped]),
-            ("one with no programme id in between", [.unknownAtTheCreate, .noProgramme, .unknownAtTheCreate],
+            ("a viewing reservation with no programme id in between",
+             [.unknownAtTheCreate, .noProgramme, .unknownAtTheCreate],
              [.passedOver, held(TVDriver.needsAProgramme), stopped]),
             ("one whose repeat is not sent in between", [.unknownAtTheCreate, .repeatNotSent, .unknownAtTheCreate],
              [.passedOver, held(TVDriver.repeatNotTaken), stopped]),
@@ -848,7 +853,9 @@ final class TVRoundTests: XCTestCase {
                     await bench.television.put(await bench.television.schedules + [once])
                     waiting = row(title, programme, at: offset, repeating: "d")
                 case .stationNotListed: waiting = row(title, programme, at: offset, service: 1599)
-                case .noProgramme: waiting = row(title, nil, at: offset)
+                case .noProgramme:
+                    waiting = row(title, nil, at: offset)
+                    waiting.kind = .viewing
                 // Monday to Friday is not sent for a programme of a Sunday, nor for one before four on Monday.
                 case .repeatNotSent: waiting = row(title, programme, at: offset, repeating: "w15")
                 case .reservedOnce: waiting = row(title, programme, at: offset, repeating: "d")

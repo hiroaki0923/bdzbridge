@@ -427,11 +427,12 @@ public actor ScalarClient {
         return (result as? [[String: Any]])?.first?["annotation"] as? Int
     }
 
-    /// Reserves `body` by its times alone: `recording.addSchedule` 1.0, which an older television has in place of
-    /// 1.1. No programme id is sent, so the television does not follow the programme: what is made is a
-    /// reservation of those times on that station. `quality` is sent where it is given: the version's signature
-    /// lists one, but a television took a reservation without it and listed it in DR, as it does one made in 1.1,
-    /// so the app sends none. The title sent is kept, where 1.1's is replaced by the television's own.
+    /// Reserves `body` by its times alone: `recording.addSchedule` 1.0, which an older television has in place
+    /// of 1.1, and one that has 1.1 takes as well: how a reservation with no programme is made on either. No
+    /// programme id is sent, so the television does not follow the programme: what is made is a reservation of
+    /// those times on that station. `quality` is sent where it is given: the version's signature lists one, but
+    /// a television took a reservation without it and listed it in DR, as it does one made in 1.1, so the app
+    /// sends none. The title sent is kept, where 1.1's is replaced by the television's own.
     @discardableResult
     func addSchedule(byTime body: TVReservationBody, quality: String? = nil) async throws -> Int? {
         var fields = body.asking.merging(["type": "recording"]) { $1 }
@@ -442,16 +443,22 @@ public actor ScalarClient {
 
     /// Changes the repeat of a reservation the television holds, in place: `recording.addSchedule` 1.2, the
     /// version that takes the list's id, sent the row as it was read with the repeat in the television's
-    /// spelling (`TVScheduleRow.changing(to:)`). Never a delete and a create: the programme stays reserved
-    /// throughout. A television sent such a change changed the row, keeping its id and the length of its
-    /// list; sent an id it no longer had, it answered with error 41200 and made nothing. Nothing is sent a
-    /// second time for silence: the first may have arrived.
+    /// spelling (`TVScheduleRow.changing(to:startDateTime:durationSec:)`). Never a delete and a create: the
+    /// programme stays reserved throughout. A television sent such a change changed the row, keeping its id and
+    /// the length of its list; sent an id it no longer had, it answered with error 41200 and made nothing. Nothing
+    /// is sent a second time for silence: the first may have arrived.
     ///
     /// The answer is read as a create's is (`addSchedule`): the number it says, nil when it says none. What
     /// became of the row is read from the list afterwards.
+    ///
+    /// `startDateTime`, as the television spells one (`TVReservationBody.start(_:)`), and `durationSec` are sent in
+    /// place of the row's own where they are given. Only a sitting's check has ever sent times other than the
+    /// row's, to find out what a television answers: the app sends the row's own.
     @discardableResult
-    func changeSchedule(_ row: TVScheduleRow, repeatType: String) async throws -> Int? {
-        let result = try await authenticated(.change, params: [row.changing(to: repeatType)])
+    func changeSchedule(_ row: TVScheduleRow, repeatType: String, startDateTime: String? = nil,
+                        durationSec: Int? = nil) async throws -> Int? {
+        let fields = row.changing(to: repeatType, startDateTime: startDateTime, durationSec: durationSec)
+        let result = try await authenticated(.change, params: [fields])
         return (result as? [[String: Any]])?.first?["annotation"] as? Int
     }
 

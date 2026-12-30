@@ -361,7 +361,7 @@ import XCTest
 ///
 /// ## The sitting of reservations by their times
 ///
-/// Four checks are for a reservation made by a station, a start and a length alone, with no programme id
+/// Five checks are for a reservation made by a station, a start and a length alone, with no programme id
 /// (`addSchedule` 1.0). The television is on and showing a broadcast, or in standby (below), its USB disk
 /// connected, and everything said above of a command and of a check that fails holds. The registration, the picks
 /// and the build are as for the sitting that changes a reservation; there is no viewing reservation and nothing to
@@ -403,7 +403,16 @@ import XCTest
 ///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testAChangeOfARowMadeByItsTimes \
 ///            swift test --filter LiveTVTests/testAChangeOfARowMadeByItsTimes
 ///
-/// 5. `testWhatIsLeftAfterwards`, with the same ledger, as above: it has passed only when it says `nothing of the
+/// 5. `testAChangeOfTheTimesOfARowMadeByItsTimes`: one made by its times, changed to half its length, and then to a
+///    start one minute later, neither of which the app sends. Its last two lines say of each whether it was taken
+///    and how the row then read; neither answer fails it. The new start has an entry of its own in the ledger. A
+///    second row that a change makes is taken off with the first, and where the change of the length makes one the
+///    change of the start is not sent.
+///
+///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testAChangeOfTheTimesOfARowMadeByItsTimes \
+///            swift test --filter LiveTVTests/testAChangeOfTheTimesOfARowMadeByItsTimes
+///
+/// 6. `testWhatIsLeftAfterwards`, with the same ledger, as above: it has passed only when it says `nothing of the
 ///    sitting is left`.
 ///
 /// What they made they take off in `deleteSchedule` 1.1, the second in 1.0 first. Where 1.1 is refused for a row
@@ -411,7 +420,7 @@ import XCTest
 /// `a delete: error …`, and then `the same row's delete in 1.0: …`. Where neither takes it, the reservation is on
 /// the television and its entry open in the ledger: it is deleted with the remote before anything more is run.
 ///
-/// **At a television in standby**, `TV_POWER=standby` is put in each of the first four commands, which then runs only
+/// **At a television in standby**, `TV_POWER=standby` is put in each of the first five commands, which then runs only
 /// at a television that says `standby`:
 ///
 ///     TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_POWER=standby TV_WRITE=testTheSameTimesTwice \
@@ -426,6 +435,10 @@ import XCTest
 ///
 ///     TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_POWER=standby TV_WRITE=testAChangeOfARowMadeByItsTimes \
 ///         swift test --filter LiveTVTests/testAChangeOfARowMadeByItsTimes
+///
+///     TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_POWER=standby \
+///         TV_WRITE=testAChangeOfTheTimesOfARowMadeByItsTimes \
+///         swift test --filter LiveTVTests/testAChangeOfTheTimesOfARowMadeByItsTimes
 ///
 /// Any other word in `TV_POWER` is skipped with nothing sent. The programme is then none that starts between midnight
 /// and five or that the television holds a recording of. What the television says it is is asked after every request
@@ -944,6 +957,10 @@ final class LiveTVTests: XCTestCase {
         }
         let held = names
         try await sitting { try await $0.aChangeOfARowMadeByItsTimes(at: Self.power, names: held) }
+    }
+
+    func testAChangeOfTheTimesOfARowMadeByItsTimes() async throws {
+        try await sitting { try await $0.aChangeOfTheTimesOfARowMadeByItsTimes(at: Self.power) }
     }
 
     // MARK: - the sitting that changes a reservation
@@ -2349,7 +2366,7 @@ extension LiveTVTests {
     private static func kind(of reserved: Reserved) -> String {
         switch reserved {
         case .made(let saying): saying == nil ? "made" : "made, with a remark"
-        case .wouldStop: "held, as it would stop others"
+        case .asks: "held, as it would stop others"
         case .waiting(_, let saying): "kept waiting: \(saying == TVDriver.createMetSilence ? "silence" : "a reason")"
         case .notDone: "not done"
         }

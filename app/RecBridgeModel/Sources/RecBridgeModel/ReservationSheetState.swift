@@ -16,7 +16,7 @@ import RecorderKit
 /// A television's is shown, changed and deleted. What can be changed is its repeat, until its programme begins,
 /// to what its driver offers (`TVDriver.repeats(changing:)`): the sheet has no rule of its own, and offers nothing
 /// the change's door would turn away. A recorder's is offered the modes and the repeats its driver lists
-/// (`RecorderDriver.recordsIn`, `repeats(startingAt:)`) while its driver would change it at all
+/// (`RecorderDriver.recordsIn`, `repeats(changing:)`) while its driver would change it at all
 /// (`RecorderDriver.whyNot(changing:)`), and what the sheet says of one in words of the recorder's is its
 /// driver's too. What the change came to is said in the sheet's one question or report, under the device's name
 /// when something is to be added to a change made. While a request of the sheet's own is out, the change or the
@@ -82,9 +82,9 @@ public final class ReservationSheetState {
     /// A viewing reservation: said by that name, its mode, its repeat and its marks left out.
     public var isViewing: Bool { reservation.kind == .viewing }
 
-    /// What a recorder's row can be given, as its driver offers them: the weekly one only on the programme's own
-    /// weekday (`RecorderDriver.repeats(startingAt:)`).
-    public var repeatOptions: [String] { RecorderDriver.repeats(startingAt: reservation.start) }
+    /// What a recorder's row can be given, as its driver offers them: the weekly one only on its own weekday, and the
+    /// one by the programme's name only where it follows a programme.
+    public var repeatOptions: [String] { RecorderDriver.repeats(changing: reservation) }
 
     /// What a television's row can be changed to, the row's own repeat among them: none once its programme has
     /// begun, and none for a repeat that has no name here.

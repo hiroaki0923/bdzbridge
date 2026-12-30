@@ -198,8 +198,16 @@ final class TVReservationTests: XCTestCase {
         XCTAssertEqual(TVReservationBody(request, on: station)?.repeatType, "w7")
         request.eventID = 0
         XCTAssertEqual(TVReservationBody(request, on: station)?.eventId, "0")
+
+        // One made by its times goes in 1.0, whose create has no `eventId` at all; and none goes by a name.
         request.eventID = nil
-        XCTAssertNil(TVReservationBody(request, on: station), "a reservation made by its times")
+        let byTimes = try XCTUnwrap(TVReservationBody(request, on: station))
+        XCTAssertNil(byTimes.eventId)
+        XCTAssertEqual(byTimes.repeatType, "w7")
+        XCTAssertNil(byTimes.creating["eventId"])
+        XCTAssertEqual(byTimes.creating["type"] as? String, "recording")
+        request.repeatCode = "S001"
+        XCTAssertNil(TVReservationBody(request, on: station), "by the programme's name, with no programme")
     }
 
     // MARK: - what a reservation can be changed to

@@ -622,7 +622,7 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
 
         let onThePhone = try await store.pendingReservations()
         let held = try XCTUnwrap(onThePhone.first, "the reservation was not kept")
-        XCTAssertEqual(asked, .wouldStop(held))
+        XCTAssertEqual(asked, .asks(held))
         XCTAssertEqual(model.destinations(for: wanted), [.recorder], "the television is offered what waits for it")
         let calls = await television.calls
 
@@ -694,9 +694,9 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
 
         var onThePhone = try await store.pendingReservations()
         let held = try XCTUnwrap(onThePhone.first, "the reservation was not kept")
-        XCTAssertEqual(asked, .wouldStop(held))
+        XCTAssertEqual(asked, .asks(held))
         XCTAssertEqual(held.problem, asksOfTheFirst + tail)
-        XCTAssertEqual(TVDriver.asks(of: held), asksOfTheFirst)
+        XCTAssertEqual(held.question, asksOfTheFirst)
         expectEqual(await marks(television), ["recording.21 notOverlapped", "recording.22 notOverlapped"])
 
         await television.put(Array(holding.suffix(2)))
@@ -704,8 +704,8 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
 
         onThePhone = try await store.pendingReservations()
         let named = try XCTUnwrap(onThePhone.first, "the reservation no longer waits")
-        XCTAssertEqual(again, .wouldStop(named), "a yes to one recording was not answered with the one named now")
-        XCTAssertEqual(TVDriver.asks(of: named), asksOfTheSecond)
+        XCTAssertEqual(again, .asks(named), "a yes to one recording was not answered with the one named now")
+        XCTAssertEqual(named.question, asksOfTheSecond)
         XCTAssertEqual(model.pending, [named], "the row on screen is not the row as it waits")
         expectEqual(await marks(television), ["recording.22 notOverlapped", "recording.23 notOverlapped"],
                     "a yes to one recording stopped another")
@@ -723,7 +723,7 @@ final class QueueWithATelevisionTests: QueueWithATelevisionBench {
 
         let (before, waited, _) = try await clashingHome(with: NamedRecorder(1))
         let first = await before.model.reserve(waited, on: .tv, quality: "DR", repeating: "none")
-        guard case .wouldStop(let row) = first else { return XCTFail("the reservation was not held: \(first)") }
+        guard case .asks(let row) = first else { return XCTFail("the reservation was not held: \(first)") }
         expectEqual(await before.model.consent(to: row, askedForJustNow: false), .made(saying: nil))
         XCTAssertEqual(before.model.queueReport, Said.sent(waited.title, naming: "テレビ"))
     }

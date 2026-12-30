@@ -396,6 +396,8 @@ extension GuideOffer {
         case .everyStation: self = .everyStation
         // The strip's (`StripAction`) and the tutorial's search: never an empty guide's (`GuideEmpty.offer`).
         case .close, .leaveDemo, .reconnect, .search, .registerTV, .reconnectTV: return nil
+        // A reservation by time, whose sheet the Android app does not have.
+        case .reserveByTime: return nil
         }
     }
 }

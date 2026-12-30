@@ -49,6 +49,14 @@ public enum SheetWords {
     static let deletePendingQuestion = "送信待ちの予約を削除しますか？"
     static let failureTitle = "エラー"
 
+    /// The question a device's own answer puts before a reservation is made all the same (`Reserved.asks`), with its
+    /// yes, and the titles of what a reservation came to where it waits and where its device had more to say of one
+    /// made: the programme's sheet and the one that reserves by time say them alike.
+    static let allTheSameQuestion = "それでも予約しますか？"
+    static let allTheSameLabel = "それでも予約"
+    static let keptTitle = "送信待ちにしました"
+    static func saidTitle(_ device: DeviceSlot) -> String { "\(device.label)の予約" }
+
     /// The question before `reservation` is deleted: a viewing reservation's own, or a recording reservation's.
     static func deleteQuestion(of reservation: Reservation) -> String {
         reservation.kind == .viewing ? deleteViewingQuestion : deleteReservationQuestion

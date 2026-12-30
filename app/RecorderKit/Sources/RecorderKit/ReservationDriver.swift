@@ -27,8 +27,9 @@ public struct ReservationTerms: Sendable, Equatable {
     }
 }
 
-/// What a device's driver is asked of the reservations it holds, the same six steps on either device: the list
-/// read, the list pulled down, a delete, a change, a reservation, and a waiting row sent again. Each hands back
+/// What a device's driver is asked of the reservations it holds, the same steps on either device: the list
+/// read, the list pulled down, a delete, a change, a reservation, by its programme or by time, and a waiting row
+/// sent again. Each hands back
 /// what it came to and the list it read on the way, for the app to keep. A row of another device is refused at
 /// each door with nothing read, sent or said. Not here, since the two devices do them differently: the delete of
 /// a waiting row, the sending of what waits, and the clash check.
@@ -42,6 +43,8 @@ public protocol ReservationDriver: AnyObject {
     func update(_ reservation: Reservation,
                 _ terms: ReservationTerms) async -> (altered: Altered?, list: [Reservation]?)
     func reserve(_ program: GuideProgramRow,
+                 _ terms: ReservationTerms) async -> (reserved: Reserved, list: [Reservation]?)
+    func reserve(at times: ReservationTimes,
                  _ terms: ReservationTerms) async -> (reserved: Reserved, list: [Reservation]?)
     func resend(_ waiting: PendingReservation, neverWaited: Bool) async
         -> (round: PendingQueue.Outcome?, list: [Reservation]?, came: Reserved?)
@@ -60,6 +63,12 @@ extension RecorderDriver: ReservationDriver {
         await reserve(program, quality: terms.quality, repeating: terms.repeating,
                       disk: terms.disk ?? RecorderDisk.internalID)
     }
+
+    public func reserve(at times: ReservationTimes,
+                        _ terms: ReservationTerms) async -> (reserved: Reserved, list: [Reservation]?) {
+        await reserve(at: times, quality: terms.quality, repeating: terms.repeating,
+                      disk: terms.disk ?? RecorderDisk.internalID)
+    }
 }
 
 extension TVDriver: ReservationDriver {
@@ -71,5 +80,10 @@ extension TVDriver: ReservationDriver {
     public func reserve(_ program: GuideProgramRow,
                         _ terms: ReservationTerms) async -> (reserved: Reserved, list: [Reservation]?) {
         await reserve(program, repeating: terms.repeating)
+    }
+
+    public func reserve(at times: ReservationTimes,
+                        _ terms: ReservationTerms) async -> (reserved: Reserved, list: [Reservation]?) {
+        await reserve(at: times, repeating: terms.repeating)
     }
 }

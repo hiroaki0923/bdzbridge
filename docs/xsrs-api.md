@@ -135,6 +135,14 @@ RecorderKit の `RecorderClient` は、名前を渡されると、すべての�
 - そのため、同じ枠の時刻指定を 2 件にしないためには、送る側が、作成の前に、一覧か `X_GetConflictList` の答えにある
   予約の局と開始と長さを見るしかない。同じ枠に 4 件以上を作ったときと、重なった予約がどれも録られるかは
   確かめていない。
+- **時刻指定の予約の開始と長さは、更新では変わらなかった。** 時刻指定の予約（300 秒）を 1 件作り、作成と同じ
+  item に `id` を付け、`scheduledDuration` だけを 180 にして `X_UpdateRecordSchedule` すると、エラーなしで
+  受け付けられたが、一覧のその予約の長さは、1 秒おきに 6 回読んでも 300 秒のままだった。続けて、
+  `scheduledStartDateTime` だけを 1 分あとにした item で更新しても同じで、受け付けられ、開始は元のままだった。
+  どちらのあとも予約は 1 件のまま、ID は変わらず、event_id は付かなかった（実測。BDZ-FBT4100、2026-12-30、
+  `LiveRecorderTests.testAChangeOfTheTimesOfOneMadeByItsTimes`、書き込みあり）。エラーが返らないので、送る側は
+  一覧を読み直さないと、変わっていないことが分からない。開始と長さを一度に変える更新、一覧の item の値をもとに
+  した更新、番組追従の予約の開始と長さの更新は確かめていない。
 - 一覧の item には上記に加えて `conflictID`、`recordingFlag`（録画中）、`reservationCreatorID`、`recordSize`（MB）などが付く。一覧に付く `mediaRemainAlertID`・`recordSize`・`portableRecordFile`（値付き）などを作成要求に含めると 402 になる。
 
 ### 予約を入れたのは誰か

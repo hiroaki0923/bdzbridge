@@ -62,7 +62,9 @@ extension ScalarClient: QueueTarget {
     /// reservation that asks for a repeat where the recording held is of the programme once, or repeats on
     /// some of that repeat's days and not all (`fallsShort`): what the television holds is less than was asked,
     /// and the row stays in the queue for `send` to hold with the reason for that. With the disk away, a
-    /// recording is not looked for: it is kept back, as it would be with the round not opened.
+    /// recording is not looked for: it is kept back, as it would be with the round not opened. Nor is one made by its
+    /// times ever found: two can stand side by side, so a row of its times is not known to be its own, and `send`
+    /// asks the reader.
     public func openRound(for waiting: [PendingReservation]) async -> RoundOpened<TVRound> {
         do {
             // A television that does not say its disk is sent to as one whose disk is there.
@@ -86,31 +88,40 @@ extension ScalarClient: QueueTarget {
     ///
     ///  0. A recording in a round opened with the disk away is kept back, with nothing asked and nothing
     ///     written on it (`RowSent.keptBack`), and the round goes on to the viewing reservations it opened for.
-    ///  1. What a television is not sent is held with its reason, and nothing is asked: a reservation with
-    ///     no programme id, and a repeat that is not sent for its programme -- for a viewing reservation, any
-    ///     repeat. So is a viewing reservation for an older television, which is sent a reservation by its
-    ///     times (`TVDriver.viewingNotYet`). So is a repeat whose programme the round's list has a recording
-    ///     of that falls short of it, once or on fewer days (`TVDriver.shortfall`): its create would be
-    ///     answered as held already, and what is held is less than it asks for.
+    ///  1. What a television is not sent is held with its reason, and nothing is asked: a viewing reservation
+    ///     with no programme id, and a repeat that is not sent for the start -- for a viewing reservation,
+    ///     any repeat, and for a recording made by its times, the one by the programme's name. So is a
+    ///     viewing reservation for an older television, which is sent a reservation by its times
+    ///     (`TVDriver.viewingNotYet`). So is a repeat whose programme the round's list has a recording of
+    ///     that falls short of it, once or on fewer days (`TVDriver.shortfall`): its create would be answered
+    ///     as held already, and what is held is less than it asks for.
     ///  2. The station, from the list of the reservation's kind of broadcast (`stations(for:in:)`): read
     ///     once in a round, and only for a kind that has a reservation to send. A station that is not in a
     ///     list that was read holds the row. A list that could not be read passes the row over, and is not
     ///     asked for again in the round.
-    ///  3. What it would stop from recording. The television is asked every time, with the reader's consent
-    ///     as well: the consent was given to the reservations a sentence named, and the list may have
-    ///     changed since. Rows named hold the reservation with the reason that names them, whatever their
-    ///     type, and nothing is sent -- unless the reader consented and the reason on the row is the very
-    ///     reason this answer makes. An answer that cannot be read is never taken for nothing named. Not
-    ///     asked for a viewing reservation, which records nothing: what a television would name for one has
-    ///     not been seen, and a sentence of recordings it would stop is no question to put about watching.
-    ///  4. The create, then the list. Listed: made, with what the list shows it did beyond its own row
-    ///     (`TVDriver.remark`). Answered and not listed: held, since an answer alone takes nothing out of
-    ///     the queue. Answered as held already (41222, and for a viewing reservation 41230, which a
-    ///     television answered the same reminder sent twice with) and listed: already there, unless what is
-    ///     listed falls short of the repeat the reservation asks for, which holds it as in 1; not listed:
-    ///     held. A code that turns the reservation down (`TVDriver.refusals`): held with its reason. Silence
-    ///     at the create stops the round, and nothing is sent after it, the list included: the reservation
-    ///     may have been made, and the next round's list says.
+    ///  3. The question for the reader (`TVDriver.question`). Of a recording made by its times, which
+    ///     recordings the round's list has that overlap it on its station (`overlapping`). And of every
+    ///     recording, that one asked about for the first included, what it would stop from recording.
+    ///     The television is asked every time, with the reader's consent as well: the consent was given to
+    ///     the reservations a sentence named, and the list may have changed since. Rows named hold the
+    ///     reservation with the reason that names them, whatever their type, and nothing is sent --
+    ///     unless the reader consented and the reason on the row is the very reason this answer makes, what
+    ///     overlaps it included: the two are one reason. An answer that cannot be read is never taken
+    ///     for nothing named. Not asked for a viewing reservation, which records nothing: what a television
+    ///     would name for one has not been seen, and a sentence of recordings it would stop is no question to
+    ///     put about watching.
+    ///  4. The create, then the list. By its times, in 1.0, for a recording with no programme id and for
+    ///     every one where the television lists in 1.0; by its programme, in 1.1, otherwise. Of one with no
+    ///     programme id, listed is a row of its station, start and length that the list before the create did
+    ///     not have (`made(by:since:)`), or, answered as held already, any row of them (`standing(at:)`).
+    ///     Listed: made, with what the list shows it did beyond its own row (`TVDriver.remark`). Answered and
+    ///     not listed: held, since an answer alone takes nothing out of the queue. Answered as held already
+    ///     (41222, and for a viewing reservation 41230, which a television answered the same reminder sent
+    ///     twice with) and listed: already there, unless what is listed falls short of the repeat the
+    ///     reservation asks for, which holds it as in 1; not listed: held. A code that turns the reservation
+    ///     down (`TVDriver.refusals`): held with its reason. Silence at the create stops the round, and
+    ///     nothing is sent after it, the list included: the reservation may have been made, and the next
+    ///     round's list says.
     ///  5. An answer to the question or to the create that says nothing about the reservation -- a code not
     ///     known here, one that cannot be read -- passes the row over with nothing written on it, and a
     ///     second such row running stops the round. So does such an answer to the list after a create
@@ -133,17 +144,19 @@ extension ScalarClient: QueueTarget {
     ///
     /// Left as it is: a reservation whose create met silence, or whose list could not be read, is found by
     /// the next round's opening and told as there already, and what making it did beyond its own row
-    /// (`TVDriver.remark`) is then never said.
+    /// (`TVDriver.remark`) is then never said. But one made by its times, which no opening finds, meets the
+    /// question in 3 in that round, the one listed being perhaps its own: sent unasked, it would be made twice.
     public func send(_ waiting: PendingReservation, consented: Bool,
                      in round: TVRound) async -> (sent: RowSent, round: TVRound) {
         var round = round
         let request = waiting.request
         let viewing = waiting.kind == .viewing
         if round.diskAway, !viewing { return (.keptBack(.cannotRecord(reason: TVDriver.diskNotFound)), round) }
-        guard request.eventID != nil else { return (.refused(reason: TVDriver.needsAProgramme), round) }
+        let byItsTimes = request.eventID == nil
+        guard !byItsTimes || !viewing else { return (.refused(reason: TVDriver.needsAProgramme), round) }
         guard let repeatType = TVReservationBody.repeatType(for: request.repeatCode, start: request.start),
-              !viewing || repeatType == "1" else {
-            return (.refused(reason: TVDriver.repeatNotTaken), round)
+              !viewing || repeatType == "1", !byItsTimes || repeatType != "title" else {
+            return (.refused(reason: request.saysRepeatNotTaken), round)
         }
         if viewing, round.byTimes { return (.refused(reason: TVDriver.viewingNotYet), round) }
         // Found by the round's list as it stands now, which a create earlier in the round may have read
@@ -177,17 +190,20 @@ extension ScalarClient: QueueTarget {
         } catch {
             return Self.unanswered(error, afterSending: false, round)
         }
-        if !named.isEmpty {
-            let reason = TVDriver.wouldStop(naming: named)
-            guard consented, waiting.problem == reason else {
-                return Self.settled(.refused(reason: reason, holding: .forWhatItWouldStop), round)
+        // The list has what was made earlier in the round: it is read again after every create that was answered,
+        // and the round goes no further after one that was answered as taken and whose list could not be read, or
+        // that met silence.
+        if let asks = TVDriver.question(overlapping: round.listed.overlapping(request), naming: named) {
+            guard consented, waiting.problem == asks.reason else {
+                return Self.settled(.refused(reason: asks.reason, holding: asks.hold), round)
             }
         }
 
         var saidThere = false
         do {
-            // An older television, which lists its reservations in 1.0, is sent one by its times, in 1.0.
-            if round.byTimes {
+            // An older television, which lists its reservations in 1.0, is sent one by its times, in 1.0; and so is
+            // any television one with no programme to follow.
+            if round.byTimes || byItsTimes {
                 try await addSchedule(byTime: body)
             } else {
                 try await addSchedule(body)
@@ -199,7 +215,9 @@ extension ScalarClient: QueueTarget {
         } catch ScalarError.rpc(_, _, Self.viewingNotTaken, _) where viewing {
             return Self.settled(.refused(reason: TVDriver.viewingNotTaken), round)
         } catch {
-            if let reason = Self.refusal(in: error) { return Self.settled(.refused(reason: reason), round) }
+            if let reason = Self.refusal(of: request, in: error) {
+                return Self.settled(.refused(reason: reason), round)
+            }
             return Self.unanswered(error, afterSending: true, round)
         }
 
@@ -218,12 +236,15 @@ extension ScalarClient: QueueTarget {
             }
             return Self.unanswered(error, afterSending: !saidThere, round)
         }
-        guard let made = round.listed.holding(waiting) else {
+        let found = !byItsTimes ? round.listed.holding(waiting)
+            : saidThere ? round.listed.standing(at: request) : round.listed.made(by: request, since: before)
+        guard let made = found else {
             let reason = !saidThere ? TVDriver.acceptedNotListed
-                : viewing ? TVDriver.viewingSaidThereNotListed : TVDriver.saidThereNotListed
+                : viewing ? TVDriver.viewingSaidThereNotListed : request.saysSaidThereNotListed
             return Self.settled(.refused(reason: reason), round)
         }
         guard !saidThere else {
+            if byItsTimes { return Self.settled(.alreadyThere, round) }
             // Held already, whatever the repeat that was asked: so what is held may be less than that.
             let short = TVDriver.shortfall(of: made, for: request)
             return Self.settled(short.map { .refused(reason: $0) } ?? .alreadyThere, round)
@@ -287,9 +308,9 @@ extension ScalarClient: QueueTarget {
 
     /// What a create's failure turns the reservation down with, when its code is one that does
     /// (`TVDriver.refusals`).
-    private static func refusal(in error: any Error) -> String? {
+    private static func refusal(of request: ReservationRequest, in error: any Error) -> String? {
         guard case .rpc(_, _, let code, _)? = error as? ScalarError else { return nil }
-        return TVDriver.refusals[code]
+        return request.saysRefused(with: code)
     }
 
     /// A reservation the television answered about, at the question, the create or the list after it -- made,

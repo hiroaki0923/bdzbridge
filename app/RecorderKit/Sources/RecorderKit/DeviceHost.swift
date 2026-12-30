@@ -1,12 +1,12 @@
 import Foundation
 
 /// What the screens and the app's entries ask of either device's host, the recorder's and the television's: its line,
-/// whether it works, the reservations it holds and how old they are, and what its sendings came to. And the six
-/// entries of a device's reservations -- the list read, the list pulled down, a delete, a change, a reservation, a
-/// waiting row sent again -- written once below, over the driver's steps (`ReservationDriver`). Each opens the
-/// cache before it asks, whichever device it is for (`openCache`). Where the two hosts still differ in them
-/// is a hook each answers for itself: which list a read is kept on (`keeping`), and what follows a reservation
-/// and a sending (`afterAReservation`, `tell`).
+/// whether it works, the reservations it holds and how old they are, and what its sendings came to. And the
+/// entries of a device's reservations -- the list read, the list pulled down, a delete, a change, a reservation by
+/// its programme or by time, a waiting row sent again -- written once below, over the driver's steps
+/// (`ReservationDriver`). Each opens the cache before it asks, whichever device it is for (`openCache`). Where the
+/// two hosts still differ in them is a hook each answers for itself: which list a read is kept on (`keeping`), and
+/// what follows a reservation and a sending (`afterAReservation`, `tell`).
 ///
 /// Not a `LinkHost`: a screen reads a host's line here, and is given no way to set it.
 @MainActor
@@ -122,10 +122,22 @@ extension DeviceHost {
     /// waiting. The list a reservation made was read back with is kept, and what follows a reservation is done
     /// (`afterAReservation`). With no driver nothing is kept or sent.
     public func reserve(_ program: GuideProgramRow, _ terms: ReservationTerms) async -> Reserved {
+        await reserved { await $0.reserve(program, terms) }
+    }
+
+    /// Reserves a station on the device by time, following no programme: what it came to, and what follows it, as for
+    /// a programme's.
+    public func reserve(at times: ReservationTimes, _ terms: ReservationTerms) async -> Reserved {
+        await reserved { await $0.reserve(at: times, terms) }
+    }
+
+    private func reserved(
+        _ step: @MainActor (any ReservationDriver) async -> (reserved: Reserved, list: [Reservation]?)
+    ) async -> Reserved {
         let keep = keeping
         await openCache()
         guard let driver = reservationDriver else { return .notDone(Self.slot.notConnected) }
-        let came = await driver.reserve(program, terms)
+        let came = await step(driver)
         if let list = came.list { keep(list) }
         await afterAReservation(came.reserved)
         return came.reserved
@@ -138,7 +150,7 @@ extension DeviceHost {
     /// of the row, and with no driver.
     ///
     /// `neverWaited` is for the row of a reservation the reader asked for a moment ago, sent again on the screen
-    /// that asked because it would stop others from recording and the reader said to make it all the same. It is
+    /// that asked because it was held for a question and the reader said to make it all the same. It is
     /// still that reservation, said by its result alone as `reserve` is: on the strip it would read as one that
     /// had been waiting.
     @discardableResult

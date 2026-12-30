@@ -1020,6 +1020,31 @@ final class ScalarClientTests: XCTestCase {
         ]] as NSArray)
     }
 
+    /// A start and a length given beside the repeat go in place of the row's own, the start as it is handed in, and
+    /// everything else as the row was read; one alone leaves the other the row's.
+    func testAChangeSendsTheTimesItIsGivenInPlaceOfTheRows() async throws {
+        let taken = ok(#"[{"annotation":0}]"#)
+        let transport = StubTransport { _, _ in taken }
+        let (tv, _) = client(transport, Self.kept)
+        let row = TVScheduleRow(id: "recording.36", type: "recording", uri: Self.uri,
+                                startDateTime: "2026-11-03T05:00:00+0900", durationSec: 1800, title: "サンプル",
+                                repeatType: "1")
+
+        try await tv.changeSchedule(row, repeatType: "1", durationSec: 900)
+        try await tv.changeSchedule(row, repeatType: "1", startDateTime: "2026-11-03T05:01:00+0900")
+
+        let sent = await transport.requests
+        for (request, start, length) in [(sent[0], "2026-11-03T05:00:00+0900", 900),
+                                         (sent[1], "2026-11-03T05:01:00+0900", 1800)] {
+            let body = try json(request)
+            XCTAssertEqual(body["version"] as? String, "1.2")
+            XCTAssertEqual(body["params"] as? NSArray, [[
+                "id": "recording.36", "type": "recording", "uri": Self.uri, "title": "サンプル",
+                "startDateTime": start, "durationSec": length, "repeatType": "1",
+            ]] as NSArray)
+        }
+    }
+
     /// A change hands back the number its answer says, as a create does, and nothing when it says none. A
     /// row the television no longer has is error 41200, read as that; error 7 says nothing of the
     /// reservation in this method, and holds nothing back for good. Nothing is sent a second time for

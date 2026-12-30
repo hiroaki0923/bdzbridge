@@ -88,10 +88,14 @@ public struct TVScheduleRow: Sendable, Equatable {
     /// has none, and an empty one is not what it was read with. Nothing the list alone gives is sent (the
     /// station's name, the two statuses, the mode), nor anything else the method takes: none of it was ever
     /// sent to a television.
-    func changing(to repeatType: String) -> [String: Any] {
+    ///
+    /// `startDateTime`, in the television's own spelling (`TVReservationBody.start(_:)`), and `durationSec` go in
+    /// place of the row's own where they are given. Only a sitting's check has ever sent times other than the
+    /// row's: the app gives neither, and sends the row's own.
+    func changing(to repeatType: String, startDateTime: String? = nil, durationSec: Int? = nil) -> [String: Any] {
         var fields: [String: Any] = ["id": id, "type": type, "uri": uri, "title": title ?? "",
-                                     "startDateTime": startDateTime, "durationSec": durationSec,
-                                     "repeatType": repeatType]
+                                     "startDateTime": startDateTime ?? self.startDateTime,
+                                     "durationSec": durationSec ?? self.durationSec, "repeatType": repeatType]
         if let eventId { fields["eventId"] = eventId }
         return fields
     }
@@ -254,11 +258,12 @@ extension Array where Element == TVScheduleRow {
     ///
     /// A row an older television listed, in `getScheduleList` 1.0 (`listedByTimes`), has no programme id to go by:
     /// it is the request's when it records the request's times on its channel -- the same start and length --
-    /// which is how such a television is sent one (`ScalarClient.addSchedule(byTime:quality:)`). Never a
-    /// reminder, which such a television is not sent: a television lists one a second or two before its
-    /// programme, so its times are not the programme's.
+    /// which is how such a television is sent one (`ScalarClient.addSchedule(byTime:quality:)`). Not for a
+    /// request with no programme id there either: two made by their times can stand side by side, so a row at the
+    /// request's times is not known to be its own. Never a reminder, which such a television is not sent: a
+    /// television lists one a second or two before its programme, so its times are not the programme's.
     func holding(_ request: ReservationRequest, kind: Reservation.Kind = .recording) -> TVScheduleRow? {
-        let programme = request.eventID.map { String($0) }
+        guard let programme = request.eventID.map({ String($0) }) else { return nil }
         let type = TVScheduleRow.type(of: kind)
         return first { row in
             guard row.type == type, let channel = TVScheduleRow.channel(of: row.uri),
@@ -268,7 +273,7 @@ extension Array where Element == TVScheduleRow {
                 return kind == .recording && RecorderTime.parse(row.startDateTime) == request.start
                     && row.durationSec == request.durationSec
             }
-            return programme != nil && row.eventId == programme
+            return row.eventId == programme
         }
     }
 

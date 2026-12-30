@@ -323,6 +323,9 @@ final class SheetRowsTests: XCTestCase {
         let sized = try XCTUnwrap(ReservationSheetState(reservation: reservation, model: model).howItRecords)
         XCTAssertEqual(sized.size, Format.gigabytes(megabytes: 2048, on: .recorder))
         XCTAssertNil(sized.follows, "one held to its time was said to follow its programme")
+        XCTAssertTrue(how.repeats.contains("title"))
+        XCTAssertEqual(sized.repeats, RecorderDriver.repeats(changing: reservation))
+        XCTAssertFalse(sized.repeats.contains("title"), "a repeat by a programme's name was offered with no programme")
     }
 
     /// The recorder's reservation being recorded: its mode and its repeat said as values, nothing offered.

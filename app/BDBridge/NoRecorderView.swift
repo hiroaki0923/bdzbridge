@@ -14,6 +14,9 @@ struct NoRecorderView: View {
     /// sheet hung on this view or on one of its states closed with it, in the middle of what the tutorial was
     /// doing.
     @Binding var welcoming: Bool
+    /// Opens the sheet that reserves by time, from the guide's tab alone: under each case, where the guide has no
+    /// programme to pick (`ReserveByTimeOffer`). The sheet hangs on the screen, as the tutorial does.
+    var reserveByTime: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
 
     var body: some View { states }
@@ -31,9 +34,12 @@ struct NoRecorderView: View {
             } description: {
                 Text(says.detail ?? "")
             } actions: {
-                Button(AppModel.Offer.search.label) { welcoming = true }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.holds(.search))
+                VStack(spacing: 12) {
+                    Button(AppModel.Offer.search.label) { welcoming = true }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.holds(.search))
+                    ReserveByTimeOffer(open: reserveByTime)
+                }
             }
         case .working:
             ContentUnavailableView {
@@ -41,7 +47,10 @@ struct NoRecorderView: View {
             } description: {
                 Text(says.detail ?? "")
             } actions: {
-                ProgressView()
+                VStack(spacing: 12) {
+                    ProgressView()
+                    ReserveByTimeOffer(open: reserveByTime)
+                }
             }
         case .blocked:
             ContentUnavailableView {
@@ -49,8 +58,11 @@ struct NoRecorderView: View {
             } description: {
                 Text(LocalNetworkNotice.detail(scanning: false))
             } actions: {
-                OpenSettingsButton()
-                    .buttonStyle(.borderedProminent)
+                VStack(spacing: 12) {
+                    OpenSettingsButton()
+                        .buttonStyle(.borderedProminent)
+                    ReserveByTimeOffer(open: reserveByTime)
+                }
             }
         case .notReached(_, let phones):
             ContentUnavailableView {
@@ -71,6 +83,7 @@ struct NoRecorderView: View {
                     Button(AppModel.Offer.search.label) { welcoming = true }
                         .buttonStyle(.borderless)
                         .disabled(model.holds(.search))
+                    ReserveByTimeOffer(open: reserveByTime)
                 }
             }
         }

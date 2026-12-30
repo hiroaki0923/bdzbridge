@@ -2,7 +2,7 @@ import XCTest
 @testable import RecorderKit
 import RecorderKitTesting
 
-/// The six entries of a device's reservations, written once for both hosts (`DeviceHost`), over a stand-in host and
+/// The entries of a device's reservations, written once for both hosts (`DeviceHost`), over a stand-in host and
 /// driver: the cache opened first, a list kept where the entry began to keep it, what follows a reservation and a
 /// sending, and what is said with no driver to ask. What a driver does is its own tests'.
 @MainActor
@@ -41,6 +41,11 @@ final class DeviceHostTests: XCTestCase {
         func reserve(_ program: GuideProgramRow, _ terms: ReservationTerms) async
             -> (reserved: Reserved, list: [Reservation]?) {
             events.append("reserve \(program.eventID)")
+            return (.made(saying: "予約しました"), list)
+        }
+        func reserve(at times: ReservationTimes, _ terms: ReservationTerms) async
+            -> (reserved: Reserved, list: [Reservation]?) {
+            events.append("reserve \(times.title) \(terms.quality)")
             return (.made(saying: "予約しました"), list)
         }
         func resend(_ waiting: PendingReservation, neverWaited: Bool) async
@@ -113,6 +118,28 @@ final class DeviceHostTests: XCTestCase {
                         end: Date(timeIntervalSince1970: 1_800_001_800), title: "サンプル番組", summary: "",
                         extended: "", genres: [], copyControl: 0, parental: 0, isReference: false,
                         referenceServiceID: nil, referenceEventID: nil)
+    }
+
+    private var times: ReservationTimes {
+        ReservationTimes(broadcasting: "td", serviceID: 0x400, stationName: "サンプル総合",
+                         start: Date(timeIntervalSince1970: 1_800_000_000), durationSec: 1800)
+    }
+
+    /// A reservation by time goes by a programme's steps: the cache opened first, the list it read kept, and what
+    /// follows a reservation done; and with no driver nothing is asked, and the app is said not to be connected.
+    func testAReservationByTimeGoesByAProgrammesSteps() async {
+        let terms = ReservationTerms.reserving(quality: "LSR", repeating: "none", disk: "HDD")
+        driver.list = [reservation("a")]
+        let came = await host.reserve(at: times, terms)
+        XCTAssertEqual(came, .made(saying: "予約しました"))
+        XCTAssertEqual(driver.events, ["reserve サンプル総合 1/15 17:00 LSR"])
+        XCTAssertEqual(host.kept, ["first: 1"])
+        XCTAssertEqual(host.events, ["open the cache", "after \(came)"])
+
+        host.reservationDriver = nil
+        let unasked = await host.reserve(at: times, terms)
+        XCTAssertEqual(unasked, .notDone(DeviceSlot.tv.notConnected))
+        XCTAssertEqual(driver.events.count, 1)
     }
 
     func testTheCacheIsOpenedBeforeEachEntryAsksTheDevice() async throws {

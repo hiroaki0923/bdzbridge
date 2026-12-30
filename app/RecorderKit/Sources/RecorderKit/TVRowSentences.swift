@@ -30,15 +30,16 @@ extension TVDriver {
     /// (15, `ScalarClient.viewingNotTaken`): a television with no viewing reservations, as a set of 2026 was
     /// reported to be. In the words said of a method a television does not have (`ScalarError.explanation`).
     nonisolated static let viewingNotTaken = "このテレビは、RecBridge が使う方式での視聴予約に対応していません。"
-    /// Written on a reservation with no programme id: one made by its times goes by another version of the
-    /// method, which is sent only to a television that lists its reservations in 1.0.
-    nonisolated static let needsAProgramme = "時刻を指定した予約は、テレビにはまだ送れません。"
+    /// Written on a viewing reservation with no programme id: no screen offers one, and none has been sent to a
+    /// television. A recording made by its times goes by a version of the method of its own
+    /// (`ScalarClient.addSchedule(byTime:)`).
+    nonisolated static let needsAProgramme = "番組を指定しない視聴予約は、テレビに送れません。"
     /// Written on a viewing reservation for an older television, which lists its reservations in 1.0 and is
     /// sent one by its times: a reminder has not been sent to one so, and one by its programme goes by a
     /// version it does not have.
     nonisolated static let viewingNotYet = "このテレビには、視聴予約はまだ送れません。"
     /// Written on a reservation whose repeat a television is not sent for its programme
-    /// (`TVReservationBody.repeatType`).
+    /// (`TVReservationBody.repeatType`). One made by its times has words of its own (`saysRepeatNotTaken`).
     nonisolated static let repeatNotTaken = "この番組には、選んだ毎回録画の設定でテレビに予約できません。"
     /// Written on a reservation that asks for a repeat, when the television holds a recording of its
     /// programme once (`TVScheduleRow.fallsShort`). It is not taken for there already: the programmes after
@@ -94,6 +95,19 @@ extension TVDriver {
         "\(wouldStop): \(named.map(name(of:)).joined(separator: "、"))。\(sendAgainToMakeIt)"
     }
 
+    /// What a round asks before it makes a row, or nil where it has nothing to ask: that the television has recordings
+    /// that overlap the row on its station (`PendingReservation.overlapping(_:on:)`), that the row would stop `named`
+    /// from recording (`wouldStop(naming:)`), or both. Both are one reason, the last sentence said once:
+    /// the reader consents to a sentence, and one consent cannot answer two asked in turn. The hold is the first's
+    /// where that is asked.
+    nonisolated static func question(overlapping: [TVScheduleRow], naming named: [TVScheduleRow])
+        -> (reason: String, hold: PendingReservation.Hold)? {
+        let clash = named.isEmpty ? nil : wouldStop(naming: named)
+        guard !overlapping.isEmpty else { return clash.map { ($0, .forWhatItWouldStop) } }
+        let beside = PendingReservation.overlapping(overlapping.map(name(of:)), on: .tv)
+        return (beside + (clash ?? sendAgainToMakeIt), .forWhatItOverlaps)
+    }
+
     /// How a row of the television's list is said in a sentence: its title as the television has it, and in
     /// brackets its station and the day and the time it starts. The start tells one reservation of a
     /// programme from the next day's, and the station tells it from the same title at the same minute on
@@ -106,10 +120,15 @@ extension TVDriver {
     /// with neither by its title. A reminder to watch says that it is one, in the television's own word
     /// for it: it is no recording, and the app lists none.
     nonisolated static func name(of row: TVScheduleRow) -> String {
-        let station = TVScheduleRow.stationName(of: row.uri)
-        let start = RecorderTime.parse(row.startDateTime).map { said($0) }
-        let which = [station, start].compactMap { $0 }.joined(separator: " ")
-        return (row.type == "reminder" ? "視聴予約" : "") + "「\(row.title ?? "")」" + (which.isEmpty ? "" : "（\(which)）")
+        (row.type == "reminder" ? "視聴予約" : "")
+            + name(row.title ?? "", station: TVScheduleRow.stationName(of: row.uri),
+                   start: RecorderTime.parse(row.startDateTime))
+    }
+
+    /// The form of that name, for a row of either device.
+    nonisolated static func name(_ title: String, station: String?, start: Date?) -> String {
+        let which = [station, start.map { said($0) }].compactMap { $0 }.joined(separator: " ")
+        return "「\(title)」" + (which.isEmpty ? "" : "（\(which)）")
     }
 
     /// A start as a sentence says it: the month, the day and the time of day in Japan, to the nearest minute
