@@ -56,7 +56,8 @@ extension ReservationSheetState: RowSheetState {
     var hasSomethingToSay: Bool { ask != nil }
 }
 
-/// The reservation's rows and what they do, in the sheet and in the column alike.
+/// The reservation's rows and what they do, in the sheet and in the column alike. A reservation made by its times
+/// that can still be changed has its start and its end as pickers.
 private struct ReservationDetails: View {
     @Environment(AppModel.self) private var model
     let sheet: ReservationSheetState
@@ -64,14 +65,33 @@ private struct ReservationDetails: View {
     private var reservation: Reservation { sheet.reservation }
 
     var body: some View {
+        // Drawn again as each minute begins: a start that passes while the sheet is open turns the line under the
+        // pickers red and takes the change's button away. The whole list is inside, since a section cannot be, and
+        // for every reservation, so that the list stays the same one whether there are pickers or not.
+        TimelineView(.everyMinute) { timeline in
+            rows(now: timeline.date)
+        }
+        .disabled(sheet.requestLine != nil)
+        .interactiveDismissDisabled(sheet.requestLine != nil)
+        .task { await sheet.opened() }
+        // One alert, because two on the same view is not something SwiftUI promises to honour, and asking and
+        // reporting never happen at once. The red line further up the sheet was missed.
+        .asks(sheet.asked, act: sheet.act(on:), closed: sheet.askClosed)
+    }
+
+    private func rows(now: Date) -> some View {
         List {
             // A television is never woken, so the recorder's waking is nothing to a row of its own.
             if !sheet.onTelevision { WakingSection() }
             Section {
                 Text(reservation.title).font(.headline)
                 LabeledContent(SheetWords.station, value: model.channelName(for: reservation))
-                LabeledContent(SheetWords.starts, value: Format.dateTime.string(from: reservation.start))
-                LabeledContent(SheetWords.length, value: Format.duration(reservation.durationSec))
+                if let times = sheet.times {
+                    timesRows(times, now: now)
+                } else {
+                    LabeledContent(SheetWords.starts, value: Format.dateTime.string(from: reservation.start))
+                    LabeledContent(SheetWords.length, value: Format.duration(reservation.durationSec))
+                }
                 // A viewing reservation records nothing: its title says what it is, and nothing of how it records.
                 if let how = sheet.howItRecords { howItRecordsRows(how) }
             }
@@ -104,7 +124,7 @@ private struct ReservationDetails: View {
                 }
             }
 
-            if sheet.changed {
+            if sheet.changed(now: now) {
                 Section {
                     Button(sheet.changeLabel) { sheet.sendTheChange() }
                         .disabled(sheet.holdsItsButtons)
@@ -122,12 +142,31 @@ private struct ReservationDetails: View {
                 Section { Text(problem.asABody).foregroundStyle(.red).font(.callout) }
             }
         }
-        .disabled(sheet.requestLine != nil)
-        .interactiveDismissDisabled(sheet.requestLine != nil)
-        .task { await sheet.opened() }
-        // One alert, because two on the same view is not something SwiftUI promises to honour, and asking and
-        // reporting never happen at once. The red line further up the sheet was missed.
-        .asks(sheet.asked, act: sheet.act(on:), closed: sheet.askClosed)
+    }
+
+    /// The start and the end of a reservation made by its times, as the sheet that reserves by time has them
+    /// (`ByTimeSheet`): in Japan's time wherever the phone is, with the line that says how long it is, or why the
+    /// times picked cannot be sent.
+    @ViewBuilder
+    private func timesRows(_ times: PickedTimes, now: Date) -> some View {
+        // From the start itself where it has passed: a picker shows a time before its range as the range's first,
+        // which would be another minute than the one the reservation has.
+        DatePicker(ByTimeWords.starts,
+                   selection: Binding(get: { sheet.times?.start ?? times.start }, set: { sheet.choose(start: $0) }),
+                   in: min(times.start, PickedTimes.earliestStart())...,
+                   displayedComponents: [.date, .hourAndMinute])
+            .environment(\.timeZone, RecorderTime.timeZone)
+            .accessibilityIdentifier("reservation-start")
+        DatePicker(ByTimeWords.ends,
+                   selection: Binding(get: { sheet.times?.end ?? times.end }, set: { sheet.choose(end: $0) }),
+                   displayedComponents: .hourAndMinute)
+            .environment(\.timeZone, RecorderTime.timeZone)
+            .accessibilityIdentifier("reservation-end")
+        if let line = sheet.timesLine(now: now) {
+            Text(line.says)
+                .font(.callout)
+                .foregroundStyle(line.warning ? Color.red : Color.secondary)
+        }
     }
 
     /// What the sheet says of how it records (`ReservationSheetState.HowItRecords`): the mode and the repeat as

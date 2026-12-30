@@ -1556,7 +1556,10 @@ sent once (`RecorderDriver.update`): a create refused or met by silence leaves t
 did not go through, the list read after it says what became of the old one: still there, it is said, for the
 reader to delete from the list; gone by itself, the change is done; and with no list to be had, it is said that it
 could not be made sure of. A television changes them in place. On either device nothing is asked first, and what
-the changed one then overlaps on its station is said afterwards.
+the changed one then overlaps on its station is said afterwards. `BDBridge/ReservationSheet.swift` lays the start
+and the end out as pickers from `ReservationSheetState.times`, with the identifiers `reservation-start` and
+`reservation-end`. The list is inside one `TimelineView`, so that the line under them and the change's button are
+drawn again as each minute begins.
 
 A television's reservation is changed from the same sheet, and its repeat, with the start and the end of one made
 by its times, is all that can be changed: a television records in its one mode. Its 毎回録画 is a picker over what
