@@ -247,12 +247,12 @@ final class TVReservationTests: XCTestCase {
     /// nothing is offered. Before that, the six of its start, and the row's own repeat after them when it is
     /// not one of those, so that a picker can show what the row has -- another day's weekly code. A repeat
     /// no name is known for offers nothing at all: a picker would show it as something it is not, and send
-    /// that. Nor does a reservation made by its times, whatever its start: no television has been seen to
-    /// take a change of one through the app's own client.
+    /// that. A reservation made by its times goes by the same start, and is offered what a reservation by time is:
+    /// the same but the repeat by the programme's name, its own after them.
     func testAReservationCanBeChangedUntilItsProgrammeBeginsToWhatItsStartIsOffered() throws {
         let monday = japan(2, 21), now = japan(1, 12)
         let mondays = ["none", "title", "daily", "mon", "mon-fri", "mon-sat"]
-        let byTimes = TVDriver.changeByTimesNotYet
+        let byTimes = ["none", "daily", "mon", "mon-fri", "mon-sat"]
         func reservation(at start: Date, repeating code: String = "1", following: Bool = true,
                          status: String = "notStarted", now: Date) throws -> Reservation {
             let schedule = DemoTV.Schedule(id: "recording.41", start: start, repeatType: code,
@@ -264,14 +264,20 @@ final class TVReservationTests: XCTestCase {
                 ("once, a day ahead", try reservation(at: monday, now: now), now, nil, mondays),
                 ("once, a second before its start", try reservation(at: monday, now: monday - 1), monday - 1, nil,
                  mondays),
-                ("made by its times", try reservation(at: monday, following: false, now: now), now, byTimes, []),
+                ("made by its times", try reservation(at: monday, following: false, now: now), now, nil, byTimes),
+                ("made by its times, another day's weekly code",
+                 try reservation(at: monday, repeating: "w3", following: false, now: now), now, nil,
+                 byTimes + ["wed"]),
+                ("made by its times, by a programme's name",
+                 try reservation(at: monday, repeating: "title", following: false, now: now), now, nil,
+                 byTimes + ["title"]),
                 ("its own weekly code", try reservation(at: monday, repeating: "w1", now: now), now, nil, mondays),
                 ("by the programme's name", try reservation(at: monday, repeating: "title", now: now), now, nil,
                  mondays),
                 ("another day's weekly code", try reservation(at: monday, repeating: "w3", now: now), now, nil,
                  mondays + ["wed"]),
                 ("made by its times, begun", try reservation(at: monday, following: false, now: monday + 60),
-                 monday + 60, byTimes, []),
+                 monday + 60, TVDriver.changeBegun, []),
                 ("a repeat with no name", try reservation(at: monday, repeating: "w9", now: now), now, nil, []),
                 ("before four in the morning", try reservation(at: japan(3, 2), now: now), now, nil,
                  ["none", "title", "daily"]),

@@ -13,18 +13,19 @@ import RecorderKit
 /// and deleted: nothing of how it records is said, having none, and no change is offered, having nothing to change
 /// (`TVDriver.whyNot(changing:)`).
 ///
-/// A television's is shown, changed and deleted. What can be changed is its repeat, until its programme begins,
+/// A television's is shown, changed and deleted. What can be changed of how it records is its repeat, until it begins,
 /// to what its driver offers (`TVDriver.repeats(changing:)`): the sheet has no rule of its own, and offers nothing
 /// the change's door would turn away. A recorder's is offered the modes and the repeats its driver lists
 /// (`RecorderDriver.recordsIn`, `repeats(changing:)`) while its driver would change it at all
 /// (`RecorderDriver.whyNot(changing:)`), and what the sheet says of one in words of the recorder's is its
-/// driver's too. What the change came to is said in the sheet's one question or report, under the device's name
-/// when something is to be added to a change made. While a request of the sheet's own is out, the change or the
-/// delete, its device's line for it is on the sheet, nothing on it can be pressed and the sheet cannot be closed,
-/// for either device's row: what the request came to is said here, and a sheet that had gone would say it
-/// nowhere. A recorder's can be out for as long as a waking and the wait for its disk take. Whatever is held
-/// back, said in red or reported as a failure is the row's own device's, and the other device's work and trouble
-/// are left out of it.
+/// driver's too. The start and the end of a recording made by its times can be changed on either device, by the rules
+/// of the sheet that reserves by time (`times`, `PickedTimes`). What the change came to is said in the sheet's one
+/// question or report, under the device's name when something is to be added to a change made. While a request of the
+/// sheet's own is out, the change or the delete, its device's line for it is on the sheet, nothing on it can be
+/// pressed and the sheet cannot be closed, for either device's row: what the request came to is said here, and a
+/// sheet that had gone would say it nowhere. A recorder's can be out for as long as a waking and the wait for its
+/// disk take. Whatever is held back, said in red or reported as a failure is the row's own device's, and the other
+/// device's work and trouble are left out of it.
 @MainActor
 @Observable
 public final class ReservationSheetState {
@@ -43,6 +44,10 @@ public final class ReservationSheetState {
     /// What the pickers hold, seeded from the device and compared against it to know whether to offer the change.
     public var quality = ""
     public var repeating = ""
+    /// The start and the end as the pickers hold them, and as they stood before any was picked: nil for a reservation
+    /// that is not made by its times.
+    private var picked: PickedTimes?
+    @ObservationIgnored private let held: PickedTimes?
     /// The disk the reader moved it to, nil while it is left on its own, kept as picked: a move to a disk let go
     /// of since is refused when it is sent, not sent to another. Moved back, it is nil again, so that what the
     /// recorder holds it on is kept (`RecorderDriver.update`).
@@ -59,6 +64,9 @@ public final class ReservationSheetState {
         self.reservation = reservation
         self.model = model
         letGoAsMade = model.timesLetGo(of: reservation.device)
+        held = reservation.isByItsTimes
+            ? PickedTimes(start: reservation.start, durationSec: reservation.durationSec) : nil
+        picked = held
     }
 
     /// Set once the sheet is to close, and the screen closes it: its own work is over, or the lists of the device
@@ -70,6 +78,7 @@ public final class ReservationSheetState {
     public func opened() async {
         quality = reservation.qualityName ?? RecorderDriver.recordsIn.first ?? "LSR"
         repeating = reservation.repeatName ?? "none"
+        picked = held
         program = await model.program(for: reservation)
     }
 
@@ -83,20 +92,64 @@ public final class ReservationSheetState {
     public var isViewing: Bool { reservation.kind == .viewing }
 
     /// What a recorder's row can be given, as its driver offers them: the weekly one only on its own weekday, and the
-    /// one by the programme's name only where it follows a programme.
-    public var repeatOptions: [String] { RecorderDriver.repeats(changing: reservation) }
+    /// one by the programme's name only where it follows a programme. Once its times are picked other than they are,
+    /// what a reservation by time is offered at the start picked.
+    public var repeatOptions: [String] {
+        otherTimes?.repeats(on: .recorder) ?? RecorderDriver.repeats(changing: reservation)
+    }
 
     /// What a television's row can be changed to, the row's own repeat among them: none once its programme has
-    /// begun, and none for a repeat that has no name here.
-    var televisionsRepeats: [String] { TVDriver.repeats(changing: reservation) }
+    /// begun, and none for a repeat that has no name here. By the start picked, as a recorder's is.
+    var televisionsRepeats: [String] {
+        let own = TVDriver.repeats(changing: reservation)
+        return own.isEmpty ? [] : otherTimes?.repeats(on: .tv) ?? own
+    }
 
-    /// Whether the change is offered: for a television's row, only the repeat, and only while it has a picker,
-    /// the one mode it records in being no choice made; for the recorder's, any of its pickers.
-    public var changed: Bool {
-        onTelevision
-            ? !televisionsRepeats.isEmpty && repeating != (reservation.repeatName ?? "none")
-            : !settled && (quality != (reservation.qualityName ?? "")
-                || repeating != (reservation.repeatName ?? "none") || movedTo != nil)
+    /// Nothing of it can be changed: for a television's, no repeat can be sent; for the recorder's, `settled`.
+    private var fixed: Bool { onTelevision ? televisionsRepeats.isEmpty : settled }
+
+    // MARK: - its times
+
+    /// The start and the end for the pickers, under `ByTimeWords.starts` and `ends`: nil where they are said as values,
+    /// for a reservation that follows a programme, a viewing one, and one that can no longer be changed.
+    public var times: PickedTimes? { fixed ? nil : picked }
+
+    /// The times picked, where they are other than the reservation's.
+    private var otherTimes: PickedTimes? { picked != held ? picked : nil }
+
+    /// The reader picked a start. A repeat not offered for it goes back to none, as on the sheet that reserves by time.
+    public func choose(start: Date, now: Date = Date()) {
+        picked?.choose(start: start, now: now)
+        dropTheRepeatNotOffered()
+    }
+
+    /// The reader picked an end.
+    public func choose(end: Date) {
+        picked?.choose(end: end)
+        dropTheRepeatNotOffered()
+    }
+
+    private func dropTheRepeatNotOffered() {
+        guard let otherTimes else { return }
+        repeating = otherTimes.keeping(repeating, on: reservation.device)
+    }
+
+    /// The line under the pickers. Times left as the reservation's are warned of in nothing: a recorder's that has
+    /// begun, and is not recording by its flag, can still be given another mode. Nil where there are no pickers.
+    public func timesLine(now: Date = Date()) -> PickedTimes.Line? {
+        otherTimes == nil ? times?.length : times?.line(now: now)
+    }
+
+    /// Whether the change is offered: for a television's row, its repeat and its times, and only while it has a
+    /// picker, the one mode it records in being no choice made; for the recorder's, any of its pickers. Not while the
+    /// times picked would be turned away.
+    public var changed: Bool { changed(now: Date()) }
+
+    /// The same as of `now`, for a screen that draws its button again as a start passes.
+    public func changed(now: Date) -> Bool {
+        guard !fixed, timesLine(now: now)?.warning != true else { return false }
+        return otherTimes != nil || repeating != (reservation.repeatName ?? "none")
+            || (!onTelevision && (quality != (reservation.qualityName ?? "") || movedTo != nil))
     }
 
     /// The disks it can be moved between, while it can still be changed: none for a television's row, and none in
@@ -146,7 +199,6 @@ public final class ReservationSheetState {
     /// Nil for a viewing reservation, which records nothing.
     public var howItRecords: HowItRecords? {
         guard !isViewing else { return nil }
-        let fixed = onTelevision ? televisionsRepeats.isEmpty : settled
         return HowItRecords(
             settled: fixed,
             qualities: onTelevision || settled ? [] : RecorderDriver.recordsIn,
@@ -165,7 +217,7 @@ public final class ReservationSheetState {
     /// What the change does beyond what the pickers say, under its button: the driver's words.
     public var changeFooter: String {
         onTelevision
-            ? TVDriver.changesTheRepeatOnly
+            ? TVDriver.changeFooter(followsItsProgramme: !reservation.isByItsTimes)
             : RecorderDriver.changeFooter(followsItsProgramme: reservation.eventID != nil,
                                           offersADisk: !diskChoices.isEmpty)
     }
@@ -304,9 +356,13 @@ public final class ReservationSheetState {
     /// answered (`requestLine`).
     public func sendTheChange() {
         let moved = movedTo
+        // Named only where they are other than the reservation's: what is left alone is the device's to keep.
+        let start = picked?.start == held?.start ? nil : picked?.start
+        let durationSec = picked?.durationSec == held?.durationSec ? nil : picked?.durationSec
         requestLine = line(TVDriver.changingLine, or: RecorderDriver.changingLine)
         Task {
-            let altered = await model.change(reservation, quality: quality, repeating: repeating, disk: moved)
+            let altered = await model.change(reservation, quality: quality, repeating: repeating, disk: moved,
+                                             start: start, durationSec: durationSec)
             requestLine = nil
             switch altered {
             case .done(nil): finished = true

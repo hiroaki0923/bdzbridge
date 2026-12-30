@@ -1087,8 +1087,9 @@ extension LiveRecorderTests {
     /// **Writes to the recorder.** One reservation of five minutes by time alone, made as `testTheSameTimesTwice`
     /// makes its first, in six minutes that are clear; changed to three minutes and nothing else; and then to a start
     /// one minute later and nothing else (`X_UpdateRecordSchedule`). The app changes only the mode, the repeat and
-    /// the disk that way. What the recorder answers each, and how it then lists the reservation, is what it is run
-    /// to find out, and neither answer fails it (`SlotCheck`).
+    /// the disk that way, and the times by a new reservation (`testAChangeOfTheTimesByTheDriver`). What the recorder
+    /// answers each, and how it then lists the reservation, is what it is run to find out, and neither answer fails
+    /// it (`SlotCheck`).
     ///
     ///     RECORDER_HOST=192.0.2.63 RECORDER_MAC=<the recorder's MAC> RECORDER_WRITE=1 \
     ///         swift test --filter LiveRecorderTests/testAChangeOfTheTimesOfOneMadeByItsTimes
@@ -1107,6 +1108,35 @@ extension LiveRecorderTests {
         let check = SlotCheck(client, before: before, serviceID: channel, start: start,
                               pause: { try await Task.sleep(for: .seconds(1)) }, say: { print($0) })
         try await check.aChangeOfTheTimes()
+    }
+
+    /// **Writes to the recorder.** One reservation of five minutes by time alone, made as `testTheSameTimesTwice`
+    /// makes its first, in six minutes that are clear; and its start and its length changed together, to a minute
+    /// later and three minutes, by the app's own step (`RecorderDriver.update`), on a link made as `DriverCheck` makes
+    /// one: a new reservation made, and the old one deleted. It fails unless the recorder then lists one reservation
+    /// of the new times on that station and none of the old.
+    ///
+    ///     RECORDER_HOST=192.0.2.63 RECORDER_MAC=<the recorder's MAC> RECORDER_WRITE=1 \
+    ///         swift test --filter LiveRecorderTests/testAChangeOfTheTimesByTheDriver
+    ///
+    /// Skipped, printing and deleting as `testTheSameTimesTwice` does.
+    @MainActor
+    func testAChangeOfTheTimesByTheDriver() async throws {
+        let (client, before) = try await clientToWriteWith()
+        let terrestrial = try XCTUnwrap(Codes.broadcasting["td"])
+        let channels = try await Self.byItsCode("the channels") {
+            try await client.liveChannelIDs(broadcastingType: terrestrial)
+        }
+        guard let channel = channels.first else { throw XCTSkip("no terrestrial channel") }
+        let start = try XCTUnwrap(Self.fiveFreeMinutes(clearOf: before, minutes: 6),
+                                  "no six minutes clear of every reservation tomorrow between two and five")
+        let (world, driver, link) = DriverCheck.link(to: client.host, cache: try temporaryStore())
+        world.devices[client.host] = URLSessionTransport()
+        await link.connect()
+        guard link.session.connected else { return XCTFail("the link did not connect") }
+        let check = SlotCheck(client, before: before, serviceID: channel, start: start,
+                              pause: { try await Task.sleep(for: .seconds(1)) }, say: { print($0) })
+        try await check.aChangeOfTheTimes(by: driver)
     }
 
     /// The client of a check that writes, and the reservations before it: skipped, with nothing sent, without leave.
@@ -1206,6 +1236,49 @@ final class SlotCheck {
             let now = try await self.change("the length alone, to 180 s", of: first, durationSec: 180)
             _ = try await self.change("the start alone, to a minute later", of: now,
                                       start: now.start.addingTimeInterval(60))
+        }
+    }
+
+    /// The start and the length changed together by `driver`'s own step, on a connected link: afterwards one of the
+    /// check's own of the new times, and none of the old. The new one is a create of the step's, counted as the
+    /// check's own creates are, so that one met by silence is waited for as everything is deleted.
+    func aChangeOfTheTimes(by driver: RecorderDriver) async throws {
+        try await run {
+            try await self.createFirst("the first, 300 s", 300)
+            let first = try await self.listed()
+            guard first.count == 1, let old = first.first else {
+                throw TurnedDown(description: "the first, 300 s: listed \(first.count) times, so nothing was changed")
+            }
+            let name = "the driver's change, to a minute later and 180 s"
+            let newStart = old.start.addingTimeInterval(60), newLength = 180
+            self.starts.insert(newStart)
+            self.made += 1
+            let altered = await driver.update(old, quality: "LSR", repeating: "none", disk: nil, start: newStart,
+                                              durationSec: newLength).altered
+            let came = switch altered {
+            case .done(let saying)?: saying == nil ? "done" : "done, with a remark"
+            case .notDone?: "not done"
+            case nil: "nothing"
+            }
+            self.say("\(name): \(came)")
+
+            func asAsked(_ rows: [Reservation]) -> Bool {
+                rows.count == 1 && rows[0].start == newStart && rows[0].durationSec == newLength
+            }
+            var now = try await self.listed()
+            var reads = 1
+            while !asAsked(now), reads <= 5 {
+                try await self.pause()
+                now = try await self.listed()
+                reads += 1
+            }
+            self.say("\(name): of the check's own listed \(now.count); of the new times:"
+                     + " \(now.filter { $0.start == newStart && $0.durationSec == newLength }.count); of the old:"
+                     + " \(now.filter { $0.start == old.start }.count); reads of the list: \(reads)")
+            guard case .done? = altered, asAsked(now) else {
+                throw TurnedDown(description: "\(name): the recorder does not list one reservation of the new times and"
+                                 + " none of the old, or the driver did not call it done")
+            }
         }
     }
 

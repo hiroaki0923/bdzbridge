@@ -1028,25 +1028,31 @@ public actor DemoTV: HTTPTransport {
         return json(["result": [Any](), "id": id])
     }
 
-    /// Changes the repeat of a recording it holds, for a change written as the app writes one and no other
-    /// way: `addSchedule` 1.2 with one object, the row as it holds it and a repeat it takes. Its id, type,
-    /// uri, title and start, each scalar for scalar as it holds them; its length; its programme as decimal
+    /// Changes the repeat of a recording it holds, and the start and the length of one made by its times, for a
+    /// change written as the app writes one and no other way: `addSchedule` 1.2 with one object, the row as it holds
+    /// it and a repeat it takes. Its id, type, uri and title, each scalar for scalar as it holds them; its start and
+    /// its length, as it holds them too where it has a programme, and a start spelled as a television spells one and
+    /// a length above nought where it has none; its programme as decimal
     /// text where it has one, and no programme where it has none; and no other field. The row keeps its id,
-    /// its place in the list and its title, and only its repeat is new: it is the same reservation, and one
+    /// its place in the list and its title, and only those are new: it is the same reservation, and one
     /// a request made stays one, so what it costs others is worked out as before (`schedules`).
     ///
     /// What was seen of a real one: sent a create's seven fields and the list's id, it changed a row's repeat
     /// in place, keeping the id and the count, and answered `annotation` 0; Thursday's code was taken so for
-    /// a Thursday's programme. Sent an id it no longer had, it answered error 41200 and made nothing. Here
+    /// a Thursday's programme. One made by its times was changed in place for another length and for another
+    /// start, each alone. Sent an id it no longer had, it answered error 41200 and made nothing. Here
     /// every id it holds no recording under is answered so, one it never gave as well.
     ///
-    /// Taken, not seen, and stricter than a real one where it may be: that the list's own title is taken
+    /// Taken, not seen, and stricter than a real one where it may be: that a start and a length are taken in one
+    /// request, where a real one was sent one at a time; that the row keeps its title with them, where a real one was
+    /// seen to give it another; that times other than its own are refused for a reservation that follows a programme,
+    /// which no television has been sent; that the list's own title is taken
     /// (the create's was sent then); that any field otherwise than as held is refused, which here is the
     /// invented error, as a delete is held to the row as it reads; a repeat by the programme's name for a
     /// reservation made by its times, which no television has been sent and the app does not send, answered
     /// with the invented error; any change while the disk is away answered so as well, as a create is; and a
-    /// weekly code that is not the code of the start's weekday in Japan, error 7 with nothing changed, as for
-    /// a create (`make`).
+    /// weekly code that is not the code of the weekday in Japan of the start that will stand, error 7 with nothing
+    /// changed, as for a create (`make`).
     private func change(_ object: [String: Any], _ id: Int) -> HTTPResponse {
         let keys: Set = ["id", "type", "uri", "title", "startDateTime", "durationSec", "repeatType"]
         guard let sent = Self.parameter(of: object), Set(sent.keys).subtracting(["eventId"]) == keys,
@@ -1060,13 +1066,18 @@ public actor DemoTV: HTTPTransport {
         }
         let schedule = held[index]
         guard sentAs("type", schedule.type), sentAs("uri", schedule.uri), sentAs("title", schedule.title),
-              sentAs("startDateTime", schedule.startDateTime), sent["durationSec"] as? Int == schedule.durationSec,
+              let start = (sent["startDateTime"] as? String).flatMap(Self.startTime),
+              let durationSec = sent["durationSec"] as? Int, durationSec > 0,
+              schedule.eventId == nil
+                || (sentAs("startDateTime", schedule.startDateTime) && durationSec == schedule.durationSec),
               schedule.eventId.map({ sentAs("eventId", String($0)) }) ?? (sent["eventId"] == nil),
               schedule.eventId != nil || repeatType != "title" else { return refused(id) }
-        guard Self.suitsItsDay(repeatType, start: schedule.start) else {
+        guard Self.suitsItsDay(repeatType, start: start) else {
             return json(["error": [7, "not to be reserved"], "id": id])
         }
         held[index].repeatType = repeatType
+        held[index].start = start
+        held[index].durationSec = durationSec
         return ok(#"[{"annotation":0}]"#, id)
     }
 

@@ -1171,12 +1171,33 @@ public final class RecorderDriver: LinkDriver {
         return reservation.end <= now ? changeEnded : nil
     }
 
+    /// Said when the times of a reservation were to be changed and the request that makes the new one met silence,
+    /// after what the link says of that (`mayHaveArrived`): the reader finds both or one in the list.
+    public static let oldOneKept = "元の予約は削除していません。"
+    /// Said when the new one was made and the old one was not deleted: the list read after a delete that did not go
+    /// through still has it, or the recorder was let go of before the delete was sent. Both stand, and only the
+    /// reader can settle it.
+    public static let oldOneNotDeleted = "新しい時刻の予約を作りましたが、元の予約を削除できませんでした。"
+        + "予約の一覧で、元の予約を削除してください。"
+    /// Said when the new one was made and what became of the old one is not known: its delete did not go through,
+    /// met by silence it may have arrived in, and no list could be read after it.
+    public static let oldOneNotMadeSureOf = "新しい時刻の予約を作りましたが、元の予約を削除できたかを確かめられませんでした。"
+        + "予約の一覧に元の予約が残っていれば、削除してください。"
+
     /// Changes the quality, the repeat or the disk of one of the recorder's reservations, found again in a list
     /// read afresh, as for a delete (`cancel`). The request keeps everything else, including the programme id, so
     /// a reservation that follows its programme goes on following it. What it came to, with its sentence, and the
     /// freshest list read on the way for the caller to keep, nil when none was read. The result is nil for a row
     /// that is not the recorder's: it is another device's to change, and nothing is read, sent or said for it,
     /// nor the disk not had forgotten.
+    ///
+    /// `start` and `durationSec` are the times a reservation made by its times is changed to, nil where they stay, and
+    /// are not read for one that follows a programme (`Reservation.times(changedTo:durationSec:)`). The recorder
+    /// answers an update that names other times as taken and leaves them as they were, so other times are not
+    /// sent as one: the new reservation is made and then the old one deleted (`remake`), after the same doors, the
+    /// same read and the same wait for the slot as a change that is an update. Times that no device is sent are
+    /// turned away with the row's own rule, at the door and again of the row just read (`ChangedTimes.whyNot`), and
+    /// so is a repeat that a reservation by time is not offered at the new start (`notInTheTables`).
     ///
     /// `disk` is where the reader moved the reservation, nil where they did not: the disk the recorder holds it on
     /// as the change goes out is then kept, whatever the sheet was opened on. A disk moved to and no longer offered
@@ -1237,12 +1258,16 @@ public final class RecorderDriver: LinkDriver {
     /// them -- has made anew. Let go of while the change is out, its silence is said, but loses nobody
     /// (`DeviceLink.say(_:since:ofARead:)`); taken, it leaves the line alone, which is the newcomer's. The reads go by
     /// the same count.
-    public func update(_ reservation: Reservation, quality: String, repeating: String,
-                       disk: String?, now: Date = Date()) async -> (altered: Altered?, list: [Reservation]?) {
+    public func update(_ reservation: Reservation, quality: String, repeating: String, disk: String?,
+                       start: Date? = nil, durationSec: Int? = nil,
+                       now: Date = Date()) async -> (altered: Altered?, list: [Reservation]?) {
         guard reservation.device == .recorder else { return (nil, nil) }
         clearTheDiskNotHad()
         guard let link else { return (.notDone(Self.notConnected), nil) }
-        if let why = Self.whyNot(changing: reservation, now: now) { return (.notDone(why), nil) }
+        if let why = Self.whyNot(changing: reservation, now: now)
+            ?? reservation.times(changedTo: start, durationSec: durationSec)?.whyNot(now: now) {
+            return (.notDone(why), nil)
+        }
         let asked = Date()
         guard link.client is RecorderClient else { return (.notDone(whyNotConnected), nil) }
         if let disk, !RecorderDisk.offers(disk, with: facts.usbDisk) {
@@ -1271,11 +1296,17 @@ public final class RecorderDriver: LinkDriver {
             // The door's rule again, of the row as the recorder lists it now and with the time the read took: a
             // recording begun while the sheet was open, or a programme the recorder has moved to end earlier.
             let later = now.addingTimeInterval(Date().timeIntervalSince(asked))
-            if let why = Self.whyNot(changing: target, now: later) { return (.notDone(why), read) }
+            let times = target.times(changedTo: start, durationSec: durationSec)
+            if let why = Self.whyNot(changing: target, now: later) ?? times?.whyNot(now: later) {
+                return (.notDone(why), read)
+            }
             guard link.client is RecorderClient else { return (.notDone(self.whyNotConnected), read) }
             guard link.mayBeSent else { return (.notDone(self.whyNotSent(on: link)), read) }
-            guard let request = ReservationRequest(changing: target, quality: quality, repeating: repeating,
-                                                   destination: disk)
+            guard times.map({ Self.repeats(byTimeAt: $0.start).contains(repeating) }) ?? true,
+                  let request = times.map({ ReservationRequest(remaking: target, at: $0, quality: quality,
+                                                               repeating: repeating, destination: disk) })
+                    ?? ReservationRequest(changing: target, quality: quality, repeating: repeating,
+                                          destination: disk)
             else { return (.notDone(Self.notInTheTables), read) }
             let withheld = await self.withholds(request.destination)
             guard !link.letGo(since: began) else { return (.notDone(self.whyLetGo(on: link)), nil) }
@@ -1289,6 +1320,7 @@ public final class RecorderDriver: LinkDriver {
             case .givenUp?:
                 return (.notDone(Self.slotWaitGivenUp), read)
             }
+            if times != nil { return await self.remake(target, as: request, from: read, on: link, since: began) }
             // On the client the link holds now: a connect to the same recorder made while the slot was waited for
             // has one of its own, and the one before may be at an address the recorder has left.
             if let ended = await self.whyNotWritten(from: read, on: link, since: began, { client in
@@ -1317,6 +1349,75 @@ public final class RecorderDriver: LinkDriver {
             sent.destination = request.destination
             return (.done(saying: nil), read.map { $0.id == target.id ? sent : $0 })
         }
+    }
+
+    /// The two writes of a change of times (`update`): `request`, the new reservation, made, and then `target`, the
+    /// old one as `read` has it, deleted by its id. In that order, so that the programme is never left
+    /// unreserved. Each is sent once, through the drivers' skeleton as every write is (`whyNotWritten`), which
+    /// asks before each whether the recorder was let go of. The new one goes straight to the recorder: it never
+    /// waits on the phone, where the old one would stand until it went, and nothing is asked first.
+    ///
+    /// Not made, for whatever reason, nothing is deleted. A refusal is said as a new reservation's is, by the disk it
+    /// named (`RecorderDisk.turnedDown`), on the line and in the result; silence may be one that was made, and the
+    /// result adds that the old one stands (`oldOneKept`).
+    ///
+    /// Made, and the delete not gone through, what became of the old one is what the list then says, not what the
+    /// delete met: the list is read again where the recorder can still be asked, which clears the line of a refusal,
+    /// as a read does. With the old one in it, it is not done and the result says what is left to do
+    /// (`oldOneNotDeleted`). Without it -- the recorder answered that it holds no such reservation, which is one
+    /// that went meanwhile -- it is done, as below. With no list to be had, as after silence, which may be a delete
+    /// that arrived, the result says that it could not be made sure of (`oldOneNotMadeSureOf`).
+    ///
+    /// Both answered, it is done, whatever the read after them comes to, and the old row is taken out of the list
+    /// handed back, as after a delete. That is the one read before where the read fails, without the new row, whose
+    /// id only a list says. Making a reservation says nothing of others the recorder left marked
+    /// (`QueueTarget.sentByCreating`), and nor does this; what is said is which recordings overlap the new one on its
+    /// station, by the list read after the delete.
+    private func remake(_ target: Reservation, as request: ReservationRequest, from read: [Reservation],
+                        on link: DeviceLink, since began: Int) async -> (altered: Altered?, list: [Reservation]?) {
+        let owner = link.owner
+        var metSilence = false
+        if let ended = await whyNotWritten(from: read, on: link, since: began, { client in
+            do {
+                try await client.create(request)
+            } catch let error as any DeviceError where error.failure == .silent {
+                metSilence = true
+                throw error
+            } catch let error as any DeviceError {
+                let said = RecorderDisk.turnedDown(error, sentTo: request.destination, usb: facts.usbDisk)
+                owner?.problem = said
+                throw TurnedAway(why: said)
+            }
+        }) { return (.notDone(metSilence ? ended.why + Self.oldOneKept : ended.why), ended.list) }
+        /// Done, with the list read after it: what the new one overlaps on its station is said.
+        func done(with after: [Reservation]) async -> (altered: Altered?, list: [Reservation]?) {
+            guard let made = after.made(by: request, since: read) else { return (.done(saying: nil), after) }
+            let station = await stationName(of: made, on: link)
+            return (.done(saying: after.overlapping(changed: made, on: .recorder, station: station)), after)
+        }
+        if let ended = await whyNotWritten(from: read, on: link, since: began, { client in
+            try await client.deleteReservation(id: target.id)
+        }) {
+            guard !link.letGo(since: began) else { return (.notDone(Self.oldOneNotDeleted), nil) }
+            // The list handed back is one read again, after 804 or 820, where it no longer has the old row.
+            var now = ended.list.flatMap { list in list.contains { $0.id == target.id } ? nil : list }
+            if now == nil { now = await reservations(since: began, underALine: false) }
+            guard let now else { return (.notDone(Self.oldOneNotMadeSureOf), ended.list) }
+            guard !now.contains(where: { $0.id == target.id }) else { return (.notDone(Self.oldOneNotDeleted), now) }
+            return await done(with: now)
+        }
+        guard let after = await reservations(since: began, underALine: false) else {
+            return (.done(saying: nil), read.filter { $0.id != target.id })
+        }
+        return await done(with: after.filter { $0.id != target.id })
+    }
+
+    /// What the guide in the phone's cache calls the station of `reservation`; a row of the recorder's list says its
+    /// numbers alone. Nil where the cache has no such station.
+    private func stationName(of reservation: Reservation, on link: DeviceLink) async -> String? {
+        guard let broadcasting = reservation.broadcastingName, let store = link.owner?.cache else { return nil }
+        let channels = try? await store.channels(broadcasting: broadcasting, includeHidden: true)
+        return channels?.first { $0.serviceID == reservation.serviceID }?.name
     }
 
     /// Why a change of `reservation` that goes to `disk` is not sent, the disk not to be had: by what its sheet
@@ -1729,12 +1830,13 @@ public final class RecorderDriver: LinkDriver {
     }
 
     /// What a sheet says under the button that sends a change of the recorder's reservation: one that follows its
-    /// programme goes on following it; one made by its times can have its mode and its repeat changed, and its
-    /// disk while the sheet offers one to move it to.
+    /// programme goes on following it; one made by its times can have its times, its mode and its repeat changed, and
+    /// its disk while the sheet offers one to move it to, and other times make a new reservation (`update`).
     public static func changeFooter(followsItsProgramme: Bool, offersADisk: Bool) -> String {
         followsItsProgramme ? "番組追従はそのままです。"
-            : offersADisk ? "時刻を指定した予約なので、録画モード・毎回録画・録画先だけを変えられます。"
-            : "時刻を指定した予約なので、録画モードと毎回録画だけを変えられます。"
+            : (offersADisk ? "時刻を指定した予約なので、開始・終了・録画モード・毎回録画・録画先を変えられます。"
+                : "時刻を指定した予約なので、開始・終了・録画モード・毎回録画を変えられます。")
+                + "開始か終了を変えると、新しい予約を作ってから、元の予約を削除します。"
     }
 
     /// What the sheet of a reservation the recorder made by itself says of it (`Reservation.createdByRecorder`).

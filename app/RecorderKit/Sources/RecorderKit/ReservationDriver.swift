@@ -3,17 +3,26 @@ import Foundation
 /// What a reservation is made or changed with, in one value whichever device is asked: the recording mode, the
 /// repeat and the disk. Each driver reads what its device takes and nothing else -- a television its repeat
 /// alone, since it records in its one mode (`TVDriver.recordsIn`) and has no disk to choose. A reservation always
-/// names a disk; a change may leave the one it has as it is. So there are two makers and no other way to make one.
+/// names a disk; a change may leave the one it has as it is, and is the only one that names times: a new
+/// reservation's are its programme's, or given beside the terms (`ReservationTimes`). So there are two makers and no
+/// other way to make one.
 public struct ReservationTerms: Sendable, Equatable {
     public let quality: String
     public let repeating: String
     /// The disk to record to; nil only for a change that leaves it as it is.
     public let disk: String?
+    /// The start and the length in seconds a reservation made by its times is changed to, each nil where it is left
+    /// as it is. Not read for a reservation that follows a programme (`Reservation.times(changedTo:durationSec:)`).
+    public let start: Date?
+    public let durationSec: Int?
 
-    private init(quality: String, repeating: String, disk: String?) {
+    private init(quality: String, repeating: String, disk: String?, start: Date? = nil,
+                 durationSec: Int? = nil) {
         self.quality = quality
         self.repeating = repeating
         self.disk = disk
+        self.start = start
+        self.durationSec = durationSec
     }
 
     /// For a new reservation, which records to `disk`.
@@ -21,9 +30,10 @@ public struct ReservationTerms: Sendable, Equatable {
         ReservationTerms(quality: quality, repeating: repeating, disk: disk)
     }
 
-    /// For a change of one; `disk` nil leaves its disk as it is.
-    public static func changing(quality: String, repeating: String, disk: String?) -> ReservationTerms {
-        ReservationTerms(quality: quality, repeating: repeating, disk: disk)
+    /// For a change of one; `disk`, `start` and `durationSec` nil each leave its own as it is.
+    public static func changing(quality: String, repeating: String, disk: String?, start: Date? = nil,
+                                durationSec: Int? = nil) -> ReservationTerms {
+        ReservationTerms(quality: quality, repeating: repeating, disk: disk, start: start, durationSec: durationSec)
     }
 }
 
@@ -53,7 +63,8 @@ public protocol ReservationDriver: AnyObject {
 extension RecorderDriver: ReservationDriver {
     public func update(_ reservation: Reservation,
                        _ terms: ReservationTerms) async -> (altered: Altered?, list: [Reservation]?) {
-        await update(reservation, quality: terms.quality, repeating: terms.repeating, disk: terms.disk)
+        await update(reservation, quality: terms.quality, repeating: terms.repeating, disk: terms.disk,
+                     start: terms.start, durationSec: terms.durationSec)
     }
 
     /// A reservation's terms always name a disk. Terms made for a change that leaves the disk as it is name none,
@@ -74,7 +85,7 @@ extension RecorderDriver: ReservationDriver {
 extension TVDriver: ReservationDriver {
     public func update(_ reservation: Reservation,
                        _ terms: ReservationTerms) async -> (altered: Altered?, list: [Reservation]?) {
-        await update(reservation, repeating: terms.repeating)
+        await update(reservation, repeating: terms.repeating, start: terms.start, durationSec: terms.durationSec)
     }
 
     public func reserve(_ program: GuideProgramRow,

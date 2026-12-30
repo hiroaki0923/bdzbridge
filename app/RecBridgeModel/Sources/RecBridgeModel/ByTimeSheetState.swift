@@ -26,10 +26,8 @@ public final class ByTimeSheetState {
     public var quality: String
     /// The repeat picked, by its name. A start that is not offered it puts it back on none.
     public var repeating = "none"
-    /// The first second of the minute it starts in (`choose(start:)`).
-    public private(set) var start: Date
-    /// The end as a time of day, in seconds from midnight in Japan: which day it is on follows from the start.
-    private var endsAt: Int
+    /// The start and the end as the pickers hold them.
+    private var picked: PickedTimes
     private var chosenDevice: DeviceSlot?
     private var chosenBroadcasting: String
     private var chosenStation: Int?
@@ -86,8 +84,7 @@ public final class ByTimeSheetState {
         quality = model.defaultQuality
         chosenBroadcasting = model.broadcasting
         let hour = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 3600).rounded(.down) * 3600 + 3600)
-        start = hour
-        endsAt = Self.timeOfDay(hour + 3600)
+        picked = PickedTimes(start: hour, durationSec: 3600)
     }
 
     // MARK: - where it goes
@@ -214,64 +211,37 @@ public final class ByTimeSheetState {
 
     // MARK: - the times
 
-    /// The first minute still ahead: the earliest start there is to pick.
-    public static func earliestStart(now: Date = Date()) -> Date { ReservationTimes.wholeMinute(now) + 60 }
+    /// The earliest start there is to pick (`PickedTimes`, whose rules all of these are).
+    public static func earliestStart(now: Date = Date()) -> Date { PickedTimes.earliestStart(now: now) }
 
-    /// The reader picked a start: its whole minute, and never one that is not ahead. The end keeps its time of day. A
-    /// repeat not offered for the new start, another weekday's for one, goes back to none.
-    public func choose(start picked: Date, now: Date = Date()) {
-        start = max(ReservationTimes.wholeMinute(picked), Self.earliestStart(now: now))
+    public var start: Date { picked.start }
+    public var end: Date { picked.end }
+
+    /// The reader picked a start. A repeat not offered for the new one, another weekday's for one, goes back to none.
+    public func choose(start: Date, now: Date = Date()) {
+        picked.choose(start: start, now: now)
         dropTheRepeatNotOffered()
     }
 
-    /// The end: on the start's day where its time of day is after the start's, and otherwise on the next.
-    public var end: Date { start + TimeInterval(durationSec) }
-
-    /// The reader picked an end. Its time of day is what is read of it, in Japan.
-    public func choose(end picked: Date) { endsAt = Self.timeOfDay(ReservationTimes.wholeMinute(picked)) }
-
-    /// From the start to the end; 0 where they are the same time of day, which is no length.
-    var durationSec: Int { (endsAt - Self.timeOfDay(start) + Self.day) % Self.day }
-
-    private static let day = 24 * 3600
-
-    private static func timeOfDay(_ date: Date) -> Int {
-        let seconds = Int(date.timeIntervalSince1970.rounded(.down)) + RecorderTime.timeZone.secondsFromGMT(for: date)
-        return ((seconds % day) + day) % day
-    }
+    /// The reader picked an end.
+    public func choose(end: Date) { picked.choose(end: end) }
 
     private var times: ReservationTimes? {
         guard let station else { return nil }
         return ReservationTimes(broadcasting: broadcasting, serviceID: station.serviceID, stationName: station.name,
-                                start: start, durationSec: durationSec)
+                                start: start, durationSec: picked.durationSec)
     }
 
-    /// The line under the times: the length in minutes, with an end on the next day said, or why they cannot be
-    /// reserved, as a warning. A start that passed while the sheet was open is one.
-    public struct TimesLine: Equatable, Sendable {
-        public var says: String
-        public var warning: Bool
-    }
-
-    public func timesLine(now: Date = Date()) -> TimesLine {
-        if durationSec == 0 { return TimesLine(says: ReservationTimes.noLength, warning: true) }
-        if start <= now { return TimesLine(says: ByTimeWords.startHasPassed, warning: true) }
-        return TimesLine(says: ByTimeWords.length(durationSec, endsTheNextDay: endsTheNextDay), warning: false)
-    }
-
-    private var endsTheNextDay: Bool { Self.timeOfDay(start) + durationSec >= Self.day }
+    /// The line under the times.
+    public func timesLine(now: Date = Date()) -> PickedTimes.Line { picked.line(now: now) }
 
     // MARK: - how it records
 
     /// What the reservation can be given, as the device's driver offers it for the start: never the repeat by the
     /// programme's name.
-    public var repeatOptions: [String] {
-        device == .tv ? TVDriver.repeats(byTimeAt: start) : RecorderDriver.repeats(byTimeAt: start)
-    }
+    public var repeatOptions: [String] { picked.repeats(on: device) }
 
-    private func dropTheRepeatNotOffered() {
-        if !repeatOptions.contains(repeating) { repeating = "none" }
-    }
+    private func dropTheRepeatNotOffered() { repeating = picked.keeping(repeating, on: device) }
 
     /// The modes a picker offers; on a television none, and its one mode is `qualityAlone`.
     public var qualities: [String] { device == .recorder ? RecorderDriver.recordsIn : [] }
@@ -375,7 +345,7 @@ public final class ByTimeSheetState {
     /// The station, and from when until when with the length.
     private static func named(_ times: ReservationTimes) -> String {
         let end = times.start + TimeInterval(times.durationSec)
-        let tomorrow = timeOfDay(times.start) + times.durationSec >= day
+        let tomorrow = PickedTimes.endsTheNextDay(times.start, for: times.durationSec)
         return "\(times.stationName)\n\(Format.dateTime.string(from: times.start)) 〜 "
             + (tomorrow ? ByTimeWords.nextDay : "") + Format.time.string(from: end)
             + "（\(Format.duration(times.durationSec))）"

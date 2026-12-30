@@ -1119,7 +1119,7 @@ final class TVDriverTests: TVDriverBench {
     /// link gone, that the app is not connected. A television that cannot be asked -- its cookie refused at
     /// the attach, or given up on after silence -- is the registration it wants, or not connected. A row whose
     /// programme has begun by the start it is held with is turned away before anything is read, though the
-    /// television says nothing of a recording under way; and so is a reservation made by its times.
+    /// television says nothing of a recording under way; and so is a reservation made by its times that has begun.
     ///
     /// Then the same rules again on the row as the list just read has it, with no change sent after that read:
     /// a programme the television has moved earlier, which has begun; one it has moved to the next day, for
@@ -1148,6 +1148,8 @@ final class TVDriverTests: TVDriverBench {
 
         var begun = Self.film
         begun.start = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down) - 60)
+        var newsBegun = Self.news
+        newsBegun.start = begun.start
         let refused = await attached(with: MemoryTVCredentials(Self.stale), holding: holding)
         let silent = await attached(holding: holding)
         await silent.television.goSilent()
@@ -1159,7 +1161,7 @@ final class TVDriverTests: TVDriverBench {
             ("given up on", silent, held, TVDriver.notConnected),
             ("begun by its start, and not recording by its status", ready, try XCTUnwrap(begun.row.reservation()),
              TVDriver.changeBegun),
-            ("made by its times", ready, try XCTUnwrap(Self.news.row.reservation()), TVDriver.changeByTimesNotYet),
+            ("made by its times, and begun", ready, try XCTUnwrap(newsBegun.row.reservation()), TVDriver.changeBegun),
         ]
         for (name, bench, row, why) in unasked {
             XCTAssertFalse(row.recording, name)

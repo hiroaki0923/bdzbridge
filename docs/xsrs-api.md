@@ -143,6 +143,12 @@ RecorderKit の `RecorderClient` は、名前を渡されると、すべての�
   `LiveRecorderTests.testAChangeOfTheTimesOfOneMadeByItsTimes`、書き込みあり）。エラーが返らないので、送る側は
   一覧を読み直さないと、変わっていないことが分からない。開始と長さを一度に変える更新、一覧の item の値をもとに
   した更新、番組追従の予約の開始と長さの更新は確かめていない。
+- そのため、アプリは時刻指定の予約の開始か長さを変えるときに `X_UpdateRecordSchedule` を使わず、新しい時刻の予約を
+  `X_CreateRecordSchedule` で作り、受け付けられてから、元の予約を `X_DeleteRecordSchedule` で削除し、一覧を読み直す
+  （`RecorderDriver.update`）。この順なので、2 つの時刻が重なるときは、元の予約が残っているところへ作成が届く。
+  同じ枠の 2 件目が受け付けられることは上のとおりで、開始をずらして重なる作成と、この順の全体は、実機ではまだ
+  確かめていない（`LiveRecorderTests.testAChangeOfTheTimesByTheDriver`）。録画モード、毎回録画、録画先だけの変更は、
+  これまでどおり更新で送る。
 - 一覧の item には上記に加えて `conflictID`、`recordingFlag`（録画中）、`reservationCreatorID`、`recordSize`（MB）などが付く。一覧に付く `mediaRemainAlertID`・`recordSize`・`portableRecordFile`（値付き）などを作成要求に含めると 402 になる。
 
 ### 予約を入れたのは誰か

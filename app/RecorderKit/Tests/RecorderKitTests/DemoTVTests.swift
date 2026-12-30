@@ -468,6 +468,52 @@ final class DemoTVTests: XCTestCase {
         }
     }
 
+    /// A reservation made by its times is given the start and the length sent, each alone and both at once, in place
+    /// and under its title, and a weekly code goes by the start that will stand. One that follows a programme is not:
+    /// other times for it are answered with the error no real one gives, as no length and a start spelled in another
+    /// way are for either, and nothing is changed.
+    func testAChangeOfTheTimesIsTakenForARowMadeByItsTimesAlone() async throws {
+        let (television, tv) = await television()
+        // Noon on Monday 2 November 2026.
+        let monday = Self.start + 15 * 3600
+        let timed = DemoTV.Schedule(id: "recording.20", serviceID: 1502, station: "サンプル放送2", title: "サンプル紀行",
+                                    start: monday)
+        await television.put([timed])
+        try await tv.addSchedule(try body(on: 0, programme: 50101))
+        let followed = try await row("recording.21", with: tv)
+        func change(_ row: TVScheduleRow, _ repeatType: String = "1", to start: Date? = nil,
+                    for durationSec: Int? = nil) async -> Int? {
+            await code {
+                try await tv.changeSchedule(row, repeatType: repeatType,
+                                            startDateTime: start.map(TVReservationBody.start), durationSec: durationSec)
+            }
+        }
+        func held() async -> DemoTV.Schedule? { await television.schedules.first { $0.id == timed.id } }
+        var expected = timed
+
+        expectEqual(await change(timed.row, for: 600), nil)
+        expected.durationSec = 600
+        expectEqual(await held(), expected)
+        expectEqual(await change(expected.row, to: monday + 60), nil)
+        expected.start = monday + 60
+        expectEqual(await held(), expected)
+        expectEqual(await change(expected.row, "w1", to: monday + 86_400, for: 900), 7, "the old start's weekday")
+        expectEqual(await held(), expected)
+        expectEqual(await change(expected.row, "w2", to: monday + 86_400, for: 900), nil)
+        (expected.start, expected.durationSec, expected.repeatType) = (monday + 86_400, 900, "w2")
+        expectEqual(await held(), expected)
+
+        let before = await television.schedules
+        expectEqual(await change(followed, for: 600), DemoTV.inventedError)
+        expectEqual(await change(followed, to: monday), DemoTV.inventedError)
+        expectEqual(await change(expected.row, for: 0), DemoTV.inventedError)
+        expectEqual(await code {
+            try await tv.changeSchedule(expected.row, repeatType: "1", startDateTime: RecorderTime.format(monday))
+        }, DemoTV.inventedError)
+        expectEqual(await television.schedules, before)
+        XCTAssertEqual(before.count, 2)
+    }
+
     /// With its disk away a change is answered with the error no real one gives and changes nothing, as a
     /// create is: no real one has been sent a change with its disk away. A repeat by the programme's name for
     /// a reservation made by its times is answered so as well, and changes nothing: no television has been

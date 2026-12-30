@@ -2538,8 +2538,7 @@ extension TVSitting {
 
     /// A change of a reservation made by its times: made once, in a slot nothing is listed at on any day, and
     /// changed to its own weekday by the request the app's change sends (`change`), with the row as the list just
-    /// read gives it. Not through the app's door (`TVDriver.whyNot(changing:)`), which turns away a row with no
-    /// programme id, none having been changed by this client. Whether it was taken and what of the row reads as
+    /// read gives it, and not through the driver. Whether it was taken and what of the row reads as
     /// before is said, and the row is taken off. The check fails where the change is not taken, or where anything
     /// but the repeat reads otherwise after it.
     ///
@@ -2595,12 +2594,13 @@ extension TVSitting {
     /// list, read once (`changeTheTimes`). The new start is written in the ledger before it is asked for. Then the
     /// row is taken off as the list last gave it, at the start and of the length it reads by then.
     ///
-    /// The app sends neither change. What a television answers them is what the check is run to find out, so neither a
-    /// refusal nor a change that is taken fails it, whatever the row then reads: its last two lines say which it was
-    /// of each. Nor does a change that makes a second row, which is taken off with the first; where the change of the
-    /// length makes one, the change of the start is not sent. The check fails where what the list shows cannot be
-    /// accounted for, and where a change is answered with neither a yes nor the television's own error. The
-    /// programme chosen is ten minutes long or more, and the half is of whole minutes, as in `theSameTimesTwice`.
+    /// The app sends the times it changes in one request, which is `aChangeOfTheTimesByTheDriver`'s to check. What a
+    /// television answers each alone is what this one is run to find out, so neither a refusal nor a change that is
+    /// taken fails it, whatever the row then reads: its last two lines say which it was of each. Nor does a change
+    /// that makes a second row, which is taken off with the first; where the change of the length makes one, the
+    /// change of the start is not sent. The check fails where what the list shows cannot be accounted for, and where
+    /// a change is answered with neither a yes nor the television's own error. The programme chosen is ten minutes
+    /// long or more, and the half is of whole minutes, as in `theSameTimesTwice`.
     func aChangeOfTheTimesOfARowMadeByItsTimes(at power: String? = nil) async throws {
         try await makingByTimes(at: power) {
             let (pick, station) = try await emptySlot(of: Self.terrestrial) { $0.durationSec >= 600 }
@@ -2644,6 +2644,84 @@ extension TVSitting {
 
             watching?.step = moving.madeASecondRow ? "the deletes" : "the delete"
             try await takeOff()
+        }
+    }
+
+    /// A change of the start and the length together, as the app makes it: one reservation made by its times, once, and
+    /// changed by `update`, the driver's own step (`TVDriver.update`) on a link of its own, to a start one minute later
+    /// and half its length, its repeat as it was. The new start is written in the ledger before it is asked for. Then
+    /// the list is read, whatever the step came to, how the row reads is said, and the row is taken off.
+    ///
+    /// The check fails where the step does not come to a change done, and where the row does not read back under its
+    /// id with both as they were asked for. A recording new in the list is the check's own where it is what was asked
+    /// for and the only one that is, as after a change of one time (`changeTheTimes`), and is taken off with the row;
+    /// any other is left alone, with the entries open. It is run at a television that is on: what the driver sends
+    /// goes over a line of its own, which the checks in standby do not follow.
+    func aChangeOfTheTimesByTheDriver(
+        _ update: @Sendable (Reservation, _ start: Date, _ durationSec: Int) async -> Altered?
+    ) async throws {
+        try await making {
+            let (pick, station) = try await emptySlot(of: Self.terrestrial) { $0.durationSec >= 600 }
+            say("the programme: \(Self.when(pick.start)), \(pick.durationSec) s")
+            let made = try await reserveFirst(pick, on: station, byItsTimes: true, "the create")
+            let before = try await list()
+            guard let row = before.first(where: { $0.id == made.id }), made.isStill(row),
+                  let listed = row.reservation(), let entry = mine.first(where: { $0.row.id == row.id })?.entry else {
+                throw Stopped(what: "the list read before the change does not have the check's row under its id")
+            }
+            var later = pick
+            later.start = listed.start.addingTimeInterval(60)
+            later.durationSec = pick.durationSec / 120 * 60
+            let asked = Moved(id: row.id, start: later.start, made: entry,
+                              entry: try note(later, repeating: row.repeatType ?? "1"))
+            moved = asked
+
+            let altered = await update(listed, later.start, later.durationSec)
+            let came = switch altered {
+            case .done(let saying)?: saying == nil ? "done" : "done, with a remark"
+            case .notDone?: "not done"
+            case nil: "nothing"
+            }
+            let after = try await list()
+            let held = Set(before.map(\.id))
+            let added = after.filter { $0.type == "recording" && !held.contains($0.id) }
+            let asAsked = added.filter { other in
+                RecorderTime.parse(other.startDateTime) == later.start && other.durationSec == later.durationSec
+                    && other.eventId?.isEmpty != false
+                    && TVScheduleRow.channel(of: other.uri).map { $0 == (pick.broadcastingType, pick.serviceID) } == true
+            }
+            let read = after.first { $0.id == row.id }
+            func yes(_ value: Bool) -> String { value ? "yes" : "no" }
+            var said = "the change by the driver: \(came); the row under its id: \(yes(read != nil));"
+                + " recordings new in the list: \(added.count), of them as asked: \(asAsked.count)"
+            var asSent = false
+            if let read {
+                let start = Self.reads(RecorderTime.parse(read.startDateTime), sent: later.start, before: listed.start)
+                let length = Self.reads(read.durationSec, sent: later.durationSec, before: row.durationSec)
+                asSent = start == Self.asSent && length == Self.asSent
+                let otherwise = Self.otherwise(read, than: row)
+                said += "; the start read back: \(start); the length read back: \(length);"
+                    + " fields that read otherwise: \(otherwise.isEmpty ? "none" : otherwise)"
+            }
+            say(said)
+            if asAsked.count == 1 {
+                if read == nil, let place = mine.firstIndex(where: { $0.row.id == row.id }) {
+                    mine[place].row = asAsked[0]
+                } else {
+                    mine.append((asAsked[0], asked.entry))
+                }
+            }
+            guard added.count == (asAsked.count == 1 ? 1 : 0) else {
+                keptOpen.formUnion(mine.map(\.entry))
+                throw Stopped(what: "recordings new in the list after the change by the driver: \(added.count). They"
+                              + " may be somebody else's, or made by the change: they are left alone, and the check's"
+                              + " entries are left in the ledger. Look at the television's own list")
+            }
+            try await takeOff()
+            guard case .done? = altered else { throw Stopped(what: "the driver's change came to: \(came)") }
+            guard asSent, added.isEmpty else {
+                throw Stopped(what: "the row does not read back under its id with the start and the length asked for")
+            }
         }
     }
 

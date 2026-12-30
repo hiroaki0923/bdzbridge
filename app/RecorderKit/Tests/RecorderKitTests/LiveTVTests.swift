@@ -404,15 +404,23 @@ import XCTest
 ///            swift test --filter LiveTVTests/testAChangeOfARowMadeByItsTimes
 ///
 /// 5. `testAChangeOfTheTimesOfARowMadeByItsTimes`: one made by its times, changed to half its length, and then to a
-///    start one minute later, neither of which the app sends. Its last two lines say of each whether it was taken
-///    and how the row then read; neither answer fails it. The new start has an entry of its own in the ledger. A
-///    second row that a change makes is taken off with the first, and where the change of the length makes one the
-///    change of the start is not sent.
+///    start one minute later, each alone; the app sends both in one request (6). Its last two lines say of each
+///    whether it was taken and how the row then read; neither answer fails it. The new start has an entry of its own
+///    in the ledger. A second row that a change makes is taken off with the first, and where the change of the length
+///    makes one the change of the start is not sent.
 ///
 ///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testAChangeOfTheTimesOfARowMadeByItsTimes \
 ///            swift test --filter LiveTVTests/testAChangeOfTheTimesOfARowMadeByItsTimes
 ///
-/// 6. `testWhatIsLeftAfterwards`, with the same ledger, as above: it has passed only when it says `nothing of the
+/// 6. `testAChangeOfTheTimesByTheDriver`: one made by its times, changed to a start one minute later and half its
+///    length together by the app's own step (`TVDriver.update`), on a link of its own whose every request is said. It
+///    fails where the step does not come to a change done, or where the row does not read back with both. It is for a
+///    television that is on, and takes no `TV_POWER`.
+///
+///        TV_HOST=… TV_JAR=… TV_PICKS=… TV_LEDGER=… TV_WRITE=testAChangeOfTheTimesByTheDriver \
+///            swift test --filter LiveTVTests/testAChangeOfTheTimesByTheDriver
+///
+/// 7. `testWhatIsLeftAfterwards`, with the same ledger, as above: it has passed only when it says `nothing of the
 ///    sitting is left`.
 ///
 /// What they made they take off in `deleteSchedule` 1.1, the second in 1.0 first. Where 1.1 is refused for a row
@@ -963,6 +971,19 @@ final class LiveTVTests: XCTestCase {
         try await sitting { try await $0.aChangeOfTheTimesOfARowMadeByItsTimes(at: Self.power) }
     }
 
+    /// The link is connected, which only reads, before the sitting begins. Without leave nothing is sent, the connect
+    /// included.
+    @MainActor
+    func testAChangeOfTheTimesByTheDriver() async throws {
+        let host = try Self.hostToShowOn("testAChangeOfTheTimesByTheDriver", letting: "make and change a reservation")
+        let connected = try await connectedToShow(on: host)
+        try await sitting { sitting in
+            try await sitting.aChangeOfTheTimesByTheDriver { row, start, durationSec in
+                await connected.driver.update(row, repeating: "none", start: start, durationSec: durationSec).altered
+            }
+        }
+    }
+
     // MARK: - the sitting that changes a reservation
 
     func testAChangeInPlace() async throws {
@@ -1007,7 +1028,8 @@ final class LiveTVTests: XCTestCase {
     /// open in the ledger included: something of the sitting may be on the television. What a check says is
     /// put out line by line as it is said, and kept in a file beside the ledger for whatever runs the
     /// command and cannot see it meanwhile (`TVSitting.printer`).
-    private func sitting(_ test: String = #function, _ check: (TVSitting) async throws -> Void) async throws {
+    private func sitting(_ test: String = #function, isolation: isolated (any Actor)? = #isolation,
+                         _ check: (TVSitting) async throws -> Void) async throws {
         let leave = Self.environment("TV_WRITE")
         let mayWrite = TVSitting.mayWrite(leave, running: test)
         guard leave == nil || mayWrite else {

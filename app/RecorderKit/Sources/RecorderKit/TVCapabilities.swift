@@ -403,14 +403,11 @@ extension TVCapabilities {
         return listing(byTimes ? .createByTimes : .create)
     }
 
-    /// A change reads the list first, and is sent in 1.2 (`TVDriver.update`); a reservation listed in 1.0 has no
-    /// programme id and is never changed (`TVDriver.whyNot(changing:)`).
+    /// A change reads the list first, and is sent in 1.2 (`TVDriver.update`), whichever version the list is read in:
+    /// a television that lists in 1.0 has its rows changed as reservations made by their times are, where it has 1.2.
     var changingSaid: Verdict {
         if Self.unreadable(outcome(of: .reservations)) {
             return ("できません", Self.listUnreadable)
-        }
-        if let read = reservationsVersion, read.tried, TVCall.reservesByTimes(listingIn: read.version) {
-            return ("できません", "このテレビへの予約は時刻を指定して送るため")
         }
         return listing(.change)
     }
