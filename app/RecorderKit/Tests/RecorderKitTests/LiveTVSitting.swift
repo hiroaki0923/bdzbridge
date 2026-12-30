@@ -1779,11 +1779,13 @@ actor TVSitting {
     /// taken for. The one reason that says a create was taken is the one for a create answered as taken
     /// whose reservation the list does not have. A repeat held because the television has its programme
     /// reserved once, or with a repeat that takes in fewer days, had no create taken: either none was sent,
-    /// or it was answered as held already, which was measured to make nothing. A reason not known here says
-    /// neither.
+    /// or it was answered as held already, which was measured to make nothing. A row made by its times and held
+    /// for what it overlaps on its station says nothing of a create: the one it overlaps may be its own, made by a
+    /// create that met silence. A reason not known here says neither.
     private static func kind(ofAReason row: PendingReservation) -> (said: String, noCreateTaken: Bool) {
         guard let reason = row.problem else { return ("no reason", false) }
         if row.hold == .forWhatItWouldStop { return ("it would stop another from recording", true) }
+        if row.hold == .forWhatItOverlaps { return ("it overlaps a recording on its station", false) }
         if let code = TVDriver.refusals.first(where: { $0.value == reason })?.key {
             return ("turned down with error \(code)", true)
         }

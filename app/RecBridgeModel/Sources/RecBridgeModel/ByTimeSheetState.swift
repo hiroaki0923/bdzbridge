@@ -160,7 +160,8 @@ public final class ByTimeSheetState {
     }
 
     /// Under the station for every type but 地上デジタル. Neither device says which stations the home is subscribed to
-    /// before a reservation is made.
+    /// before a reservation is made. It says what holds on either device: the recorder was seen to take one by time on
+    /// a station the home is not subscribed to, and a television has not been asked for one.
     public var subscriptionNote: String? {
         device != nil && broadcasting != "td" ? ByTimeWords.subscriptionNote : nil
     }
@@ -478,7 +479,7 @@ public enum ByTimeWords {
         Format.duration(seconds) + (endsTheNextDay ? "（終了は翌日）" : "")
     }
 
-    static let subscriptionNote = "契約していない局も予約できますが、録画されません。"
+    static let subscriptionNote = "契約していない局は、予約できても、視聴できる録画にはなりません。"
     static let readingStations = "局の一覧を読み込んでいます"
     static let stationsNotRead = "テレビから局の一覧を読み取れませんでした。テレビの電源と接続を確かめて、もう一度開いてください。"
     static func noStationOnTheTelevision(_ broadcasting: String) -> String {

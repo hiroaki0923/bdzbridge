@@ -169,7 +169,7 @@ final class ByTimeSheetTests: XCTestCase {
         sheet.choose(station: picked.serviceID)
         XCTAssertEqual(sheet.station, picked)
         sheet.choose(broadcasting: "bs")
-        XCTAssertEqual(sheet.subscriptionNote, "契約していない局も予約できますが、録画されません。")
+        XCTAssertEqual(sheet.subscriptionNote, "契約していない局は、予約できても、視聴できる録画にはなりません。")
         XCTAssertNil(sheet.station, "a station of another type stayed picked")
         XCTAssertTrue(sheet.holdsReserving(now: Self.now))
 
