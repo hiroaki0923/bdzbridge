@@ -41,11 +41,18 @@ struct ReservationsScreen: View {
             // of the column, which would take it from anywhere further out and reload the list from a pull inside
             // a reservation.
             .refreshable { await model.pullDownReservations() }
-            // On the list's side of the column. The line at the foot of the screen runs under both, and lifts it.
+            // On the list's side of the column. The line at the foot of the list lifts it.
             .remoteButton()
+            // On the list's side of the column as well, at every width: put outside the column, the line was drawn
+            // over the lower half of the remote's button (seen on an iPhone under iOS 27.2 and on an iPad under
+            // iPadOS 26.5, not under 18.6).
+            .safeAreaInset(edge: .bottom) { footLine }
+            // The strip, where the width has it above the list alone (`recorderActivity(_:inColumn:)`).
+            .recorderActivity(.onTheListsSide, inColumn: inColumn)
             // On a regular width a reservation opens beside the list, under the bar, rather than over it.
             .inspectorColumn(row, inColumn: inColumn) { ReservationColumn(sheet: $0, close: row.close) }
-            .recorderActivity()
+            // And where the width has it above the two.
+            .recorderActivity(.outsideTheColumn, inColumn: inColumn)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -104,27 +111,29 @@ struct ReservationsScreen: View {
             .sheet(item: row.sheetShown(inColumn: inColumn)) { ReservationSheet(sheet: $0) }
             .onChange(of: openedIsListed) { if !$1 { closeOffTheList() } }
             .asks(state.asked, act: state.act(on:), closed: state.askClosed)
-            // What the app is doing, or what went wrong, in red: the model's (`ReservationsState.line`).
-            .safeAreaInset(edge: .bottom) {
-                if let line = state.line {
-                    if line.isAProblem {
-                        Text(line.says)
-                            .font(.callout)
-                            .foregroundStyle(.red)
-                            .padding(10)
-                            .frame(maxWidth: .infinity)
-                            .background(.regularMaterial)
-                    } else {
-                        Label(line.says, systemImage: "arrow.triangle.2.circlepath")
-                            .font(.callout)
-                            .padding(10)
-                            .frame(maxWidth: .infinity)
-                            .background(.regularMaterial)
-                    }
-                }
-            }
         }
         .welcomesHere($welcoming, model: model)
+    }
+
+    /// What the app is doing, or what went wrong, in red: the model's (`ReservationsState.line`), as a line at the
+    /// foot of the list.
+    @ViewBuilder
+    private var footLine: some View {
+        if let line = state.line {
+            Group {
+                if line.isAProblem {
+                    Text(line.says).foregroundStyle(.red)
+                } else {
+                    Label(line.says, systemImage: "arrow.triangle.2.circlepath")
+                }
+            }
+            .font(.callout)
+            .padding(10)
+            .frame(maxWidth: .infinity)
+            .background(.regularMaterial)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("reservations-line")
+        }
     }
 
     /// Whether a reservation opens beside the list, in the system's inspector, rather than in a sheet over it: on a

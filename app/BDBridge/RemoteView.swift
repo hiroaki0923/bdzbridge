@@ -14,7 +14,9 @@ extension View {
 
     /// A bar at the foot of a screen's content and inside it -- the duplicates' delete, the note under the
     /// recordings -- which the remote's button stands above rather than over. A bar put round the content from
-    /// outside lifts it by itself, being part of the safe area the button is placed in.
+    /// outside, as the line under the reservations is, lifts it by itself, being part of the safe area the button is
+    /// placed in, so long as it is on the content's side of the column: one put outside the column was drawn over the
+    /// button under iOS 26 and later.
     func liftsTheRemoteButton() -> some View {
         background {
             GeometryReader { proxy in

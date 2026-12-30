@@ -37,9 +37,12 @@ struct RecordingsScreen: View {
             .refreshable { await model.pullDownTitles() }
             // On the list's side of the column, whichever of the three views is on.
             .remoteButton()
+            // The strip, where the width has it above the list alone (`recorderActivity(_:inColumn:)`).
+            .recorderActivity(.onTheListsSide, inColumn: inColumn)
             // On a regular width a recording opens beside the list, under the bar, rather than over it.
             .inspectorColumn(row, inColumn: inColumn) { TitleColumn(sheet: $0, close: row.close) }
-            .recorderActivity()
+            // And where the width has it above the two.
+            .recorderActivity(.outsideTheColumn, inColumn: inColumn)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

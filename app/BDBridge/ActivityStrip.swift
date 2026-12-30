@@ -166,11 +166,63 @@ private struct RecorderActivity: ViewModifier {
     }
 }
 
+/// Where the strip is put on a screen whose list has a column (`inspectorColumn`). Such a screen names both places
+/// for it, one on either side of the column's attaching, and the strip is in the one the width calls for
+/// (`recorderActivity(_:inColumn:)`).
+///
+/// On a regular width, where the column stands beside the list, that is outside the column, so that the strip runs
+/// across the two and its button is clear of the column. On a compact width, where a row opens as a sheet and the
+/// column never shows, it is on the list's side: there the list takes no inset from a strip outside the column, and
+/// the strip covered the top of the list (seen under iOS 26.5 and 27.2, not under 18.6).
+enum StripPlace {
+    /// On the list's side of the column, before the column is attached.
+    case onTheListsSide
+    /// Outside the column, after it is attached.
+    case outsideTheColumn
+
+    /// Whether the width has the strip in this place.
+    func holds(inColumn: Bool) -> Bool { (self == .outsideTheColumn) == inColumn }
+}
+
+/// One of the two places of the strip of a screen with a column (`recorderActivity(_:inColumn:)`): the strip
+/// itself where the width has it there, and nothing otherwise. The one outside the column says how tall it is to
+/// what it is put above, as a screen's own does, and 0 while the strip is in the other place.
+private struct RecorderActivityPlace: ViewModifier {
+    let place: StripPlace
+    let inColumn: Bool
+    @State private var height: CGFloat = 0
+
+    private var shown: Bool { place.holds(inColumn: inColumn) }
+
+    func body(content: Content) -> some View {
+        switch place {
+        case .onTheListsSide:
+            content.safeAreaInset(edge: .top, spacing: 0) { if shown { RecorderActivityBar() } }
+        case .outsideTheColumn:
+            content
+                .environment(\.screenStripHeight, shown ? height : 0)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if shown {
+                        RecorderActivityBar()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                    }
+                }
+        }
+    }
+}
+
 extension View {
     /// Puts the activity strip above a screen's content, inside its navigation stack. `inSheet` for a sheet's
     /// own, which leaves out the demo's strip (see `RecorderActivityBar.inSheet`).
     func recorderActivity(inSheet: Bool = false) -> some View {
         modifier(RecorderActivity(inSheet: inSheet))
+    }
+
+    /// The strip of a screen whose list has a column (`inspectorColumn`). Such a screen names two places for it,
+    /// one on either side of the column's attaching, and the strip is in the one the width calls for (`StripPlace`):
+    /// above the list and the column together on a regular width, and above the list alone on a compact one.
+    func recorderActivity(_ place: StripPlace, inColumn: Bool) -> some View {
+        modifier(RecorderActivityPlace(place: place, inColumn: inColumn))
     }
 }
 

@@ -144,6 +144,13 @@ reservations or the recordings opens in a column beside its list (`.inspector`, 
 width, which every iPhone has, it opens in a sheet as before. The row's state is made by the screen and handed to
 either form, so a window that turns between the two widths moves it from one to the other as it stands.
 
+A bar put round such a list goes on the list's side of the column, before the column is attached, as the line at the
+reservations' foot does: under iOS 26 and later a bar outside the column was drawn over what stands on the list's
+side, the top of the list on an iPhone and the remote's button on an iPhone and an iPad. The strip is the one bar
+that is outside the column on a regular width, to run across the list and the column, so a screen names both places
+for it and it is in the one the width calls for (`StripPlace`, `recorderActivity(_:inColumn:)`, in
+`BDBridge/ActivityStrip.swift`).
+
 ## Build and run
 
 ```
