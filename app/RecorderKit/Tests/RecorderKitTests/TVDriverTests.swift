@@ -2287,8 +2287,8 @@ final class TVDriverTests: TVDriverBench {
             ("made, and something to say", row, round(sent: [row], remarks: [remark]), once, .made(saying: remark)),
             ("found there", row, round(alreadyThere: [row]), once,
              .made(saying: "テレビにはこの番組の予約がすでにありました。")),
-            ("refused for what it would stop", row, round(refused: [clashing]), nil, .wouldStop(clashing)),
-            ("held for what it would stop", row, round(held: [clashing]), nil, .wouldStop(clashing)),
+            ("refused for what it would stop", row, round(refused: [clashing]), nil, .asks(clashing)),
+            ("held for what it would stop", row, round(held: [clashing]), nil, .asks(clashing)),
             ("refused for its station", row, round(refused: [unlisted]), nil,
              .waiting(unlisted, saying: TVDriver.rowStationNotListed)),
             ("held for its station", row, round(held: [unlisted]), nil,
@@ -2356,7 +2356,7 @@ final class TVDriverTests: TVDriverBench {
         var kept = try await clashing.store.pendingReservations()
         XCTAssertEqual(kept.map(\.problem), [TVDriver.wouldStop(naming: [holding[0].row])])
         XCTAssertEqual(kept.map(\.hold), [.forWhatItWouldStop], "not held as for what it would stop")
-        XCTAssertEqual(held.reserved, kept.first.map { Reserved.wouldStop($0) })
+        XCTAssertEqual(held.reserved, kept.first.map { Reserved.asks($0) })
         XCTAssertNil(held.list)
         expectEqual(Array(await clashing.gate.asked.dropFirst(before)), Array(Self.round.prefix(4)))
         XCTAssertEqual(clashing.world.problem, Self.left)
@@ -2399,19 +2399,19 @@ final class TVDriverTests: TVDriverBench {
         (held.problem, held.hold) = (TVDriver.wouldStop(naming: [Self.weather.row, Self.reminder.row]),
                                      .forWhatItWouldStop)
         XCTAssertEqual(held.problem, named + tail)
-        XCTAssertEqual(TVDriver.asks(of: held), named)
+        XCTAssertEqual(held.question, named)
 
         var titled = Self.weather
         titled.title = tail
         held.problem = TVDriver.wouldStop(naming: [titled.row])
-        XCTAssertEqual(TVDriver.asks(of: held), "\(TVDriver.wouldStop): 「\(tail)」（サンプル放送 10/23 22:00）。")
+        XCTAssertEqual(held.question, "\(TVDriver.wouldStop): 「\(tail)」（サンプル放送 10/23 22:00）。")
 
         (held.problem, held.hold) = (TVDriver.rowStationNotListed, nil)
-        XCTAssertNil(TVDriver.asks(of: held), "a row held for its station")
+        XCTAssertNil(held.question, "a row held for its station")
         (held.problem, held.hold) = (named + tail, nil)
-        XCTAssertNil(TVDriver.asks(of: held), "a row whose sentence reads as the clash's, held for no such thing")
+        XCTAssertNil(held.question, "a row whose sentence reads as the clash's, held for no such thing")
         (held.problem, held.hold) = (nil, nil)
-        XCTAssertNil(TVDriver.asks(of: held), "a row with no reason")
+        XCTAssertNil(held.question, "a row with no reason")
 
         XCTAssertEqual(TVDriver.confirming, "テレビに予約を送ります。テレビが応答しないときはこの端末に保存し、"
                        + "次にテレビにつながったときに送ります。")
@@ -2981,7 +2981,7 @@ final class TVDriverTests: TVDriverBench {
             XCTAssertEqual(came, expected, name, line: line)
             let left = try await bench.store.pendingReservations().filter { $0.target == .tv }
             switch expected {
-            case .wouldStop(let row)?, .waiting(let row, _)?: XCTAssertEqual(left, [row], name, line: line)
+            case .asks(let row)?, .waiting(let row, _)?: XCTAssertEqual(left, [row], name, line: line)
             default: XCTAssertEqual(left, [], name, line: line)
             }
         }
@@ -2996,11 +2996,11 @@ final class TVDriverTests: TVDriverBench {
         try await expect("held for what the television names now", clashing,
                          on: resendBench([clashing], holding: holding), .made(saying: nil))
         try await expect("held for another recording than the television names now", clash.stale,
-                         on: resendBench([clash.stale], holding: holding), .wouldStop(clashing))
+                         on: resendBench([clash.stale], holding: holding), .asks(clashing))
         let unseen = try await resendBench([clashing], holding: holding)
         let asked = await unseen.gate.asked
         try await expect("the reason in the queue is not the one pressed", clash.stale, on: unseen,
-                         .wouldStop(clashing))
+                         .asks(clashing))
         expectEqual(await unseen.gate.asked, asked, "asked about a reason nobody pressed on")
 
         let away = try await resendBench([turnedDown], givenUp: true)
@@ -3008,7 +3008,7 @@ final class TVDriverTests: TVDriverBench {
         XCTAssertEqual(away.sendings.came.last??.sent, [film], "not made by the connect's own sending")
         XCTAssertEqual(away.world.count("send what waits"), 2, "the host was not asked to send what waits")
         try await expect("left to a connect whose sending found what it would stop", turnedDown,
-                         on: resendBench([turnedDown], holding: holding, givenUp: true), .wouldStop(clashing))
+                         on: resendBench([turnedDown], holding: holding, givenUp: true), .asks(clashing))
         try await expect("left to a connect that met silence", turnedDown,
                          on: resendBench([turnedDown], givenUp: true, silent: true),
                          .waiting(film, saying: waitsNotConnected))
@@ -3111,7 +3111,7 @@ final class TVDriverTests: TVDriverBench {
         let cases: [(name: String, came: Reserved, says: String?)] = [
             ("made", .made(saying: nil), nil),
             ("made, and found there", .made(saying: TVDriver.foundThere), nil),
-            ("held for what it would stop", .wouldStop(clashing), names),
+            ("held for what it would stop", .asks(clashing), names),
             ("turned down, with the reason on the row", .waiting(unlisted, saying: unlisted.problem ?? ""), nil),
             ("held, and not sent", .waiting(clashing, saying: notConnected), notConnected),
             ("waiting with no reason", .waiting(film, saying: Self.waitsNotConnected), Self.waitsNotConnected),
@@ -3137,7 +3137,7 @@ final class TVDriverTests: TVDriverBench {
             ("turned down, with the reason on the row", .waiting(unlisted, saying: unlisted.problem ?? ""), false),
             ("held, and not sent", .waiting(clashing, saying: notConnected), true),
             ("made", .made(saying: nil), false),
-            ("held for what it would stop", .wouldStop(clashing), false),
+            ("held for what it would stop", .asks(clashing), false),
             ("neither made nor kept", .notDone(Self.programmeIsOver), false),
         ]
         for (name, came, left) in cases {

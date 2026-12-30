@@ -59,9 +59,10 @@ public final class ProgramSheetState {
         /// Made, and what its device had to say of it; or made by a sending while the reader was deleting
         /// the row it waited in, said as such a sending says it. The device names the answer.
         case said(String, DeviceSlot)
-        /// Making it would stop others from recording, which the row's reason names: whether to make it
-        /// all the same. `fresh`: it was asked for just now, so a no takes the row off again.
-        case wouldStop(PendingReservation, fresh: Bool)
+        /// Making it would stop others from recording, or overlap others on its station, which the row's reason
+        /// says: whether to make it all the same. `fresh`: it was asked for just now, so a no takes the row off
+        /// again.
+        case asks(PendingReservation, fresh: Bool)
         /// テレビで見る found the television in standby and sent it nothing: whether to switch it on and then to the
         /// station.
         case switchOnToWatch
@@ -396,7 +397,7 @@ public final class ProgramSheetState {
             let action: (label: String, destructive: Bool)? = switch asked {
             case .reserve: ("予約する", false)
             case .cancel, .cancelPending: (SheetWords.confirmDeleteLabel, true)
-            case .wouldStop: ("それでも予約", false)
+            case .asks: (SheetWords.allTheSameLabel, false)
             case .switchOnToWatch: (Self.switchOnLabel, false)
             case .reserveToWatch: (Self.reserveToWatchAction, false)
             case .failed, .kept, .said: nil
@@ -416,9 +417,9 @@ public final class ProgramSheetState {
         case .cancel(let reservation): SheetWords.deleteQuestion(of: reservation)
         case .cancelPending: SheetWords.deletePendingQuestion
         case .failed: SheetWords.failureTitle
-        case .kept(_, let stays): stays ? "送信待ちのままです" : "送信待ちにしました"
-        case .said(_, let device): "\(device.label)の予約"
-        case .wouldStop: "それでも予約しますか？"
+        case .kept(_, let stays): stays ? "送信待ちのままです" : SheetWords.keptTitle
+        case .said(_, let device): SheetWords.saidTitle(device)
+        case .asks: SheetWords.allTheSameQuestion
         case .switchOnToWatch: Self.switchOnQuestion
         case .reserveToWatch: Self.reserveToWatchQuestion
         case .reserve(.recorder, _) where model.offline: RecorderDriver.keepingTitle
@@ -444,10 +445,10 @@ public final class ProgramSheetState {
             return said.asABody
         case .kept(let why, _):
             return "\(Format.dateTime.string(from: program.start)) \(program.serviceName)\n" + why
-        case .wouldStop(let held, _):
+        case .asks(let held, _):
             // The reason without the sentence about a button this question does not have. The consent is to
             // the reason whole, as it stands on the row.
-            return TVDriver.asks(of: held) ?? held.problem ?? ""
+            return held.question ?? held.problem ?? ""
         case .switchOnToWatch:
             return ""
         case .reserveToWatch:
@@ -487,8 +488,10 @@ public final class ProgramSheetState {
                     done = !model.pending.contains { $0.id == waiting.id }
                 }
             }
-        case .wouldStop(let held, let fresh):
-            request(under: TVDriver.sendingLine, on: .tv, fresh: fresh) {
+        case .asks(let held, let fresh):
+            let device = held.target
+            request(under: line(TVDriver.sendingLine, or: RecorderDriver.sendingLine, on: device), on: device,
+                    fresh: fresh) {
                 await self.model.consent(to: held, askedForJustNow: fresh)
             }
         case .switchOnToWatch:
@@ -510,7 +513,7 @@ public final class ProgramSheetState {
             if stays { turn = nil } else { done = true }
         case .said:
             done = true
-        case .wouldStop(let held, let fresh):
+        case .asks(let held, let fresh):
             Task {
                 await model.decline(held, askedForJustNow: fresh)
                 turn = nil
@@ -663,11 +666,11 @@ public final class ProgramSheetState {
 
     /// The television's lists were let go of (`AppModel.tvTimesForgotten`). A television's reservation picked for
     /// deletion is not the recorder's to take, and goes with them. So does the question whether to make a
-    /// reservation that would stop others there: the names in it are that television's. So does the question
+    /// reservation all the same there: the names in it are that television's. So does the question
     /// whether to switch it on: it was about a television that was in standby.
     private func televisionsListsLetGo() {
         if case .cancel(let picked) = ask, picked.device == .tv { ask = nil }
-        if case .wouldStop = ask { (ask, turn) = (nil, nil) }
+        if case .asks(let held, _) = ask, held.target == .tv { (ask, turn) = (nil, nil) }
         if case .switchOnToWatch = ask { ask = nil }
     }
 
@@ -783,7 +786,7 @@ public final class ProgramSheetState {
         switch came {
         case .made(nil): done = true
         case .made(let more?): ask = .said(more, device)
-        case .wouldStop(let held): ask = .wouldStop(held, fresh: fresh)
+        case .asks(let held): ask = .asks(held, fresh: fresh)
         case .waiting(_, let why): ask = .kept(why, stays: !fresh || came.leftForTheReader)
         case .notDone(let why): ask = .failed(why)
         }

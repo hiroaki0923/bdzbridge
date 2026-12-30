@@ -1484,7 +1484,7 @@ enum DriverCheck {
         func words(_ reserved: Reserved) -> String {
             switch reserved {
             case .made: "made"
-            case .wouldStop: "held for what it would stop"
+            case .asks: "held for what it would stop"
             case .waiting(_, let saying): "kept on the phone: \(said(saying))"
             case .notDone(let why): "not done: \(said(why))"
             }
@@ -1575,7 +1575,7 @@ enum DriverCheck {
             switch came.reserved {
             case .made: sent = true
             case .waiting(_, let why): sent = why == RecorderDriver.heldAfterSilence
-            case .notDone, .wouldStop: break
+            case .notDone, .asks: break
             }
             guard case .made = came.reserved else { throw Failed(description: "not made: \(words(came.reserved))") }
             let made = ContinuousClock.now

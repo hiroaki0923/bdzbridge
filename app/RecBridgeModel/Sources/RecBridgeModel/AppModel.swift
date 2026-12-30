@@ -333,6 +333,7 @@ public final class AppModel {
         recorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: inPlay.memory)
         savedRecorderProduct = inPlay.memory.text(DefaultsKey.recorderProduct)
         savedViewingRefused = inPlay.memory.text(DefaultsKey.tvViewingRefused)
+        savedTVStations = Self.tvStations(in: inPlay.memory)
         let days = GuideStore.broadcastDays()
         self.days = days
         // The address as saved, or the demo's, and nothing written while the model is made: the unit-test host
@@ -404,6 +405,10 @@ public final class AppModel {
     /// (`DefaultsKey.tvViewingRefused`), as `savedRecorderProduct` is of the recorder's, written and let go of with it
     /// (`keep(viewingRefused:)`). What the screens go by is `televisionHasNoViewing`.
     var savedViewingRefused: String?
+
+    /// The stations the television in play last listed, by their broadcasting type: a copy of what is kept of them
+    /// (`DefaultsKey.tvStations`), as `savedViewingRefused` is, written and let go of with it (`keep(tvStations:)`).
+    var savedTVStations: [String: [TVListedStation]] = [:]
 
     /// True while something is going on that a second request would only get in the way of. Waking is not
     /// one of them, on purpose -- see `waking`.

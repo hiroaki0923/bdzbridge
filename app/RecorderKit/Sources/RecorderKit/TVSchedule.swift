@@ -258,11 +258,12 @@ extension Array where Element == TVScheduleRow {
     ///
     /// A row an older television listed, in `getScheduleList` 1.0 (`listedByTimes`), has no programme id to go by:
     /// it is the request's when it records the request's times on its channel -- the same start and length --
-    /// which is how such a television is sent one (`ScalarClient.addSchedule(byTime:quality:)`). Never a
-    /// reminder, which such a television is not sent: a television lists one a second or two before its
-    /// programme, so its times are not the programme's.
+    /// which is how such a television is sent one (`ScalarClient.addSchedule(byTime:quality:)`). Not for a
+    /// request with no programme id there either: two made by their times can stand side by side, so a row at the
+    /// request's times is not known to be its own. Never a reminder, which such a television is not sent: a
+    /// television lists one a second or two before its programme, so its times are not the programme's.
     func holding(_ request: ReservationRequest, kind: Reservation.Kind = .recording) -> TVScheduleRow? {
-        let programme = request.eventID.map { String($0) }
+        guard let programme = request.eventID.map({ String($0) }) else { return nil }
         let type = TVScheduleRow.type(of: kind)
         return first { row in
             guard row.type == type, let channel = TVScheduleRow.channel(of: row.uri),
@@ -272,7 +273,7 @@ extension Array where Element == TVScheduleRow {
                 return kind == .recording && RecorderTime.parse(row.startDateTime) == request.start
                     && row.durationSec == request.durationSec
             }
-            return programme != nil && row.eventId == programme
+            return row.eventId == programme
         }
     }
 

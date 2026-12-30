@@ -84,10 +84,12 @@ public enum Reserved: Sendable, Equatable {
     /// device's own sentence -- that it was there already; what making it did beyond itself (another
     /// reservation left marked as sharing its time, the new one marked so itself) -- and nil for nothing.
     case made(saying: String?)
-    /// Kept on the phone, and held: making it would stop other reservations from recording, and the reason
-    /// on the row names them. Nothing was made. It is for the reader to say whether to make it all the same,
-    /// which sending the row again is: the consent is to the reason as it stands on this row.
-    case wouldStop(PendingReservation)
+    /// Kept on the phone, and held for a question (`PendingReservation.question`): making it would stop other
+    /// reservations from recording, which the reason on the row names, or would put it beside others made by their
+    /// times at the same station and start, which the reason counts, or both. Nothing was made. It is for the reader
+    /// to say whether to make it all the same, which sending the row again is: the consent is to the reason as it
+    /// stands on this row.
+    case asks(PendingReservation)
     /// Kept on the phone and not on the device: the row as it waits now, and what to say of it. With a reason
     /// on the row it waits for the reader, and `saying` is that reason, which the device turned it down
     /// with -- or, where the row was sent again and nothing could be asked about it, why it was not sent.
@@ -164,14 +166,14 @@ public extension Reserved {
     /// row has been sent again there: the reservations tab says this. Nil where the screen says it all.
     ///
     /// A row that was made has left what waits, and what there is to say of it is the sending's to say, as
-    /// of any row that had been waiting. A row held for what it would stop from recording is said by its
-    /// reason, whole: on that screen the answer only ever comes with names the reader did not press on, and
-    /// sending the row once more is the consent to them. A row that waits says its own reason, so only
+    /// of any row that had been waiting. A row held for a question is said by its reason, whole: on that
+    /// screen the answer only ever comes with a sentence the reader did not press on, and sending the row
+    /// once more is the consent to it. A row that waits says its own reason, so only
     /// another sentence is left to say: why it was not sent, or how it goes by itself.
     var besideItsRow: String? {
         switch self {
         case .made: nil
-        case .wouldStop(let row): row.problem
+        case .asks(let row): row.problem
         case .waiting(let row, let saying): saying == row.problem ? nil : saying
         case .notDone(let why): why
         }
@@ -188,7 +190,7 @@ public extension Reserved {
     var leftForTheReader: Bool {
         switch self {
         case .waiting(let row, let saying): row.problem != nil && row.problem != saying
-        case .made, .wouldStop, .notDone: false
+        case .made, .asks, .notDone: false
         }
     }
 }

@@ -333,7 +333,7 @@ func reserveOnTheRecorder(_ model: AppModel, _ program: GuideProgramRow, quality
     note(why, of: model)
     switch came {
     case .made, .waiting: return true
-    case .wouldStop, .notDone: return false
+    case .asks, .notDone: return false
     }
 }
 

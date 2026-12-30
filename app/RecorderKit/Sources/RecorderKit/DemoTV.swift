@@ -893,8 +893,9 @@ public actor DemoTV: HTTPTransport {
     /// create without its programme, and `quality` beside them or not. Made as a create by its programme is, under
     /// the title sent, there being no programme to take a title from.
     ///
-    /// Taken, not seen: that a real one takes it with no `quality`, whose signature lists one; that it keeps the
-    /// title sent; and that the same station and start by their times a second time is error 41222.
+    /// Seen on a real one that lists in 1.1: taken with no `quality`, whose signature lists one; the title sent kept,
+    /// and no programme id listed; and the same station, start and length by their times a second time taken as well,
+    /// for two rows. An older one is taken to do the same.
     private func addByTime(_ object: [String: Any], _ id: Int) -> HTTPResponse {
         let keys: Set = ["type", "uri", "title", "startDateTime", "durationSec", "repeatType"]
         guard let sent = Self.parameter(of: object), sent["type"] as? String == "recording",
@@ -911,7 +912,8 @@ public actor DemoTV: HTTPTransport {
         let reminder = type == "reminder"
         // A reminder is listed a second early, so it is the same one again by its programme.
         let start = reminder ? asked.start - Self.remindersEarly : asked.start
-        let there = held.contains { schedule in
+        // Of a programme alone: the same times a second time by their times are another reservation.
+        let there = eventId != nil && held.contains { schedule in
             schedule.type == type && schedule.uri.unicodeScalars.elementsEqual(station.uri.unicodeScalars)
                 && schedule.start == start && schedule.eventId == eventId
         }

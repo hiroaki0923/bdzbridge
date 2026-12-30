@@ -140,7 +140,7 @@ extension AppModel {
 
         /// The button under what is said, if any: the way to the stations shown with every one hidden, and the way
         /// back to every station with the list narrowed to one with nothing that day. Nothing on the screen puts the
-        /// rest right.
+        /// rest right. A reservation by time is offered beside it (`AppModel.emptyGuideOffer`).
         public var offer: AppModel.Offer? {
             switch self {
             case .everyChannelHidden: .arrangeStations

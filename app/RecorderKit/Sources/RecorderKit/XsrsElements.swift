@@ -150,7 +150,7 @@ public struct PendingReservation: Sendable, Equatable, Identifiable {
 }
 
 public extension PendingReservation {
-    /// Why a waiting row is held, where something is decided by why: the three holds whose rows are told apart
+    /// Why a waiting row is held, where something is decided by why: the four holds whose rows are told apart
     /// from a refusal's. Kept in the cache beside the row's sentence (`GuideStore`), under these names, which
     /// every cache has them under and which do not change.
     enum Hold: String, Sendable, CaseIterable {
@@ -167,16 +167,25 @@ public extension PendingReservation {
         /// (`TVDriver.wouldStop(naming:)`): a question for the reader, whose sending it again is the consent to
         /// that sentence (`TVDriver.resend`).
         case forWhatItWouldStop = "would_stop"
+        /// Held, one made by its times, because the device has recordings that overlap it on its station
+        /// (`PendingReservation.overlapping(_:on:)`): a question as the one above is, on either device.
+        /// On a television it can be both, in one reason under this hold, since one consent answers
+        /// one reason (`ScalarClient.send`).
+        case forWhatItOverlaps = "overlaps_on_station"
+
+        /// Whether the row is held for a question the reader answers by sending it again, their consent being to
+        /// the very sentence on it.
+        var asks: Bool { self == .forWhatItWouldStop || self == .forWhatItOverlaps }
 
         /// The sentence every row held so says, in today's wording, where it is one sentence for all of them: a
         /// row kept by an earlier build in another wording is brought to this one as the cache is opened
-        /// (`GuideStore`). Nil for what a row would stop, whose sentence names the reservations and stays as
-        /// it was written: the consent is to that sentence.
+        /// (`GuideStore`). Nil for a question, whose sentence names reservations and stays as it was
+        /// written: the consent is to that sentence.
         var sentence: String? {
             switch self {
             case .forAnotherRecorder: RecorderDriver.heldForAnotherRecorder
             case .afterSilence: RecorderDriver.heldAfterSilence
-            case .forWhatItWouldStop: nil
+            case .forWhatItWouldStop, .forWhatItOverlaps: nil
             }
         }
     }

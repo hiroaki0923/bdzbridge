@@ -41,13 +41,13 @@ struct TVReservationBody: Sendable, Equatable {
     var startDateTime: String
     var durationSec: Int
     var repeatType: String
-    var eventId: String
+    /// Nil for a reservation by its times, which another version of the method is sent (`addSchedule(byTime:)`).
+    var eventId: String?
     /// `recording`, or `reminder` for a viewing reservation (`TVScheduleRow.type(of:)`).
     var type: String
 
-    /// Nil for a request with no programme id -- a reservation made by its times goes by another version of
-    /// the method, which is sent only to a television that lists its reservations in 1.0 -- and for a repeat a
-    /// television is not sent (`repeatType(for:start:)`).
+    /// Nil for a repeat a television is not sent (`repeatType(for:start:)`), and for one by the programme's name
+    /// with no programme id: there is no programme whose name it could go by.
     /// Nil as well for a station that is not the request's own channel, by its broadcasting type and its
     /// service id: a programme id means something only on its own service, and what a television makes of
     /// one under another station's uri has never been sent. This is the last place that can refuse it.
@@ -57,22 +57,25 @@ struct TVReservationBody: Sendable, Equatable {
     /// and a reminder made with its remote was listed so. Nil for one that asks for a repeat.
     init?(_ request: ReservationRequest, on station: TVStation, kind: Reservation.Kind = .recording) {
         guard station.broadcastingType == request.broadcastingType, station.serviceID == request.serviceID,
-              let eventID = request.eventID,
               let repeatType = Self.repeatType(for: request.repeatCode, start: request.start),
+              request.eventID != nil || repeatType != "title",
               kind == .recording || repeatType == "1" else { return nil }
         uri = station.uri
         title = request.title
         startDateTime = Self.start(request.start)
         durationSec = request.durationSec
         self.repeatType = repeatType
-        eventId = String(eventID)
+        eventId = request.eventID.map { String($0) }
         type = TVScheduleRow.type(of: kind)
     }
 
     /// What `recording.addSchedule` 1.1 is sent: the six fields here and `type`, seven and no others. No
-    /// `quality`: none was ever sent, a viewing reservation's included, which a television took with none.
+    /// `quality`: none was ever sent, a viewing reservation's included, which a television took with none. With no
+    /// programme id there is no such create: one by its times goes in 1.0 (`ScalarClient.addSchedule(byTime:)`).
     var creating: [String: Any] {
-        asking.merging(["type": type, "eventId": eventId]) { $1 }
+        var fields = asking.merging(["type": type]) { $1 }
+        fields["eventId"] = eventId
+        return fields
     }
 
     /// What `recording.getConflictScheduleList` 1.0 is asked: the create without `type` and `eventId`, five

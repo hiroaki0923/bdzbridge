@@ -217,7 +217,7 @@ final class WhyARowIsHeldTests: XCTestCase {
         XCTAssertEqual(RecorderDriver.tells(.init(slot: .recorder, sent: [free], held: opened), naming: nil),
                        RecorderDriver.tells(.init(slot: .recorder, sent: [free]), naming: nil),
                        "a refusal was counted as held after silence")
-        XCTAssertNil(TVDriver.asks(of: clash), "a refusal asks before it is made")
+        XCTAssertNil(clash.question, "a refusal asks before it is made")
         let television = TVDriver(credentials: MemoryTVCredentials(), nickname: "RecBridge", inFront: { true })
         let comes = television.reserved(clash, by: .init(slot: .tv, refused: [clash]), listing: nil)
         XCTAssertEqual(comes, .waiting(clash, saying: Self.releasedWouldStop))

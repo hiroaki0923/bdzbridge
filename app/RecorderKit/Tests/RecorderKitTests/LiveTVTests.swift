@@ -2366,7 +2366,7 @@ extension LiveTVTests {
     private static func kind(of reserved: Reserved) -> String {
         switch reserved {
         case .made(let saying): saying == nil ? "made" : "made, with a remark"
-        case .wouldStop: "held, as it would stop others"
+        case .asks: "held, as it would stop others"
         case .waiting(_, let saying): "kept waiting: \(saying == TVDriver.createMetSilence ? "silence" : "a reason")"
         case .notDone: "not done"
         }

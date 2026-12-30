@@ -289,6 +289,16 @@ final class TVHost: TVLinkHost {
         model.keep(viewingRefused: way)
     }
 
+    /// The television's stations of a broadcasting type read (`TVDriver.stations`) and kept for the television in play.
+    /// Not read, what was kept stays; and nothing is kept from a host the app let go of meanwhile.
+    func readStations(of broadcasting: String) async {
+        await model?.start()
+        guard let read = await driver?.stations(of: broadcasting), let model, inPlay else { return }
+        var kept = model.savedTVStations
+        kept[broadcasting] = read
+        if kept != model.savedTVStations { model.keep(tvStations: kept) }
+    }
+
     /// What waits for the television is sent by its driver, and what that came to is kept (`tell`). With no
     /// sending -- nothing was to go, or the television could not be asked -- nothing changed, and nothing
     /// is read again. Nothing is sent from a host the app has let go of. The list is not read here: a

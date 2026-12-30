@@ -427,11 +427,12 @@ public actor ScalarClient {
         return (result as? [[String: Any]])?.first?["annotation"] as? Int
     }
 
-    /// Reserves `body` by its times alone: `recording.addSchedule` 1.0, which an older television has in place of
-    /// 1.1. No programme id is sent, so the television does not follow the programme: what is made is a
-    /// reservation of those times on that station. `quality` is sent where it is given: the version's signature
-    /// lists one, but a television took a reservation without it and listed it in DR, as it does one made in 1.1,
-    /// so the app sends none. The title sent is kept, where 1.1's is replaced by the television's own.
+    /// Reserves `body` by its times alone: `recording.addSchedule` 1.0, which an older television has in place
+    /// of 1.1, and one that has 1.1 takes as well: how a reservation with no programme is made on either. No
+    /// programme id is sent, so the television does not follow the programme: what is made is a reservation of
+    /// those times on that station. `quality` is sent where it is given: the version's signature lists one, but
+    /// a television took a reservation without it and listed it in DR, as it does one made in 1.1, so the app
+    /// sends none. The title sent is kept, where 1.1's is replaced by the television's own.
     @discardableResult
     func addSchedule(byTime body: TVReservationBody, quality: String? = nil) async throws -> Int? {
         var fields = body.asking.merging(["type": "recording"]) { $1 }

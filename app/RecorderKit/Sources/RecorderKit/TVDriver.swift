@@ -979,16 +979,6 @@ public final class TVDriver: LinkDriver {
         program.end < now ? programmeIsOver : nil
     }
 
-    /// What a screen asks before a reservation held for what it would stop is made all the same: the reason
-    /// on the row without its last sentence, which tells of a button the screen that asks does not have.
-    /// Nil for a row held for anything else (`PendingReservation.Hold`), whatever its words. The consent is
-    /// still to the reason as it stands on the row, whole: this is only how it is put to the reader.
-    public nonisolated static func asks(of held: PendingReservation) -> String? {
-        guard held.hold == .forWhatItWouldStop, let reason = held.problem else { return nil }
-        let tail = Self.sendAgainToMakeIt
-        return reason.hasSuffix(tail) ? String(reason.dropLast(tail.count)) : reason
-    }
-
     /// Reserves `program` on the television, in DR: what a television records in, and what the waiting row
     /// then shows. What it came to, and the television's list where one was read afterwards, for the caller
     /// to keep (nil when none was read) -- as `cancel` hands its list back.
@@ -1021,16 +1011,40 @@ public final class TVDriver: LinkDriver {
         // After the repeat, which is settled without the clock. A round would drop the row of a programme
         // that is over; with no round it would be kept, and promised to a television that is never sent it.
         if let why = Self.whyNot(program) { return (.notDone(why), nil) }
-        return await keepAndSend(request, .recording, of: program, under: Self.reservingLine, on: link)
+        return await keepAndSend(request, .recording, onStation: program.serviceName, under: Self.reservingLine,
+                                 on: link)
+    }
+
+    /// Reserves a station on the television by time, following no programme: `times` as the reader gave them, in DR.
+    /// What it came to and the list, as `reserve` of a programme hands them back, and by its road from the row's
+    /// writing on: the round's rules for a row with no programme id are this reservation's (`ScalarClient.send`), so
+    /// that where the television has recordings that overlap it on its station it is held with that question.
+    ///
+    /// Turned away at the door, with nothing kept, nothing sent and no line: the link gone; a start that is not
+    /// ahead, or no length (`ReservationTimes.whyNot`); a repeat that is not offered for the start
+    /// (`repeats(byTimeAt:)`), and with it a kind of broadcast the tables do not know; one of the same station and
+    /// start that waits for the television already, which is not replaced (`ReservationTimes.waitsAlready`); and a
+    /// queue that cannot be opened or written to.
+    public func reserve(at times: ReservationTimes, repeating: String,
+                        now: Date = Date()) async -> (reserved: Reserved, list: [Reservation]?) {
+        guard let link else { return (.notDone(Self.notConnected), nil) }
+        if let why = times.whyNot(now: now) { return (.notDone(why), nil) }
+        guard Self.repeats(byTimeAt: times.start).contains(repeating),
+              let request = ReservationRequest(at: times, quality: Self.recordsIn, repeating: repeating) else {
+            return (.notDone(ReservationTimes.repeatNotTaken), nil)
+        }
+        return await keepAndSend(request, .recording, onStation: times.stationName, under: Self.reservingLine,
+                                 on: link)
     }
 
     /// A reservation written to the phone's queue and that one row sent, under `line`, once its own door has let
-    /// it through: the road of a recording and of a viewing reservation alike. Not kept, nothing is sent.
-    private func keepAndSend(_ request: ReservationRequest, _ kind: Reservation.Kind, of program: GuideProgramRow,
+    /// it through: the road of a recording, by its programme or by time, and of a viewing reservation alike. Not
+    /// kept, nothing is sent.
+    private func keepAndSend(_ request: ReservationRequest, _ kind: Reservation.Kind, onStation serviceName: String,
                              under line: String,
                              on link: DeviceLink) async -> (reserved: Reserved, list: [Reservation]?) {
         guard let store = link.owner?.cache else { return (.notDone(PendingQueue.noCache), nil) }
-        switch await PendingQueue.keep(request, serviceName: program.serviceName, for: ScalarClient.slot, kind: kind,
+        switch await PendingQueue.keep(request, serviceName: serviceName, for: ScalarClient.slot, kind: kind,
                                        in: store) {
         case .not(let why):
             return (.notDone(why), nil)
@@ -1117,7 +1131,8 @@ public final class TVDriver: LinkDriver {
         guard let request = ReservationRequest(program: program, quality: Self.recordsIn, repeating: "none") else {
             return (.notDone(Self.rowStationNotListed), nil)
         }
-        return await keepAndSend(request, .viewing, of: program, under: Self.reservingToWatchLine, on: link)
+        return await keepAndSend(request, .viewing, onStation: program.serviceName,
+                                 under: Self.reservingToWatchLine, on: link)
     }
 
     /// One waiting row sent because the reader asked for that reservation, which is all that reserving a
@@ -1129,9 +1144,9 @@ public final class TVDriver: LinkDriver {
     /// until the list has been read. No round runs when the check says no -- the line of what went wrong is
     /// then the check's -- or when the door fails in the turn the client is read (`flush`).
     ///
-    /// `reason` is the sentence the reader consented to, for a row held for what it would stop from
-    /// recording, and nil for no consent. It goes to the queue with the row's id, and is held there against
-    /// the reason the row carries in the turn it is sent.
+    /// `reason` is the sentence the reader consented to, for a row held for a question
+    /// (`PendingReservation.Hold.asks`), and nil for no consent. It goes to the queue with the row's id,
+    /// and is held there against the reason the row carries in the turn it is sent.
     ///
     /// Whether the list is read afterwards goes by what the round came to (`readsTheList`).
     private func sendOne(_ row: PendingReservation, consentingTo reason: String? = nil, under line: String,
@@ -1163,18 +1178,19 @@ public final class TVDriver: LinkDriver {
     /// The row is read again from the queue, since the one handed in is the row as a screen drew it. One
     /// that has gone is left at that. What becomes of the reason goes by the reason the queue has now:
     ///
-    /// - The reason for what the reservation would stop from recording stays on the row, and sending the
-    ///   row again is the reader's consent to it: to that sentence. What is handed to the queue is the
-    ///   sentence on the row the reader pressed, which is held there against the reason the row carries in
-    ///   the turn it is sent, and by the television against what it names then (`ScalarClient.send`). Where
-    ///   the queue's reason is already another than the one pressed, nothing is sent and nothing changed:
-    ///   the reader has not seen what they would be consenting to, and the host reads the queue again.
+    /// - A reason that is a question (`PendingReservation.Hold.asks`) -- what the reservation would stop
+    ///   from recording, others it overlaps on its station -- stays on the row, and sending the row again is
+    ///   the reader's consent to it: to that sentence. What is handed to the queue is the sentence on the
+    ///   row the reader pressed, which is held there against the reason the row carries in the turn it is
+    ///   sent, and by the television against what it names then (`ScalarClient.send`). Where the queue's
+    ///   reason is already another than the one pressed, nothing is sent and nothing changed: the reader
+    ///   has not seen what they would be consenting to, and the host reads the queue again.
     /// - Any other reason is taken off, so that the row goes with the rest from now on. No consent is
     ///   handed in for such a row, whatever a sending writes on it next.
     ///
     /// A television that cannot be asked is connected to: the reader asked. That connect's attach sends
     /// what waits, a row just freed with it, and this ends with the connect, as sending a recorder's row
-    /// again does. An attach sends nothing that is held for what it would stop. Such a row is sent from
+    /// again does. An attach sends nothing that is held for a question. Such a row is sent from
     /// here once the connect has made the television one that can be asked, and otherwise stays held.
     ///
     /// A consent is for one round. A row that went in with one and that the round left unsettled -- passed
@@ -1189,11 +1205,11 @@ public final class TVDriver: LinkDriver {
     /// answers for the row:
     ///
     /// - Turned away at the door, or no longer in the queue: nil.
-    /// - The queue's reason is no longer the one pressed: that it would stop others from recording, with
-    ///   the row as the queue has it, for a screen to ask about the names as they are now.
+    /// - The queue's reason is no longer the one pressed: the question again, with the row as the queue has
+    ///   it, for a screen to ask it as it is now.
     /// - Left to the connect made here: what the queue shows of the row once that connect is over
     ///   (`leftToTheConnect`), nil where its sending took the row out.
-    /// - Held for what it would stop and not sent after all, the television still not one that can be
+    /// - Held for a question and not sent after all, the television still not one that can be
     ///   asked: the row with its reason, and why it was not sent (`notSent`).
     ///
     /// A row kept is answered as one that was already waiting (`sentAgain`), but for one that `neverWaited`:
@@ -1209,8 +1225,8 @@ public final class TVDriver: LinkDriver {
             return (nil, nil, nil)
         }
         var consent: String?
-        if row.hold == .forWhatItWouldStop, let reason = row.problem {
-            guard reason == waiting.problem else { return (nil, nil, .wouldStop(row)) }
+        if row.hold?.asks == true, let reason = row.problem {
+            guard reason == waiting.problem else { return (nil, nil, .asks(row)) }
             // The sentence the reader pressed on, not the one just read: what a consent is to.
             consent = waiting.problem
         } else if row.problem != nil, (try? await store.setPendingProblem(row.id, nil)) != nil {
@@ -1238,9 +1254,8 @@ public final class TVDriver: LinkDriver {
     ///
     /// - Gone: nil. That sending made it, found it there or dropped it as over, and the host says which.
     ///   Nil too where the queue cannot be read, and nothing is known of the row.
-    /// - There with a reason: that sending wrote it. The reason for what the reservation would stop from
-    ///   recording is a question for the reader, about names no screen has shown them yet; any other is
-    ///   said as it stands.
+    /// - There with a reason: that sending wrote it. One that is a question is the reader's to answer, no
+    ///   screen having shown it to them yet; any other is said as it stands.
     /// - There with none, and the television still cannot be asked: it goes when the television can be,
     ///   as a reservation kept for such a television is said to (`notSent`). Not where the connect got
     ///   as far as its sending and that sending's create met silence: the row may be on the television,
@@ -1361,17 +1376,17 @@ extension TVDriver: OneRowDriver {
                             waitsForTheDisk: stillWaitsForTheDisk, waitsUnanswered: stillWaitsUnanswered]
 
     func saysFoundThere(_ row: PendingReservation) -> String {
-        row.kind == .viewing ? Self.foundThereToWatch : Self.foundThere
+        row.kind == .viewing ? Self.foundThereToWatch : row.request.saysFoundThere
     }
 
     func saysLapsed(_ row: PendingReservation) -> String {
-        row.kind == .viewing ? Self.watchingBegun : Self.programmeIsOver
+        row.kind == .viewing ? Self.watchingBegun : row.request.saysItIsOver
     }
 
-    /// A row held for what it would stop from recording is told apart by its hold, so that whoever asked need not
+    /// A row held for a question is told apart by its hold, so that whoever asked need not
     /// read a sentence to know it is a question for the reader and no refusal.
     func held(_ row: PendingReservation, for reason: String) -> Reserved {
-        row.hold == .forWhatItWouldStop ? .wouldStop(row) : .waiting(row, saying: reason)
+        row.hold?.asks == true ? .asks(row) : .waiting(row, saying: reason)
     }
 
     /// Whatever stopped the round, the row waits with no reason written on it, and goes by itself: after silence at

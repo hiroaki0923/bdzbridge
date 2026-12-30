@@ -238,6 +238,7 @@ extension AppModel {
             memory.keep(host, as: DefaultsKey.tvHost)
             if let mac { memory.keep(mac, as: DefaultsKey.tvMac) } else { memory.forget(DefaultsKey.tvMac) }
             keep(viewingRefused: nil)
+            keep(tvStations: nil)
             let kept = surroundings.toldOnce(of: .tv), notifications = surroundings.notificationsAsked
             Self.forgetWhatWasTold(by: .registration, in: kept, withdrawingBy: notifications)
             // Once more in the queue's turn, not waited for, as the runs with no screen tell and keep it: a run
@@ -299,6 +300,7 @@ extension AppModel {
         surroundings.memory.forget(DefaultsKey.tvHost)
         surroundings.memory.forget(DefaultsKey.tvMac)
         keep(viewingRefused: nil)
+        keep(tvStations: nil)
         Self.forgetWhatWasTold(by: .removal, in: surroundings.toldOnce(of: .tv),
                                withdrawingBy: surroundings.notificationsAsked)
         tvClientID = nil

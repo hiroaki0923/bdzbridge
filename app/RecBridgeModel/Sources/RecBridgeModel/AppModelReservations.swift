@@ -276,6 +276,16 @@ extension AppModel {
             ?? .notDone(device.notConnected)
     }
 
+    /// What the sheet that reserves by time asks: a station of `device` reserved at `times`, following no programme, by
+    /// the road of a programme's reservation (`reserve(_:on:quality:repeating:disk:)`) and with its answers. `quality`
+    /// and `disk` are not read for a television.
+    public func reserve(at times: ReservationTimes, on device: DeviceSlot, quality: String, repeating: String,
+                        disk: String = RecorderDisk.internalID) async -> Reserved {
+        await deviceHost(for: device)?
+            .reserve(at: times, .reserving(quality: quality, repeating: repeating, disk: disk))
+            ?? .notDone(device.notConnected)
+    }
+
     /// A viewing reservation (視聴予約) of `program` on the television, as the programme's sheet asks for one: its
     /// host's (`TVHost.reserveToWatch`), and with no television in play, that the app is not connected to one.
     public func reserveToWatch(_ program: GuideProgramRow) async -> Reserved {
@@ -341,24 +351,25 @@ extension AppModel {
     }
 
     /// ［それでも予約］ at the question a screen asks before a reservation that would stop others from
-    /// recording is made all the same (`Reserved.wouldStop`): the held row sent again, which is the
-    /// reader's consent to the reason on it, as the question showed it, and to no other. What that came to
-    /// is handed back for the screen to say, and can be the same question again, about what the television
-    /// names by then. After a reservation the reader has just asked for (`askedForJustNow`) nothing of it
-    /// goes on the strip: the row never waited, and is said as the reservation it is. A row that was
-    /// waiting before is said there as any row sent again is (`sendAgain`).
+    /// recording, or overlap others on its station, is made all the same (`Reserved.asks`): the held row sent
+    /// again to the device it waits for, which is the reader's consent to the reason on it, as the question
+    /// showed it, and to no other. What that came to is handed back for the screen to say, and can be the
+    /// same question again, about what the device holds by then. After a
+    /// reservation the reader has just asked for (`askedForJustNow`) nothing of it goes on the strip: the row
+    /// never waited, and is said as the reservation it is. A row that was waiting before is said there as any
+    /// row sent again is (`sendAgain`).
     func consent(to held: PendingReservation, askedForJustNow: Bool) async -> Reserved? {
-        await tvHost?.resend(held, neverWaited: askedForJustNow)
+        await deviceHost(for: held.target)?.resend(held, neverWaited: askedForJustNow)
     }
 
     /// ［キャンセル］ at that question. Nothing is made either way, and what becomes
     /// of the row goes by where the question came from. After a reservation the reader has just asked for
     /// (`askedForJustNow`) the row is taken off the phone: it is there only because a reservation is kept
-    /// before the television is asked anything, and a no that left it waiting in red would not be a no. A
+    /// before its device is asked anything, and a no that left it waiting in red would not be a no. A
     /// row that was waiting before, sent again from where it is shown, is left as it was, with its reason:
     /// not making it now is not asking for it to be deleted.
     ///
-    /// Not held back by the television's work, as the tab's delete of a waiting row is (`deleteWaiting`):
+    /// Not held back by the device's work, as the tab's delete of a waiting row is (`deleteWaiting`):
     /// the row carries its reason, and no sending makes such a row without the consent declined here.
     func decline(_ held: PendingReservation, askedForJustNow: Bool) async {
         guard askedForJustNow else { return }

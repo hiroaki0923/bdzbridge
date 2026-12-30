@@ -2687,16 +2687,17 @@ final class TVSittingTests: XCTestCase {
     /// Every check of a reservation made by its times: what each sends, each request once and the question in
     /// front of every create; the household's rows as they were after it, and nothing left open in the ledger;
     /// and nothing said that names anything. That a second reservation of one station and start by their times is
-    /// answered with error 41222, whatever its length, and that a reservation by times and one by the programme
-    /// stand beside each other, is the invented television's own (`DemoTV`), and not what a real one was seen to
-    /// do: what is held here is that the checks say it and take off what it made.
+    /// taken, whatever its length, and that a reservation by times and one by the programme stand beside each
+    /// other, is what a real one was seen to do in standby, and what the invented one does (`DemoTV`): what is held
+    /// here is that the checks say it and take off what it made.
     func testTheChecksByTimesLeaveTheInventedTelevisionAsTheyFoundIt() async throws {
         let world = await world()
         let opening = ["getPowerStatus", "getStorageList", "getScheduleList", "getContentList"]
         let made = Self.made, takenOff = Self.takenOff
         let bothOff = ["deleteSchedule", "deleteSchedule", "getScheduleList"]
+        let allThreeOff = ["deleteSchedule"] + bothOff
         let sent: [String: [String]] = [
-            "the same times twice": opening + made + made + made + takenOff,
+            "the same times twice": opening + made + made + made + allThreeOff,
             "on CS": opening + made + takenOff,
             "by its times and by its programme": opening + made + made + bothOff + made + made + bothOff,
             "a change of a row made by its times": opening + made + ["getScheduleList"] + Self.changed + takenOff,
@@ -2721,8 +2722,8 @@ final class TVSittingTests: XCTestCase {
         let one = "rows of that station and start: 1 (by its times 1800 s notOverlapped)"
         for line in [
             "the first: rows the question names: 0", "the first: taken, annotation 0; rows made: 1; " + one,
-            "the same again: rows the question names: 0", "the same again: error 41222; rows made: 0; " + one,
-            "half the length: error 41222; rows made: 0; " + one,
+            "the same again: rows the question names: 0",
+            "half the length: rows the question names: 1, of type recording, listed as notOverlapped",
             "the kind of broadcast: cs",
             "round 1, by its programme: taken, annotation 0; rows made: 1; rows of that station and start: 1"
                 + " (by its programme 1800 s notOverlapped)",
@@ -2732,6 +2733,14 @@ final class TVSittingTests: XCTestCase {
             "fields that read otherwise after the change: repeatType",
         ] {
             XCTAssertTrue(said.components(separatedBy: "\n").contains(line), "not said: \(line)")
+        }
+        // The second and the third of one slot, each a row of its own, and the first of them the one that loses.
+        for (name, parts) in [("the same again", ["station and start: 2 (", "by its times 1800 s notOverlapped"]),
+                              ("half the length", ["station and start: 3 (", "by its times 900 s notOverlapped",
+                                                   "by its times 1800 s fullyOverlapped"])] {
+            let line = world.said.lines.first { $0.hasPrefix("\(name): taken, annotation") } ?? ""
+            XCTAssertTrue(line.contains("rows made: 1; "), "\(name): \(line)")
+            for part in parts { XCTAssertTrue(line.contains(part), "\(name): \(line)") }
         }
         // The two of each round side by side, in whichever order the list has them.
         for name in ["round 1, then by its times", "round 2, then by its programme"] {
@@ -2874,7 +2883,8 @@ final class TVSittingTests: XCTestCase {
         let made = Self.made, takenOff = Self.takenOff
         let bothOff = ["deleteSchedule", "deleteSchedule", "getScheduleList"]
         let expected: [String: (sent: [String], entries: [String])] = [
-            "the same times twice": (made + made + made + takenOff, Array(repeating: "1502 60103 1", count: 3)),
+            "the same times twice": (made + made + made + ["deleteSchedule"] + bothOff,
+                                     Array(repeating: "1502 60103 1", count: 3)),
             "on CS": (made + takenOff, ["1601 50112 1"]),
             "by its times and by its programme": (made + made + bothOff + made + made + bothOff,
                                                   Array(repeating: "1502 60103 1", count: 4)),
@@ -3347,10 +3357,11 @@ final class TVSittingTests: XCTestCase {
         let both = await changeWorld(faults: ["deleteSchedule 0": refusal, "deleteSchedule 1": refusal])
         let stopped = await thrown { try await both.sitting.theSameTimesTwice() } as? TVSitting.Stopped
         XCTAssertEqual(stopped?.what, Self.leftOnTheTelevision + Self.andOneRowMore)
-        expectEqual(await count("deleteSchedule", in: both), 2)
+        // The first of its three rows in both versions, and the two others in 1.1.
+        expectEqual(await count("deleteSchedule", in: both), 4)
         XCTAssertTrue(both.said.lines.contains(answers[1] + "error \(DemoTV.inventedError)"), both.said.text)
         expectEqual(await both.television.schedules.count, Self.household.count + 1)
-        XCTAssertEqual(try TVLedger.read(both.ledger).entries.map(\.struck), [false, true, true])
+        XCTAssertEqual(try TVLedger.read(both.ledger).entries.map(\.struck), [false, false, false])
         expectTheChangeNamesNothing((stopped?.what ?? "") + both.said.text)
     }
 
@@ -3362,7 +3373,8 @@ final class TVSittingTests: XCTestCase {
         let silent = await changeWorld(faults: ["deleteSchedule 0": .neverArrives])
         let silence = await thrown { try await silent.sitting.theSameTimesTwice() } as? TVSitting.Stopped
         XCTAssertEqual(silence?.what, Self.leftOnTheTelevision + Self.andOneRowMore)
-        expectEqual(await count("deleteSchedule", in: silent), 1)
+        // One for each of its three rows, the first of them the silent one.
+        expectEqual(await count("deleteSchedule", in: silent), 3)
         XCTAssertFalse(silent.said.text.contains("in 1.0"), silent.said.text)
 
         // The first deleted is the one by its programme, and the other, by its times, is taken in 1.1.
