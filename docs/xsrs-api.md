@@ -146,8 +146,11 @@ RecorderKit の `RecorderClient` は、名前を渡されると、すべての�
 - そのため、アプリは時刻指定の予約の開始か長さを変えるときに `X_UpdateRecordSchedule` を使わず、新しい時刻の予約を
   `X_CreateRecordSchedule` で作り、受け付けられてから、元の予約を `X_DeleteRecordSchedule` で削除し、一覧を読み直す
   （`RecorderDriver.update`）。この順なので、2 つの時刻が重なるときは、元の予約が残っているところへ作成が届く。
-  同じ枠の 2 件目が受け付けられることは上のとおりで、開始をずらして重なる作成と、この順の全体は、実機ではまだ
-  確かめていない（`LiveRecorderTests.testAChangeOfTheTimesByTheDriver`）。録画モード、毎回録画、録画先だけの変更は、
+  時刻指定の予約（300 秒）を 1 件作り、この手順で開始を 1 分あと、長さを 180 秒に変えると、作成も削除も
+  受け付けられ、一覧には新しい時刻の予約が 1 件だけ載り、元の時刻の予約は無かった（変更の直後に読んだ 1 回目の
+  一覧で、そうなっていた）。その 1 件を消すと、予約の数は確認の前と同じに戻った（実測。BDZ-FBT4100、2026-12-30、
+  `LiveRecorderTests.testAChangeOfTheTimesByTheDriver`、書き込みあり）。毎回録画の付いた予約をこの手順で変えることと、
+  新しい時刻がほかの予約と重なるときは、確かめていない。録画モード、毎回録画、録画先だけの変更は、
   これまでどおり更新で送る。
 - 一覧の item には上記に加えて `conflictID`、`recordingFlag`（録画中）、`reservationCreatorID`、`recordSize`（MB）などが付く。一覧に付く `mediaRemainAlertID`・`recordSize`・`portableRecordFile`（値付き）などを作成要求に含めると 402 になる。
 
