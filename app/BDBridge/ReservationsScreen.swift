@@ -13,6 +13,8 @@ struct ReservationsScreen: View {
     /// The reservation open, made here as its row is tapped and handed to the sheet or the column (`OpenRow`).
     @State private var row = OpenRow<ReservationSheetState>()
     @State private var welcoming = false
+    /// The sheet that reserves by time, while it is up.
+    @State private var byTime: ByTimeSheetState?
 
     init(model: AppModel) {
         _state = State(initialValue: ReservationsState(model: model))
@@ -59,6 +61,13 @@ struct ReservationsScreen: View {
                     VStack(spacing: 0) {
                         Text(ReservationsState.title).font(.subheadline.weight(.semibold))
                         Text(state.subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                if model.offersByTime {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { byTime = ByTimeSheetState(model: model) } label: { Image(systemName: "plus") }
+                            .accessibilityLabel(ByTimeWords.title)
+                            .accessibilityIdentifier("reserve-by-time")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -109,6 +118,8 @@ struct ReservationsScreen: View {
             // one reads its list itself (`TVHost.reached`).
             .task { await model.loadReservations(of: .tv) }
             .sheet(item: row.sheetShown(inColumn: inColumn)) { ReservationSheet(sheet: $0) }
+            // Over the list on an iPad as well: no row opens it for a column to stand beside.
+            .sheet(item: $byTime) { ByTimeSheet(sheet: $0) }
             .onChange(of: openedIsListed) { if !$1 { closeOffTheList() } }
             .asks(state.asked, act: state.act(on:), closed: state.askClosed)
         }

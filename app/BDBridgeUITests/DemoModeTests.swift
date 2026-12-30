@@ -444,12 +444,7 @@ final class DemoModeTests: XCTestCase {
         startTheDemo(app)
 
         app.tab(.settings).tap()
-        searchForTheDemosTelevision(app).tap()
-        let number = app.textFields["4 桁の番号"]
-        XCTAssertTrue(number.waitForExistence(timeout: 20), "the sheet did not go straight to the number")
-        number.tap()
-        app.type("1234", into: number, thenPress: app.buttons["登録する"])
-        XCTAssertTrue(app.navigationBars["テレビを追加"].waitForNonExistence(timeout: 20), "the sheet did not close")
+        addTheDemosTelevision(app)
 
         app.tab(.recordings).tap()
         let mode = app.buttons["表示を変える"]
@@ -766,12 +761,7 @@ final class DemoModeTests: XCTestCase {
         XCTAssertTrue(app.buttons["アドレスを入力して追加"].exists, "the page offered no way to add a television")
 
         openTheSettings(app)
-        searchForTheDemosTelevision(app).tap()
-        let number = app.textFields["4 桁の番号"]
-        XCTAssertTrue(number.waitForExistence(timeout: 20), "the sheet did not go straight to the number")
-        number.tap()
-        app.type("1234", into: number, thenPress: app.buttons["登録する"])
-        XCTAssertTrue(app.navigationBars["テレビを追加"].waitForNonExistence(timeout: 20), "the sheet did not close")
+        addTheDemosTelevision(app)
         scrollBack(app, to: television)
         let added = expectation(for: NSPredicate(format: "label CONTAINS %@", "KJ-SAMPLE · 接続済み"),
                                 evaluatedWith: television)
@@ -787,6 +777,95 @@ final class DemoModeTests: XCTestCase {
         XCTAssertTrue(remove.exists, "the television's page did not offer テレビを外す")
 
         app.tab(.guide).tap()
+        endTheDemo(app)
+    }
+
+    // MARK: - reserving by time
+
+    /// The reservations' tab opens the sheet that reserves by time, on the next full hour. 予約する asks, and on a yes
+    /// the reservation is made, the sheet closes, and the list has it under the title the app gives it, the station and
+    /// the start. The same again asks whether to make it all the same, naming the first, and a no leaves the form up
+    /// and the list with the one.
+    ///
+    /// On サンプル教育, one of the stations the demo's recorder holds nothing on from the start, so that at no hour of
+    /// the day is the first asked about.
+    func testReservingByTimeListsItAndAsksBeforeASecond() {
+        let app = launchWithoutARecorder()
+        startTheDemo(app)
+        app.tab(.reservations).tap()
+        awayFromTheHoursEnd()
+
+        openTheByTimeSheet(app)
+        pick("サンプル教育", from: byTimePicker(app, "station"), in: app)
+        pressReserveByTime(app)
+        let yes = app.alerts.buttons["予約する"]
+        XCTAssertTrue(yes.waitForExistence(timeout: 10), "予約する asked nothing")
+        XCTAssertTrue(app.alerts.staticTexts["この時刻で録画予約しますか？"].exists, "予約する asked something else")
+        yes.tap()
+        XCTAssertTrue(byTimeBar(app).waitForNonExistence(timeout: 30), "the sheet did not close once made")
+
+        // The whole of a row's title, which no other row's line of the station's name is.
+        let made = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@",
+                                                        "サンプル教育 [0-9]+/[0-9]+ [0-9]{2}:00"))
+        find(app, made.firstMatch)
+        XCTAssertTrue(made.firstMatch.exists, "the reservation was not listed")
+        let title = made.firstMatch.label
+
+        openTheByTimeSheet(app)
+        pick("サンプル教育", from: byTimePicker(app, "station"), in: app)
+        pressReserveByTime(app)
+        XCTAssertTrue(yes.waitForExistence(timeout: 10), "予約する asked nothing the second time")
+        yes.tap()
+        XCTAssertTrue(app.alerts.staticTexts["それでも予約しますか？"].waitForExistence(timeout: 30),
+                      "the second was not asked about")
+        XCTAssertTrue(app.alerts.staticTexts.matching(labelContains("「\(title)」")).firstMatch.exists,
+                      "the question did not name \(title)")
+        app.alerts.buttons["キャンセル"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 10), "the question stayed")
+        XCTAssertFalse(byTimeBar(app).waitForNonExistence(timeout: 3), "a no closed the form")
+        byTimeBar(app).buttons["閉じる"].tap()
+        XCTAssertTrue(byTimeBar(app).waitForNonExistence(timeout: 10), "the form did not close")
+        find(app, made.firstMatch)
+        XCTAssertTrue(made.element(boundBy: 1).waitForNonExistence(timeout: 10), "a no made or kept a second")
+        XCTAssertEqual(made.count, 1, "the list did not have the first alone")
+
+        endTheDemo(app)
+    }
+
+    /// With the demo's television added, the sheet that reserves by time offers both devices, the recorder first. On
+    /// テレビ the kinds of broadcast and the stations are the television's: 4K is offered, which the demo's guide has
+    /// none of, and of CS4K, of which the television lists no station, the sheet says that the television has none.
+    func testReservingByTimeOffersTheTelevisionItsOwnStations() {
+        let app = launchWithoutARecorder()
+        startTheDemo(app)
+        app.tab(.settings).tap()
+        addTheDemosTelevision(app)
+
+        app.tab(.reservations).tap()
+        openTheByTimeSheet(app)
+        let destination = byTimePicker(app, "destination")
+        let broadcasting = byTimePicker(app, "broadcasting")
+        let station = byTimePicker(app, "station")
+        XCTAssertTrue(destination.waitForExistence(timeout: 10), "the sheet offered no choice of device")
+        XCTAssertTrue(says(destination, "レコーダー"), "予約先 was \(destination.debugDescription)")
+        broadcasting.tap()
+        let bs = app.buttons["BS"]
+        XCTAssertTrue(bs.waitForExistence(timeout: 10), "the recorder was not offered BS")
+        XCTAssertFalse(app.buttons["CS4K"].exists, "the recorder was offered a kind the guide has nothing of")
+        bs.tap()
+        XCTAssertTrue(comes(station, toSay: "サンプルBS"), "the guide's BS stations did not come: \(app.debugDescription)")
+
+        pick("テレビ", from: destination, in: app)
+        pick("CS4K", from: broadcasting, in: app)
+        XCTAssertTrue(app.staticTexts["テレビにCS4K の局がありません。"].waitForExistence(timeout: 20),
+                      "the stations were not the television's: \(app.debugDescription)")
+        XCTAssertFalse(station.exists, "a station was offered of a kind the television lists none of")
+        pick("地上デジタル", from: broadcasting, in: app)
+        XCTAssertTrue(comes(station, toSay: "サンプルテレビ"), "the television's stations did not come")
+        pick("みほんテレビ", from: station, in: app)
+
+        byTimeBar(app).buttons["閉じる"].tap()
+        XCTAssertTrue(byTimeBar(app).waitForNonExistence(timeout: 10), "the sheet did not close")
         endTheDemo(app)
     }
 
@@ -1025,12 +1104,7 @@ final class DemoModeTests: XCTestCase {
         startTheDemo(app)
 
         app.tab(.settings).tap()
-        searchForTheDemosTelevision(app).tap()
-        let number = app.textFields["4 桁の番号"]
-        XCTAssertTrue(number.waitForExistence(timeout: 20), "the sheet did not go straight to the number")
-        number.tap()
-        app.type("1234", into: number, thenPress: app.buttons["登録する"])
-        XCTAssertTrue(app.navigationBars["テレビを追加"].waitForNonExistence(timeout: 20), "the sheet did not close")
+        addTheDemosTelevision(app)
 
         app.tab(.guide).tap()
         openTheRemote(app)
@@ -1252,6 +1326,58 @@ final class DemoModeTests: XCTestCase {
         picker.label.contains(choice) || (picker.value as? String)?.contains(choice) == true
     }
 
+    /// Whether a picker's row comes to be there and to show this choice.
+    private func comes(_ picker: XCUIElement, toSay choice: String) -> Bool {
+        let shows = NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value CONTAINS %@)", choice, choice)
+        let shown = XCTNSPredicateExpectation(predicate: shows, object: picker)
+        return XCTWaiter().wait(for: [shown], timeout: 20) == .completed
+    }
+
+    /// Picks a choice from a picker's menu, and waits for its row to show it.
+    private func pick(_ choice: String, from picker: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(picker.waitForExistence(timeout: 20), "there was no picker to pick \(choice) from")
+        picker.tap()
+        let offered = app.buttons[choice]
+        XCTAssertTrue(offered.waitForExistence(timeout: 10), "the picker did not offer \(choice)")
+        offered.tap()
+        XCTAssertTrue(comes(picker, toSay: choice), "the picker was \(picker.debugDescription)")
+    }
+
+    /// The bar of the sheet that reserves by time, which is a sheet on an iPad too.
+    private func byTimeBar(_ app: XCUIApplication) -> XCUIElement {
+        app.navigationBars["時刻を指定して予約"]
+    }
+
+    /// One of that sheet's pickers: `destination`, `broadcasting` or `station`.
+    private func byTimePicker(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.buttons.matching(identifier: "by-time-" + name).firstMatch
+    }
+
+    /// Opens that sheet from the reservations' tab, which is up.
+    private func openTheByTimeSheet(_ app: XCUIApplication) {
+        let open = app.buttons["reserve-by-time"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20), "the reservations' screen had no way to reserve by time")
+        open.tap()
+        XCTAssertTrue(byTimeBar(app).waitForExistence(timeout: 10), "the sheet did not open")
+    }
+
+    /// Presses that sheet's 予約する once it can be: it is held while the recorder works.
+    private func pressReserveByTime(_ app: XCUIApplication) {
+        let reserve = app.buttons["by-time-reserve"]
+        scroll(app, to: reserve)
+        XCTAssertTrue(reserve.exists, "the sheet had no 予約する")
+        let enabled = expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: reserve)
+        wait(for: [enabled], timeout: 30)
+        reserve.tap()
+    }
+
+    /// Waits for the next hour where this one is about to end. That sheet opens on the next full hour, which would pass
+    /// under a test that reserves the same hour twice.
+    private func awayFromTheHoursEnd() {
+        let left = 3600 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 3600)
+        if left < 180 { Thread.sleep(forTimeInterval: left + 1) }
+    }
+
     /// The line under a programme's title in the guide's list, by the channel it starts with. It is one text
     /// with the marks and the genre, so the channel's name is not a text of its own there.
     private func channelLine(_ app: XCUIApplication, _ channel: String) -> XCUIElement {
@@ -1325,6 +1451,16 @@ final class DemoModeTests: XCTestCase {
         XCTAssertTrue(found.waitForExistence(timeout: 20), "the demo's search did not list its television")
         XCTAssertTrue(found.label.contains("KJ-SAMPLE"), "the demo's television's row was \(found.label)")
         return found
+    }
+
+    /// Adds the demo's television from the settings, which are up: the row its search lists, and the demo's number.
+    private func addTheDemosTelevision(_ app: XCUIApplication) {
+        searchForTheDemosTelevision(app).tap()
+        let number = app.textFields["4 桁の番号"]
+        XCTAssertTrue(number.waitForExistence(timeout: 20), "the sheet did not go straight to the number")
+        number.tap()
+        app.type("1234", into: number, thenPress: app.buttons["登録する"])
+        XCTAssertTrue(app.navigationBars["テレビを追加"].waitForNonExistence(timeout: 20), "the sheet did not close")
     }
 
     /// The guide's broadcasting type and channel menu, by what its title says.

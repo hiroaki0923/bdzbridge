@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		02BE7EF967EC7BD51DE37ACC /* DisclaimerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D01E57E04F32F67E91D01B85 /* DisclaimerView.swift */; };
 		05CC0E3C5025BD5A2E4ABD5D /* TitleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69E6BE470039076D6A3C271 /* TitleSheet.swift */; };
+		0D070DD5B3545792C7C4EEA5 /* ByTimeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9073F6DC9DC612F1F5FAC85D /* ByTimeSheet.swift */; };
 		0D2BFE012B2A7F636A36989F /* Asks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39A62E936B8996C28E4B4596 /* Asks.swift */; };
 		17B18749804B94671F9DBC20 /* GuideScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A483A42044BA0ED0BA176891 /* GuideScreen.swift */; };
 		1920E1768D76AFC60EBBCFF2 /* RemoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F476C2E38084DBC8839AC7F2 /* RemoteView.swift */; };
@@ -96,6 +97,7 @@
 		6C50D9578B5D62CFBB300399 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		707BB81A9C87370E84230350 /* ReservationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationSheet.swift; sourceTree = "<group>"; };
 		7D57168E4692A241EA4479FB /* NoRecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoRecorderView.swift; sourceTree = "<group>"; };
+		9073F6DC9DC612F1F5FAC85D /* ByTimeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByTimeSheet.swift; sourceTree = "<group>"; };
 		9A63DFEA68297F0402382A9D /* StorageFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageFolder.swift; sourceTree = "<group>"; };
 		A483A42044BA0ED0BA176891 /* GuideScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideScreen.swift; sourceTree = "<group>"; };
 		B57FEE346AAB3BF701F1D01C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -153,6 +155,7 @@
 				320A5AF47092867E2DBFE5F0 /* Assets.xcassets */,
 				386A018603072D6E7B4D2AB0 /* BackgroundWork.swift */,
 				5E4384383B5509BF7DA6D360 /* BDBridgeApp.swift */,
+				9073F6DC9DC612F1F5FAC85D /* ByTimeSheet.swift */,
 				126A76C55A44B1C1314D806C /* ChannelsScreen.swift */,
 				4579509AD72C3024BCD9BAAF /* DemoTiles.swift */,
 				D01E57E04F32F67E91D01B85 /* DisclaimerView.swift */,
@@ -370,6 +373,7 @@
 				0D2BFE012B2A7F636A36989F /* Asks.swift in Sources */,
 				8578F28AE633B4D22AAB1600 /* BDBridgeApp.swift in Sources */,
 				7ECF6FE8456B7117AA41221B /* BackgroundWork.swift in Sources */,
+				0D070DD5B3545792C7C4EEA5 /* ByTimeSheet.swift in Sources */,
 				E3C2C6C7A702D3C8560EA1D5 /* ChannelsScreen.swift in Sources */,
 				40E9CBF4DBF0824A80D86493 /* DemoTiles.swift in Sources */,
 				02BE7EF967EC7BD51DE37ACC /* DisclaimerView.swift in Sources */,

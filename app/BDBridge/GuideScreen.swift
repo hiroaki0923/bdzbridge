@@ -11,6 +11,8 @@ struct GuideScreen: View {
     @State private var row = OpenRow<ProgramSheetState>()
     @State private var welcoming = false
     @State private var arranging = false
+    /// The sheet that reserves by time, opened from an empty guide, while it is up.
+    @State private var byTime: ByTimeSheetState?
 
     /// When to ask, after being taken home. The first is as soon as the main actor comes back round, the
     /// rest are there in case the platform's own scroll lands after it.
@@ -25,7 +27,7 @@ struct GuideScreen: View {
             VStack(spacing: 0) {
                 switch model.guideShows(grid: guide.grid) {
                 case .noRecorder:
-                    NoRecorderView(icon: "calendar", welcoming: $welcoming)
+                    NoRecorderView(icon: "calendar", welcoming: $welcoming, reserveByTime: reserveByTime)
                 case .fetching:
                     ContentUnavailableView {
                         Label(AppModel.fetchingTheGuide.title, systemImage: "calendar")
@@ -35,7 +37,8 @@ struct GuideScreen: View {
                         ProgressView()
                     }
                 case .empty:
-                    GuideEmptyView(narrowed: guide.narrowed) { arranging = true }
+                    GuideEmptyView(narrowed: guide.narrowed, arrange: { arranging = true },
+                                   reserveByTime: reserveByTime)
                 case .programmes where guide.grid:
                     // The scale handed on to be read by the grid alone, which a pinch draws again at every step,
                     // and not by this screen.
@@ -140,6 +143,7 @@ struct GuideScreen: View {
             .onChange(of: model.day) { closeOffTheGuide() }
             .onChange(of: model.broadcasting) { closeOffTheGuide() }
             .sheet(isPresented: $arranging) { ChannelsSheet(broadcasting: model.broadcasting) }
+            .sheet(item: $byTime) { ByTimeSheet(sheet: $0) }
             // Said here, where it was asked for: the line of what went wrong is not shown over a guide.
             .asks(guide.refresh.asked, closed: guide.refresh.failureClosed)
         }
@@ -164,6 +168,8 @@ struct GuideScreen: View {
     private func open(_ program: GuideProgramRow) {
         row.open { ProgramSheetState(program: program, model: model) }
     }
+
+    private func reserveByTime() { byTime = ByTimeSheetState(model: model) }
 
     /// Another day or another broadcasting type takes the programme in the column off the guide beside it, and the
     /// column goes too, unless a request of its own is out. A sheet covers the guide and stays.
@@ -287,28 +293,22 @@ struct GuideEmptyView: View {
     /// Opens the channel settings, for a guide with every channel hidden. The sheet belongs to the screen: the
     /// first channel turned back on takes this view away, and a sheet hung on it would close with it.
     var arrange: (() -> Void)? = nil
+    /// Opens the sheet that reserves by time, offered under every case where there is no programme to pick
+    /// (`ReserveByTimeOffer`). The sheet is the screen's as well.
+    var reserveByTime: (() -> Void)? = nil
 
-    @ViewBuilder
     var body: some View {
         let empty = model.guideEmpty(narrowed: narrowed)
         let says = model.says(empty)
-        switch empty {
-        case .everyChannelHidden:
-            ContentUnavailableView {
-                Label(says.title, systemImage: "eye.slash")
-            } description: {
-                Text(says.detail ?? "")
-            } actions: {
+        ContentUnavailableView {
+            Label(says.title, systemImage: empty == .everyChannelHidden ? "eye.slash" : "calendar")
+        } description: {
+            if let detail = says.detail { Text(detail) }
+        } actions: {
+            VStack(spacing: 12) {
                 offered(empty.offer)
+                ReserveByTimeOffer(open: reserveByTime)
             }
-        case .narrowedToNothing:
-            ContentUnavailableView {
-                Label(says.title, systemImage: "calendar")
-            } actions: {
-                offered(empty.offer)
-            }
-        default:
-            ContentUnavailableView(says.title, systemImage: "calendar", description: Text(says.detail ?? ""))
         }
     }
 

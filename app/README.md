@@ -10,7 +10,8 @@
   beside it, one file to a concern (`AppModelSession`, `AppModelSetup`, `AppModelGuide`, `AppModelReservations`,
   `AppModelRecorderRules`, `AppModelRecordings`, `AppModelTV`). The screens' own rules are the model's as well,
   where tests hold them: a programme's, a reservation's and a recording's sheet as the reader works them
-  (`ProgramSheetState`, `ReservationSheetState`, `TitleSheetState`), the search (`SearchState`), the reservations'
+  (`ProgramSheetState`, `ReservationSheetState`, `TitleSheetState`), the sheet that reserves by time
+  (`ByTimeSheetState`), the search (`SearchState`), the reservations'
   screen (`ReservationsState`: what a row's swipe asks, the one alert, how old a list is said to be), the recordings' screen (`RecordingsState`: its three views and what the
   title says in each, what a row's swipe offers and asks, the one alert), a programme's sheet with its selection and bulk runs (`GroupSheetState`), the
   duplicates (`DuplicatesState`), the recorder's own keyword conditions and the form for a new one
@@ -2181,6 +2182,34 @@ Run by hand it answers with the recorder's sentence and then the television's, a
 A reservation that the recorder answers and turns down is kept with its reason, as a waiting row turned down
 is, and waits for the reader; one it answers busy goes again by itself; one whose create met silence waits for
 the reader to look. Only a change or a delete is never kept: what it came to is said, and the reader asks again.
+
+### Reserving by time
+
+A recording can be reserved with no programme behind it: a station, a start and an end (時刻を指定して予約). The
+plus in the bar of the reservations' tab opens its sheet wherever a recorder or a television is saved
+(`AppModel.offersByTime`), and so does a button under what a guide with no programme of the type on screen says,
+where the sheet has a device to go to (`AppModel.emptyGuideOffer`, `ReserveByTimeOffer`); the demo's guide offers
+none. The sheet is laid out from its state alone (`ByTimeSheetState`, `BDBridge/ByTimeSheet.swift`), and is a
+sheet on an iPad too, no row of a list opening it.
+
+The stations offered are the device's own. A recorder is offered the guide's, and is no destination while the
+guide has no station; with a recorder alone and such a guide the sheet says that a guide is needed. A television
+is offered the stations it lists itself (`TVDriver.stations(of:)`), kept on the phone for each kind of broadcast
+so that the sheet has them at once, read again while the television can be asked, and forgotten with the
+television. A station the reader has hidden is offered on neither. The start is a day and a time and the end a
+time of day, in Japan's time; an end not after the start is the next day's, which the line under them says with
+the length. The title is the app's, the station and the start, and there is no field for one. A repeat by the
+programme's name is not offered, and a television records in its one mode.
+
+予約する asks before anything is sent. Both drivers then take it by the steps of a programme's reservation
+(`reserve(at:…)`, `RecorderKit/ByItsTimes.swift`), away from home too, where it waits as any other does. A start
+that is not ahead, and a second waiting row of the same device, station and start, are turned away. No row made
+by its times is read as there already, since a device takes the same times twice: where the device's list has a
+recording that overlaps it on its station, by its programme or by its times, the row is held and the reader is
+asked, with those reservations named, and it is sent only on a yes to that sentence. A television is sent it in
+the version of `addSchedule` that takes no programme id. A television's reservation made so is listed and
+deleted, and is not changed by the app yet (above); the recorder's is changed in its mode, its repeat and its
+disk, as any of its reservations is. See `docs/design/reservations.md`, 時刻を指定した予約.
 
 ### The remote
 
