@@ -590,6 +590,10 @@ public final class TVDriver: LinkDriver {
     /// Said of a reservation whose programme has begun, by the start it is held or listed with: it is not
     /// changed from then on.
     public nonisolated static let changeBegun = "放送が始まった予約は変更できません。"
+    /// Said of a reservation an older television listed, in `getScheduleList` 1.0 (`TVScheduleRow.listedByTimes`): a
+    /// change goes in `addSchedule` 1.2, which the sets seen to list in 1.0 do not have, and no television has been
+    /// seen to take a change of a row listed so, so none is sent.
+    public nonisolated static let changeNotOfAnOlderList = "このテレビの予約は、RecBridge から変更できません。"
     /// Said when the television answered a change as taken and its list does not show it: another repeat than the
     /// one sent, or for a reservation made by its times another start or length.
     public static let changeNotReflected = "変更がテレビの予約一覧に反映されていません。一覧を更新しました。"
@@ -611,13 +615,15 @@ public final class TVDriver: LinkDriver {
     }
 
     /// Why a television's reservation cannot be changed now, or nil when it can. A viewing reservation is not
-    /// changed at all: it is made once, and has nothing a change could send. That is settled without the clock, and
-    /// comes first. Then the programme has begun, by its start, whatever its status
+    /// changed at all: it is made once, and has nothing a change could send. Nor is one an older television listed
+    /// (`changeNotOfAnOlderList`). Those are settled without the clock, and
+    /// come first. Then the programme has begun, by its start, whatever its status
     /// says: a television has only been seen to list `notStarted`, and has never been sent a change of a
     /// reservation being recorded. For the door of `update`, which asks it of the row held and again of the
     /// row just read, and for the sheets, which offer no change the door would turn away.
     public nonisolated static func whyNot(changing reservation: Reservation, now: Date = Date()) -> String? {
         if reservation.kind == .viewing { return viewingIsNotChanged }
+        if reservation.tvRow?.listedByTimes == true { return changeNotOfAnOlderList }
         return reservation.start <= now ? changeBegun : nil
     }
 

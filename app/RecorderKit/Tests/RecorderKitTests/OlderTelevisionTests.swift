@@ -51,6 +51,28 @@ final class OlderTelevisionTests: XCTestCase {
         XCTAssertTrue(link.session.connected, "a method the television does not have is no reason to lose it")
     }
 
+    /// A reservation an older television listed says no programme, as one made by its times does, and is all the
+    /// same offered no change: a change goes in a version such a television was not seen to have. The door turns one
+    /// away with nothing sent, the read before it included.
+    func testAnOlderTelevisionsReservationIsOfferedNoChangeAndSentNone() async throws {
+        let (_, link, television) = await attached(older: true)
+        let driver = try XCTUnwrap(link.driver as? TVDriver)
+        await television.put([DemoTV.Schedule(id: "recording.1", start: Date(timeIntervalSince1970: 1_900_000_000))])
+        let read = await driver.reservations()
+        let listed = try XCTUnwrap(read?.first)
+        XCTAssertTrue(listed.isByItsTimes, "a row listed in 1.0 said a programme")
+        XCTAssertEqual(TVDriver.whyNot(changing: listed), TVDriver.changeNotOfAnOlderList)
+        XCTAssertEqual(TVDriver.repeats(changing: listed), [], "a sheet goes by these: it would offer a change")
+
+        let before = await television.calls.count
+        let came = await driver.update(listed, repeating: "none", start: listed.start.addingTimeInterval(60),
+                                       durationSec: listed.durationSec / 2)
+        XCTAssertEqual(came.altered, .notDone(TVDriver.changeNotOfAnOlderList))
+        XCTAssertNil(came.list)
+        let calls = await television.calls.count
+        XCTAssertEqual(calls, before, "a change of a row listed in 1.0 sent the television something")
+    }
+
     func testANewerTelevisionStillSaysItsDisk() async throws {
         let (_, link, _) = await attached(older: false)
         let driver = try XCTUnwrap(link.driver as? TVDriver)

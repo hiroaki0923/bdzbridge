@@ -80,7 +80,8 @@ public extension ReservationRequest {
 public extension Reservation {
     /// Whether it is a recording made by its times, which follows no programme: the one kind of reservation whose
     /// start and length can be changed. An older television says no programme of any row, so there it is every
-    /// recording (`TVScheduleRow.listedByTimes`).
+    /// recording (`TVScheduleRow.listedByTimes`), and its driver turns the change of each away
+    /// (`TVDriver.whyNot(changing:)`).
     var isByItsTimes: Bool { kind == .recording && eventID == nil }
 
     /// The times a change asks for, or nil where it leaves the reservation's own as they are: a start in the

@@ -1562,7 +1562,9 @@ and the end out as pickers from `ReservationSheetState.times`, with the identifi
 drawn again as each minute begins.
 
 A television's reservation is changed from the same sheet, and its repeat, with the start and the end of one made
-by its times, is all that can be changed: a television records in its one mode. Its 毎回録画 is a picker over what
+by its times, is all that can be changed: a television records in its one mode. A reservation an older television
+listed, in `getScheduleList` 1.0, is offered no change and sent none (`TVDriver.whyNot(changing:)`): every row there
+says no programme, and a change goes in a version no such set was seen to have. Its 毎回録画 is a picker over what
 the driver offers (`TVDriver.repeats(changing:)`) -- until the programme begins, by its start, the repeats a
 programme starting then is sent, with the row's own after them where it is not among them -- and the sheet has
 no rule of its own. One made by its times is offered the repeats of a reservation by time, for the start picked.
