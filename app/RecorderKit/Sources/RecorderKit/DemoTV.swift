@@ -1040,11 +1040,11 @@ public actor DemoTV: HTTPTransport {
     /// What was seen of a real one: sent a create's seven fields and the list's id, it changed a row's repeat
     /// in place, keeping the id and the count, and answered `annotation` 0; Thursday's code was taken so for
     /// a Thursday's programme. One made by its times was changed in place for another length and for another
-    /// start, each alone. Sent an id it no longer had, it answered error 41200 and made nothing. Here
-    /// every id it holds no recording under is answered so, one it never gave as well.
+    /// start, each alone, and for both in one request. Sent an id it no longer had, it answered error 41200 and
+    /// made nothing. Here every id it holds no recording under is answered so, one it never gave as well.
     ///
-    /// Taken, not seen, and stricter than a real one where it may be: that a start and a length are taken in one
-    /// request, where a real one was sent one at a time; that the row keeps its title with them, where a real one was
+    /// Taken, not seen, and stricter than a real one where it may be: that the row keeps its title with new times,
+    /// where a real one was
     /// seen to give it another; that times other than its own are refused for a reservation that follows a programme,
     /// which no television has been sent; that the list's own title is taken
     /// (the create's was sent then); that any field otherwise than as held is refused, which here is the

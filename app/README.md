@@ -752,8 +752,8 @@ as it was; the id just deleted was refused with 41200 and nothing was made; and 
 change to a reservation the day before two others at its time left the first-made of those two marked in the
 list as the one that loses. The check of a reservation made with the remote was not held, there being none to
 change. A reservation made by its times is changed by checks of their own, its repeat, its length and its start
-each alone, which a television in standby took in place; the start and the length together, as the app sends them,
-are `testAChangeOfTheTimesByTheDriver`'s to ask, not held yet.
+each alone, which a television in standby took in place; and its start and its length together, sent by the driver's
+own step (`testAChangeOfTheTimesByTheDriver`), which a television that was on took in place as well.
 
 One more check changes a reservation with the television switched off, to see whether the app's change goes
 through in standby with the panel left dark. It makes one reservation once, changes its repeat to its
