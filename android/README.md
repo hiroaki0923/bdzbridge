@@ -45,8 +45,9 @@ asks to delete it or takes the protection off a protected one, a programme opens
 deletes and protects need, the duplicates are scanned for and their ticked copies deleted, and the bulk job's bar
 says how far it is with 中止, over the model's states of them (`RecordingsState`, `GroupSheetState`,
 `DuplicatesState`). Its search is one box over the
-programmes still to come, the reservations and the recordings, with the three as chips under it, over the model's
-state of it (`SearchState`): what is found opens the same sheets. On a window 840 dp wide or more -- a tablet in
+programmes still to come, the reservations and the recordings, with the three as chips under it
+and, for the programmes, a chip under those that opens the menu of genres, over the model's state of it
+(`SearchState`): what is found opens the same sheets. On a window 840 dp wide or more -- a tablet in
 landscape -- the guide, the search, the reservations and the recordings' list and duplicates show what is opened from
 them in a pane beside the list rather than on a sheet, as the iOS app does on an iPad, where a row opens in a column beside its list:
 the same content, and while it has a request of its own out, by the rule that keeps a sheet from being put away,

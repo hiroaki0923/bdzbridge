@@ -5,7 +5,8 @@ import XCTest
 @testable import RecBridgeModel
 
 /// The search as the reader works it (`SearchState`): what the screen says before anything is typed, the guide's
-/// answer and the old one left up while the next comes, and the lists searched in memory. And the channels'
+/// answer and the old one left up while the next comes, a genre picked with words and without, its list read on a page
+/// at a time, and the lists searched in memory. And the channels'
 /// screen (`ChannelsState`): a channel hidden, the order dragged, the reset, each saved in turn.
 @MainActor
 final class SearchAndChannelsTests: XCTestCase {
@@ -66,6 +67,277 @@ final class SearchAndChannelsTests: XCTestCase {
         XCTAssertEqual(search.shows, .waiting, "the old answer was left up across a scope")
         await search.searchTheGuide()
         XCTAssertEqual(search.shows, .nothingFound)
+    }
+
+    // MARK: - by genre
+
+    /// Programmes from an hour ahead on, each an hour after the one before, all of `genre`: 番組１ and so on.
+    private func programmes(_ count: Int, genre: Int, on service: Int, firstEvent: Int = 1) -> GuideService {
+        let first = Date().addingTimeInterval(3600)
+        return GuideService(serviceID: service, name: "局\(service)", programs: (0..<count).map { index in
+            let start = first.addingTimeInterval(TimeInterval(index * 3600))
+            return GuideProgram(serviceID: service, eventID: firstEvent + index, start: start,
+                                end: start.addingTimeInterval(3600), title: "番組\(index)",
+                                genres: [Genre(level1: genre, level2: 0)])
+        })
+    }
+
+    /// A model with a guide of these stations and a recorder that never answered.
+    private func offline(with services: [GuideService]) async throws -> (store: GuideStore, model: AppModel) {
+        let bench = try aBench()
+        let store = try GuideStore(path: bench.guidePath)
+        try await store.replace(services, broadcasting: "td")
+        let model = bench.model(recorder: SilentRecorder())
+        await model.start()
+        try await untilGivenUp(model)
+        return (store, model)
+    }
+
+    /// A search as its screen opens it: the genres read.
+    private func opened(_ model: AppModel) async -> SearchState {
+        let search = SearchState(model: model)
+        await search.readTheGenres()
+        return search
+    }
+
+    /// The menu has every programme first and then the genres of the guide, without how many; it is the guide's
+    /// scope's alone, and what the screen says before anything is asked names it only while it is there.
+    func testTheGenreIsOfferedInTheGuidesScopeAlone() async throws {
+        let (_, model) = try await offline(with: [programmes(2, genre: 3, on: 1024), programmes(1, genre: 1, on: 1032),
+                                                  programmes(1, genre: 0xC, on: 1040)])
+        let search = SearchState(model: model)
+        XCTAssertFalse(search.offersGenres, "offered with nothing to pick")
+        XCTAssertFalse(search.invitation.detail?.contains("ジャンル") ?? true)
+        XCTAssertFalse(search.scopeExplained.detail?.contains("ジャンル") ?? true)
+
+        await search.readTheGenres()
+        XCTAssertTrue(search.offersGenres)
+        XCTAssertEqual(search.genreChoices.map(\.label), ["すべて", "スポーツ", "ドラマ"], "a code with no name is offered")
+        XCTAssertEqual(search.genreChoices.map(\.genre), [nil, 1, 3])
+        XCTAssertEqual(search.genreSaid, "すべて")
+        XCTAssertFalse(search.narrowedToAGenre)
+        XCTAssertEqual(search.shows, .invitation)
+        XCTAssertTrue(search.invitation.detail?.contains("ジャンルを選んで") ?? false)
+        XCTAssertTrue(search.scopeExplained.detail?.contains("ジャンルだけを選ぶと") ?? false)
+
+        search.genre = 3
+        XCTAssertEqual(search.genreSaid, "ドラマ")
+        XCTAssertTrue(search.narrowedToAGenre)
+        search.scope = .reservations
+        XCTAssertFalse(search.offersGenres)
+        XCTAssertEqual(search.shows, .invitation, "the genre was taken for something to look for in the reservations")
+        XCTAssertFalse(search.scopeExplained.detail?.contains("ジャンル") ?? true)
+        XCTAssertNil(search.nothingFoundInTheGenre)
+    }
+
+    /// A genre alone lists all of it, counted whole and with no line about adding words; words and a genre are the
+    /// words' search narrowed; and with neither the screen is as it was.
+    func testWhatIsShownForEachOfWordsAndAGenre() async throws {
+        let (_, model) = try await offline(with: [programmes(350, genre: 3, on: 1024), programmes(2, genre: 1, on: 1032)])
+        let search = await opened(model)
+        search.genre = 3
+        XCTAssertEqual(search.shows, .waiting)
+        XCTAssertNil(search.countLine)
+        await search.searchTheGuide()
+        XCTAssertEqual(search.shows, .results)
+        XCTAssertEqual(search.countLine, "番組表 350 件")
+        XCTAssertNil(search.moreLine)
+        XCTAssertEqual(search.guide.hits.count, SearchState.pageSize)
+        XCTAssertEqual(search.guide.hits.first?.program.title, "番組0")
+        XCTAssertTrue(search.guide.hits.allSatisfy { $0.snippet == nil })
+
+        search.query = "番組"
+        XCTAssertEqual(search.shows, .results, "the old answer was taken down while typing")
+        await search.searchTheGuide()
+        XCTAssertEqual(search.countLine, "番組表 300 件以上")
+        XCTAssertEqual(search.moreLine, "300 件以上あります。語を足して絞り込んでください")
+        XCTAssertNil(search.nextPage, "the words' answer is read on")
+
+        search.genre = 1
+        XCTAssertEqual(search.shows, .waiting, "another genre's programmes were left up")
+        await search.searchTheGuide()
+        XCTAssertEqual(search.countLine, "番組表 2 件")
+        XCTAssertNil(search.moreLine)
+
+        search.query = "番組349"
+        await search.searchTheGuide()
+        XCTAssertEqual(search.shows, .nothingFound)
+        XCTAssertEqual(search.nothingFoundInTheGenre?.detail,
+                       "ジャンルが「スポーツ」の番組に、「番組349」に当てはまるものはありません。"
+                           + "ジャンルを「すべて」にすると、すべての番組から探します。")
+        search.genre = nil
+        await search.searchTheGuide()
+        XCTAssertEqual(search.countLine, "番組表 1 件")
+        XCTAssertNil(search.nothingFoundInTheGenre)
+
+        search.query = " "
+        XCTAssertEqual(search.shows, .invitation)
+        search.genre = 1
+        await search.searchTheGuide()
+        XCTAssertEqual(search.countLine, "番組表 2 件", "a space was taken for words")
+        search.genre = nil
+        await search.searchTheGuide()
+        XCTAssertEqual(search.shows, .invitation)
+        XCTAssertTrue(search.guide.hits.isEmpty)
+    }
+
+    /// The pages of a genre go one after the other until there are no more, each once however often it is asked for;
+    /// and the list asked for again, as on coming back to the tab, is as long as it had been read.
+    func testAGenresListIsReadOnAPageAtATime() async throws {
+        let (_, model) = try await offline(with: [programmes(250, genre: 3, on: 1024)])
+        let search = await opened(model)
+        search.genre = 3
+        await search.searchTheGuide()
+        let second = try XCTUnwrap(search.nextPage)
+        let once = Task { await search.readOn() }
+        let twice = Task { await search.readOn() }
+        await once.value
+        await twice.value
+        XCTAssertEqual(search.guide.hits.count, 200)
+        let third = try XCTUnwrap(search.nextPage)
+        XCTAssertNotEqual(third, second)
+        XCTAssertNotEqual(third.key, second.key)
+
+        await search.searchTheGuide()
+        XCTAssertEqual(search.guide.hits.count, 200, "the reader was taken back up the list")
+        XCTAssertNotEqual(search.nextPage, third, "the list's end, still in view, would not ask again")
+
+        await search.readOn()
+        XCTAssertEqual(search.guide.hits.map(\.program.title), (0..<250).map { "番組\($0)" })
+        XCTAssertNil(search.nextPage)
+        XCTAssertEqual(search.countLine, "番組表 250 件")
+        await search.readOn()
+        XCTAssertEqual(search.guide.hits.count, 250)
+    }
+
+    /// `-searchPage` on the command line makes a genre's pages that long, and what is no count leaves them as they
+    /// are.
+    func testTheCommandLineCanShortenAGenresPages() async throws {
+        let bench = try aBench()
+        try await GuideStore(path: bench.guidePath).replace([programmes(30, genre: 3, on: 1024)], broadcasting: "td")
+        let model = bench.model(recorder: SilentRecorder())
+        await model.start()
+        try await untilGivenUp(model)
+
+        // As the command line gives it: a string.
+        bench.defaults.set("20", forKey: DefaultsKey.searchPage)
+        let short = await opened(model)
+        short.genre = 3
+        await short.searchTheGuide()
+        XCTAssertEqual(short.guide.hits.count, 20)
+        XCTAssertEqual(short.countLine, "番組表 30 件")
+        await short.readOn()
+        XCTAssertEqual(short.guide.hits.count, 30)
+        XCTAssertNil(short.nextPage)
+
+        bench.defaults.set("0", forKey: DefaultsKey.searchPage)
+        let whole = await opened(model)
+        whole.genre = 3
+        await whole.searchTheGuide()
+        XCTAssertEqual(whole.guide.hits.count, 30, "no programmes to a page")
+        XCTAssertNil(whole.nextPage)
+    }
+
+    /// What was asked before the genre was changed is let go when it comes: neither a list nor a page of the old
+    /// genre is put under the new one's name.
+    func testAnAnswerToTheGenreBeforeIsLetGo() async throws {
+        let (_, model) = try await offline(with: [programmes(250, genre: 3, on: 1024), programmes(2, genre: 1, on: 1032)])
+        let search = await opened(model)
+        search.genre = 3
+        let drama = Task { await search.searchTheGuide() }
+        // The task's first turn: it has asked the cache, and its answer waits for this one to end.
+        await Task.yield()
+        search.genre = 1
+        await drama.value
+        XCTAssertEqual(search.shows, .waiting, "the old genre's list was shown")
+        await search.searchTheGuide()
+        XCTAssertEqual(search.countLine, "番組表 2 件")
+
+        search.genre = 3
+        await search.searchTheGuide()
+        let page = Task { await search.readOn() }
+        await Task.yield()
+        search.genre = 1
+        await page.value
+        XCTAssertTrue(search.guide.hits.isEmpty, "the old genre's page was put under the new one's name")
+        XCTAssertEqual(search.shows, .waiting)
+        await search.searchTheGuide()
+        XCTAssertEqual(search.guide.hits.count, 2)
+        XCTAssertNil(search.nextPage)
+    }
+
+    /// The guide read again from the cache has the genres and the list asked for again; a genre it no longer has, or
+    /// has on hidden stations alone, goes back to every one.
+    func testAGenreTheGuideNoLongerHasGoesBackToEveryOne() async throws {
+        let (store, model) = try await offline(with: [programmes(2, genre: 3, on: 1024), programmes(3, genre: 1, on: 1032)])
+        let search = await opened(model)
+        search.genre = 1
+        await search.searchTheGuide()
+        XCTAssertEqual(search.countLine, "番組表 3 件")
+
+        let request = search.guideRequest, wanted = search.genresWanted
+        try await store.replace([programmes(2, genre: 3, on: 1024), programmes(5, genre: 1, on: 1032)], broadcasting: "td")
+        await model.reloadFromCache()
+        XCTAssertNotEqual(search.guideRequest, request, "the guide changed and the search is not asked again")
+        XCTAssertNotEqual(search.genresWanted, wanted)
+        await search.readTheGenres()
+        XCTAssertEqual(search.genre, 1)
+        await search.searchTheGuide()
+        XCTAssertEqual(search.countLine, "番組表 5 件")
+
+        try await model.setChannelPreferences(broadcasting: "td", hidden: [1032])
+        await search.searchTheGuide()
+        XCTAssertEqual(search.shows, .nothingFound)
+        XCTAssertEqual(search.nothingFoundInTheGenre?.detail, "放送中とこれからの番組に、ジャンルが「スポーツ」のものはありません。")
+        await search.readTheGenres()
+        XCTAssertNil(search.genre)
+        XCTAssertEqual(search.genreChoices.map(\.genre), [nil, 3])
+        await search.searchTheGuide()
+        XCTAssertEqual(search.shows, .invitation)
+    }
+
+    /// The guide written between two pages, before the screen has heard of it: no programme is listed twice, and a
+    /// list that has grown shorter ends.
+    func testAGuideWrittenBetweenTwoPagesListsNothingTwice() async throws {
+        let (store, model) = try await offline(with: [programmes(150, genre: 3, on: 1024)])
+        let search = await opened(model)
+        search.genre = 3
+        await search.searchTheGuide()
+        // Another station's programmes now stand between the ones already read.
+        try await store.replace([programmes(150, genre: 3, on: 1024), programmes(50, genre: 3, on: 1032)],
+                                broadcasting: "td")
+        await search.readOn()
+        XCTAssertEqual(Set(search.guide.hits.map(\.id)).count, search.guide.hits.count, "a programme is listed twice")
+
+        search.genre = nil
+        search.genre = 3
+        await search.searchTheGuide()
+        XCTAssertNotNil(search.nextPage)
+        try await store.replace([programmes(10, genre: 3, on: 1024)], broadcasting: "td")
+        await search.readOn()
+        XCTAssertNil(search.nextPage)
+    }
+
+    /// The other scope and back: the genre's list as it was left, and with other words typed meanwhile not the old
+    /// one, nor a claim that nothing was found before the answer has come.
+    func testComingBackToTheGuidesScopeWithAGenrePicked() async throws {
+        let (_, model) = try await offline(with: [programmes(3, genre: 3, on: 1024)])
+        let search = await opened(model)
+        search.genre = 3
+        await search.searchTheGuide()
+        search.scope = .recordings
+        XCTAssertNil(search.countLine)
+        XCTAssertNil(search.nextPage)
+        search.scope = .guide
+        XCTAssertEqual(search.countLine, "番組表 3 件")
+        search.scope = .recordings
+        search.query = "番組1"
+        search.scope = .guide
+        XCTAssertEqual(search.shows, .waiting)
+        search.query = ""
+        XCTAssertEqual(search.shows, .waiting, "nothing was said to be found before it was looked for")
+        await search.searchTheGuide()
+        XCTAssertEqual(search.countLine, "番組表 3 件")
     }
 
     /// What is set to record is searched by its title in memory, every word of the box in it.

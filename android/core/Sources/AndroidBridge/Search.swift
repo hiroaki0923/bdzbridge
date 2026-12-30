@@ -39,11 +39,23 @@ public struct SearchScreen: Sendable {
     public var prompt: String
     /// What is in the box, as the model has it: what the field starts with.
     public var query: String
+    /// The genres the guide's programmes can be narrowed to, every one first, each by its code and that one by none;
+    /// empty where there is no genre to pick, in the other two scopes among them.
+    public var genres: [Labelled]
+    public var genre: String
+    /// What the genre's chip is called, whose genre it is said; what is on it, the genre picked or `ジャンル`; and
+    /// whether one is picked.
+    public var genreHeading: String
+    public var genreLabel: String
+    public var genrePicked: Bool
     /// `番組表 12 件以上`, while something is found.
     public var countLine: String
     /// At the top of the guide's results when there are more than the list holds.
     public var moreLine: String
     public var programmes: [FoundProgramme]
+    /// What tells the page of programmes still to be read after these from any other, empty where there is none: the
+    /// list's end asks for it as it comes into view, once for each (`SearchWindow.readOn`).
+    public var nextPage: String
     /// The logos of the stations the programmes found are on, each once.
     public var logos: [StationLogo]
     public var reservations: [ReservationRow]
@@ -77,9 +89,9 @@ public final class SearchWindow: Sendable {
     private let tasks = SearchTasks()
 
     @MainActor
-    init(_ model: AppModel) {
+    init(_ model: AppModel, pageSize: Int = SearchState.pageSize) {
         self.model = model
-        let search = SearchState(model: model)
+        let search = SearchState(model: model, pageSize: pageSize)
         // The scopes are offered beside the field all the time here, not only once the field is tapped, so the
         // screen says what the chosen one searches from the start.
         search.searching = true
@@ -91,7 +103,7 @@ public final class SearchWindow: Sendable {
     public func observe(_ listener: some ScreenListener) { shown.watch(listener) }
 
     /// The screen has come on, or gone: told in the order it happened. While it is on, the window searches and reads
-    /// as the iOS screen's three tasks do, each begun again when what it is keyed by moves.
+    /// as the iOS screen's four tasks do, each begun again when what it is keyed by moves.
     public func shown(_ on: Bool) async {
         await MainActor.run { on ? tasks.begin(search) : tasks.end() }
     }
@@ -107,6 +119,16 @@ public final class SearchWindow: Sendable {
                 search.scope = scope
             }
         }
+    }
+
+    /// The genre by its code (`SearchScreen.genres`), none for every one.
+    public func chooseGenre(_ code: String) async {
+        await MainActor.run { search.genre = Int(code) }
+    }
+
+    /// The next page of a genre's list (`SearchScreen.nextPage`).
+    public func readOn() async {
+        await search.readOn()
     }
 
     /// The sheet of a programme found, while the results have it.
@@ -136,14 +158,17 @@ public final class SearchWindow: Sendable {
         }
     }
 
+    private static func code(_ genre: Int?) -> String { genre.map { "\($0)" } ?? "" }
+
     @MainActor
     private static func screen(_ search: SearchState, _ model: AppModel) -> SearchScreen {
         let shows = search.shows
         var said = Said("")
         switch shows {
-        case .invitation: said = Said(SearchState.invitation)
+        case .invitation: said = Said(search.invitation)
         case .scopeExplained: said = Said(search.scopeExplained)
-        case .nothingFound: said = Said("見つかりませんでした", "「\(search.query)」に当てはまるものは、\(search.scope.label)にありません。")
+        case .nothingFound: said = search.nothingFoundInTheGenre.map { Said($0) }
+            ?? Said("見つかりませんでした", "「\(search.query)」に当てはまるものは、\(search.scope.label)にありません。")
         case .waiting, .results: break
         }
         let hits = shows == .results && search.scope == .guide ? search.guide.hits : []
@@ -174,7 +199,12 @@ public final class SearchWindow: Sendable {
             shows: SearchShows(shows), said: said,
             scopes: SearchState.Scope.allCases.map { Labelled(code: SearchScope($0).rawValue, label: $0.label) },
             scope: SearchScope(search.scope), prompt: search.scope.prompt, query: search.query,
-            countLine: search.countLine ?? "", moreLine: search.moreLine ?? "", programmes: programmes, logos: logos,
+            genres: search.offersGenres ? search.genreChoices.map { Labelled(code: code($0.genre), label: $0.label) } : [],
+            genre: code(search.genre), genreHeading: SearchState.genreHeading,
+            genreLabel: search.narrowedToAGenre ? search.genreSaid : SheetWords.genre,
+            genrePicked: search.narrowedToAGenre,
+            countLine: search.countLine ?? "", moreLine: search.moreLine ?? "", programmes: programmes,
+            nextPage: shows == .results ? search.nextPage?.key ?? "" : "", logos: logos,
             reservations: reservations, recordings: recordings)
     }
 }
@@ -201,23 +231,26 @@ extension SearchScope {
     }
 }
 
-/// The search screen's three tasks, as the iOS screen keys them (`task(id:)`): the guide searched again a moment
-/// after the words or the scope change, the recorder's lists read as a scope is turned to and as the app connects,
-/// and the television's as a scope is turned to.
+/// The search screen's four tasks, as the iOS screen keys them (`task(id:)`): the guide searched again as the words,
+/// the genre, the scope or the guide itself change, the genres there are to pick read as the last two do, the
+/// recorder's lists read as a scope is turned to and as the app connects, and the television's as a scope is turned
+/// to.
 @MainActor
 final class SearchTasks {
-    private let guide = TaskByID(), lists = TaskByID(), televisions = TaskByID()
+    private let guide = TaskByID(), genres = TaskByID(), lists = TaskByID(), televisions = TaskByID()
 
     nonisolated init() {}
 
     func begin(_ search: SearchState) {
         guide.begin(id: { search.guideRequest }) { await search.searchTheGuide() }
+        genres.begin(id: { search.genresWanted }) { await search.readTheGenres() }
         lists.begin(id: { search.listsWanted }) { await search.readTheRecordersList() }
         televisions.begin(id: { search.scope }) { await search.readTheTelevisionsList() }
     }
 
     func end() {
         guide.end()
+        genres.end()
         lists.end()
         televisions.end()
     }

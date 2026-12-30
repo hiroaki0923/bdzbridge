@@ -101,6 +101,9 @@ public enum DefaultsKey {
     public static let guideOpenAt = "guideOpenAt"
     static let searchFor = "searchFor"
     static let searchScope = "searchScope"
+    /// How many programmes of a genre the search reads at a time, in place of `SearchState.pageSize`. No genre of the
+    /// demo's guide is longer than that, and the list's reading on at its end is checked on it with shorter pages.
+    static let searchPage = "searchPage"
 
     // MARK: - the overnight run
 

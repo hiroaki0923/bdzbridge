@@ -20,10 +20,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -67,7 +69,8 @@ import jp.hiroaki.bdbridge.shown.SearchShows
 
 /**
  * The search, as the iOS app's 検索: one box over the programmes still to come, what is set to record and what is
- * recorded. The box is the top app bar, with the three it searches under it as chips, on the screen from the start;
+ * recorded. The box is the top app bar, with the three it searches under it as chips, on the screen from the start,
+ * and under those, for the guide alone, the chip of the genre its programmes are narrowed to;
  * what it finds opens the same sheets as the lists it is found in. What is shown, and when it is searched, are the
  * model's (`SearchState`).
  */
@@ -115,6 +118,7 @@ fun SearchView() {
         Column {
             TopAppBar(title = { SearchBox(shown.prompt) })
             Scopes(shown)
+            if (shown.genres.isNotEmpty()) GenreChip(shown)
             StripBar()
         }
     } }) { padding ->
@@ -257,8 +261,30 @@ private fun Scopes(shown: SearchScreen) {
 }
 
 /**
+ * The genre the guide's programmes are narrowed to, as Material's filter chip that opens a menu: it says ジャンル until
+ * one is picked, and then the genre, filled in. In a row of its own, since the chips above it are one choice of three.
+ */
+@Composable
+private fun GenreChip(shown: SearchScreen) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(horizontal = 16.dp)) {
+        FilterChip(selected = shown.genrePicked, onClick = { open = true }, label = { Text(shown.genreLabel) },
+                   leadingIcon = if (shown.genrePicked) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
+                   trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = shown.genreHeading) })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (genre in shown.genres) {
+                Choosable(genre.label, genre.code == shown.genre) {
+                    open = false
+                    RecBridge.searchGenre(genre.code)
+                }
+            }
+        }
+    }
+}
+
+/**
  * The programmes found, each with its day, since they are of every day of the guide; one found only in its details
- * says the words found under 詳細, as the iOS row does.
+ * says the words found under 詳細, as the iOS row does. A genre's list is read on as its end comes into view.
  */
 @Composable
 private fun FoundProgrammes(shown: SearchScreen, current: String?, open: (FoundProgramme) -> Unit) {
@@ -278,6 +304,12 @@ private fun FoundProgrammes(shown: SearchScreen, current: String?, open: (FoundP
             ProgrammeRow(found.row, logos[found.logo], now, day = found.day, found = words,
                          current = found.row.id == current) { open(found) }
             HorizontalDivider()
+        }
+        if (shown.nextPage.isNotEmpty()) {
+            item(key = "next") {
+                LaunchedEffect(shown.nextPage) { RecBridge.act { it.search.readOn() } }
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
         }
     }
 }

@@ -416,9 +416,9 @@ object RecBridge {
     }
 
     /**
-     * What the reader does on the search screen -- the words typed, the scope picked -- and the screen's coming on and
-     * going, sent to Swift one after the other in the order they happened: Swift searches and reads for as long as the
-     * screen is on, by what is in the box and the scope then.
+     * What the reader does on the search screen -- the words typed, the scope and the genre picked -- and the
+     * screen's coming on and going, sent to Swift one after the other in the order they happened: Swift searches and
+     * reads for as long as the screen is on, by what is in the box and picked then.
      */
     private val searching = Channel<suspend (SearchWindow) -> Unit>(Channel.UNLIMITED).also { operations ->
         scope.launch { for (operation in operations) operation(windows().search) }
@@ -428,6 +428,10 @@ object RecBridge {
 
     fun searchScope(code: String) {
         searching.trySend { window -> call<Void> { window.chooseScope(code) } }
+    }
+
+    fun searchGenre(code: String) {
+        searching.trySend { window -> call<Void> { window.chooseGenre(code) } }
     }
 
     fun searchShown(on: Boolean) {

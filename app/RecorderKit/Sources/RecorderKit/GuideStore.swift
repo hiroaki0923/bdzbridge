@@ -61,6 +61,17 @@ public struct GuideSearchHit: Sendable, Hashable, Identifiable {
     public var snippet: Search.Snippet?
 
     public var id: String { program.id }
+
+    init(program: GuideProgramRow, match: SearchMatch, snippet: Search.Snippet? = nil) {
+        self.program = program
+        self.match = match
+        self.snippet = snippet
+    }
+
+    /// A programme listed by its genre alone: found by no words, so with none to rank it by or to show.
+    public init(listed program: GuideProgramRow) {
+        self.init(program: program, match: .title)
+    }
 }
 
 public struct GuideSearchResults: Sendable, Hashable {
@@ -73,6 +84,13 @@ public struct GuideSearchResults: Sendable, Hashable {
         self.hits = hits
         self.more = more
     }
+}
+
+/// A page of the programmes of one genre (`GuideStore.page(ofGenre:since:limit:offset:)`), and how many there are in
+/// all, this page's among them.
+public struct GuideGenrePage: Sendable, Hashable {
+    public var programs: [GuideProgramRow]
+    public var total: Int
 }
 
 public struct GuideCounts: Sendable, Equatable {
@@ -530,6 +548,19 @@ public actor GuideStore {
 
     // MARK: - programmes
 
+    /// A programme's genres as every read here has them, a reference's being its parent's: `<level 1>.<level 2>`
+    /// in decimal, one after the other with commas between (`replace`).
+    private static let genresColumn = "COALESCE(NULLIF(p.genres,''), r.genres, '')"
+
+    /// The programmes with what every read of them needs beside: their channels, the reader's choice of which are
+    /// shown, and the programme a reference points at.
+    private static let fromPrograms = """
+    FROM programs p
+    LEFT JOIN channels c ON c.bt=p.bt AND c.service_id=p.service_id
+    LEFT JOIN channel_prefs cp ON cp.bt=p.bt AND cp.service_id=p.service_id
+    LEFT JOIN programs r ON r.bt=p.bt AND r.service_id=p.ref_service_id AND r.event_id=p.ref_event_id
+    """
+
     /// A sub-channel's reference event has only times of its own, so the text comes from the programme on the
     /// parent service that it points at. That join is what the `r.` columns are for. `extra` adds columns
     /// after the programme's own.
@@ -539,20 +570,18 @@ public actor GuideStore {
                COALESCE(NULLIF(p.title,''), r.title, '') AS title,
                COALESCE(NULLIF(p.description,''), r.description, '') AS description,
                COALESCE(NULLIF(p.extended,''), r.extended, '') AS extended,
-               COALESCE(NULLIF(p.genres,''), r.genres, '') AS genres,
+               \(genresColumn) AS genres,
                COALESCE(p.copy_control, r.copy_control, 0) AS copy_control,
                COALESCE(p.parental, r.parental, 0) AS parental,
                p.ref_service_id, p.ref_event_id\(extra)
-        FROM programs p
-        LEFT JOIN channels c ON c.bt=p.bt AND c.service_id=p.service_id
-        LEFT JOIN channel_prefs cp ON cp.bt=p.bt AND cp.service_id=p.service_id
-        LEFT JOIN programs r ON r.bt=p.bt AND r.service_id=p.ref_service_id AND r.event_id=p.ref_event_id
+        \(fromPrograms)
         """
     }
 
-    /// The conditions every list of programmes can be narrowed by, as SQL and the values it binds, in order.
-    private static func filters(broadcasting: String?, serviceID: Int? = nil, since: Date?, until: Date? = nil,
-                                includeReferences: Bool, includeHidden: Bool) -> ([String], [SqlValue]) {
+    /// The conditions every list of programmes can be narrowed by, as SQL and the values it binds, in order. `genre`
+    /// is a level-1 genre, and any of a programme's genres may be it, not the first alone.
+    private static func filters(broadcasting: String?, serviceID: Int? = nil, genre: Int? = nil, since: Date?,
+                                until: Date? = nil, includeReferences: Bool, includeHidden: Bool) -> ([String], [SqlValue]) {
         var conditions: [String] = []
         var values: [SqlValue] = []
         if let broadcasting {
@@ -562,6 +591,11 @@ public actor GuideStore {
         if let serviceID {
             conditions.append("p.service_id=?")
             values.append(.integer(serviceID))
+        }
+        if let genre {
+            // From the comma before it to the point after, so that 1 is not found in 10 or 11, nor in a level 2.
+            conditions.append("instr(',' || \(genresColumn), ?) > 0")
+            values.append(.text(",\(genre)."))
         }
         if let since {
             conditions.append("p.end>?")
@@ -576,24 +610,49 @@ public actor GuideStore {
         return (conditions, values)
     }
 
-    public func programs(broadcasting: String? = nil, serviceID: Int? = nil, since: Date? = nil,
+    /// Programmes in the order they are broadcast, `limit` of them from the one at `offset`. The order has no ties,
+    /// so that one page goes on exactly where the one before it ended.
+    public func programs(broadcasting: String? = nil, serviceID: Int? = nil, genre: Int? = nil, since: Date? = nil,
                          until: Date? = nil, includeReferences: Bool = false,
                          includeHidden: Bool = false, limit: Int = 500, offset: Int = 0) throws -> [GuideProgramRow] {
-        var (conditions, values) = Self.filters(broadcasting: broadcasting, serviceID: serviceID, since: since,
-                                                until: until, includeReferences: includeReferences,
+        var (conditions, values) = Self.filters(broadcasting: broadcasting, serviceID: serviceID, genre: genre,
+                                                since: since, until: until, includeReferences: includeReferences,
                                                 includeHidden: includeHidden)
         var sql = Self.selectPrograms()
         if !conditions.isEmpty { sql += " WHERE " + conditions.joined(separator: " AND ") }
-        sql += " ORDER BY p.start, p.bt, p.service_id LIMIT ? OFFSET ?"
+        sql += " ORDER BY p.start, p.bt, p.service_id, p.event_id LIMIT ? OFFSET ?"
         values += [.integer(limit), .integer(offset)]
         return try db.query(sql, values, Self.row)
+    }
+
+    /// The programmes of one level-1 genre on the stations shown that have not ended at `since`, a page of them, and
+    /// how many there are in all (`programs(...)`).
+    public func page(ofGenre genre: Int, since: Date, limit: Int, offset: Int = 0) throws -> GuideGenrePage {
+        let (conditions, values) = Self.filters(broadcasting: nil, genre: genre, since: since,
+                                                includeReferences: false, includeHidden: false)
+        let total = try db.count("SELECT COUNT(*) \(Self.fromPrograms) WHERE " + conditions.joined(separator: " AND "),
+                                 values)
+        return GuideGenrePage(programs: try programs(genre: genre, since: since, limit: limit, offset: offset),
+                              total: total)
+    }
+
+    /// The level-1 genres that programmes on the stations shown have which have not ended at `since`, in the order
+    /// of their codes: the ones `page(ofGenre:since:)` has something of, but for the extension area, which is no
+    /// genre to pick (`Codes.genreExtension`).
+    public func genres(since: Date) throws -> [Int] {
+        let (conditions, values) = Self.filters(broadcasting: nil, since: since, includeReferences: false,
+                                                includeHidden: false)
+        let held = try db.query("SELECT DISTINCT \(Self.genresColumn) AS genres \(Self.fromPrograms) WHERE "
+                                    + conditions.joined(separator: " AND "), values, Self.genres)
+        return Set(held.joined().map(\.level1)).subtracting([Codes.genreExtension]).sorted()
     }
 
     /// Programmes whose title, description or details hold every word of `query`, found in those three in
     /// that order of preference and then by start time. At most `limit` of them; `more` says whether that
     /// left any out, which is found by asking for one more than that. The ranking is done here rather than on
-    /// the rows that come back, so that the limit keeps the best of them rather than the soonest.
-    public func search(_ query: String, broadcasting: String? = nil, since: Date? = nil,
+    /// the rows that come back, so that the limit keeps the best of them rather than the soonest. `genre` narrows
+    /// it to the programmes with that level-1 genre among theirs.
+    public func search(_ query: String, broadcasting: String? = nil, genre: Int? = nil, since: Date? = nil,
                        includeReferences: Bool = false, includeHidden: Bool = false,
                        limit: Int = 300) throws -> GuideSearchResults {
         let terms = Search.terms(query)
@@ -614,7 +673,7 @@ public actor GuideStore {
         let match = terms.count == 1 ? field : "max(\(fields.joined(separator: ", ")))"
         var values = terms.flatMap { [SqlValue.text($0), .text($0)] }
 
-        var (conditions, filterValues) = Self.filters(broadcasting: broadcasting, since: since,
+        var (conditions, filterValues) = Self.filters(broadcasting: broadcasting, genre: genre, since: since,
                                                       includeReferences: includeReferences,
                                                       includeHidden: includeHidden)
         for term in terms {
@@ -1012,13 +1071,17 @@ public actor GuideStore {
 
     // MARK: - rows
 
-    private static func row(_ row: SqlRow) -> GuideProgramRow {
-        let genres = row.string("genres").split(separator: ",").compactMap { pair -> Genre? in
+    /// The genres of a row read by `genresColumn`.
+    private static func genres(_ row: SqlRow) -> [Genre] {
+        row.string("genres").split(separator: ",").compactMap { pair -> Genre? in
             let levels = pair.split(separator: ".").compactMap { Int($0) }
             guard levels.count == 2 else { return nil }
             return Genre(level1: levels[0], level2: levels[1])
         }
-        return GuideProgramRow(
+    }
+
+    private static func row(_ row: SqlRow) -> GuideProgramRow {
+        GuideProgramRow(
             broadcasting: row.string("bt"),
             serviceID: row.int("service_id"),
             serviceName: row.string("service_name"),
@@ -1028,7 +1091,7 @@ public actor GuideStore {
             title: row.string("title"),
             summary: row.string("description"),
             extended: row.string("extended"),
-            genres: genres,
+            genres: genres(row),
             copyControl: row.int("copy_control"),
             parental: row.int("parental"),
             isReference: row.optionalInt("ref_event_id") != nil,
