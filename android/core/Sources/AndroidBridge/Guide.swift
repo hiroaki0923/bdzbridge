@@ -63,6 +63,10 @@ public struct GuideScreen: Sendable {
     public var said: Said
     /// What an empty guide offers, `nil` with nothing.
     public var offers: GuideOffer?
+    /// The button to the sheet that reserves by time (`RecBridgeApp.reserveByTime`), beside `offers` and not in its
+    /// place, under what an empty guide says and under what is said with no recorder to talk to; empty where it is not
+    /// offered (`AppModel.emptyGuideOffer`).
+    public var byTimeLabel: String
     /// The station the list is narrowed to, or the broadcasting type (`AppModel.guideHeading`).
     public var heading: String
     public var broadcastings: [Choice]
@@ -184,34 +188,41 @@ public struct GridBlock: Sendable {
 }
 
 /// The minute it is, turning over as each minute does for as long as the app runs: what the grid's line at now and
-/// what is on the air are worked out at. The iOS grid works them out as it is drawn; here the screen is made again as
-/// the minute turns, which is what tells Kotlin -- and only while the grid is shown, as only then is it read.
+/// what is on the air are worked out at, and whether a start picked on a sheet has passed. The iOS screens work them
+/// out as they are drawn; here the screen is made again as the minute turns, which is what tells Kotlin -- and only
+/// while the grid is shown or such a sheet is open, as only then is it read.
 @MainActor @Observable
 final class MinuteClock {
     private(set) var now = Date()
 
-    init() {
+    /// One that does not run stands at a minute until it is turned by hand, which only the tests do.
+    init(runs: Bool = true) {
+        guard runs else { return }
         Task { [weak self] in
             while true {
                 let date = Date()
                 let next = ((date.timeIntervalSince1970 / 60).rounded(.down) + 1) * 60
                 try? await Task.sleep(for: .seconds(next - date.timeIntervalSince1970))
                 guard let self else { return }
-                now = Date()
+                turn(to: Date())
             }
         }
     }
+
+    func turn(to date: Date) { now = date }
 }
 
 public final class GuideWindow: Sendable {
     let model: AppModel
     /// The bar's choices, the app's one (`RecBridgeApp.guideState`).
     let guide: GuideState
+    private let clock: MinuteClock
     private let shown: Watched<GuideScreen>
 
     init(_ model: AppModel, guide: GuideState, clock: MinuteClock) {
         self.model = model
         self.guide = guide
+        self.clock = clock
         shown = Watched { GuideWindow.screen(model, guide, clock) }
     }
 
@@ -271,7 +282,7 @@ public final class GuideWindow: Sendable {
     public func open(_ id: String) async -> ProgrammeSheetWindow? {
         await MainActor.run {
             model.programs.first { $0.id == id }.map {
-                ProgrammeSheetWindow(ProgramSheetState(program: $0, model: model), model: model)
+                ProgrammeSheetWindow(ProgramSheetState(program: $0, model: model), model: model, clock: clock)
             }
         }
     }
@@ -302,6 +313,7 @@ public final class GuideWindow: Sendable {
         let type = model.broadcasting
         return GuideScreen(
             shows: emptyGrid ? .empty : GuideShows(shows), noRecorder: NoRecorder(model), said: said, offers: offers,
+            byTimeLabel: model.emptyGuideOffer == .reserveByTime ? AppModel.Offer.reserveByTime.label : "",
             heading: model.guideHeading(grid: grid),
             broadcastings: guide.broadcastings.map { Choice(code: $0.code, label: $0.label) },
             broadcasting: type,
@@ -396,7 +408,8 @@ extension GuideOffer {
         case .everyStation: self = .everyStation
         // The strip's (`StripAction`) and the tutorial's search: never an empty guide's (`GuideEmpty.offer`).
         case .close, .leaveDemo, .reconnect, .search, .registerTV, .reconnectTV: return nil
-        // A reservation by time, whose sheet the Android app does not have.
+        // A reservation by time: offered beside an empty guide's own button, not in its place
+        // (`GuideScreen.byTimeLabel`).
         case .reserveByTime: return nil
         }
     }

@@ -367,7 +367,7 @@ final class SheetWindowTests: WindowTestCase {
 
     @MainActor
     private func programmeSheet(_ program: GuideProgramRow, _ app: RecBridgeApp) -> ProgrammeSheetWindow {
-        ProgrammeSheetWindow(ProgramSheetState(program: program, model: app.model), model: app.model)
+        ProgrammeSheetWindow(ProgramSheetState(program: program, model: app.model), model: app.model, clock: app.clock)
     }
 
     /// A programme on the air offers no テレビで見る with no television, and a press meant for it sends nothing. Once

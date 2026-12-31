@@ -105,7 +105,7 @@ final class SearchWindowTests: WindowTestCase {
     func testAGenreIsPickedAndItsListReadOn() async throws {
         let app = await demo()
         _ = await until(app.guide().read) { $0.shows == .programmes }
-        let search = SearchWindow(app.model, pageSize: 20)
+        let search = SearchWindow(app.model, clock: app.clock, pageSize: 20)
         await search.shown(true)
         let offered = await until(search.read) { !$0.genres.isEmpty }
         XCTAssertEqual(offered.genres.first?.label, "すべて")
