@@ -84,7 +84,7 @@ public final class RecBridgeApp: Sendable {
     let model: AppModel
     /// The guide's bar as the reader works it: one for the app, where the iOS guide's screen keeps its own.
     let guideState: GuideState
-    /// The minute it is, for the grid.
+    /// The minute it is, for the grid and for the sheets with a start to pick: the app's one.
     let clock: MinuteClock
     /// What the app's version is called, for the settings to say.
     let version: String
@@ -178,7 +178,7 @@ public final class RecBridgeApp: Sendable {
     }
     public func guide() -> GuideWindow { GuideWindow(model, guide: guideState, clock: clock) }
     public func reservations() async -> ReservationsWindow {
-        await MainActor.run { ReservationsWindow(model) }
+        await MainActor.run { ReservationsWindow(model, clock: clock) }
     }
     public func recordings() async -> RecordingsWindow {
         await MainActor.run { RecordingsWindow(model) }
@@ -220,7 +220,7 @@ public final class RecBridgeApp: Sendable {
     /// to keep (`ConditionsWordsText`).
     public func conditionsWords() -> ConditionsWordsText { .all }
     public func search() async -> SearchWindow {
-        await MainActor.run { SearchWindow(model) }
+        await MainActor.run { SearchWindow(model, clock: clock) }
     }
     public func settings() async -> SettingsWindow {
         await MainActor.run { SettingsWindow(model, version: version) }
@@ -250,6 +250,12 @@ public final class RecBridgeApp: Sendable {
     /// The sheet that registers with the helper on the television added.
     public func registerHelper() async -> HelperRegisterWindow {
         await MainActor.run { HelperRegisterWindow(HelperRegisterState(model: model)) }
+    }
+
+    /// The sheet that reserves a station by time, opened from the reservations' bar or from under an empty guide: a
+    /// state of its own each time, as each opening on iOS has.
+    public func reserveByTime() async -> ByTimeSheetWindow {
+        await MainActor.run { ByTimeSheetWindow(ByTimeSheetState(model: model), model: model, clock: clock) }
     }
 
     /// The remote's round button, on each tab's screen while there is a device to open it for.

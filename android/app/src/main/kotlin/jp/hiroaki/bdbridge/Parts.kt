@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -88,10 +90,13 @@ import jp.hiroaki.bdbridge.shown.StripLine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** A title and what is said under it, in the middle of the screen, with what is offered: Material's empty state. */
+/**
+ * A title and what is said under it, in the middle of the screen, with what is offered: Material's empty state. It
+ * scrolls where the screen is too short for it, as on a phone on its side, so that the last button can be reached.
+ */
 @Composable
 fun Unavailable(icon: ImageVector, title: String, detail: String, actions: @Composable () -> Unit = {}) {
-    Column(Modifier.fillMaxSize().padding(32.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
            horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, contentDescription = null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -104,9 +109,12 @@ fun Unavailable(icon: ImageVector, title: String, detail: String, actions: @Comp
     }
 }
 
-/** What a screen says in place of its list with no recorder to talk to, in the iOS app's four cases (`NoRecorderView`). */
+/**
+ * What a screen says in place of its list with no recorder to talk to, in the iOS app's four cases (`NoRecorderView`).
+ * `extra` is what the screen offers under that: the guide's way to reserve by time.
+ */
 @Composable
-fun NoRecorderView(icon: ImageVector, shown: NoRecorder, search: () -> Unit) {
+fun NoRecorderView(icon: ImageVector, shown: NoRecorder, search: () -> Unit, extra: @Composable () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     // As on iOS, the phone's own cache gone wrong takes a warning in place of the screen's icon. The buttons' words and
     // when they are held are the model's.
@@ -122,6 +130,7 @@ fun NoRecorderView(icon: ImageVector, shown: NoRecorder, search: () -> Unit) {
                 TextButton(onClick = search, enabled = !shown.search.held) { Text(shown.search.label) }
             }
         }
+        extra()
     }
 }
 

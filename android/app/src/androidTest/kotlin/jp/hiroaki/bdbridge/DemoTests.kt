@@ -42,6 +42,8 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -54,6 +56,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
@@ -62,6 +65,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.time.LocalTime
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -308,6 +312,154 @@ class DemoTests {
         compose.waitUntilAtLeastOneExists(hasText("この予約を削除しますか？"), 10_000)
         compose.onNodeWithText("削除する").performClick()
         compose.waitUntilDoesNotExist(hasText("予約を削除"), 30_000)
+    }
+
+    // MARK: a reservation made by its times
+
+    /**
+     * What the button tagged `tag` says: a day or a time picked. Its text is on the button itself, whose content is
+     * merged into it.
+     */
+    private fun said(tag: String) =
+        compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+
+    /**
+     * A button of a sheet scrolled to, and pressed by its own action rather than a touch: the lines above it on the
+     * sheet come and go as Swift is read, and a touch aimed at where it was goes nowhere (`deleteInThePane`).
+     */
+    private fun press(button: SemanticsMatcher) {
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(button and isEnabled(), 30_000) }
+        compose.onNode(button).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    /**
+     * A time picked with the dialog of the button tagged `tag`: turned to typing where it opened on the dial, which it
+     * does where the window has room for one, the hour typed, the keyboard's next key, the minute typed, and OK. The
+     * hour and the minute are the dialog's only text fields, and the one that is not being typed may not be offered;
+     * the hour is the first of what is, and after the next key the minute is the last. Ends once the button says it.
+     */
+    private fun typeATime(tag: String, time: LocalTime) {
+        press(hasTestTag(tag))
+        compose.waitUntilAtLeastOneExists(hasTestTag("time-dialog-ok"), 10_000)
+        val field = hasSetTextAction()
+        if (compose.onAllNodes(field).fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithContentDescription(TimePickerSays.type).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitUntilAtLeastOneExists(field, 10_000)
+            compose.onNodeWithContentDescription(TimePickerSays.dial).assertExists()
+        }
+        compose.onAllNodes(field).onFirst().performTextReplacement("%02d".format(time.hour))
+        compose.onAllNodes(field).onFirst().performImeAction()
+        compose.waitForIdle()
+        compose.onAllNodes(field).onLast().performTextReplacement("%02d".format(time.minute))
+        compose.onNodeWithTag("time-dialog-ok").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntilDoesNotExist(hasTestTag("time-dialog-ok"), 10_000)
+        withTheScreenOnFailure { compose.waitUntil(10_000) { said(tag) == time.toString() } }
+    }
+
+    /**
+     * A reservation made by its times from the reservations' tab, for an hour on a station nothing is reserved on:
+     * the plus, the sheet, the station and the times picked, 予約する and the question's own 予約する. The sheet closes,
+     * and the title of the row the list then has is answered, with when it starts.
+     *
+     * The sheet opens at the next full hour, which can be a moment away: the start is put an hour on from there, or
+     * half an hour where an hour would be another day, since the time alone is typed.
+     */
+    private fun reserveByTime(): Pair<String, LocalTime> {
+        compose.waitUntil(10_000) { RecBridge.guide.value?.stations?.isNotEmpty() == true }
+        val stations = RecBridge.guide.value!!.stations.map { it.name }
+        theReservations()
+        val rows = { RecBridge.reservations.value!!.sections.flatMap { it.rows } }
+        val station = stations.first { name -> rows().none { it.details.contains(name) || it.title.startsWith("$name ") } }
+        compose.onNodeWithContentDescription("時刻を指定して予約").performClick()
+        val stationButton = hasTestTag("by-time-station")
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(stationButton and isEnabled(), 30_000) }
+        if (said("by-time-station") != station) {
+            press(stationButton)
+            // The menu's own, over a sheet whose button says another.
+            val choice = hasText(station) and hasClickAction() and !stationButton
+            compose.waitUntilAtLeastOneExists(choice, 10_000)
+            compose.onNode(choice).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(stationButton and hasText(station), 10_000) }
+        }
+
+        // The day's picker opens and is put away with nothing picked.
+        val day = said("times-start-day")
+        press(hasTestTag("times-start-day"))
+        val cancel = hasText("キャンセル") and hasClickAction()
+        compose.waitUntilAtLeastOneExists(cancel, 10_000)
+        compose.onNode(cancel).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntilDoesNotExist(cancel, 10_000)
+        assertEquals("キャンセル picked a day", day, said("times-start-day"))
+
+        val opened = LocalTime.parse(said("times-start-time"))
+        val start = if (opened.hour == 23) opened.plusMinutes(30) else opened.plusHours(1)
+        typeATime("times-start-time", start)
+        typeATime("times-end-time", start.plusHours(1))
+        assertEquals("the start's day moved with its time", day, said("times-start-day"))
+
+        val reserve = hasTestTag("by-time-reserve")
+        press(reserve)
+        withTheScreenOnFailure { compose.waitUntilAtLeastOneExists(hasText("この時刻で録画予約しますか？"), 10_000) }
+        compose.onNode(hasText("予約する") and hasClickAction() and !reserve).performClick()
+        withTheScreenOnFailure { compose.waitUntilDoesNotExist(reserve, 30_000) }
+        withTheScreenOnFailure { compose.waitUntil(30_000) { rows().any { it.title.startsWith("$station ") } } }
+        compose.waitUntil(30_000) { RecBridge.reservations.value?.line?.isEmpty() == true }
+        return rows().single { it.title.startsWith("$station ") }.title to start
+    }
+
+    /**
+     * The plus over the reservations opens the sheet that reserves by time; 予約する asks, and its yes makes the
+     * reservation, closes the sheet and puts the row in the list, with its start and its length. Writes only to the
+     * demo's invented recorder, which leaving the demo forgets.
+     */
+    @Test fun aStationIsReservedByTimeFromThePlusOverTheReservations() {
+        openTheDemo()
+        val (title, start) = reserveByTime()
+        reservationRow(title).assertExists()
+        compose.onNode(hasText(title) and hasText("$start · 60分") and hasClickAction()).assertExists()
+    }
+
+    /**
+     * A reservation made by its times opens with its start and its end to pick. The end moved half an hour on by
+     * typing it offers the change, which is sent, and its row then says the new length. Writes only to the demo's
+     * invented recorder.
+     */
+    @Test fun theEndOfAReservationMadeByItsTimesIsChangedFromItsSheet() {
+        openTheDemo()
+        val (title, start) = reserveByTime()
+        openReservation(title)
+        for (tag in listOf("times-start-day", "times-start-time", "times-end-time")) {
+            compose.onNodeWithTag(tag).assertExists()
+        }
+        assertEquals(start.toString(), said("times-start-time"))
+        assertEquals(start.plusHours(1).toString(), said("times-end-time"))
+        val send = hasText("変更をレコーダーに送る") and hasClickAction()
+        compose.onAllNodes(send).assertCountEquals(0)
+
+        typeATime("times-end-time", start.plusMinutes(90))
+        press(send)
+        // Sent and done: the sheet, or the pane, closes.
+        withTheScreenOnFailure { compose.waitUntilDoesNotExist(hasTestTag("times-end-time"), 30_000) }
+        val changed = hasText(title) and hasText("$start · 90分") and hasClickAction()
+        withTheScreenOnFailure {
+            compose.waitUntil(30_000) {
+                RecBridge.reservations.value!!.sections.flatMap { it.rows }
+                    .filter { it.title == title }.map { it.length } == listOf("90分")
+            }
+        }
+        reservationRow(title).assertExists()
+        compose.onNode(changed).assertExists()
+    }
+
+    /** A programme's reservation says its start and its length as values: the device follows the programme's times. */
+    @Test fun aProgrammesReservationHasNoTimesToPick() {
+        openTheDemo()
+        theReservations()
+        openReservation(twoReservations().first)
+        compose.onNode(hasText("長さ")).assertExists()
+        for (tag in listOf("times-start-day", "times-start-time", "times-end-time")) {
+            compose.onAllNodes(hasTestTag(tag)).assertCountEquals(0)
+        }
     }
 
     @Test fun aReservationsSheetOpensFromTheList() {

@@ -75,6 +75,9 @@ public struct ReservationsScreen: Sendable {
     public var kind: String
     /// おまかせ・まる録 is held while the app is not connected, as the iOS button is.
     public var conditionsHeld: Bool
+    /// The way to the sheet that reserves by time (`RecBridgeApp.reserveByTime`), a plus in the screen's bar that this
+    /// is the description of; empty with no device saved (`AppModel.offersByTime`).
+    public var byTimeLabel: String
     public var sorts: [Labelled]
     public var sort: String
     public var filtering: Bool
@@ -139,11 +142,13 @@ public struct WaitingRow: Sendable {
 public final class ReservationsWindow: Sendable {
     let model: AppModel
     let state: ReservationsState
+    private let clock: MinuteClock
     private let shown: Watched<ReservationsScreen>
 
     @MainActor
-    init(_ model: AppModel) {
+    init(_ model: AppModel, clock: MinuteClock) {
         self.model = model
+        self.clock = clock
         let state = ReservationsState(model: model)
         self.state = state
         shown = Watched { ReservationsWindow.screen(state, model) }
@@ -157,7 +162,7 @@ public final class ReservationsWindow: Sendable {
     public func open(_ id: String) async -> ReservationSheetWindow? {
         await MainActor.run {
             model.reservation(listKey: id).map {
-                ReservationSheetWindow(ReservationSheetState(reservation: $0, model: model), model: model)
+                ReservationSheetWindow(ReservationSheetState(reservation: $0, model: model), model: model, clock: clock)
             }
         }
     }
@@ -257,6 +262,7 @@ public final class ReservationsWindow: Sendable {
             subtitle: state.subtitle,
             kinds: AppModel.ReservationKind.allCases.map { Labelled(code: $0.rawValue, label: $0.label) },
             kind: model.reservationKind.rawValue, conditionsHeld: state.holdsTheConditions,
+            byTimeLabel: model.offersByTime ? ByTimeWords.title : "",
             sorts: AppModel.ReservationSort.allCases.map { Labelled(code: $0.rawValue, label: $0.label) },
             sort: model.reservationSort.rawValue, filtering: state.narrowedOrSorted,
             staleKey: state.stale.map { "\($0.device.rawValue)-\(seconds($0.since))" }.joined(separator: " "),

@@ -198,6 +198,9 @@ public struct ReservationSheetScreen: Sendable {
     public var station: String
     public var starts: String
     public var length: String
+    /// The start and the end as pickers, in place of the two values above, for a reservation made by its times that
+    /// can still be changed (`ReservationSheetState.times`); nil for any other.
+    public var times: TimesShown?
     public var waking: String
     public var onTelevision: Bool
     /// The mode and the repeat as values (`settled`, or a television's), or as choices.
@@ -226,6 +229,7 @@ public struct ReservationSheetScreen: Sendable {
     public var summary: String
     public var extended: String
     public var requestLine: String
+    /// The change is offered: not while the times picked cannot be sent, a start that has passed since among them.
     public var changed: Bool
     public var changeLabel: String
     public var changeFooter: String
@@ -303,7 +307,7 @@ final class TaskByID {
 }
 
 /// Each value with the words the model gives it (`SheetWords.qualityLabel`, `repeatLabel`).
-private func labelled(_ codes: [String], _ label: (String) -> String) -> [Labelled] {
+func labelled(_ codes: [String], _ label: (String) -> String) -> [Labelled] {
     codes.map { Labelled(code: $0, label: label($0)) }
 }
 
@@ -328,20 +332,23 @@ private func said(_ row: ProgramSheetState.WaitingRow) -> WaitingReservation {
 
 /// The line at the sheet's top, as the model says it (`AppModel.wakingLine`); empty when it says none.
 @MainActor
-private func waking(_ model: AppModel) -> String {
+func waking(_ model: AppModel) -> String {
     model.wakingLine ?? ""
 }
 
 public final class ProgrammeSheetWindow: Sendable {
     let model: AppModel
     let sheet: ProgramSheetState
+    /// The app's, for the reservation's own sheet opened from here (`change`).
+    private let clock: MinuteClock
     private let shown: Watched<ProgrammeSheetScreen>
     private let follows = Follows()
 
     @MainActor
-    init(_ sheet: ProgramSheetState, model: AppModel) {
+    init(_ sheet: ProgramSheetState, model: AppModel, clock: MinuteClock) {
         self.sheet = sheet
         self.model = model
+        self.clock = clock
         shown = Watched { ProgrammeSheetWindow.screen(sheet, model) }
         follows.add(Task { await sheet.opened() })
         // The programme's start and end, which the state follows and the screen is made again at, as what it offers
@@ -422,7 +429,8 @@ public final class ProgrammeSheetWindow: Sendable {
             let row = sheet.heldRow(reservation)
             guard row.offersChanging, !row.changingHeld else { return nil }
             sheet.change(reservation)
-            return ReservationSheetWindow(ReservationSheetState(reservation: reservation, model: model), model: model)
+            return ReservationSheetWindow(ReservationSheetState(reservation: reservation, model: model), model: model,
+                                          clock: clock)
         }
     }
 
@@ -591,10 +599,10 @@ public final class ReservationSheetWindow: Sendable {
     private let follows = Follows()
 
     @MainActor
-    init(_ sheet: ReservationSheetState, model: AppModel) {
+    init(_ sheet: ReservationSheetState, model: AppModel, clock: MinuteClock) {
         self.sheet = sheet
         self.model = model
-        shown = Watched { ReservationSheetWindow.screen(sheet, model) }
+        shown = Watched { ReservationSheetWindow.screen(sheet, model, clock) }
         follows.add(Task { await sheet.opened() })
     }
 
@@ -620,6 +628,33 @@ public final class ReservationSheetWindow: Sendable {
 
     public func chooseDisk(_ destination: String) async {
         await MainActor.run { if sheet.requestLine == nil { sheet.pick(disk: destination) } }
+    }
+
+    // The times of one made by its times, picked as on the sheet that reserves by time (`ByTimeSheetWindow`); nothing
+    // for a reservation with no pickers.
+
+    /// The start's day, as the date picker names it (`TimesShown.startDayMillis`): its time of day stays.
+    public func chooseStartDay(_ dayMillis: Int64) async {
+        await MainActor.run {
+            guard sheet.requestLine == nil, let times = sheet.times else { return }
+            sheet.choose(start: JapansClock.date(times.start, movedToDay: dayMillis))
+        }
+    }
+
+    /// The start's time of day in Japan: its day stays.
+    public func chooseStartTime(hour: Int64, minute: Int64) async {
+        await MainActor.run {
+            guard sheet.requestLine == nil, let times = sheet.times else { return }
+            sheet.choose(start: JapansClock.date(times.start, movedTo: hour, minute))
+        }
+    }
+
+    /// The end's time of day in Japan: the model puts it on the start's day or the next.
+    public func chooseEnd(hour: Int64, minute: Int64) async {
+        await MainActor.run {
+            guard sheet.requestLine == nil, let times = sheet.times else { return }
+            sheet.choose(end: JapansClock.date(times.start, movedTo: hour, minute))
+        }
     }
 
     /// 変更を〈機器〉に送る.
@@ -658,8 +693,15 @@ public final class ReservationSheetWindow: Sendable {
     }
 
     @MainActor
-    private static func screen(_ sheet: ReservationSheetState, _ model: AppModel) -> ReservationSheetScreen {
+    private static func screen(_ sheet: ReservationSheetState, _ model: AppModel,
+                               _ clock: MinuteClock) -> ReservationSheetScreen {
         let reservation = sheet.reservation
+        // The screen is made again as each minute turns: a start that passes while the sheet is open turns the line
+        // under the pickers into a warning and takes the change away, with nobody touching the sheet.
+        let now = clock.now
+        let times = sheet.times.flatMap { times in
+            sheet.timesLine(now: now).map { TimesShown(start: times.start, end: times.end, line: $0, now: now) }
+        }
         let how = sheet.howItRecords
         let asked = sheet.asked
         return ReservationSheetScreen(
@@ -668,6 +710,7 @@ public final class ReservationSheetWindow: Sendable {
             sheetTitle: sheet.title, isViewing: sheet.isViewing, deleteLabel: sheet.deleteLabel,
             title: reservation.title, station: model.channelName(for: reservation),
             starts: Format.dateTime.string(from: reservation.start), length: Format.duration(reservation.durationSec),
+            times: times,
             waking: sheet.onTelevision ? "" : waking(model), onTelevision: sheet.onTelevision,
             // A viewing reservation happens once and records nothing: nothing of how it records is said, as on iOS
             // (`howItRecords` nil), and it is settled, with nothing to change.
@@ -687,8 +730,8 @@ public final class ReservationSheetWindow: Sendable {
             noneOverlapping: ReservationSheetState.noneOverlapping,
             madeByItself: reservation.createdByRecorder ? RecorderDriver.madeByItself : "",
             summary: sheet.program?.summary ?? "", extended: sheet.program?.extended ?? "",
-            requestLine: sheet.requestLine ?? "", changed: sheet.changed, changeLabel: sheet.changeLabel,
-            changeFooter: sheet.changeFooter, buttonsHeld: sheet.holdsItsButtons,
+            requestLine: sheet.requestLine ?? "", changed: sheet.changed(now: now),
+            changeLabel: sheet.changeLabel, changeFooter: sheet.changeFooter, buttonsHeld: sheet.holdsItsButtons,
             problem: model.problem(for: reservation.device)?.asABody ?? "",
             asked: Asked(asked),
             done: sheet.done)

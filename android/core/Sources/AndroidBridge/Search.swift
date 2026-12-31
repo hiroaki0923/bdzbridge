@@ -85,12 +85,14 @@ public struct StationLogo: Sendable {
 public final class SearchWindow: Sendable {
     let model: AppModel
     let search: SearchState
+    private let clock: MinuteClock
     private let shown: Watched<SearchScreen>
     private let tasks = SearchTasks()
 
     @MainActor
-    init(_ model: AppModel, pageSize: Int = SearchState.pageSize) {
+    init(_ model: AppModel, clock: MinuteClock, pageSize: Int = SearchState.pageSize) {
         self.model = model
+        self.clock = clock
         let search = SearchState(model: model, pageSize: pageSize)
         // The scopes are offered beside the field all the time here, not only once the field is tapped, so the
         // screen says what the chosen one searches from the start.
@@ -135,7 +137,7 @@ public final class SearchWindow: Sendable {
     public func openProgramme(_ id: String) async -> ProgrammeSheetWindow? {
         await MainActor.run {
             search.guide.hits.first { $0.id == id }.map {
-                ProgrammeSheetWindow(ProgramSheetState(program: $0.program, model: model), model: model)
+                ProgrammeSheetWindow(ProgramSheetState(program: $0.program, model: model), model: model, clock: clock)
             }
         }
     }
@@ -144,7 +146,7 @@ public final class SearchWindow: Sendable {
     public func openReservation(_ id: String) async -> ReservationSheetWindow? {
         await MainActor.run {
             model.reservation(listKey: id).map {
-                ReservationSheetWindow(ReservationSheetState(reservation: $0, model: model), model: model)
+                ReservationSheetWindow(ReservationSheetState(reservation: $0, model: model), model: model, clock: clock)
             }
         }
     }

@@ -14,11 +14,11 @@ It is the iOS app's model with Android's screens over it: the same `AppModel` (`
 RecBridgeModel`), one for the process as the iOS app has one, with a window in front of it for each screen. So far it
 connects to a recorder as the iOS app's tutorial does -- by the search for both kinds (レコーダーとテレビを探す), by an
 address, or to the demo's invented recorder -- and shows the guide as the iOS guide does (a broadcasting type, a
-broadcast day, opening at what is on now, 今 and 番組表を更新, and what an empty guide says), as its list, every station
-or one, or as its grid, time down and the stations across, laid out by the model's rules (`GuideGridDay`,
-`GuideGridScale`, `GuideMark`, `GuideGenre`), the list or the grid and the grid's scale kept by the model as on
-iOS; the grid moves either way at once under a finger and flings, and its time axis pinches or is zoomed by its
-buttons, the time under the fingers or in the middle held still, at the column the reader is at; the reservations and
+broadcast day, opening at what is on now, 今 and 番組表を更新, and what an empty guide says, with the way to reserve by
+time under it), as its list, every station or one, or as its grid, time down and the stations across, laid out by the
+model's rules (`GuideGridDay`, `GuideGridScale`, `GuideMark`, `GuideGenre`), the list or the grid and the grid's scale
+kept by the model as on iOS; the grid moves either way at once under a finger and flings, and its time axis pinches or
+is zoomed by its buttons, the time under the fingers or in the middle held still, at the column the reader is at; the reservations and
 the recordings as lists -- the reservations' with its 種類 and 並び順, pulled down to send what waits and read again,
 a row swiped to the left to delete it after its question and a waiting row a device refused swiped to the right to
 send it again, over the model's state of the screen (`ReservationsState`), with the recorder's
@@ -31,14 +31,23 @@ station (テレビで見る), asking first whether to switch it on where it is i
 to watch in the same place (視聴予約), after its question, or says that the television holds that, with its delete, or
 that it waits, with a waiting row's buttons -- the sheet made again as the programme begins and as it ends, so that
 what it offers keeps to the programme's hours while it is open -- and a reservation's, which changes and deletes it,
+with the start and the end to pick in place of the start and the length for one made by its times,
 a viewing reservation's showing its station, start and length alone under the mark 視聴予約 and offering only its
 delete, as the reservations' list marks its row; and a recording's, which plays it
 on the television -- a recorder's on the one the recorder is wired to, a television's on the television itself,
 asking first whether to switch it on where it is in standby, with 一時停止 / 再開 and 停止 faint while it is known to
 be, its power read again every few seconds while the sheet is open -- and protects and deletes it.
+A station is reserved by time, with no programme behind it, on a sheet of its own (時刻を指定して予約,
+`ByTimeSheetState`), opened by the plus in the reservations' top app bar or by the button under what an empty guide
+says, and a bottom sheet at every width: the device, the type, the station, the start and the end, how it records, and
+the question before it is sent. The day is picked in Material's date picker and the times in its time picker, each in a
+dialog, in Japan's time and by 24 hours; a time can be typed as well as picked on the dial, and is typed where the
+window has no room for the dial. The days and the times cross to Swift as the pickers have them, and Kotlin works out
+no time zone.
 What each sheet holds, offers, holds back and says is the model's own state of it
-(`ProgramSheetState`, `ReservationSheetState`, `TitleSheetState`), as on iOS, and each sheet labels its rows and
-buttons in the model's words too: its state's own, and those the sheets say alike (`SheetWords`), which Kotlin keeps
+(`ProgramSheetState`, `ReservationSheetState`, `TitleSheetState`, `ByTimeSheetState`), as on iOS, and each
+sheet labels its rows and buttons in the model's words too: its state's own, and those the sheets say alike
+(`SheetWords`), which Kotlin keeps
 from the model's start for the rows a programme's sheet shows before its window is first read. The recordings are a list,
 the same recordings gathered into programmes, or the ones recorded more than once (一覧, まとめ, 重複): a row swiped to the left
 asks to delete it or takes the protection off a protected one, a programme opens a page with the selection that bulk
@@ -111,8 +120,10 @@ television has been sent; the settings say the time under either.
   helper's token are kept, sealed by `KeystoreSealer` in `app/.../Kept.kt` with a key the Android Keystore keeps), `Night.swift` (the overnight run, and the rule that it goes only on the network of a device
   saved), `Channels.swift` (the stations' page) and `Sheets.swift`
   (the sheets, a window made as a sheet opens and
-  ended as it closes, doing for the sheet what the iOS sheet does with `onChange` and `task(id:)`). A window is a plain class, since swift-java
-  cannot hand Kotlin a class on the main actor: what the reader does goes to the model as an async call, and what the
+  ended as it closes, doing for the sheet what the iOS sheet does with `onChange` and `task(id:)`), with `ByTime.swift`
+  (the sheet that reserves by time, and a start and an end as the pickers hold them, for it and for the sheet of a
+  reservation made so). A window is a plain class, since swift-java cannot hand Kotlin a class on the main
+  actor: what the reader does goes to the model as an async call, and what the
   screen shows is one value, worded as the iOS screen words it, read again each time the window says it changed
   (`ScreenListener`, which Kotlin implements; it is told nothing more, as structs cannot go that way). swift-java
   generates the Java side (`jp.hiroaki.bdbridge.bridge`) as the package is built. `build.gradle` builds the package for
@@ -130,8 +141,9 @@ television has been sent; the settings say the time under either.
   conditions' page and the full-screen form for a new one), `Remote.kt` (the remote's round button on each tab's
   screen, the room it is given, and the remote on its sheet or its panel), `Devices.kt`, `Sheets.kt` (the sheets, which open at once
   with what the row says and fill in as their window is read, the window the screen opened for what is open, whichever
-  form shows it), `Settings.kt` (the settings with a row for each device, the recorder's page and ご利用上の注意),
-  `Television.kt` (the television's sheets, its page in the settings, the televisions a search found, and the
+  form shows it), `ByTime.kt` (the sheet that reserves by time, and the start and the end with their pickers, which a
+  reservation's sheet has too), `Settings.kt` (the settings with a row for each device, the recorder's page and
+  ご利用上の注意), `Television.kt` (the television's sheets, its page in the settings, the televisions a search found, and the
   television's 対応状況), `Channels.kt` (the stations' page, a station dragged by
   its handle to another place), `Night.kt` (the overnight run's worker, and when it is asked for), and `Parts.kt` (the
   empty states, the marks, the strip with its 登録 sheet put up at one place whichever strip it was pressed on, what a
@@ -265,8 +277,9 @@ JAVA_HOME=<the JDK's home> swift test --disable-sandbox
 
 `app/src/androidTest` drives the demo through the screens on a device or an emulator: the guide opening at what is
 on now, a programme's sheet, another day, the grid with a block's sheet and its zoom buttons, the reservations and the
-recordings, the remote on every tab, its question before the demo's recorder is switched on and the demo's television
-on it, and leaving the demo. Before the model first opens it deletes what the app keeps, a saved address among
+recordings, a station reserved by time and its end changed, the remote on every tab, its question before the
+demo's recorder is switched on and the demo's television on it, and leaving the demo. Before the model first opens it
+deletes what the app keeps, a saved address among
 it, and it uses only the demo, so it reaches nothing on the LAN. `NightTests` sees the overnight run asked for once the
 app has started, and runs the worker itself in the demo. With more than one device attached, name the one to use:
 
