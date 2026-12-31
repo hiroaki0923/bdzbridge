@@ -97,6 +97,15 @@ fun GuideView(search: () -> Unit, arrange: () -> Unit) {
     val programme = opened?.let { row -> row to rememberProgramme(row.id) { RecBridge.openProgramme(row.id) } }
     // Not while the one open beside the list is held: it would take the request's answer with it.
     val open = { row: GuideRow -> if (!PaneHold.held) opened = row }
+    // The sheet that reserves by time, by when it was opened: the screen's, not hung on the empty state that offers
+    // it, which goes as a guide comes in and would take the sheet with it.
+    var byTime by remember { mutableStateOf<Long?>(null) }
+    byTime?.let { key -> ByTimeSheetView(key) { byTime = null } }
+    val offerByTime = @Composable {
+        if (guide.byTimeLabel.isNotEmpty()) {
+            TextButton(onClick = { byTime = System.nanoTime() }) { Text(guide.byTimeLabel) }
+        }
+    }
     var refreshing by remember { mutableStateOf(false) }
     if (!wide) programme?.let { (row, windows) -> ProgrammeSheetView(row, windows) { opened = null } }
     guide.asked?.let { asked ->
@@ -148,7 +157,7 @@ fun GuideView(search: () -> Unit, arrange: () -> Unit) {
                               }
                           }) {
                 when (guide.shows) {
-                    GuideShows.NoRecorder -> NoRecorderView(Icons.Outlined.GridView, guide.noRecorder, search)
+                    GuideShows.NoRecorder -> NoRecorderView(Icons.Outlined.GridView, guide.noRecorder, search, offerByTime)
                     GuideShows.Fetching -> Unavailable(Icons.Outlined.GridView, guide.said.title, guide.said.detail) {
                         CircularProgressIndicator()
                     }
@@ -169,6 +178,7 @@ fun GuideView(search: () -> Unit, arrange: () -> Unit) {
                                 }
                                 null -> {}
                             }
+                            offerByTime()
                         }
                     }
                     GuideShows.Programmes -> {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Layers
@@ -75,7 +76,8 @@ import kotlinx.coroutines.launch
  * The reservations, the ones waiting on this device first, then under headings that stay as the list scrolls: the
  * day, or the genre or the station when the menu sorts by them. A row swiped to the left asks to delete it; a waiting
  * row a device refused, swiped to the right, is sent again. Pulled down, what waits is sent and both devices' lists
- * are read again. What is asked, held and said is the model's (`ReservationsState`).
+ * are read again. The plus in the top app bar opens the sheet that reserves by time (`ByTimeSheetView`). What is
+ * asked, held and said is the model's (`ReservationsState`).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -99,6 +101,9 @@ fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
     // Its window, opened here and handed to the sheet or the pane, whichever shows it (`rememberOpened`).
     val reservation = opened?.let { row -> row to rememberOpened(row.id) { RecBridge.openReservation(row.id) } }
     if (!wide) reservation?.let { (row, window) -> ReservationSheetView(row.title, window) { opened = null } }
+    // The sheet that reserves by time, by when it was opened.
+    var byTime by remember { mutableStateOf<Long?>(null) }
+    byTime?.let { key -> ByTimeSheetView(key) { byTime = null } }
     // Not while the one open beside the list is held: it would take the request's answer with it.
     val open = { row: ReservationRow -> if (!PaneHold.held) opened = row }
     shown.asked?.let { asked ->
@@ -117,6 +122,12 @@ fun ReservationsView(search: () -> Unit, openConditions: () -> Unit) {
                           TitleWithSubtitle(words.reservationsTitle, if (withoutAList) "" else shown.subtitle)
                       },
                       actions = {
+                          // In the bar and not a floating button: the lower right of every tab is the remote's.
+                          if (shown.byTimeLabel.isNotEmpty()) {
+                              IconButton(onClick = { byTime = System.nanoTime() }) {
+                                  Icon(Icons.Outlined.Add, contentDescription = shown.byTimeLabel)
+                              }
+                          }
                           KindAndSort(shown)
                           // The recorder's own keyword conditions, which only a connected recorder can be asked for.
                           IconButton(onClick = openConditions, enabled = !shown.conditionsHeld) {

@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.CompletableFuture
 import jp.hiroaki.bdbridge.bridge.AndroidBridge
+import jp.hiroaki.bdbridge.bridge.ByTimeSheetWindow
 import jp.hiroaki.bdbridge.bridge.ChannelsWindow
 import jp.hiroaki.bdbridge.bridge.ConditionFormWindow
 import jp.hiroaki.bdbridge.bridge.ConditionsWindow
@@ -31,6 +32,7 @@ import jp.hiroaki.bdbridge.bridge.SettingsWindow
 import jp.hiroaki.bdbridge.bridge.StripWindow
 import jp.hiroaki.bdbridge.bridge.TVRegisterWindow
 import jp.hiroaki.bdbridge.bridge.TitleSheetWindow
+import jp.hiroaki.bdbridge.shown.ByTimeSheetScreen
 import jp.hiroaki.bdbridge.shown.CapabilitiesText
 import jp.hiroaki.bdbridge.shown.ChannelsScreen
 import jp.hiroaki.bdbridge.shown.ConditionForm
@@ -515,6 +517,9 @@ object RecBridge {
     /** The sheet that registers with the helper on the television added. */
     suspend fun openHelperRegister(): HelperRegisterHandle = HelperRegisterHandle(ask { it.app.registerHelper(arena) })
 
+    /** The sheet that reserves a station by time, with no programme of the guide behind it. */
+    suspend fun openByTime(): ByTimeSheetHandle = ByTimeSheetHandle(ask { it.app.reserveByTime(arena) })
+
     /** The remote, opened from its round button: one opening of it, with a window of its own until it closes. */
     suspend fun openRemote(): RemoteHandle = RemoteHandle(ask { it.app.remote(arena) })
 
@@ -727,9 +732,32 @@ object RecBridge {
         suspend fun chooseQuality(code: String) = call<Void> { window.chooseQuality(code) }.let {}
         suspend fun chooseRepeat(code: String) = call<Void> { window.chooseRepeat(code) }.let {}
         suspend fun chooseDisk(code: String) = call<Void> { window.chooseDisk(code) }.let {}
+        /** The start and the end of one made by its times: a day as the date picker names it, and times of day. */
+        suspend fun chooseStartDay(dayMillis: Long) = call<Void> { window.chooseStartDay(dayMillis) }.let {}
+        suspend fun chooseStartTime(hour: Long, minute: Long) = call<Void> { window.chooseStartTime(hour, minute) }.let {}
+        suspend fun chooseEnd(hour: Long, minute: Long) = call<Void> { window.chooseEnd(hour, minute) }.let {}
         suspend fun sendTheChange() = call<Void> { window.sendTheChange() }.let {}
         suspend fun delete() = call<Void> { window.delete() }.let {}
         suspend fun confirmDelete(key: String) = call<Void> { window.confirmDelete(key) }.let {}
+        suspend fun closeAsked(key: String) = call<Void> { window.closeAsked(key) }.let {}
+    }
+
+    /** The sheet that reserves by time. Its times are picked as on a reservation's sheet. */
+    class ByTimeSheetHandle(private val window: ByTimeSheetWindow) :
+        Sheet<ByTimeSheetScreen>({ window.observe(it) }, { ByTimeSheetScreen(call { window.read(arena) }, arena) }) {
+        override suspend fun ended() = call<Void> { window.closed() }.let {}
+        suspend fun chooseDevice(code: String) = call<Void> { window.chooseDevice(code) }.let {}
+        suspend fun chooseBroadcasting(code: String) = call<Void> { window.chooseBroadcasting(code) }.let {}
+        suspend fun chooseStation(code: String) = call<Void> { window.chooseStation(code) }.let {}
+        suspend fun chooseStartDay(dayMillis: Long) = call<Void> { window.chooseStartDay(dayMillis) }.let {}
+        suspend fun chooseStartTime(hour: Long, minute: Long) = call<Void> { window.chooseStartTime(hour, minute) }.let {}
+        suspend fun chooseEnd(hour: Long, minute: Long) = call<Void> { window.chooseEnd(hour, minute) }.let {}
+        suspend fun chooseRepeat(code: String) = call<Void> { window.chooseRepeat(code) }.let {}
+        suspend fun chooseQuality(code: String) = call<Void> { window.chooseQuality(code) }.let {}
+        suspend fun chooseDisk(code: String) = call<Void> { window.chooseDisk(code) }.let {}
+        suspend fun reserve() = call<Void> { window.reserve() }.let {}
+        /** The question's button that does something: 予約する, or それでも予約 over what it overlaps. */
+        suspend fun act(key: String) = call<Void> { window.act(key) }.let {}
         suspend fun closeAsked(key: String) = call<Void> { window.closeAsked(key) }.let {}
     }
 

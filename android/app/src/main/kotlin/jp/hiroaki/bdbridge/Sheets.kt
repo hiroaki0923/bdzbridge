@@ -447,9 +447,10 @@ private fun WaitingButtons(waiting: WaitingReservation, sheet: ProgrammeSheetScr
 }
 
 /**
- * The reservation's sheet: the reservation as the device that holds it has it, what can still be changed of it and
- * the change to send, and its delete. Opened from the reservations' list, or from a programme's sheet over it, over
- * the window opened for it there, by the reservation (`rememberOpened`).
+ * The reservation's sheet: the reservation as the device that holds it has it, what can still be changed of it -- the
+ * start and the end too of one made by its times (`TimesRows`) -- and the change to send, and its delete. Opened from the
+ * reservations' list, or from a programme's sheet over it, over the window opened for it there, by the reservation
+ * (`rememberOpened`).
  */
 @Composable
 fun ReservationSheetView(title: String, window: Opened<RecBridge.ReservationSheetHandle>, inPane: Boolean = false,
@@ -475,8 +476,16 @@ fun ReservationSheetView(title: String, window: Opened<RecBridge.ReservationShee
         // Not on the pane, under the strip that says it already.
         if (!inPane && sheet.waking.isNotEmpty()) Working(sheet.waking)
         Value(words.station, sheet.station)
-        Value(words.starts, sheet.starts)
-        Value(words.length, sheet.length)
+        // One made by its times has its start and its end to pick, with its length said under them.
+        val times = sheet.times
+        if (times != null) {
+            TimesRows(times, free, chooseStartDay = { act { chooseStartDay(it) } },
+                      chooseStartTime = { hour, minute -> act { chooseStartTime(hour, minute) } },
+                      chooseEnd = { hour, minute -> act { chooseEnd(hour, minute) } })
+        } else {
+            Value(words.starts, sheet.starts)
+            Value(words.length, sheet.length)
+        }
         // A viewing reservation records nothing: no mode, no repeat, no disk, and no change, as on iOS.
         if (!sheet.isViewing) {
             if (sheet.settled) {
@@ -644,7 +653,7 @@ private fun clear() = ListItemDefaults.colors(containerColor = Color.Transparent
 
 /** A label and its value, on the sheet's own ground. */
 @Composable
-private fun Value(label: String, value: String) {
+internal fun Value(label: String, value: String) {
     ListItem(headlineContent = { Text(label) }, trailingContent = { Text(value, style = MaterialTheme.typography.bodyLarge) },
              colors = clear(), modifier = Modifier.padding(horizontal = 8.dp))
 }
@@ -656,7 +665,7 @@ private fun Value(label: String, value: String) {
  * end first and gives the label what is left, which squeezed the label a character to a line.
  */
 @Composable
-private fun LabelAndChoice(label: String, choice: @Composable () -> Unit) {
+internal fun LabelAndChoice(label: String, choice: @Composable () -> Unit) {
     val text: @Composable () -> Unit = {
         Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
@@ -693,13 +702,14 @@ private fun LabelAndChoice(label: String, choice: @Composable () -> Unit) {
     }
 }
 
-/** A label and a choice, which opens what it can be changed to. */
+/** A label and a choice, which opens what it can be changed to; `button` is the choice's own modifier. */
 @Composable
-internal fun Pick(label: String, options: List<Labelled>, chosen: String, enabled: Boolean, pick: (String) -> Unit) {
+internal fun Pick(label: String, options: List<Labelled>, chosen: String, enabled: Boolean, button: Modifier = Modifier,
+                  pick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     ListItem(headlineContent = { Text(label) }, colors = clear(), modifier = Modifier.padding(horizontal = 8.dp), trailingContent = {
         Box {
-            TextButton(onClick = { open = true }, enabled = enabled) {
+            TextButton(onClick = { open = true }, enabled = enabled, modifier = button) {
                 Text(options.firstOrNull { it.code == chosen }?.label ?: chosen)
                 Icon(Icons.Default.ArrowDropDown, contentDescription = null)
             }
