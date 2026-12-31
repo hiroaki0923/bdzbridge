@@ -69,7 +69,23 @@ final class SlotCheckRehearsalTests: XCTestCase {
     private func rehearse(_ faults: [Int: Line.Fault] = [:], changes: [Int: Line.Fault] = [:],
                           _ steps: @MainActor (SlotCheck) async throws -> Void) async throws
         -> (said: [String], failure: String?, deletes: Int) {
-        let line = Line(faults, changes: changes)
+        try await rehearse(on: Line(faults, changes: changes), steps)
+    }
+
+    /// The same, of a check that has the driver change what it made, on a link of its own to the same recorder.
+    private func rehearse(_ faults: [Int: Line.Fault],
+                          byTheDriver steps: @MainActor (SlotCheck, RecorderDriver) async throws -> Void) async throws
+        -> (said: [String], failure: String?, deletes: Int) {
+        let line = Line(faults, changes: [:])
+        let (world, driver, link) = DriverCheck.link(to: Self.host, cache: try temporaryStore())
+        world.devices[Self.host] = line
+        await link.connect()
+        XCTAssertTrue(link.session.connected)
+        return try await rehearse(on: line) { try await steps($0, driver) }
+    }
+
+    private func rehearse(on line: Line, _ steps: @MainActor (SlotCheck) async throws -> Void) async throws
+        -> (said: [String], failure: String?, deletes: Int) {
         let client = RecorderClient(host: Self.host, transport: line)
         let before = try await client.reservations()
         var said: [String] = []
@@ -135,21 +151,44 @@ final class SlotCheckRehearsalTests: XCTestCase {
         XCTAssertEqual(silent.deletes, 2)
     }
 
-    /// The demo's recorder takes a change of the times in place, which is its own doing: a real one has not been sent
-    /// one. The check reads each back as it was sent, and deletes the one reservation at its new start.
+    /// The demo's recorder takes a change of the times and leaves them as they were, as a real one was seen to. The
+    /// check reads each as before, and deletes the one reservation at its own start.
     func testAChangeOfTheTimesLeavesNothing() async throws {
         let (said, failure, deletes) = try await rehearse { try await $0.aChangeOfTheTimes() }
         XCTAssertNil(failure)
         XCTAssertEqual(deletes, 1)
         XCTAssertEqual(Array(said.dropFirst(4).dropLast()), [
             "the length alone, to 180 s: accepted",
-            "the length alone, to 180 s: of the check's own listed 1; one under its id: yes; the length: the one sent;"
-                + " the start as before: yes; a programme id: no; reads of the list: 1",
+            "the length alone, to 180 s: of the check's own listed 1; one under its id: yes; the length: as before;"
+                + " the start as before: yes; a programme id: no; reads of the list: 6",
             "the start alone, to a minute later: accepted",
-            "the start alone, to a minute later: of the check's own listed 1; one under its id: yes; the start: the one"
-                + " sent; the length as before: yes; a programme id: no; reads of the list: 1",
+            "the start alone, to a minute later: of the check's own listed 1; one under its id: yes; the start: as"
+                + " before; the length as before: yes; a programme id: no; reads of the list: 6",
             "deleted: 1; of the check's own listed now: 0",
         ])
+    }
+
+    /// The two changed together by the driver's own step, on a link to the same recorder: a new reservation made and
+    /// the old one deleted, read back so, and the new one deleted. A new one refused fails the check with the old one
+    /// alone to delete; one whose answer was lost with both, and neither is left.
+    func testAChangeOfTheTimesByTheDriverLeavesNothing() async throws {
+        let name = "the driver's change, to a minute later and 180 s"
+        let failed = "\(name): the recorder does not list one reservation of the new times and none of the old, or the"
+            + " driver did not call it done"
+        let cases: [([Int: Line.Fault], came: String, listed: String, failure: String?, deletes: Int)] = [
+            ([:], "done", "listed 1; of the new times: 1; of the old: 0; reads of the list: 1", nil, 2),
+            ([1: .refused], "not done", "listed 1; of the new times: 0; of the old: 1; reads of the list: 6", failed,
+             1),
+            ([1: .answerLost], "not done", "listed 2; of the new times: 1; of the old: 1; reads of the list: 6", failed,
+             2),
+        ]
+        for (faults, came, listed, failure, deletes) in cases {
+            let ended = try await rehearse(faults, byTheDriver: { try await $0.aChangeOfTheTimes(by: $1) })
+            XCTAssertEqual(ended.failure, failure, came)
+            XCTAssertEqual(ended.deletes, deletes, came)
+            XCTAssertTrue(ended.said.contains("\(name): \(came)"), "\(ended.said)")
+            XCTAssertTrue(ended.said.contains("\(name): of the check's own \(listed)"), "\(ended.said)")
+        }
     }
 
     /// Changes that are refused are said by their code and fail nothing. One that met silence ends the check, its

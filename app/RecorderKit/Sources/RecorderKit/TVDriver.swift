@@ -590,11 +590,12 @@ public final class TVDriver: LinkDriver {
     /// Said of a reservation whose programme has begun, by the start it is held or listed with: it is not
     /// changed from then on.
     public nonisolated static let changeBegun = "放送が始まった予約は変更できません。"
-    /// Said of a reservation made by its times: no television has been seen to take a change of one through
-    /// the app's own client, so none is sent until one has.
-    public nonisolated static let changeByTimesNotYet = "時刻を指定した予約の変更は、テレビにはまだ送れません。"
-    /// Said when the television answered a change as taken and its list goes on showing the repeat the row
-    /// had.
+    /// Said of a reservation an older television listed, in `getScheduleList` 1.0 (`TVScheduleRow.listedByTimes`): a
+    /// change goes in `addSchedule` 1.2, which the sets seen to list in 1.0 do not have, and no television has been
+    /// seen to take a change of a row listed so, so none is sent.
+    public nonisolated static let changeNotOfAnOlderList = "このテレビの予約は、RecBridge から変更できません。"
+    /// Said when the television answered a change as taken and its list does not show it: another repeat than the
+    /// one sent, or for a reservation made by its times another start or length.
     public static let changeNotReflected = "変更がテレビの予約一覧に反映されていません。一覧を更新しました。"
     /// Said when the television answered a change as taken and its list no longer has the reservation as it
     /// was: it is to be looked at on the television itself, since the reservation may be gone.
@@ -605,44 +606,53 @@ public final class TVDriver: LinkDriver {
     /// What a sheet says under the button that sends a change of a television's reservation: a television
     /// records in its one mode, so there is nothing else to change.
     public static let changesTheRepeatOnly = "テレビの予約なので、毎回録画だけを変えられます。"
+    /// The same for a reservation made by its times, which has its start and its end to change as well.
+    public static let changesTheTimesAndTheRepeatOnly = "テレビの予約なので、開始・終了と毎回録画だけを変えられます。"
+
+    /// Which of the two a sheet says of a reservation.
+    public static func changeFooter(followsItsProgramme: Bool) -> String {
+        followsItsProgramme ? changesTheRepeatOnly : changesTheTimesAndTheRepeatOnly
+    }
 
     /// Why a television's reservation cannot be changed now, or nil when it can. A viewing reservation is not
-    /// changed at all: it is made once, and has nothing a change could send. One made by its times, which
-    /// has no programme id, is not changed at all for now: a television sent a change of one by a script
-    /// changed it in place, but none has been seen to take one through the app's own client. That is settled
-    /// without the clock, and comes first. Then the programme has begun, by its start, whatever its status
+    /// changed at all: it is made once, and has nothing a change could send. Nor is one an older television listed
+    /// (`changeNotOfAnOlderList`). Those are settled without the clock, and
+    /// come first. Then the programme has begun, by its start, whatever its status
     /// says: a television has only been seen to list `notStarted`, and has never been sent a change of a
     /// reservation being recorded. For the door of `update`, which asks it of the row held and again of the
     /// row just read, and for the sheets, which offer no change the door would turn away.
     public nonisolated static func whyNot(changing reservation: Reservation, now: Date = Date()) -> String? {
         if reservation.kind == .viewing { return viewingIsNotChanged }
-        if reservation.eventID == nil { return changeByTimesNotYet }
+        if reservation.tvRow?.listedByTimes == true { return changeNotOfAnOlderList }
         return reservation.start <= now ? changeBegun : nil
     }
 
     /// What a television's reservation can be changed to, by name, in the order a sheet lists them: what a
-    /// programme starting at its start is offered (`repeats(startingAt:)`), and the row's own repeat after
+    /// programme starting at its start is offered (`repeats(startingAt:)`), or for one made by its times what a
+    /// reservation by time is (`repeats(byTimeAt:)`), and the row's own repeat after
     /// them when it is not among them, so that a picker can show what the row has. Picking that one is no
     /// change, and the door turns it away. Empty when `whyNot(changing:)` has a reason, and for a repeat the
     /// tables have no name for: a picker would show it as another, and send that.
     public nonisolated static func repeats(changing reservation: Reservation, now: Date = Date()) -> [String] {
-        guard whyNot(changing: reservation, now: now) == nil, let own = reservation.repeatName else { return [] }
-        let offered = repeats(startingAt: reservation.start)
-        return offered.contains(own) ? offered : offered + [own]
+        guard whyNot(changing: reservation, now: now) == nil, reservation.repeatName != nil else { return [] }
+        return reservation.withItsOwnRepeat(reservation.isByItsTimes ? repeats(byTimeAt: reservation.start)
+                                                : repeats(startingAt: reservation.start))
     }
 
-    /// Changes the repeat of a television's reservation, in place: one request carrying the list's own id and
-    /// every value of the row as the list gave it, with only the repeat new (`ScalarClient.changeSchedule`).
+    /// Changes the repeat of a television's reservation, and the start and the length of one made by its times where
+    /// `start` and `durationSec` name others, in place: one request carrying the list's own id and every value of
+    /// the row as the list gave it, with only those new (`ScalarClient.changeSchedule`). Times named for a
+    /// reservation that follows a programme are not read (`Reservation.times(changedTo:durationSec:)`).
     /// Never a delete and a create, so the programme is never left unreserved. What it came to, with its
     /// sentence, and the freshest list read on the way for the caller to keep (nil when none was read). The
     /// result is nil for a row that is not the television's: it is another device's to change, and nothing is
     /// read, sent or said for it.
     ///
     /// Turned away at the door, with nothing sent, no line and no connect -- the sentence is in the result,
-    /// and what an earlier operation left on the line stays (`Reserved`): the link gone; a reservation made by
-    /// its times, and a programme that has begun by the start the row is held with (`whyNot(changing:)`); a
-    /// television that cannot be asked, for which the registration it wants, or that the app is not
-    /// connected, is said as the delete says it. The reader pulls the list down to connect again, as for a
+    /// and what an earlier operation left on the line stays (`Reserved`): the link gone; a viewing reservation, and a
+    /// programme that has begun by the start the row is held with (`whyNot(changing:)`); times that no device is sent
+    /// (`ChangedTimes.whyNot`); a television that cannot be asked, for which the registration it wants, or that the
+    /// app is not connected, is said as the delete says it. The reader pulls the list down to connect again, as for a
     /// delete.
     ///
     /// Otherwise it is one operation through the link's parts (`asked`), as a delete is: the list is read first,
@@ -650,12 +660,15 @@ public final class TVDriver: LinkDriver {
     /// under the same check (`Asking.aWriteAfterAsking`). The reservation is found in that list
     /// (`tvTarget`): one that has gone, or whose id is now another programme's,
     /// is not written to. The row sent is the one just read -- a title the television has given it since, a
-    /// start it has moved a programme to -- and the door's two rules are asked again of it, with the clock
+    /// start it has moved a programme to -- and the door's rules are asked again of it, with the clock
     /// read again: a programme the television moved earlier, or that began during the read, is sent nothing,
     /// and nor is a repeat that is not one this row is offered at the start it now has, which turns away
-    /// the row's own repeat as well -- picking that one is no change. A read that fails sends nothing, and
-    /// the result says what the link said of it on the line; so does a check before it that did not hear the
-    /// television say which it is.
+    /// the row's own repeat where a picker shows it beside those (`repeats(changing:)`). One made by its times goes
+    /// by what a reservation by time is offered at the start that will stand, the new one where the start is changed.
+    /// A row that is as asked already, neither its repeat nor its times to be other than they are, is sent nothing
+    /// and is a change done: no screen offers that, and the row just read can only be so by another hand. A read
+    /// that fails sends nothing, and the result says what the link said of it on the line; so does a check before it
+    /// that did not hear the television say which it is.
     ///
     /// The change is sent once. Silence there may be a change that arrived: nothing is sent after it, the
     /// television is given up on, and the line and the result say so, as for a delete. An answer that the
@@ -664,17 +677,22 @@ public final class TVDriver: LinkDriver {
     /// registration is wanted.
     ///
     /// After a change that was answered, the list is read once more. One that shows the row with the repeat
-    /// sent is a change made, with what the change left marked as losing (`remark(changing:)`). The old repeat, or
+    /// sent, and for one made by its times the start and the length that were to stand, is a change made, with what
+    /// the change left marked as losing (`remark(changing:)`) and, where the times were changed, the recordings that
+    /// overlap it now on its station (`overlapping(changed:on:station:)`). Anything else shown, or
     /// the row gone or another programme's, is said as such. A read that fails still counts the change, as a
-    /// delete counts, and the list handed back is the one read before with the repeat that was sent: the
+    /// delete counts, and the list handed back is the one read before with what was sent: the
     /// television answered the change as taken. A change asks nothing first of what it would stop from
     /// recording, and is never kept on the phone to go later, as the recorder's change does not and is not: what
     /// it left marked is said once it is made.
-    public func update(_ reservation: Reservation,
-                       repeating: String) async -> (altered: Altered?, list: [Reservation]?) {
+    public func update(_ reservation: Reservation, repeating: String, start: Date? = nil,
+                       durationSec: Int? = nil) async -> (altered: Altered?, list: [Reservation]?) {
         guard reservation.device == .tv else { return (nil, nil) }
         guard let link else { return (.notDone(Self.notConnected), nil) }
         if let why = Self.whyNot(changing: reservation) { return (.notDone(why), nil) }
+        if let why = reservation.times(changedTo: start, durationSec: durationSec)?.whyNot() {
+            return (.notDone(why), nil)
+        }
         guard canBeAsked(on: link) else {
             return (.notDone(facts.needsPairing ? ScalarError.notRegistered.explanation : whyNotConnected), nil)
         }
@@ -695,32 +713,50 @@ public final class TVDriver: LinkDriver {
                 return (.notDone(target == .gone ? Self.notInList : Self.listChanged), read)
             }
             if let why = Self.whyNot(changing: listed) { return (.notDone(why), read) }
-            guard Self.repeats(startingAt: listed.start).contains(repeating),
+            let times = listed.times(changedTo: start, durationSec: durationSec)
+            if let why = times?.whyNot() { return (.notDone(why), read) }
+            let stands = times?.start ?? listed.start
+            let byItsTimes = listed.isByItsTimes
+            guard (byItsTimes ? Self.repeats(byTimeAt: stands) : Self.repeats(startingAt: stands)).contains(repeating),
                   let code = Codes.repeatCodes[repeating],
-                  let repeatType = TVReservationBody.repeatType(for: code, start: listed.start) else {
-                return (.notDone(Self.repeatNotTaken), read)
+                  let repeatType = TVReservationBody.repeatType(for: code, start: stands) else {
+                return (.notDone(byItsTimes ? ReservationTimes.repeatNotTaken : Self.repeatNotTaken), read)
+            }
+            // As asked already, by another hand since the list on the screen was read: there is nothing to send.
+            guard times != nil || code != listed.repeatCode else { return (.done(saying: nil), read) }
+            var sent = row
+            sent.repeatType = repeatType
+            if let times {
+                if times.movesTheStart { sent.startDateTime = TVReservationBody.start(times.start) }
+                sent.durationSec = times.durationSec
             }
             do {
                 sending.begin()
-                try await client.changeSchedule(row, repeatType: repeatType)
+                try await client.changeSchedule(row, repeatType: repeatType, startDateTime: sent.startDateTime,
+                                                durationSec: sent.durationSec)
             } catch let error as any DeviceError where error.failure == .unknownItem {
                 guard let newer = await self.read(link, underALine: false) else {
                     return (.notDone(owner?.problem ?? self.whyNotConnected), read)
                 }
                 return (.notDone(newer.contains { $0.id == row.id } ? Self.changeRefused : Self.notInList), newer)
             }
-            var sent = row
-            sent.repeatType = repeatType
             guard let after = await self.read(link, underALine: false) else {
                 return (.done(saying: nil), read.map { $0.id == row.id ? sent.reservation() ?? $0 : $0 })
             }
-            guard case .found(let found) = after.tvTarget(of: listed), let changed = found.tvRow else {
+            guard case .found(let found) = after.tvTarget(of: listed, whateverItsStart: true),
+                  let changed = found.tvRow else {
                 return (.notDone(Self.goneAfterAChange), after)
             }
-            guard found.repeatCode == code else { return (.notDone(Self.changeNotReflected), after) }
-            let remark = Self.remark(changing: changed.title ?? "", row: changed,
-                                             before: read.compactMap(\.tvRow), after: after.compactMap(\.tvRow))
-            return (.done(saying: remark), after)
+            guard found.repeatCode == code,
+                  !byItsTimes || (found.start == stands && found.durationSec == sent.durationSec) else {
+                return (.notDone(Self.changeNotReflected), after)
+            }
+            let marked = Self.remark(changing: changed.title ?? "", itsTimes: times != nil, row: changed,
+                                     before: read.compactMap(\.tvRow), after: after.compactMap(\.tvRow))
+            let beside = times == nil ? nil
+                : after.overlapping(changed: found, on: .tv, station: TVScheduleRow.stationName(of: changed.uri))
+            let said = [marked, beside].compactMap { $0 }
+            return (.done(saying: said.isEmpty ? nil : said.joined(separator: "。")), after)
         }
         switch came {
         case .went(let altered):

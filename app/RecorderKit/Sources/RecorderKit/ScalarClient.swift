@@ -441,19 +441,19 @@ public actor ScalarClient {
         return (result as? [[String: Any]])?.first?["annotation"] as? Int
     }
 
-    /// Changes the repeat of a reservation the television holds, in place: `recording.addSchedule` 1.2, the
-    /// version that takes the list's id, sent the row as it was read with the repeat in the television's
-    /// spelling (`TVScheduleRow.changing(to:startDateTime:durationSec:)`). Never a delete and a create: the
-    /// programme stays reserved throughout. A television sent such a change changed the row, keeping its id and
-    /// the length of its list; sent an id it no longer had, it answered with error 41200 and made nothing. Nothing
-    /// is sent a second time for silence: the first may have arrived.
+    /// Changes the repeat of a reservation the television holds, and the times of one made by its times, in place:
+    /// `recording.addSchedule` 1.2, the version that takes the list's id, sent the row as it was read with the repeat
+    /// in the television's spelling (`TVScheduleRow.changing(to:startDateTime:durationSec:)`). Never a delete and a
+    /// create: the programme stays reserved throughout. A television sent such a change changed the row, keeping its
+    /// id and the length of its list; sent an id it no longer had, it answered with error 41200 and made nothing.
+    /// Nothing is sent a second time for silence: the first may have arrived.
     ///
     /// The answer is read as a create's is (`addSchedule`): the number it says, nil when it says none. What
     /// became of the row is read from the list afterwards.
     ///
     /// `startDateTime`, as the television spells one (`TVReservationBody.start(_:)`), and `durationSec` are sent in
-    /// place of the row's own where they are given. Only a sitting's check has ever sent times other than the
-    /// row's, to find out what a television answers: the app sends the row's own.
+    /// place of the row's own where they are given. A television was seen to take each alone; the two in one request
+    /// have not been sent to one.
     @discardableResult
     func changeSchedule(_ row: TVScheduleRow, repeatType: String, startDateTime: String? = nil,
                         durationSec: Int? = nil) async throws -> Int? {

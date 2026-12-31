@@ -80,18 +80,17 @@ public struct TVScheduleRow: Sendable, Equatable {
     }
 
     /// What `addSchedule` 1.2 is sent to change this reservation's repeat to `repeatType`, the television's
-    /// spelling of one: the row's own id and every value it was read with, each as it was read, but the
-    /// repeat. A television sent a create's values with the id beside them changed the repeat in place, and
-    /// these are the same values as the list gave them -- the start as the string kept, the title in the
-    /// television's own form, an empty one for a row that came with none -- for the reason a delete sends
-    /// them so. The programme id goes only on a row that was read with one: a reservation made by its times
-    /// has none, and an empty one is not what it was read with. Nothing the list alone gives is sent (the
-    /// station's name, the two statuses, the mode), nor anything else the method takes: none of it was ever
-    /// sent to a television.
+    /// spelling of one, and its times where they are given: the row's own id and every value it was read with, each
+    /// as it was read, but those. A television sent a create's values with the id beside them changed the repeat in
+    /// place, and these are the same values as the list gave them -- the start as the string kept, the title in the
+    /// television's own form, an empty one for a row that came with none -- for the reason a delete sends them so.
+    /// The programme id goes only on a row that was read with one: a reservation made by its times has none, and an
+    /// empty one is not what it was read with. Nothing the list alone gives is sent (the station's name, the two
+    /// statuses, the mode), nor anything else the method takes: none of it was ever sent to a television.
     ///
     /// `startDateTime`, in the television's own spelling (`TVReservationBody.start(_:)`), and `durationSec` go in
-    /// place of the row's own where they are given. Only a sitting's check has ever sent times other than the
-    /// row's: the app gives neither, and sends the row's own.
+    /// place of the row's own where they are given: for a reservation made by its times alone, whose row a television
+    /// was seen to change in place for another start and for another length, one at a time.
     func changing(to repeatType: String, startDateTime: String? = nil, durationSec: Int? = nil) -> [String: Any] {
         var fields: [String: Any] = ["id": id, "type": type, "uri": uri, "title": title ?? "",
                                      "startDateTime": startDateTime ?? self.startDateTime,
@@ -217,9 +216,12 @@ public struct TVScheduleRow: Sendable, Equatable {
     /// wherever its start has moved to; one made by its times is its start. One that has gained a programme id
     /// since, or lost the one it had, is not what was held, whatever its start, and a reminder to watch is
     /// never the recording of the same programme, nor the other way round.
-    func isStill(_ other: TVScheduleRow) -> Bool {
+    ///
+    /// `whateverItsStart` leaves the start of one made by its times out of it: once a change of the row was
+    /// answered, what its start is now is what the list is read to find out.
+    func isStill(_ other: TVScheduleRow, whateverItsStart: Bool = false) -> Bool {
         guard type == other.type, uri == other.uri, eventId == other.eventId else { return false }
-        return eventId != nil || startDateTime == other.startDateTime
+        return eventId != nil || whateverItsStart || startDateTime == other.startDateTime
     }
 
     /// Whether the row records its programme once: a repeat of `1`, or none said.
@@ -304,12 +306,13 @@ extension Array where Element == Reservation {
     /// checked as well, against an id the television has since given to another reservation. Two rows under
     /// one id have not been seen: which of them a delete would take is not known, so neither is written to.
     /// Nor is anything for a reservation held without its row, which has nothing to be checked by.
-    func tvTarget(of wanted: Reservation) -> TVTarget {
+    ///
+    /// `whateverItsStart` is for the list read after a change of `wanted` (`TVScheduleRow.isStill`).
+    func tvTarget(of wanted: Reservation, whateverItsStart: Bool = false) -> TVTarget {
         let sameID = filter { $0.id == wanted.id }
         guard let row = sameID.first else { return .gone }
-        guard sameID.count == 1, let held = wanted.tvRow, row.tvRow.map(held.isStill) == true else {
-            return .changed
-        }
+        guard sameID.count == 1, let held = wanted.tvRow, let now = row.tvRow,
+              held.isStill(now, whateverItsStart: whateverItsStart) else { return .changed }
         return .found(row)
     }
 }

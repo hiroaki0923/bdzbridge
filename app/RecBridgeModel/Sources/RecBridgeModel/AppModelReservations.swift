@@ -429,16 +429,21 @@ extension AppModel {
     /// one. With no television in play, as in the demo before its television is added, nothing is sent, and
     /// the answer is that the app is not connected to it.
     ///
+    /// `start` and `durationSec` are the times a reservation made by its times is changed to, nil where they stay, on
+    /// either device; the drivers read them for no other (`ReservationTerms`).
+    ///
     /// The recorder's is its driver's (`RecorderDriver.update`): the list read again first and the reservation
-    /// found in it, the slot waited for when the change names the USB disk, and the change sent once. The list
+    /// found in it, the slot waited for when the change names the USB disk, and the change sent once, or for other
+    /// times a new reservation made and the old one deleted. The list
     /// it hands back is kept on what was said as this began (`RecorderSaid.keep`): a change for a recorder let go
     /// of meanwhile leaves the list of the one after it alone. What it came to is the driver's result: done, with
     /// nothing to add; or not done, with its reason. With no driver, or a row the driver turns away as no
     /// recorder's, which no screen holds, it is not done, the app not being connected.
-    func change(_ reservation: Reservation, quality: String, repeating: String,
-                       disk: String? = nil) async -> Altered {
+    func change(_ reservation: Reservation, quality: String, repeating: String, disk: String? = nil,
+                start: Date? = nil, durationSec: Int? = nil) async -> Altered {
         await deviceHost(for: reservation.device)?
-            .change(reservation, .changing(quality: quality, repeating: repeating, disk: disk))
+            .change(reservation, .changing(quality: quality, repeating: repeating, disk: disk, start: start,
+                                           durationSec: durationSec))
             ?? .notDone(reservation.device.notConnected)
     }
 

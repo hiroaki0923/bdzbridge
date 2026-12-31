@@ -643,6 +643,8 @@ final class DemoModeTests: XCTestCase {
         row.tap()
         let repeating = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "毎回録画")).firstMatch
         XCTAssertTrue(repeating.waitForExistence(timeout: 20), "the reservation's sheet offered no repeat")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "reservation-start").firstMatch.exists,
+                       "a reservation that follows a programme showed pickers for its times")
         repeating.tap()
         let daily = app.buttons["毎日"]
         XCTAssertTrue(daily.waitForExistence(timeout: 10), "the repeat offered no 毎日")
@@ -828,6 +830,75 @@ final class DemoModeTests: XCTestCase {
         find(app, made.firstMatch)
         XCTAssertTrue(made.element(boundBy: 1).waitForNonExistence(timeout: 10), "a no made or kept a second")
         XCTAssertEqual(made.count, 1, "the list did not have the first alone")
+
+        endTheDemo(app)
+    }
+
+    /// A reservation made by its times opens with its start and its end as pickers, and offers no change while they
+    /// are as it has them. The end turned five minutes later, the line under them says the new length and the change
+    /// is offered; sent, the sheet closes, the list has the one row, and opened again it reads back with that length.
+    /// Made on サンプル教育 as above, and deleted from its sheet.
+    func testChangingTheEndOfAReservationMadeByItsTimes() {
+        let app = launchWithoutARecorder()
+        startTheDemo(app)
+        app.tab(.reservations).tap()
+        awayFromTheHoursEnd()
+
+        openTheByTimeSheet(app)
+        pick("サンプル教育", from: byTimePicker(app, "station"), in: app)
+        pressReserveByTime(app)
+        let yes = app.alerts.buttons["予約する"]
+        XCTAssertTrue(yes.waitForExistence(timeout: 10), "予約する asked nothing")
+        yes.tap()
+        XCTAssertTrue(byTimeBar(app).waitForNonExistence(timeout: 30), "the sheet did not close once made")
+
+        let made = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@",
+                                                        "サンプル教育 [0-9]+/[0-9]+ [0-9]{2}:00"))
+        find(app, made.firstMatch)
+        XCTAssertTrue(made.firstMatch.exists, "the reservation was not listed")
+        made.firstMatch.tap()
+        XCTAssertTrue(opened(app, "予約").waitForExistence(timeout: 10), "the reservation's sheet did not open")
+
+        // By the identifier alone: what kind of element a compact picker is differs from one iOS to another.
+        let starts = app.descendants(matching: .any).matching(identifier: "reservation-start").firstMatch
+        XCTAssertTrue(starts.waitForExistence(timeout: 20), "the sheet had no picker for the start")
+        let ends = app.descendants(matching: .any).matching(identifier: "reservation-end").firstMatch
+        XCTAssertTrue(ends.exists, "the sheet had no picker for the end")
+        XCTAssertTrue(app.staticTexts["60分"].exists, "the line under the pickers did not say the hour it was made with")
+        let change = app.buttons["変更をレコーダーに送る"]
+        XCTAssertFalse(change.exists, "a change was offered with nothing changed")
+
+        // The end is on the hour, as the sheet that made it opens: its minutes are turned to five past.
+        ends.tap()
+        let minutes = app.pickerWheels.element(boundBy: 1)
+        XCTAssertTrue(minutes.waitForExistence(timeout: 10), "the end's picker opened no wheels")
+        minutes.adjust(toPickerWheelValue: "05")
+        app.buttons["PopoverDismissRegion"].tap()
+        XCTAssertTrue(minutes.waitForNonExistence(timeout: 10), "the end's wheels stayed up")
+        XCTAssertTrue(app.staticTexts["65分"].waitForExistence(timeout: 10),
+                      "the line under the pickers did not follow the end")
+        scroll(app, to: change)
+        XCTAssertTrue(change.exists, "another end offered no change")
+        change.tap()
+        XCTAssertTrue(opened(app, "予約").waitForNonExistence(timeout: 30), "the sheet did not close once changed")
+
+        // The recorder is given the new reservation and has the old one deleted: one row, under the title it had.
+        find(app, made.firstMatch)
+        XCTAssertTrue(made.firstMatch.waitForExistence(timeout: 20), "the changed reservation was not listed")
+        XCTAssertTrue(made.element(boundBy: 1).waitForNonExistence(timeout: 10), "the old reservation was still listed")
+        made.firstMatch.tap()
+        XCTAssertTrue(opened(app, "予約").waitForExistence(timeout: 10), "the reservation's sheet did not open again")
+        XCTAssertTrue(app.staticTexts["65分"].waitForExistence(timeout: 20), "the change was not kept")
+
+        let delete = app.buttons["予約を削除"]
+        scroll(app, to: delete)
+        XCTAssertTrue(delete.exists, "the sheet offered no 予約を削除")
+        delete.tap()
+        let confirm = app.alerts.buttons["削除する"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "予約を削除 asked nothing")
+        confirm.tap()
+        XCTAssertTrue(opened(app, "予約").waitForNonExistence(timeout: 20), "the sheet did not close once deleted")
+        XCTAssertTrue(made.firstMatch.waitForNonExistence(timeout: 20), "the reservation was still listed")
 
         endTheDemo(app)
     }

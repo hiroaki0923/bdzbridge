@@ -366,12 +366,19 @@ final class SheetRowsTests: XCTestCase {
         XCTAssertEqual(how.disk.choices, [])
         XCTAssertNil(how.disk.alone)
 
-        // Made by its times, or with its programme begun, it can be sent no repeat: settled.
+        // Made by its times it is offered what a reservation by time is, and is no more settled than another.
         var byItsTimes = reservation
         byItsTimes.eventID = nil
-        var begun = reservation
+        let timed = try XCTUnwrap(ReservationSheetState(reservation: byItsTimes, model: model).howItRecords)
+        XCTAssertFalse(timed.settled, "one made by its times with its start ahead was said as settled")
+        XCTAssertEqual(timed.repeats, TVDriver.repeats(byTimeAt: byItsTimes.start))
+        XCTAssertEqual(timed.qualities, [])
+
+        // Begun, whichever it was made by, it can be sent no repeat: settled.
+        var begun = reservation, begunByItsTimes = byItsTimes
         begun.start = Date().addingTimeInterval(-600)
-        for settled in [byItsTimes, begun] {
+        begunByItsTimes.start = begun.start
+        for settled in [begunByItsTimes, begun] {
             let theirs = ReservationSheetState(reservation: settled, model: model)
             let said = try XCTUnwrap(theirs.howItRecords)
             XCTAssertTrue(said.settled, "one that can be sent no repeat was offered a picker")

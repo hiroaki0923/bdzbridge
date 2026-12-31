@@ -224,16 +224,21 @@ final class TVCapabilitySummaryTests: XCTestCase {
         XCTAssertEqual(value("録画の削除", of: someRecordings), "機能があります（deleteContent 1.0）")
     }
 
-    /// Reservations listed in 1.0 are made in 1.0 by their times, and have no programme to be changed by: as the app
-    /// sends them (`ScalarClient.send`) and turns their change away (`TVDriver.whyNot(changing:)`).
+    /// Reservations listed in 1.0 are made in 1.0 by their times, as the app sends them (`ScalarClient.send`), and are
+    /// sent no change (`TVDriver.whyNot(changing:)`), whether the television lists 1.2 or not.
     func testATelevisionThatListsInTheOlderVersionReservesByTimesAndChangesNothing() {
-        let older = capabilities(listing: ["recording": [("getScheduleList", "1.0"), ("addSchedule", "1.0"),
-                                                         ("addSchedule", "1.2"), ("deleteSchedule", "1.0")]],
-                                 trials: trials(failed(.reservations, "1.1", code: 14), read(.reservations, "1.0")))
-        XCTAssertEqual(value("予約の追加", of: older), "機能があります（addSchedule 1.0）")
-        XCTAssertEqual(value("予約の変更", of: older), "できません（このテレビへの予約は時刻を指定して送るため）",
-                       "a television that lists 1.2 was said to change what the app never changes")
-        XCTAssertEqual(value("予約の削除", of: older), "機能があります（deleteSchedule 1.0）")
+        for with12 in [true, false] {
+            let methods = [("getScheduleList", "1.0"), ("addSchedule", "1.0"), ("deleteSchedule", "1.0")]
+                + (with12 ? [("addSchedule", "1.2")] : [])
+            let older = capabilities(listing: ["recording": methods],
+                                     trials: trials(failed(.reservations, "1.1", code: 14),
+                                                    read(.reservations, "1.0")))
+            XCTAssertEqual(value("予約の追加", of: older), "機能があります（addSchedule 1.0）")
+            XCTAssertEqual(value("予約の変更", of: older),
+                           "できません（予約の一覧を getScheduleList 1.0 で読むテレビには、変更を送らないため）",
+                           "a television was said to change what the app never changes, with 1.2 listed: \(with12)")
+            XCTAssertEqual(value("予約の削除", of: older), "機能があります（deleteSchedule 1.0）")
+        }
     }
 
     /// Where the trials stopped for silence, what was not reached was not looked at; the read that met the silence
@@ -357,7 +362,7 @@ final class TVCapabilitySummaryTests: XCTestCase {
         XCTAssertEqual(capabilities.summary.map(\.said), [
             "予約の一覧: 読めます（getScheduleList 1.0）",
             "予約の追加: 機能があります（addSchedule 1.0）",
-            "予約の変更: できません（このテレビへの予約は時刻を指定して送るため）",
+            "予約の変更: できません（予約の一覧を getScheduleList 1.0 で読むテレビには、変更を送らないため）",
             "予約の削除: 機能があります（deleteSchedule 1.0）",
             "局の一覧: 読めます（地上デジタル 1 局、BS 0 局、CS 0 局、getContentList 1.0）",
             "USB ハードディスク: 読めません（getStorageList 1.1、エラー 12）",

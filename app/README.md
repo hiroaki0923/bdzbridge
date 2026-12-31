@@ -751,7 +751,9 @@ the count and every other value of the row kept; another weekday's code was refu
 as it was; the id just deleted was refused with 41200 and nothing was made; and a daily repeat added by a
 change to a reservation the day before two others at its time left the first-made of those two marked in the
 list as the one that loses. The check of a reservation made with the remote was not held, there being none to
-change, so a reservation made by its times is not changed by the app yet.
+change. A reservation made by its times is changed by checks of their own, its repeat, its length and its start
+each alone, which a television in standby took in place; and its start and its length together, sent by the driver's
+own step (`testAChangeOfTheTimesByTheDriver`), which a television that was on took in place as well.
 
 One more check changes a reservation with the television switched off, to see whether the app's change goes
 through in standby with the panel left dark. It makes one reservation once, changes its repeat to its
@@ -1547,26 +1549,40 @@ A recorder's change or delete answers in a value with its sentence (`Altered`), 
 alert and closes, as a television's does, but for a change not sent for a disk it cannot have, whose sentence
 asks for another on that sheet's picker.
 
-A television's reservation is changed from the same sheet, and its repeat is all that can be changed: a
-television records in its one mode. Its 毎回録画 is a picker over what the driver offers
-(`TVDriver.repeats(changing:)`) -- until the programme begins, by its start, the repeats a programme starting
-then is sent, with the row's own after them where it is not among them -- and the sheet has no rule of its
-own. A reservation made by its times is not offered a change, nor is one whose repeat has no name here. The
-programme's sheet offers 予約を変更する in its テレビ section on the same terms, which opens this sheet. The
-change is one request, `addSchedule` in the version that takes the list's id, sent the row as the list just
-gave it with only the repeat new (`TVDriver.update`): the programme is never left unreserved. The rules are
-asked again of the row as listed before anything is sent, and the list is read after it to see the repeat
-there. What it came to is a value with its sentence (`Altered`), said in the sheet's one alert: made with
-nothing to add closes the sheet; made and leaving a recording marked as losing is said under テレビの予約, the
-changed row itself in the create's sentence and any other by its name; anything else is said under エラー,
-and closing that closes the sheet, whose list may have been read again on the way. Silence is said as for a delete -- it may
-have arrived, and is not sent again -- and the television is given up on. While the change or a delete is out
-to the television its line is on the sheet, nothing on it can be pressed and the sheet cannot be closed. The
-model has one entry for a change on either device (`AppModel.change`): a television's row goes to its host
-and the recorder is asked nothing; the recorder's goes to its driver (`RecorderDriver.update`), which hands back
-the same value. While a recorder's change or delete is out, its line is on the sheet in the same way.
-A change asks the television nothing first about what it would stop from recording and is never kept on the
-phone to go later, as the recorder's change does not and is not.
+A reservation made by its times can have its start and its end changed as well, by the rules of the sheet that
+reserves by time, which both states hold as one value (`PickedTimes`). The recorder takes an update of the times
+and leaves them as they were, so there such a change is a new reservation made and then the old one deleted, each
+sent once (`RecorderDriver.update`): a create refused or met by silence leaves the old one alone. Where the delete
+did not go through, the list read after it says what became of the old one: still there, it is said, for the
+reader to delete from the list; gone by itself, the change is done; and with no list to be had, it is said that it
+could not be made sure of. A television changes them in place. On either device nothing is asked first, and what
+the changed one then overlaps on its station is said afterwards. `BDBridge/ReservationSheet.swift` lays the start
+and the end out as pickers from `ReservationSheetState.times`, with the identifiers `reservation-start` and
+`reservation-end`. The list is inside one `TimelineView`, so that the line under them and the change's button are
+drawn again as each minute begins.
+
+A television's reservation is changed from the same sheet, and its repeat, with the start and the end of one made
+by its times, is all that can be changed: a television records in its one mode. A reservation an older television
+listed, in `getScheduleList` 1.0, is offered no change and sent none (`TVDriver.whyNot(changing:)`): every row there
+says no programme, and a change goes in a version no such set was seen to have. Its 毎回録画 is a picker over what
+the driver offers (`TVDriver.repeats(changing:)`) -- until the programme begins, by its start, the repeats a
+programme starting then is sent, with the row's own after them where it is not among them -- and the sheet has
+no rule of its own. One made by its times is offered the repeats of a reservation by time, for the start picked.
+One whose repeat has no name here is offered none. The programme's sheet offers 予約を変更する in its テレビ section on
+the same terms, which opens this sheet. The change is one request, `addSchedule` in the version that takes the
+list's id, sent the row as the list just gave it with only the repeat new, or the times too (`TVDriver.update`):
+the programme is never left unreserved. The rules are asked again of the row as listed before anything is sent,
+and the list is read after it to see the repeat there. What it came to is a value with its sentence (`Altered`),
+said in the sheet's one alert: made with nothing to add closes the sheet; made and leaving a recording marked as
+losing is said under テレビの予約, the changed row itself in the create's sentence and any other by its name; anything
+else is said under エラー, and closing that closes the sheet, whose list may have been read again on the way.
+Silence is said as for a delete -- it may have arrived, and is not sent again -- and the television is given up
+on. While the change or a delete is out to the television its line is on the sheet, nothing on it can be pressed
+and the sheet cannot be closed. The model has one entry for a change on either device (`AppModel.change`): a
+television's row goes to its host and the recorder is asked nothing; the recorder's goes to its driver
+(`RecorderDriver.update`), which hands back the same value. While a recorder's change or delete is out, its line
+is on the sheet in the same way. A change asks the television nothing first about what it would stop from
+recording and is never kept on the phone to go later, as the recorder's change does not and is not.
 
 ### Notifications
 
@@ -2207,9 +2223,9 @@ that is not ahead, and a second waiting row of the same device, station and star
 by its times is read as there already, since a device takes the same times twice: where the device's list has a
 recording that overlaps it on its station, by its programme or by its times, the row is held and the reader is
 asked, with those reservations named, and it is sent only on a yes to that sentence. A television is sent it in
-the version of `addSchedule` that takes no programme id. A television's reservation made so is listed and
-deleted, and is not changed by the app yet (above); the recorder's is changed in its mode, its repeat and its
-disk, as any of its reservations is. See `docs/design/reservations.md`, 時刻を指定した予約.
+the version of `addSchedule` that takes no programme id. Either device's reservation made so is listed, deleted
+and changed as its others are, and its start and its end can be changed too (above, under changing a
+reservation). See `docs/design/reservations.md`, 時刻を指定した予約.
 
 ### The remote
 

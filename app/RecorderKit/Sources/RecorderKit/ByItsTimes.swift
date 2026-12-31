@@ -34,8 +34,14 @@ public struct ReservationTimes: Sendable, Equatable {
     /// Why no device is sent these, or nil when one can be: the start is not ahead of `now`, or they have no
     /// length. For both drivers' doors, and for the screen, which holds its button by this very rule.
     public func whyNot(now: Date = Date()) -> String? {
-        if start <= now { return Self.startHasPassed }
-        return durationSec > 0 ? nil : Self.noLength
+        Self.whyNot(start: start, durationSec: durationSec, now: now)
+    }
+
+    /// The rule itself, of a start and a length alone: the times a reservation is changed to go by it too
+    /// (`ChangedTimes`).
+    static func whyNot(start: Date, durationSec: Int, now: Date) -> String? {
+        if start <= now { return startHasPassed }
+        return durationSec > 0 ? nil : noLength
     }
 
     /// Said of a start that is not ahead, on either device: neither is sent a reservation by time for one begun.
@@ -69,6 +75,72 @@ public extension ReservationRequest {
     internal static let byTheProgrammesName = "title"
 }
 
+// MARK: - changing the times of one
+
+public extension Reservation {
+    /// Whether it is a recording made by its times, which follows no programme: the one kind of reservation whose
+    /// start and length can be changed. An older television says no programme of any row, so there it is every
+    /// recording (`TVScheduleRow.listedByTimes`), and its driver turns the change of each away
+    /// (`TVDriver.whyNot(changing:)`).
+    var isByItsTimes: Bool { kind == .recording && eventID == nil }
+
+    /// The times a change asks for, or nil where it leaves the reservation's own as they are: a start in the
+    /// minute the reservation starts in is its own, and nil is no wish. Nil whatever is asked for one that is not
+    /// made by its times: a reservation that follows a programme has that programme's.
+    func times(changedTo start: Date?, durationSec: Int?) -> ChangedTimes? {
+        guard isByItsTimes else { return nil }
+        let minute = start.map(ReservationTimes.wholeMinute)
+        let moved = minute != ReservationTimes.wholeMinute(self.start) ? minute : nil
+        let length = durationSec != self.durationSec ? durationSec : nil
+        guard moved != nil || length != nil else { return nil }
+        return ChangedTimes(start: moved ?? self.start, durationSec: length ?? self.durationSec,
+                            movesTheStart: moved != nil)
+    }
+}
+
+/// The start and the length a reservation made by its times is changed to, at least one of them not its own
+/// (`Reservation.times(changedTo:durationSec:)`).
+public struct ChangedTimes: Sendable, Equatable {
+    public let start: Date
+    public let durationSec: Int
+    /// Whether the start is another than the reservation's. Where it is not, it is the reservation's to the second.
+    public let movesTheStart: Bool
+
+    /// Why no device is sent these, or nil when one can be: the rule of a new reservation by time
+    /// (`ReservationTimes.whyNot`), a start that has passed said in the words of a change.
+    public func whyNot(now: Date = Date()) -> String? {
+        let why = ReservationTimes.whyNot(start: start, durationSec: durationSec, now: now)
+        return why == ReservationTimes.startHasPassed ? Self.startHasPassed : why
+    }
+
+    /// Said of a start that is not ahead, on either device: the reservation is there still, as it was.
+    public static let startHasPassed = "開始時刻を過ぎているため、予約を変更していません。"
+}
+
+extension ReservationRequest {
+    /// What would be sent to make `reservation`, made by its times, anew at `times`: a reservation by time on its
+    /// station, to `destination` or the disk it is on. Nil where the tables do not know the mode, the repeat or the
+    /// station's broadcasting type. The title is the reservation's, with the start it ends with, where it ends with
+    /// its own as the app writes one (`ReservationTimes.title`), made the new one.
+    init?(remaking reservation: Reservation, at times: ChangedTimes, quality: String, repeating: String,
+          destination: String? = nil) {
+        guard let broadcasting = reservation.broadcastingName else { return nil }
+        let asked = ReservationTimes(broadcasting: broadcasting, serviceID: reservation.serviceID, stationName: "",
+                                     start: times.start, durationSec: times.durationSec)
+        self.init(at: asked, quality: quality, repeating: repeating,
+                  destination: destination ?? reservation.destination)
+        title = Self.title(reservation.title, movedFrom: reservation.start, to: times.start)
+    }
+
+    /// `title` for a reservation whose start moves: one that ends with the old start, as a sentence says it, ends
+    /// with the new one; any other is the reader's or the recorder's own, and stays.
+    static func title(_ title: String, movedFrom old: Date, to new: Date) -> String {
+        let ending = " " + TVDriver.said(old)
+        guard title.hasSuffix(ending) else { return title }
+        return title.dropLast(ending.count) + " " + TVDriver.said(new)
+    }
+}
+
 extension RecorderDriver {
     /// The repeats a reservation by time starting at `start` can be given on the recorder: those of a programme
     /// starting then (`repeats(startingAt:)`), less the one by the programme's name.
@@ -82,9 +154,7 @@ extension RecorderDriver {
     /// the row has.
     public nonisolated static func repeats(changing reservation: Reservation) -> [String] {
         guard reservation.eventID == nil else { return repeats(startingAt: reservation.start) }
-        let offered = repeats(byTimeAt: reservation.start)
-        guard let own = reservation.repeatName, !offered.contains(own) else { return offered }
-        return offered + [own]
+        return reservation.withItsOwnRepeat(repeats(byTimeAt: reservation.start))
     }
 }
 
@@ -92,6 +162,14 @@ extension TVDriver {
     /// The same on a television.
     public nonisolated static func repeats(byTimeAt start: Date) -> [String] {
         repeats(startingAt: start).filter { $0 != ReservationRequest.byTheProgrammesName }
+    }
+}
+
+extension Reservation {
+    /// The repeats `offered`, and its own after them where it is not among them, so that a picker can show it.
+    func withItsOwnRepeat(_ offered: [String]) -> [String] {
+        guard let own = repeatName, !offered.contains(own) else { return offered }
+        return offered + [own]
     }
 }
 
@@ -120,6 +198,34 @@ extension Array where Element == Reservation {
         return filter { held in
             held.kind == .recording
                 && request.overlaps(held.start, for: held.durationSec, on: held.broadcastingType, held.serviceID)
+        }
+    }
+
+    /// What is said once the times of `changed` were changed, where this list, `device`'s read after it, has other
+    /// recordings that overlap it on its station: which, each as `TVDriver.name(_:station:start:)` names one, with
+    /// what the station is called where it is known. Nil where none does. A change asks nothing first, on either
+    /// device, so this is where the reader is told. With no full stop, as every remark is written, for the next to
+    /// be put after it. A row whose station could not be read is on none, and overlaps nothing.
+    func overlapping(changed: Reservation, on device: DeviceSlot, station: String?) -> String? {
+        guard changed.broadcastingType != 0 else { return nil }
+        let request = ReservationRequest(title: changed.title, start: changed.start, durationSec: changed.durationSec,
+                                         repeatCode: changed.repeatCode, broadcastingType: changed.broadcastingType,
+                                         serviceID: changed.serviceID, qualityCode: changed.qualityCode)
+        let names = overlapping(request).filter { $0.id != changed.id }
+            .map { TVDriver.name($0.title, station: station, start: $0.start) }
+        guard !names.isEmpty else { return nil }
+        return "\(device.label)には、同じ局で時間の重なる録画予約があります: \(names.joined(separator: "、"))"
+    }
+
+    /// The row a create of `request`, by its times, made on the recorder: one of its station, start and length that
+    /// says no programme and that `before`, the list read before the create, did not have, as a television's is
+    /// found (`made(by:since:)` of its rows).
+    func made(by request: ReservationRequest, since before: [Reservation]) -> Reservation? {
+        let there = Set(before.map(\.id))
+        return first {
+            !there.contains($0.id) && $0.isByItsTimes && $0.broadcastingType == request.broadcastingType
+                && $0.serviceID == request.serviceID && $0.start == request.start
+                && $0.durationSec == request.durationSec
         }
     }
 }

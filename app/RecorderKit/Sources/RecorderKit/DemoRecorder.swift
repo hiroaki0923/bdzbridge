@@ -126,8 +126,11 @@ public actor DemoRecorder: HTTPTransport {
             reservations.append(DemoRecorder.reservationItem(fromElements: argument("Elements"), id: id))
             return soap(inner: "<RecordScheduleID>\(id)</RecordScheduleID>")
         case "X_UpdateRecordSchedule":
-            let elements = argument("Elements")
+            var elements = argument("Elements")
             let id = DemoRecorder.id(in: elements)
+            if let held = reservations.first(where: { DemoRecorder.id(in: $0) == id }) {
+                elements = DemoRecorder.keepingItsTimes(of: held, in: elements)
+            }
             reservations.removeAll { DemoRecorder.id(in: $0) == id }
             reservations.append(DemoRecorder.reservationItem(fromElements: elements, id: id))
             return soap(inner: "")
@@ -551,6 +554,16 @@ extension DemoRecorder {
     private static func ruleObject(fromElements elements: String, id newID: String) -> String {
         guard let object = element("object", in: elements) else { return "" }
         return setting(id: newID, in: object)
+    }
+
+    /// `elements`, what an update of the reservation `held` was sent, with the start and the length `held` has where
+    /// it was made by its times: a real recorder answered an update that named others as taken, and listed the old
+    /// ones.
+    private static func keepingItsTimes(of held: String, in elements: String) -> String {
+        guard let row = try? XmlNode.parse(held), row.childText("desiredMatchingID").isEmpty else { return elements }
+        return ["scheduledStartDateTime", "scheduledDuration"].reduce(elements) { kept, name in
+            replacing(name, with: row.childText(name), in: kept)
+        }
     }
 
     /// Applies a title update -- a rename, a protect, a watched flag -- to the item in the list.

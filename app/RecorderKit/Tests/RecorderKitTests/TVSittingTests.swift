@@ -119,7 +119,7 @@ final class TVSittingTests: XCTestCase {
             case afterTheNewestIsRenumbered, carriedOutAndListedAgain, afterTheLedgerBecomes(TVLedger?)
             /// The row the television holds under this schedule's id is this schedule from here on.
             case afterWhatIsUnderItsIDBecomes(DemoTV.Schedule)
-            /// A change is carried out by its times, which the invented television itself refuses: the row under its
+            /// A change is carried out by its times, as the invented television carries one out: the row under its
             /// id has the start and the length that were sent, under the next number where the test says so, and
             /// the answer, taken unless the test gives another, comes back or is lost.
             case takesTheTimes(underANewID: Bool = false, answerLost: Bool = false, answered: String = Line.taken)
@@ -138,6 +138,7 @@ final class TVSittingTests: XCTestCase {
         private var counts: [String: Int] = [:]
         private(set) var sent: [String] = []
         private(set) var ledgerAtEachCreate: [String] = []
+        private(set) var bodies: [String] = []
 
         init(_ television: DemoTV, faults: [String: Fault], ledger: URL) {
             self.television = television
@@ -153,6 +154,7 @@ final class TVSittingTests: XCTestCase {
             let nth = counts[method, default: 0]
             counts[method] = nth + 1
             sent.append(method)
+            bodies.append(String(decoding: request.body ?? Data(), as: UTF8.self))
             if method == "addSchedule" {
                 let held = try? TVLedger.read(ledger)
                 ledgerAtEachCreate.append("\(held?.entries.count ?? 0) entries, the last "
@@ -2989,6 +2991,8 @@ final class TVSittingTests: XCTestCase {
         + ["getScheduleList"]
     private static let bothTakenOff = ["deleteSchedule", "deleteSchedule", "getScheduleList"]
     private static let timesWhole = timesOpening + changed + changed + takenOff
+    /// A change of the times turned down with an error's code and not carried out, as a television may.
+    private static let turnedDown = Line.Fault.answered(#"{"error":[\#(DemoTV.inventedError),"refused"],"id":1}"#)
 
     /// What it says of a change after which the row stands under its id, and nothing reads otherwise but `fields`:
     /// `kept` is the time that was not changed.
@@ -3003,10 +3007,9 @@ final class TVSittingTests: XCTestCase {
         "; recordings on that station at the old start: \(old), at the new one: \(new)"
     }
 
-    /// The parameters of every request of one method and version the invented television was sent, but for those a
-    /// fault answered in its place.
+    /// The parameters of every request of one method and version that was sent, whatever answered it.
     private func parameters(_ method: String, _ version: String, in world: World) async -> [[String: Any]] {
-        await world.television.bodies.compactMap { body in
+        await world.line.bodies.compactMap { body in
             let object = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any]
             guard object?["method"] as? String == method, object?["version"] as? String == version else { return nil }
             let first = (object?["params"] as? [Any])?.first
@@ -3014,11 +3017,11 @@ final class TVSittingTests: XCTestCase {
         }
     }
 
-    /// Both changes refused, as the invented television refuses any whose times are not the row's: each is said
+    /// Both changes refused: each is said
     /// refused, and fails nothing. Each is sent with the row as it was read and the one time new, and the new start
     /// is in the ledger before it is asked for. The row is taken off and both entries struck out.
     func testAChangeOfTheTimesThatIsRefusedLeavesNothing() async throws {
-        let world = await world()
+        let world = await world(faults: ["addSchedule 1": Self.turnedDown, "addSchedule 2": Self.turnedDown])
         try await world.sitting.aChangeOfTheTimesOfARowMadeByItsTimes()
 
         expectEqual(await world.line.sent, Self.timesWhole)
@@ -3091,6 +3094,49 @@ final class TVSittingTests: XCTestCase {
         }
     }
 
+    /// The two changed together, by a step that sends what the driver's sends: the programmes picked here are in the
+    /// past by the real clock, which the driver's door reads, so the driver itself is not what changes them. The new
+    /// start and length are in the ledger before they are asked for, and the row is taken off at them. A step that
+    /// comes to nothing done, one whose change the list does not show, and one that lists the row anew fail the check,
+    /// each with nothing left.
+    func testAChangeOfTheTimesByTheDriverLeavesNothing() async throws {
+        let unread = "the row does not read back under its id with the start and the length asked for"
+        let sent = "the start read back: the one sent; the length read back: the one sent; fields that read otherwise:"
+            + " startDateTime, durationSec"
+        let before = "the start read back: as before; the length read back: as before; fields that read otherwise: none"
+        let cases: [(Line.Fault?, Altered, came: String, under: String, new: Int, reads: String?, fails: String?)] = [
+            (nil, .done(saying: nil), "done", "yes", 0, sent, nil),
+            (nil, .done(saying: "注意"), "done, with a remark", "yes", 0, sent, nil),
+            (Self.turnedDown, .notDone("理由"), "not done", "yes", 0, before, "the driver's change came to: not done"),
+            (.answered(Line.taken), .done(saying: nil), "done", "yes", 0, before, unread),
+            (.takesTheTimes(underANewID: true), .done(saying: nil), "done", "no", 1, nil, unread),
+            (.makesRowsBeside(), .done(saying: nil), "done", "yes", 1, before, unread),
+        ]
+        for (fault, altered, came, under, new, reads, fails) in cases {
+            let world = await world(faults: fault.map { ["addSchedule 1": $0] } ?? [:])
+            let client = world.client
+            let stopped = await thrown {
+                try await world.sitting.aChangeOfTheTimesByTheDriver { row, start, durationSec in
+                    guard let listed = row.tvRow else { return nil }
+                    _ = try? await client.changeSchedule(listed, repeatType: listed.repeatType ?? "1",
+                                                         startDateTime: TVReservationBody.start(start),
+                                                         durationSec: durationSec)
+                    return altered
+                }
+            } as? TVSitting.Stopped
+            XCTAssertEqual(stopped?.what, fails, came)
+            XCTAssertTrue(world.said.lines.contains(
+                "the change by the driver: \(came); the row under its id: \(under); recordings new in the list: \(new),"
+                    + " of them as asked: \(new)" + (reads.map { "; " + $0 } ?? "")), world.said.text)
+            expectEqual(await world.television.schedules, Self.owners, came)
+            let entries = try TVLedger.read(world.ledger).entries
+            XCTAssertEqual(entries.map(\.start), [Self.at(3, 16), Self.at(3, 16, 1)], came)
+            XCTAssertEqual(entries.map(\.durationSec), [1800, 900], came)
+            XCTAssertEqual(entries.map(\.struck), [true, true], came)
+            expectNamesNothing((stopped?.what ?? "") + world.said.text)
+        }
+    }
+
     /// The change of the start answered by the row gone from its id and one new row at the start that was sent: that
     /// is the check's row under a new id, said so, and taken off by one delete that names it.
     func testARowListedUnderANewIDAfterAChangeOfItsStartIsTheChecks() async throws {
@@ -3153,7 +3199,7 @@ final class TVSittingTests: XCTestCase {
     /// is struck out once. Where the second row's delete is refused in both versions, it and both entries are left; and
     /// where a delete was answered with an error and its row is gone all the same, its own entry alone stays open.
     func testASecondRowMadeByAChangeOfTheStartIsTakenOffWithTheFirst() async throws {
-        let world = await world(faults: ["addSchedule 2": .makesRowsBeside()])
+        let world = await world(faults: ["addSchedule 1": Self.turnedDown, "addSchedule 2": .makesRowsBeside()])
         try await world.sitting.aChangeOfTheTimesOfARowMadeByItsTimes()
         expectEqual(await world.line.sent, Self.timesOpening + Self.changed + Self.changed + Self.bothTakenOff)
         expectEqual(await parameters("deleteSchedule", "1.1", in: world).map { $0["startDateTime"] as? String },
@@ -3272,7 +3318,7 @@ final class TVSittingTests: XCTestCase {
              ["deleteSchedule", "deleteSchedule", "getScheduleList"]),
         ]
         for (name, fault, what, left, end) in cases {
-            let world = await world(faults: ["addSchedule 2": fault])
+            let world = await world(faults: ["addSchedule 1": Self.turnedDown, "addSchedule 2": fault])
             let stopped = await thrown {
                 try await world.sitting.aChangeOfTheTimesOfARowMadeByItsTimes()
             } as? TVSitting.Stopped

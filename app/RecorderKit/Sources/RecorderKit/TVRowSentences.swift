@@ -195,16 +195,17 @@ extension TVDriver {
         return sentences.isEmpty ? nil : sentences.joined(separator: "。")
     }
 
-    /// Said when changing the repeat of the reservation titled `title` left other recordings marked that
+    /// Said when changing the repeat of the reservation titled `title`, or its times, left other recordings marked that
     /// were not marked before, as `leftMarked` says it of a create: by their names, and with what the mark may
     /// cost them. A repeat added by a change was seen to leave a recording on a later day marked
     /// `fullyOverlapped`, the one that loses.
-    nonisolated static func leftMarked(changing title: String, _ rows: [TVScheduleRow]) -> String {
-        "「\(title)」の毎回録画を変更したため、\(rows.map(name(of:)).joined(separator: "、"))がほかの予約と"
+    nonisolated static func leftMarked(changing title: String, itsTimes: Bool = false,
+                                       _ rows: [TVScheduleRow]) -> String {
+        "「\(title)」の\(itsTimes ? "予約" : "毎回録画")を変更したため、\(rows.map(name(of:)).joined(separator: "、"))がほかの予約と"
             + "重なり、録画されないことがあります"
     }
 
-    /// What changing the repeat of the reservation titled `title` did to the marks in the list, as a sentence
+    /// What changing the reservation titled `title` did to the marks in the list, as a sentence
     /// for the reader, or nil when it did nothing: read from the list before the change (`before`) and the list
     /// after it (`after`), where `row` is the row that was changed.
     ///
@@ -214,15 +215,15 @@ extension TVDriver {
     /// and a row new to the list is not either. Not the create's `remark`: a changed row keeps its id, so
     /// that would say it twice -- as the row made, and as one left marked -- and would say a mark it had
     /// before. Reminders to watch are left out: a reminder loses no recording, and the list a change reads
-    /// has none.
-    nonisolated static func remark(changing title: String, row: TVScheduleRow, before: [TVScheduleRow],
-                                   after: [TVScheduleRow]) -> String? {
+    /// has none. `itsTimes` is whether its start or its length was changed, and not its repeat alone.
+    nonisolated static func remark(changing title: String, itsTimes: Bool = false, row: TVScheduleRow,
+                                   before: [TVScheduleRow], after: [TVScheduleRow]) -> String? {
         let unmarked = Set(before.filter { !$0.overlaps }.map(\.id))
         let marked = after.filter { $0.type == "recording" && $0.overlaps && unmarked.contains($0.id) }
         var sentences: [String] = []
         if marked.contains(where: { $0.id == row.id }) { sentences.append(madeAndMarked(title)) }
         let others = marked.filter { $0.id != row.id }
-        if !others.isEmpty { sentences.append(leftMarked(changing: title, others)) }
+        if !others.isEmpty { sentences.append(leftMarked(changing: title, itsTimes: itsTimes, others)) }
         return sentences.isEmpty ? nil : sentences.joined(separator: "。")
     }
 }
