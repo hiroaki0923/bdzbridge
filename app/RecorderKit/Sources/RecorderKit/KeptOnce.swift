@@ -36,9 +36,16 @@ public struct KeptOnce: Sendable {
         KeptOnce(key: televisionKey, store: store)
     }
 
-    /// What is kept; nil when nothing is, or what is cannot be read.
+    /// What is kept; nil when nothing is, or what is cannot be read. The recorder's may have been kept by a version
+    /// whose rows had no slot in front of their ids, and its rows are read under the ids they have now
+    /// (`DeviceSlot.keyAsMadeNow`): a row told of before the update would otherwise be told of again after it, and the
+    /// warning about it be taken away while it still waits. Nothing is written for that; the next run that tells
+    /// keeps what it read.
     public func read() -> ToldOnce? {
-        store.data(forKey: key).flatMap { try? JSONDecoder().decode(ToldOnce.self, from: $0) }
+        guard let data = store.data(forKey: key),
+              var told = try? JSONDecoder().decode(ToldOnce.self, from: data) else { return nil }
+        if key == Self.recorderKey { told.rows = Set(told.rows.map(DeviceSlot.keyAsMadeNow)) }
+        return told
     }
 
     /// What a run with no screen is handed to read what was told before by: what is kept, or nothing told.

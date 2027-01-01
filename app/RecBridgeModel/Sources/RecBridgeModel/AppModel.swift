@@ -567,12 +567,12 @@ public final class AppModel {
     public var job: BulkJob? { recorderHost.job }
     public var duplicates: [DuplicateSet] { recorderHost.said.duplicates }
     /// The duplicates view ticks and unticks copies here.
-    var duplicatePicks: Set<String> {
+    var duplicatePicks: Set<RowKey> {
         get { recorderHost.said.duplicatePicks }
         set { recorderHost.said.duplicatePicks = newValue }
     }
     var unreadDuplicates: Int { recorderHost.said.unreadDuplicates }
-    var summaries: [String: String] { recorderHost.said.summaries }
+    var summaries: [RowKey: String] { recorderHost.said.summaries }
     var fixedBlurbs: Set<Duplicates.Blurb> { recorderHost.said.fixedBlurbs }
 
     /// The eight days the recorder's guide covers, starting with the broadcast day on air, which until four

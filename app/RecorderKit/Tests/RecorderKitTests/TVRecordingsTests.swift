@@ -158,21 +158,21 @@ final class TVRecordingsTests: XCTestCase {
         XCTAssertNil(try size(["durationSec": 1500, "fileSizeByte": -1]), "1.2 and 1.0")
     }
 
-    /// Rows of the two devices are told apart in one list: a television's by its uri behind the device, whatever
-    /// a recorder's row of the same id is called. A recorder's keep what they had, and the length of a recording
-    /// being recorded on one is known, the recorder listing what it was set to.
+    /// Rows of the two devices are told apart in one list: a television's by its uri behind the device, whatever a
+    /// recorder's row of the same id is called. A recorder's say the recorder in the same place, and the length of a
+    /// recording being recorded on one is known, the recorder listing what it was set to.
     func testTheTwoDevicesRowsAreToldApart() throws {
         let row = try XCTUnwrap(RecordedTitle(televisionRow: ["uri": "usb:recStorage?contentId=7",
                                                               "startDateTime": .string(Self.written)]))
-        XCTAssertEqual(row.listKey, "tv|usb:recStorage?contentId=7")
+        XCTAssertEqual(row.listKey.rawValue, "tv|usb:recStorage?contentId=7")
         var recorders = RecordedTitle(id: "7", title: "", start: Self.start, durationSec: 60, broadcastingType: 0,
                                       serviceID: 0, qualityCode: 0, protected: false, isNew: false, recording: true,
                                       destination: RecorderDisk.internalID)
-        XCTAssertEqual(recorders.listKey, "7")
+        XCTAssertEqual(recorders.listKey.rawValue, "recorder|7")
         XCTAssertTrue(recorders.lengthKnown)
         recorders.readFrom = RecorderDisk(destination: RecorderDisk.usbID, name: "", mounted: true, freeMB: 1,
                                           totalMB: 1, registered: "at")
-        XCTAssertEqual(recorders.listKey, "at|7")
+        XCTAssertEqual(recorders.listKey.rawValue, "recorder|at|7")
     }
 
     // MARK: - the list

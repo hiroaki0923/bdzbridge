@@ -615,3 +615,10 @@ extension XCTestCase {
         }
     }
 }
+
+/// A recording of which nothing is said but its number, on the internal disk of the recorder.
+func recordedTitle(_ id: String) -> RecordedTitle {
+    RecordedTitle(id: id, title: "", start: Date(timeIntervalSince1970: 1_800_000_000), durationSec: 60,
+                  broadcastingType: 0, serviceID: 0, qualityCode: 0, protected: false, isNew: false,
+                  recording: false, destination: RecorderDisk.internalID)
+}

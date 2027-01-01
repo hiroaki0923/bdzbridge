@@ -23,8 +23,9 @@ extension WhichRecorderTests {
             let bench = try aBench()
             let recorder = NamedRecorder(1)
             try await bench.cacheAGuide()
-            recording = "0x0000010000000001"
-            try await store(bench).setTitleSummary(recording, "あらすじ")
+            let title = recordedTitle("0x0000010000000001")
+            recording = title.listKey
+            try await store(bench).setTitleSummary(of: title, "あらすじ")
             if let mac = installation.mac { bench.keep(mac: mac, readAt: installation.readAt) }
             leaveMarks(in: bench)
             let model = bench.model(recorders: [Bench.host: recorder])

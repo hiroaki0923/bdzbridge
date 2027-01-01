@@ -137,7 +137,7 @@ final class XsrsVectorTests: XCTestCase {
     }
 
     /// A reservation read from the recorder is the recorder's: no row of a television's comes with it, and what
-    /// tells it apart in a list of both devices is its id as it stands.
+    /// tells it apart in a list of both devices is its id with the recorder in front.
     func testAReservationReadFromTheRecorderIsTheRecorders() throws {
         let vector = try Vectors.load("xsrs.json").dictionary("parse_reservation")
         let reservation = try XCTUnwrap(XsrsParse.reservation(try XmlNode.parse(vector.string("item"))))
@@ -145,7 +145,7 @@ final class XsrsVectorTests: XCTestCase {
         XCTAssertEqual(reservation.device, .recorder)
         XCTAssertNil(reservation.tvRow)
         XCTAssertFalse(reservation.id.isEmpty)
-        XCTAssertEqual(reservation.listKey, reservation.id)
+        XCTAssertEqual(reservation.listKey.rawValue, "recorder|" + reservation.id)
     }
 
     func testTitleParsingMatchesTheVectors() throws {

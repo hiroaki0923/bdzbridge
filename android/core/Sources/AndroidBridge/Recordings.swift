@@ -256,7 +256,7 @@ public final class GroupWindow: Sendable {
 
     @MainActor
     private func member(_ id: String) -> RecordedTitle? {
-        sheet.members.first { $0.listKey == id }
+        sheet.members.first { $0.listKey.rawValue == id }
     }
 
     @MainActor
@@ -349,7 +349,7 @@ public final class DuplicatesWindow: Sendable {
         }
     }
 
-    /// The tick of the copy with `id` (`RecordedTitle.id`).
+    /// The tick of the copy with `id` (`RecordedTitle.listKey`).
     public func toggle(_ id: String) async {
         await MainActor.run {
             guard let copy = copy(id), !state.holdsTheTick(copy) else { return }
@@ -397,7 +397,7 @@ public final class DuplicatesWindow: Sendable {
 
     @MainActor
     private func copy(_ id: String) -> RecordedTitle? {
-        model.duplicates.flatMap(\.items).first { $0.id == id }
+        model.duplicates.flatMap(\.items).first { $0.listKey.rawValue == id }
     }
 
     @MainActor
@@ -409,8 +409,8 @@ public final class DuplicatesWindow: Sendable {
             unread: state.unreadLine ?? "", scanAgainHeld: state.holdsScanningAgain,
             sets: model.duplicates.map { set in
                 CopySet(id: set.id, title: set.title, details: state.details(of: set), copies: set.items.map { copy in
-                    Copy(id: copy.id, keeping: state.keeps(copy), mark: state.mark(copy), deletable: state.deletable(copy),
-                         tickHeld: state.holdsTheTick(copy), tickLabel: state.tickLabel(copy),
+                    Copy(id: copy.listKey.rawValue, keeping: state.keeps(copy), mark: state.mark(copy),
+                         deletable: state.deletable(copy), tickHeld: state.holdsTheTick(copy), tickLabel: state.tickLabel(copy),
                          reason: state.reason(copy, in: set), protected: copy.protected,
                          recorded: Format.dateTime.string(from: copy.start),
                          details: state.details(of: copy).joined(separator: " · "))

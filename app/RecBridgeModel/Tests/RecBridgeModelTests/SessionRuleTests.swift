@@ -158,7 +158,7 @@ final class SessionRuleTests: SessionRuleBench {
                                          qualityCode: 100, eventID: 0xe100)
         try await store.queue(PendingReservation(request: request, serviceName: "サンプルテレビ"))
         await recorder.hold(only: "X_GetTitleDetail")
-        model.startBulk(.delete, ids: [title.id])
+        model.startBulk(.delete, over: [title])
         try await until("the job never asked about the recording") { await recorder.asked("X_GetTitleDetail") > 0 }
         let before = await recorder.asked
 
@@ -190,7 +190,7 @@ final class SessionRuleTests: SessionRuleBench {
         await model.loadTitles()
         let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
         await recorder.hold(only: "X_GetTitleDetail")
-        model.startBulk(.delete, ids: [title.id])
+        model.startBulk(.delete, over: [title])
         try await until("the job never asked about the recording") { await recorder.asked("X_GetTitleDetail") > 0 }
         let before = await recorder.asked
 
@@ -223,7 +223,7 @@ final class SessionRuleTests: SessionRuleBench {
         await model.loadTitles()
         let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
         await recorder.hold(only: "X_GetTitleDetail")
-        model.startBulk(.delete, ids: [title.id])
+        model.startBulk(.delete, over: [title])
         try await until("the job never asked about the recording") { await recorder.asked("X_GetTitleDetail") > 0 }
         let before = await recorder.asked
 
@@ -246,10 +246,10 @@ final class SessionRuleTests: SessionRuleBench {
         let titles = model.titles.filter { !$0.recording && !$0.protected }
         XCTAssertGreaterThanOrEqual(titles.count, 2)
         await recorder.hold(only: "X_GetTitleDetail")
-        model.startBulk(.delete, ids: [titles[0].id])
+        model.startBulk(.delete, over: [titles[0]])
         try await until("the job never asked about the recording") { await recorder.asked("X_GetTitleDetail") > 0 }
 
-        model.startBulk(.protecting(true), ids: [titles[1].id])
+        model.startBulk(.protecting(true), over: [titles[1]])
         XCTAssertEqual(model.job?.kind, .delete, "a second job took the place of the one running")
         XCTAssertEqual(model.job?.total, 1)
 
@@ -605,7 +605,7 @@ final class SessionRuleTests: SessionRuleBench {
         // The copy ticked, protected, its protection taken off again, and deleted.
         let (model, _) = try await scanned()
         let ticked = try XCTUnwrap(model.duplicatePicks.first, "neither copy came up ticked")
-        let copy = try XCTUnwrap(model.titles.first { $0.id == ticked })
+        let copy = try XCTUnwrap(model.titles.first { $0.listKey == ticked })
         XCTAssertNotEqual(model.duplicates.first?.reasons[ticked], "保護中")
         expectTrue(await protectARecording(model, copy, true), model.problem(for: .recorder) ?? "no reason given")
         XCTAssertEqual(model.duplicates.first?.reasons[ticked], "保護中", "the set does not say the copy is protected")

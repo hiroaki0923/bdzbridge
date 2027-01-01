@@ -52,7 +52,7 @@ final class ReservationsWindowTests: WindowTestCase {
         _ = await app.model.reserve(reserving, on: .recorder, quality: "DR", repeating: "none")
         let reservation = try XCTUnwrap(app.model.reservation(for: reserving))
 
-        await list.delete(reservation.listKey)
+        await list.delete(reservation.listKey.rawValue)
         let asking = await until(list.read) { $0.asked != nil }
         XCTAssertEqual(asking.asked?.title, SheetWords.deleteReservationQuestion)
         XCTAssertEqual(asking.asked?.action, SheetWords.confirmDeleteLabel)
@@ -65,13 +65,13 @@ final class ReservationsWindowTests: WindowTestCase {
         XCTAssertNotNil(app.model.reservation(for: reserving))
         await list.closeAsked(asking.asked?.key ?? "")
         let left = await until(list.read) { $0.asked == nil }
-        XCTAssertTrue(left.sections.flatMap(\.rows).contains { $0.id == reservation.listKey }, "キャンセル deleted it")
+        XCTAssertTrue(left.sections.flatMap(\.rows).contains { $0.id == reservation.listKey.rawValue }, "キャンセル deleted it")
 
-        await list.delete(reservation.listKey)
+        await list.delete(reservation.listKey.rawValue)
         let again = await until(list.read) { $0.asked != nil }
         await list.act(again.asked?.key ?? "")
         let gone = await until(list.read) { shown in
-            !shown.sections.flatMap(\.rows).contains { $0.id == reservation.listKey } && shown.line.isEmpty
+            !shown.sections.flatMap(\.rows).contains { $0.id == reservation.listKey.rawValue } && shown.line.isEmpty
         }
         XCTAssertNil(gone.asked, "a delete that went through said something: \(gone.asked?.message ?? "")")
 

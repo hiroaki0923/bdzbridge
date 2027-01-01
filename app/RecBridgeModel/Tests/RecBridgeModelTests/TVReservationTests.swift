@@ -712,8 +712,8 @@ final class TVReservationTests: XCTestCase {
         let host = try XCTUnwrap(model.tvHost)
 
         XCTAssertNil(model.client)
-        XCTAssertEqual(model.shownReservations.map(\.listKey), ["tv|recording.42", "tv|recording.41"])
-        let row = try XCTUnwrap(model.reservation(listKey: "tv|recording.42"))
+        XCTAssertEqual(model.shownReservations.map(\.listKey), [rowKey("recording.42", on: .tv), rowKey("recording.41", on: .tv)])
+        let row = try XCTUnwrap(model.reservation(listKey: rowKey("recording.42", on: .tv)))
         expectEqual(await model.change(row, quality: "DR", repeating: "daily"), .done(saying: nil))
         expectEqual(await television.schedules.map { "\($0.id) \($0.repeatType)" },
                     ["recording.41 1", "recording.42 d"])

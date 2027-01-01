@@ -41,9 +41,10 @@ final class RecorderSaid {
     /// `RecorderHost.tellTheStrip`.
     var report: String?
     var duplicates: [DuplicateSet] = []
-    /// Which copies are ticked for deletion; the ones left unticked are kept. It lives here because the view
-    /// holding it is thrown away every time the reader looks at the list or the programmes instead.
-    var duplicatePicks: Set<String> = []
+    /// Which copies are ticked for deletion, by key (`RecordedTitle.listKey`); the ones left unticked are kept. It
+    /// lives here because the view holding it is thrown away every time the reader looks at the list or the
+    /// programmes instead.
+    var duplicatePicks: Set<RowKey> = []
     /// How many candidates were left out of the sets because their text has not been read, which a scan run
     /// again reads.
     var unreadDuplicates = 0
@@ -54,7 +55,7 @@ final class RecorderSaid {
     var lookedForDuplicates = false
     /// What the recorder said each recording is about, by `RecordedTitle.listKey`, cached on disk as well. Only
     /// what it actually said: a recording missing here has not been read.
-    var summaries: [String: String] = [:]
+    var summaries: [RowKey: String] = [:]
     /// The candidates' titles whose text the guide shows on more than one day: a text the programme carries
     /// every time, which does not make two recordings the same broadcast. Read from the guide at each scan.
     var fixedBlurbs: Set<Duplicates.Blurb> = []
@@ -667,7 +668,7 @@ final class RecorderHost: RecorderLinkHost {
         await model?.start()
         guard let recorderDriver else { return .notDone(RecorderDriver.notConnected) }
         let came = await recorderDriver.protect(title, on) {
-            if let index = self.said.titles.firstIndex(where: { $0.id == title.id }) {
+            if let index = self.said.titles.firstIndex(where: { $0.listKey == title.listKey }) {
                 self.said.titles[index].protected = on
             }
         }
@@ -685,7 +686,9 @@ final class RecorderHost: RecorderLinkHost {
     func delete(_ title: RecordedTitle) async -> Altered {
         await model?.start()
         guard let recorderDriver else { return .notDone(RecorderDriver.notConnected) }
-        let came = await recorderDriver.delete(title) { self.said.titles.removeAll { $0.id == title.id } }
+        let came = await recorderDriver.delete(title) {
+            self.said.titles.removeAll { $0.listKey == title.listKey }
+        }
         // as for protecting: silence may have come after the recording had gone
         if came.readAgain { said.titlesLoaded = false }
         // A set on screen may have been left with one copy, or none of the one it says it keeps.

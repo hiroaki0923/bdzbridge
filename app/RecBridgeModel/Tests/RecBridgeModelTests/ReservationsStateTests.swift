@@ -65,7 +65,7 @@ final class ReservationsStateTests: XCTestCase {
                        + "レコーダーから削除されます。")
         XCTAssertEqual(value.action, .init(label: SheetWords.confirmDeleteLabel, destructive: true, held: false))
         XCTAssertEqual(value.closing, SheetWords.cancelLabel)
-        XCTAssertEqual(value.key, "confirm-\(row.listKey)")
+        XCTAssertEqual(value.key, "confirm-\(row.listKey.rawValue)")
 
         try press(state, acting: false)
         XCTAssertEqual(shown(state), "nothing")
@@ -124,7 +124,7 @@ final class ReservationsStateTests: XCTestCase {
         XCTAssertEqual(model.tvTimesForgotten, televisionLetGo + 1, "set up wrong: the television's lists stayed")
         try await untilTheTelevisionIsConnected(model)
         XCTAssertEqual(shown(state), "confirm", "the television's lists going took a recorder's row with them")
-        XCTAssertEqual(state.asked?.key, "confirm-\(row.listKey)")
+        XCTAssertEqual(state.asked?.key, "confirm-\(row.listKey.rawValue)")
 
         await model.adopt(host: Bench.otherHost)
         XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
@@ -301,7 +301,7 @@ final class ReservationsStateTests: XCTestCase {
         XCTAssertEqual(model.host, Bench.otherHost, "set up wrong: the other recorder was not chosen")
         XCTAssertEqual(model.timesForgotten, recorderLetGo + 1, "set up wrong: the recorder's lists stayed")
         XCTAssertEqual(shown(state), "confirm", "the recorder's lists going took a television's row with them")
-        XCTAssertEqual(state.asked?.key, "confirm-\(row.listKey)")
+        XCTAssertEqual(state.asked?.key, "confirm-\(row.listKey.rawValue)")
 
         expectEqual(await model.registerTV(at: Bench.tvHost, pin: nil), .registered)
         XCTAssertEqual(shown(state), "nothing", "the television's lists went and its row stayed picked")

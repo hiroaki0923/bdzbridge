@@ -39,7 +39,7 @@ public final class RecordingsState {
     }
 
     private struct Picked {
-        var listKey: String
+        var listKey: RowKey
         var device: DeviceSlot
         /// How many times each device's lists had been let go of as the row was picked.
         var recordersLetGo: Int
@@ -50,7 +50,7 @@ public final class RecordingsState {
     /// recorder's lists, a television's row among them, and a television's row goes with the television's as well.
     /// A recorder's row that has left the list stays picked through the television's going, so its question comes
     /// back if the row is listed again under the same key, as it does where no television goes in between.
-    private var picked: String? {
+    private var picked: RowKey? {
         guard let removing, model.timesLetGo(of: .recorder) == removing.recordersLetGo,
               removing.device != .tv || model.timesLetGo(of: .tv) == removing.televisionsLetGo else { return nil }
         return removing.listKey
@@ -132,7 +132,7 @@ public final class RecordingsState {
     /// (`AppModel.listRow(for:)`). How the parts are laid out and joined, and where the logo goes, is each platform's.
     public struct Row: Equatable, Sendable {
         /// What tells it from the other rows (`RecordedTitle.listKey`).
-        public var id: String
+        public var id: RowKey
         public var title: String
         /// What is marked before the title: being recorded now (`ListWords.recordingMark`), and protected.
         public var recording: Bool
@@ -189,7 +189,7 @@ public final class RecordingsState {
     /// about, or what it says.
     private static func key(_ asked: Ask) -> String {
         switch asked {
-        case .confirm(let title): "confirm-\(title.listKey)"
+        case .confirm(let title): "confirm-\(title.listKey.rawValue)"
         case .failed(let said): "failed-\(said)"
         case .told(let said): "told-\(said)"
         }

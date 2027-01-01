@@ -145,7 +145,7 @@ public final class SearchWindow: Sendable {
     /// The sheet of a reservation found, while a device's list has it.
     public func openReservation(_ id: String) async -> ReservationSheetWindow? {
         await MainActor.run {
-            model.reservation(listKey: id).map {
+            model.reservation(listKey: RowKey(rawValue: id)).map {
                 ReservationSheetWindow(ReservationSheetState(reservation: $0, model: model), model: model, clock: clock)
             }
         }
@@ -154,7 +154,7 @@ public final class SearchWindow: Sendable {
     /// The sheet of a recording found, while a device's list has it.
     public func openRecording(_ id: String) async -> TitleSheetWindow? {
         await MainActor.run {
-            model.allTitles.first { $0.listKey == id }.map {
+            model.allTitles.first { $0.listKey.rawValue == id }.map {
                 TitleSheetWindow(TitleSheetState(title: $0, model: model), model: model)
             }
         }

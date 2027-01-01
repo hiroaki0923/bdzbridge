@@ -161,7 +161,7 @@ public final class ReservationsWindow: Sendable {
     /// its own, ended as the sheet closes (`ReservationSheetWindow.closed`).
     public func open(_ id: String) async -> ReservationSheetWindow? {
         await MainActor.run {
-            model.reservation(listKey: id).map {
+            model.reservation(listKey: RowKey(rawValue: id)).map {
                 ReservationSheetWindow(ReservationSheetState(reservation: $0, model: model), model: model, clock: clock)
             }
         }
@@ -206,7 +206,8 @@ public final class ReservationsWindow: Sendable {
     /// 削除 on the reservation whose row has `id`, asked first.
     public func delete(_ id: String) async {
         await MainActor.run {
-            guard let reservation = model.reservation(listKey: id), !state.holdsDeleting(reservation) else { return }
+            guard let reservation = model.reservation(listKey: RowKey(rawValue: id)),
+                  !state.holdsDeleting(reservation) else { return }
             state.delete(reservation)
         }
     }
@@ -286,7 +287,7 @@ public final class ReservationsWindow: Sendable {
     static func row(_ reservation: Reservation, _ model: AppModel, _ shelf: LogoShelf? = nil, dated: Bool = false,
                     deleteHeld: Bool) -> ReservationRow {
         let said = model.listRow(for: reservation, dated: dated)
-        return ReservationRow(id: said.id, time: said.when, length: said.length, recording: said.recording,
+        return ReservationRow(id: said.id.rawValue, time: said.when, length: said.length, recording: said.recording,
                               conflict: said.conflict, byTheRecorder: said.madeByTheRecorder, viewing: said.viewing,
                               title: said.title, details: said.details.joined(separator: " · "),
                               deleteHeld: deleteHeld,
@@ -475,8 +476,8 @@ public final class RecordingsWindow: Sendable {
     /// 削除 on the recording whose row has `id`, asked first.
     public func delete(_ id: String) async {
         await MainActor.run {
-            guard let title = model.allTitles.first(where: { $0.listKey == id }), model.swipe(for: title) == .delete,
-                  !state.holds(title) else { return }
+            guard let title = model.allTitles.first(where: { $0.listKey.rawValue == id }),
+                  model.swipe(for: title) == .delete, !state.holds(title) else { return }
             state.delete(title)
         }
     }
@@ -484,8 +485,8 @@ public final class RecordingsWindow: Sendable {
     /// 保護解除 on the protected recording whose row has `id`.
     public func unprotect(_ id: String) async {
         await MainActor.run {
-            guard let title = model.allTitles.first(where: { $0.listKey == id }), model.swipe(for: title) == .unprotect,
-                  !state.holds(title) else { return }
+            guard let title = model.allTitles.first(where: { $0.listKey.rawValue == id }),
+                  model.swipe(for: title) == .unprotect, !state.holds(title) else { return }
             state.unprotect(title)
         }
     }
@@ -518,7 +519,7 @@ public final class RecordingsWindow: Sendable {
     /// The sheet of the recording whose row has `id` (`RecordedTitle.listKey`), while the list has it.
     public func open(_ id: String) async -> TitleSheetWindow? {
         await MainActor.run {
-            model.allTitles.first { $0.listKey == id }.map {
+            model.allTitles.first { $0.listKey.rawValue == id }.map {
                 TitleSheetWindow(TitleSheetState(title: $0, model: model), model: model)
             }
         }
@@ -587,8 +588,8 @@ public final class RecordingsWindow: Sendable {
         let before = said.beforeTheStation.count
         let details = parts.joined(separator: " · ")
         let lead = parts.prefix(before).joined(separator: " · ") + (parts.count > before ? " · " : "")
-        return RecordingRow(id: said.id, title: said.title, recording: said.recording, protected: said.protected,
-                            details: details,
+        return RecordingRow(id: said.id.rawValue, title: said.title, recording: said.recording,
+                            protected: said.protected, details: details,
                             logo: shelf?.key(said.logo, broadcastingType: title.broadcastingType,
                                              serviceID: title.serviceID) ?? "",
                             logoAt: Int64(lead.utf16.count), watched: said.watched,

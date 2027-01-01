@@ -14,7 +14,7 @@ import XCTest
 final class LetGoTests: WindowTestCase {
     /// The demo recorder's reservation of みほんスポーツ中継「サンプルリーグ」 tomorrow and the demo television's of
     /// みほんBS特集　港の一年 two days ahead, which it holds from the start, by their keys in the list.
-    private static let recordersRow = "0x00000000000a9436"
+    private static let recordersRow = "recorder|0x00000000000a9436"
 
     private static let televisionsRow = "tv|recording.1"
 
@@ -152,7 +152,7 @@ final class LetGoTests: WindowTestCase {
         await reservations.delete(Self.recordersRow)
         let reservation = await until(reservations.read) { $0.asked != nil }
         XCTAssertEqual(reservation.asked?.title, SheetWords.deleteReservationQuestion)
-        XCTAssertEqual(reservation.asked?.key, "confirm-0x00000000000a9436")
+        XCTAssertEqual(reservation.asked?.key, "confirm-recorder|0x00000000000a9436")
 
         let recordings = try await recordingsAsking(app)
 
@@ -326,7 +326,7 @@ final class LetGoTests: WindowTestCase {
         XCTAssertFalse(recordersAfter.done, "the recorder's reservation's sheet closed with the television")
         let listed = await list.read()
         XCTAssertNotNil(listed.asked, "the recorder's row picked went with the television")
-        XCTAssertEqual(listed.asked?.key, "confirm-0x00000000000a9436")
+        XCTAssertEqual(listed.asked?.key, "confirm-recorder|0x00000000000a9436")
         let recordingsAfter = await recordings.read()
         XCTAssertNotNil(recordingsAfter.asked, "the recorder's recording picked went with the television")
         XCTAssertEqual(recordingsAfter.asked?.title, SheetWords.deleteRecordingQuestion)

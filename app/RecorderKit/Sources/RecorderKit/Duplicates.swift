@@ -26,13 +26,15 @@ public struct DuplicateSet: Sendable, Identifiable {
     public var sizeMB: Int
     /// In broadcast order, so the one to keep is normally the first.
     public var items: [RecordedTitle]
-    public var keep: String
+    public var keep: RowKey
     /// Everything but the one to keep, minus anything the recorder will not delete.
-    public var suggestDelete: [String]
-    /// Why each recording is kept or offered up, by id.
-    public var reasons: [String: String]
+    public var suggestDelete: [RowKey]
+    /// Why each recording is kept or offered up, by its key (`RecordedTitle.listKey`), as `keep` and
+    /// `suggestDelete` are: a set can hold the internal disk's copy and a USB disk's under one number.
+    public var reasons: [RowKey: String]
 
-    public var id: String { items.map(\.id).joined(separator: "-") }
+    /// Its recordings' keys, as one text.
+    public var id: String { items.map(\.listKey.rawValue).joined(separator: "-") }
     /// What its recordings come to, each as its own device shows it.
     public var sizeGB: Double { Gigabytes.of(items) }
 }
@@ -73,7 +75,7 @@ public enum Duplicates {
     /// the same broadcast for certain, unless the text is one the programme carries every time: shorter than
     /// `fixedBlurbLength`, or among `fixedBlurbs`, which the guide tells (see `fixedBlurbs(in:among:)`). With
     /// no text at all only the title and the length agree. Biggest first, since that is the reason to bother.
-    public static func sets(candidates: [[RecordedTitle]], summaries: [String: String],
+    public static func sets(candidates: [[RecordedTitle]], summaries: [RowKey: String],
                             fixedBlurbs: Set<Blurb> = []) -> [DuplicateSet] {
         var found: [DuplicateSet] = []
         for members in candidates {
@@ -101,7 +103,7 @@ public enum Duplicates {
     /// recordings nobody has read would come up as copies. A text is missing when the scan was stopped before
     /// it, the recorder could not give it, or it was recorded since; an empty text that was read is an answer. Texts
     /// are held by `RecordedTitle.listKey`: one read of a disk says nothing of the same number on another.
-    public static func readSets(_ titles: [RecordedTitle], summaries: [String: String],
+    public static func readSets(_ titles: [RecordedTitle], summaries: [RowKey: String],
                                 fixedBlurbs: Set<Blurb> = []) -> (sets: [DuplicateSet], unread: Int) {
         let candidates = candidates(titles)
         let read = candidates.map { $0.filter { summaries[$0.listKey] != nil } }
@@ -166,12 +168,12 @@ public enum Duplicates {
     /// same recordings as one on screen, and as sure, keeps the ticks the reader left it with, whatever was
     /// deleted or protected elsewhere. One the guide has since shown to carry a fixed text is not that set any
     /// more, and loses its ticks. Nothing the recorder would refuse to delete is ticked.
-    public static func picks(for sets: [DuplicateSet], shown: [DuplicateSet], picked: Set<String>) -> Set<String> {
+    public static func picks(for sets: [DuplicateSet], shown: [DuplicateSet], picked: Set<RowKey>) -> Set<RowKey> {
         let onScreen = Dictionary(shown.map { ($0.id, $0.confidence) }) { first, _ in first }
-        var picks: Set<String> = []
+        var picks: Set<RowKey> = []
         for set in sets {
             if onScreen[set.id] == set.confidence {
-                picks.formUnion(set.items.filter { deletable($0) && picked.contains($0.id) }.map(\.id))
+                picks.formUnion(set.items.filter { deletable($0) && picked.contains($0.listKey) }.map(\.listKey))
             } else if set.confidence == .high {
                 picks.formUnion(set.suggestDelete)
             }
@@ -181,8 +183,8 @@ public enum Duplicates {
 
     /// The sets that would lose every copy if what is ticked were deleted. The screen is for thinning out
     /// copies of a broadcast, never for getting rid of it, so these are named before anything is deleted.
-    public static func emptied(_ sets: [DuplicateSet], picked: Set<String>) -> [DuplicateSet] {
-        sets.filter { set in set.items.allSatisfy { deletable($0) && picked.contains($0.id) } }
+    public static func emptied(_ sets: [DuplicateSet], picked: Set<RowKey>) -> [DuplicateSet] {
+        sets.filter { set in set.items.allSatisfy { deletable($0) && picked.contains($0.listKey) } }
     }
 
     /// Whether the recorder would delete it at all: it refuses a protected recording, and one it is still
@@ -202,41 +204,41 @@ public enum Duplicates {
             (deletable(title) ? 1 : 0, (title.resumeSec ?? 0) > 0 ? 0 : 1, quality(title), title.start)
         }
         let keep = members.min { rank($0) < rank($1) } ?? members[0]
-        let others = members.filter { $0.id != keep.id }
+        let others = members.filter { $0.listKey != keep.listKey }
 
-        var reasons: [String: String] = [:]
+        var reasons: [RowKey: String] = [:]
         for title in members {
-            if title.id == keep.id {
+            if title.listKey == keep.listKey {
                 if title.protected {
-                    reasons[title.id] = "保護中"
+                    reasons[title.listKey] = "保護中"
                 } else if title.recording {
-                    reasons[title.id] = "録画中"
+                    reasons[title.listKey] = "録画中"
                 } else if (title.resumeSec ?? 0) > 0 {
-                    reasons[title.id] = "視聴途中"
+                    reasons[title.listKey] = "視聴途中"
                 } else if others.allSatisfy({ title.start < $0.start }) {
-                    reasons[title.id] = "先に放送"
+                    reasons[title.listKey] = "先に放送"
                 } else if others.contains(where: { quality(title) < quality($0) }) {
-                    reasons[title.id] = "高画質"
+                    reasons[title.listKey] = "高画質"
                 } else {
-                    reasons[title.id] = "同じ内容"
+                    reasons[title.listKey] = "同じ内容"
                 }
             } else if title.protected {
-                reasons[title.id] = "保護中"
+                reasons[title.listKey] = "保護中"
             } else if title.recording {
-                reasons[title.id] = "録画中"
+                reasons[title.listKey] = "録画中"
             } else if title.start > keep.start {
-                reasons[title.id] = "後の放送"
+                reasons[title.listKey] = "後の放送"
             } else if quality(title) > quality(keep) {
-                reasons[title.id] = "低画質"
+                reasons[title.listKey] = "低画質"
             } else {
-                reasons[title.id] = "同じ内容"
+                reasons[title.listKey] = "同じ内容"
             }
         }
 
         return DuplicateSet(title: members[0].title, confidence: confidence,
                             sizeMB: members.reduce(0) { $0 + ($1.sizeMB ?? 0) }, items: members,
-                            keep: keep.id,
-                            suggestDelete: members.filter { $0.id != keep.id && deletable($0) }.map(\.id),
+                            keep: keep.listKey,
+                            suggestDelete: members.filter { $0.listKey != keep.listKey && deletable($0) }.map(\.listKey),
                             reasons: reasons)
     }
 

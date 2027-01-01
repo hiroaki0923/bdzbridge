@@ -298,7 +298,7 @@ final class ByTimeWindowTests: WindowTestCase {
         for device in [DeviceSlot.recorder, .tv] {
             let (list, key) = try await aReservationByTime(app, on: device)
             let programmes = try XCTUnwrap(app.model.reservations.first { $0.eventID != nil })
-            let following = try await opened(list, programmes.listKey)
+            let following = try await opened(list, programmes.listKey.rawValue)
             let without = await following.read()
             XCTAssertNil(without.times, "a programme's reservation had pickers")
             await following.chooseEnd(hour: 3, minute: 3)

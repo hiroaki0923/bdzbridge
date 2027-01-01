@@ -118,16 +118,14 @@ public struct PendingReservation: Sendable, Equatable, Identifiable {
     public var kind: Reservation.Kind
 
     /// One reservation per programme, device and kind: the same programme queued twice for a device, to record
-    /// or to watch, replaces the first. The recorder's go by the programme alone, as they did before a
-    /// reservation said which device it waits for, so that one queued by an earlier version is found by the name
-    /// it is kept under; a television's recording by its device and the programme, as before a reservation said
-    /// whether it records. A viewing reservation says its kind besides, so that it waits beside a recording of
-    /// the same programme and neither replaces the other.
+    /// or to watch, replaces the first. Every device's has its slot in front (`DeviceSlot.key`). A viewing
+    /// reservation says its kind besides, so that it waits beside a recording of the same programme and neither
+    /// replaces the other. The cache keeps a row under this, and brings one an earlier version kept under another
+    /// name to it as it is opened (`GuideStore`).
     public var id: String {
         let programme = "\(request.broadcastingType)/\(request.serviceID)/"
             + (request.eventID.map(String.init) ?? RecorderTime.format(request.start))
-        if kind == .viewing { return "\(target.rawValue)|\(kind.rawValue)|\(programme)" }
-        return target == .recorder ? programme : "\(target.rawValue)|\(programme)"
+        return kind == .viewing ? target.key(kind.rawValue, programme) : target.key(programme)
     }
 
     /// When the row is of no use any more, and is dropped unsent by the round that meets it (`PendingQueue`): a

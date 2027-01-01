@@ -13,7 +13,8 @@ public protocol TitlesHeld: AnyObject, Sendable {
 @MainActor
 public protocol DuplicatesHeld: TitlesHeld {
     var titlesLoaded: Bool { get set }
-    var summaries: [String: String] { get set }
+    /// What each recording is about, by its key (`RecordedTitle.listKey`).
+    var summaries: [RowKey: String] { get set }
     var fixedBlurbs: Set<Duplicates.Blurb> { get set }
     var duplicates: [DuplicateSet] { get }
     /// Whether the duplicates have been looked for, for their screen to say that none were found.
@@ -29,10 +30,11 @@ public struct BulkJob: Equatable, Sendable {
     public typealias Kind = RunKind
 
     public struct Skip: Equatable, Identifiable, Sendable {
-        public var id: String
+        /// The recording's key (`RecordedTitle.listKey`).
+        public var id: RowKey
         public var reason: String
 
-        public init(id: String, reason: String) {
+        public init(id: RowKey, reason: String) {
             self.id = id
             self.reason = reason
         }
@@ -41,22 +43,22 @@ public struct BulkJob: Equatable, Sendable {
     public var kind: Kind
     public var total: Int
     public var done = 0
-    public var changed: [String] = []
+    /// The recordings it changed, by key (`RecordedTitle.listKey`).
+    public var changed: [RowKey] = []
     public var skipped: [Skip] = []
     public var cancelled = false
     /// What stopped the run on a device's account, or kept it from beginning, in the driver's own terms
     /// (`RunStop`), and which device; nil for a run that came to its end or that 中止 stopped.
     public var stopped: RunStop?
     public var stoppedOn = DeviceSlot.recorder
-    /// The ids of the recordings of the run that are the television's, and whether it has any of the
-    /// recorder's: what it holds of either device goes by these. A scan's are all the recorder's.
-    public var onTV: Set<String> = []
-    public var onTheRecorder = true
+    /// The devices that hold the run's recordings: what it holds of a device goes by these. A scan's are all the
+    /// recorder's.
+    public var devices: Set<DeviceSlot> = [.recorder]
     public var finished = false
 
-    public init(kind: Kind, total: Int, done: Int = 0, changed: [String] = [], skipped: [Skip] = [],
+    public init(kind: Kind, total: Int, done: Int = 0, changed: [RowKey] = [], skipped: [Skip] = [],
                 cancelled: Bool = false, stopped: RunStop? = nil, stoppedOn: DeviceSlot = .recorder,
-                onTV: Set<String> = [], onTheRecorder: Bool = true, finished: Bool = false) {
+                devices: Set<DeviceSlot> = [.recorder], finished: Bool = false) {
         self.kind = kind
         self.total = total
         self.done = done
@@ -65,8 +67,7 @@ public struct BulkJob: Equatable, Sendable {
         self.cancelled = cancelled
         self.stopped = stopped
         self.stoppedOn = stoppedOn
-        self.onTV = onTV
-        self.onTheRecorder = onTheRecorder
+        self.devices = devices
         self.finished = finished
     }
 
@@ -122,11 +123,11 @@ public final class BulkRuns {
     public var running: Bool { job.map { !$0.finished } ?? false }
 
     /// Whether the job under way has recordings of the television's among it.
-    public var isOnTheTelevision: Bool { running && job?.onTV.isEmpty == false }
+    public var isOnTheTelevision: Bool { running && job?.devices.contains(.tv) == true }
 
     /// Whether the job under way has recordings of the recorder's among it. A run of the television's rows alone
     /// walks no list of the recorder's.
-    public var isOnTheRecorder: Bool { running && job?.onTheRecorder == true }
+    public var isOnTheRecorder: Bool { running && job?.devices.contains(.recorder) == true }
 
     /// One device's side of a run: the driver that answers for its recordings, the run begun with it, and the list
     /// it walks and writes to, which is the one held as the run was set up, whatever has been let go of since.
@@ -139,28 +140,29 @@ public final class BulkRuns {
 
     // MARK: - bulk work
 
-    /// Starts a bulk delete or protect of `ids`, the rows' ids whichever device holds them: those in `onTV` the
-    /// television's, through `television`, and the rest the recorder's, through `recorder`, whose `said` is
-    /// what the recorder said as the run was set up. A run begins with each device it has rows of, and only
-    /// those (`RunDriver.beginRun`). A run a driver will not begin is a job all the same, one that has ended
+    /// Starts a bulk delete or protect of `titles`, rows of either device's list as the reader was shown them, each
+    /// found again by its key as the run comes to it: the television's through `television`, and the recorder's
+    /// through `recorder`, whose `said` is what the recorder said as the run was set up. Which device a row is on is
+    /// the row's own to say (`RecordedTitle.device`). A run begins with each device it has rows of, and only those
+    /// (`RunDriver.beginRun`). A run a driver will not begin is a job all the same, one that has ended
     /// already with why, so that the screen that asked for it says so where it says what a run came to.
-    public func startBulk(_ kind: BulkJob.Kind, ids: [String], onTV: Set<String>,
+    public func startBulk(_ kind: BulkJob.Kind, over titles: [RecordedTitle],
                           recorder: (driver: any RunDriver, said: any DuplicatesHeld),
                           television: (driver: any RunDriver, list: any TitlesHeld)?) {
-        let onTheRecorder = onTV.count < Set(ids).count
-        job = BulkJob(kind: kind, total: ids.count, onTV: onTV, onTheRecorder: onTheRecorder)
+        let devices = Set(titles.map(\.device))
+        job = BulkJob(kind: kind, total: titles.count, devices: devices)
         var sides: [DeviceSlot: Side] = [:]
-        if onTheRecorder {
+        if devices.contains(.recorder) {
             guard let side = begin(kind, on: .recorder, recorder.driver, recorder.said) else { return }
             sides[.recorder] = side
         }
-        if !onTV.isEmpty, let television {
+        if devices.contains(.tv), let television {
             guard let side = begin(kind, on: .tv, television.driver, television.list) else { return }
             sides[.tv] = side
         }
         let said = recorder.said
         task = Task { [weak self] in
-            await self?.runBulk(kind, ids: ids, sides, on: said)
+            await self?.runBulk(kind, over: titles, sides, on: said)
         }
     }
 
@@ -204,12 +206,17 @@ public final class BulkRuns {
     /// been let go of since, as the scan keeps to its own (`runScan`). The run stops before anything more is sent
     /// once its recorder has been let go of (`RecorderDriver.mayGoOn`), and the newcomer's list is left alone. A
     /// television's list goes with its host, the run with it.
-    private func runBulk(_ kind: BulkJob.Kind, ids: [String], _ sides: [DeviceSlot: Side],
+    private func runBulk(_ kind: BulkJob.Kind, over titles: [RecordedTitle], _ sides: [DeviceSlot: Side],
                          on said: any DuplicatesHeld) async {
-        let onTV = job?.onTV ?? []
         var stopped: RunStop?
-        for id in ids {
-            guard let side = sides[onTV.contains(id) ? .tv : .recorder] else { continue }
+        for title in titles {
+            let key = title.listKey
+            // A device let go of since the row was shown has no list, and the row is in none.
+            guard let side = sides[title.device] else {
+                job?.skipped.append(.init(id: key, reason: RecorderDriver.notInTheList))
+                job?.done += 1
+                continue
+            }
             job?.stoppedOn = side.device
             // Before the wait for the app to come back: a run the reader stopped on the way out, a recording's
             // request still out, ends here, in the turn after that recording, and does not wait for the return
@@ -229,8 +236,8 @@ public final class BulkRuns {
             if job?.cancelled == true { break }
             stopped = await keepingAlive { () -> RunStop? in
                 switch kind {
-                case .delete: return await deleteOne(id, on: side)
-                case .protecting(let on): return await protectOne(id, on, on: side)
+                case .delete: return await deleteOne(key, on: side)
+                case .protecting(let on): return await protectOne(key, on, on: side)
                 case .scanning: return nil
                 }
             }
@@ -253,7 +260,8 @@ public final class BulkRuns {
         // device it was on: the other has its deletes to read for, whatever became of its neighbour.
         let stoppedOn = job?.stoppedOn
         for side in [DeviceSlot.recorder, .tv].compactMap({ sides[$0] }) {
-            let changed = job?.changed.filter { onTV.contains($0) == (side.device == .tv) }.count ?? 0
+            let itsOwn = Set(titles.filter { $0.device == side.device }.map(\.listKey))
+            let changed = job?.changed.filter(itsOwn.contains).count ?? 0
             let deleted = kind == .delete ? changed : 0
             let itsStop = stoppedOn == side.device ? stopped : nil
             await keepingAlive { await side.driver.end(side.run, deleted: deleted, stopped: itsStop) }
@@ -266,7 +274,7 @@ public final class BulkRuns {
     /// The job is over, and what follows its end is told whether it walked the television's rows, whose list
     /// nothing read meanwhile. The last thing either loop does.
     private func jobEnded() async {
-        let walkedTheTelevision = job?.onTV.isEmpty == false
+        let walkedTheTelevision = job?.devices.contains(.tv) == true
         job?.finished = true
         task = nil
         await ended(walkedTheTelevision)
@@ -367,13 +375,13 @@ public final class BulkRuns {
                     switch await keepingAlive({ await driver.text(of: title, in: run) }) {
                     case .read(let summary):
                         said.summaries[title.listKey] = summary
-                        try? await store.setTitleSummary(title.listKey, summary)
+                        try? await store.setTitleSummary(of: title, summary)
                     case .gone:
                         // deleted on the recorder since the list was read, so it is not a copy of anything
-                        said.titles.removeAll { $0.id == title.id }
+                        said.titles.removeAll { $0.listKey == title.listKey }
                     case .failed(let reason):
                         // Nothing is kept, so it is left out of the sets and asked about again next time.
-                        job?.skipped.append(.init(id: title.id, reason: reason))
+                        job?.skipped.append(.init(id: title.listKey, reason: reason))
                     case .stopped(let stop):
                         // Silence as a rule, which has lost the recorder. Stop at the first rather than wait
                         // it out once for every recording left, and keep nothing for this one: silence says
@@ -401,26 +409,27 @@ public final class BulkRuns {
         await jobEnded()
     }
 
-    /// One recording of a bulk delete: looked up in the list as it is now, asked of its driver, and the list and
-    /// the job brought into step with what that came to. What stopped the run at it -- silence, a no before
-    /// its delete was sent (`RecorderDriver.mayGoOn`), or the device let go of, when nothing is counted and
-    /// the list, which is no longer that device's, is left alone -- or nil: see `runBulk`.
-    private func deleteOne(_ id: String, on side: Side) async -> RunStop? {
-        guard let title = side.list.titles.first(where: { $0.id == id }) else {
-            job?.skipped.append(.init(id: id, reason: RecorderDriver.notInTheList))
+    /// One recording of a bulk delete: looked up in the list as it is now -- by its key, since the list can hold
+    /// another disk's recording under the same number -- asked of its driver, and the list and the job brought into
+    /// step with what that came to. What stopped the run at it -- silence, a no before its delete was sent
+    /// (`RecorderDriver.mayGoOn`), or the device let go of, when nothing is counted and the list, which is no longer
+    /// that device's, is left alone -- or nil: see `runBulk`.
+    private func deleteOne(_ key: RowKey, on side: Side) async -> RunStop? {
+        guard let title = side.list.titles.first(where: { $0.listKey == key }) else {
+            job?.skipped.append(.init(id: key, reason: RecorderDriver.notInTheList))
             return nil
         }
         let came = await side.driver.delete(title, in: side.run)
         switch came {
         case .done:
-            side.list.titles.removeAll { $0.id == id }
-            job?.changed.append(id)
+            side.list.titles.removeAll { $0.listKey == key }
+            job?.changed.append(key)
         case .gone:
             // the device had already lost it, so the list should not keep showing it either
-            side.list.titles.removeAll { $0.id == id }
-            job?.skipped.append(.init(id: id, reason: came.reason ?? ""))
+            side.list.titles.removeAll { $0.listKey == key }
+            job?.skipped.append(.init(id: key, reason: came.reason ?? ""))
         case .passedOver(let reason):
-            job?.skipped.append(.init(id: id, reason: reason))
+            job?.skipped.append(.init(id: key, reason: reason))
         case .stopped(let stop):
             return stop
         }
@@ -428,9 +437,9 @@ public final class BulkRuns {
     }
 
     /// One recording of a bulk protect, as `deleteOne`.
-    private func protectOne(_ id: String, _ on: Bool, on side: Side) async -> RunStop? {
-        guard let title = side.list.titles.first(where: { $0.id == id }) else {
-            job?.skipped.append(.init(id: id, reason: RecorderDriver.notInTheList))
+    private func protectOne(_ key: RowKey, _ on: Bool, on side: Side) async -> RunStop? {
+        guard let title = side.list.titles.first(where: { $0.listKey == key }) else {
+            job?.skipped.append(.init(id: key, reason: RecorderDriver.notInTheList))
             return nil
         }
         let came = await side.driver.protect(title, on, in: side.run)
@@ -439,10 +448,12 @@ public final class BulkRuns {
             // Found again rather than by the place it had before the request: the list can change while the
             // device answers -- a recording deleted from its sheet, the list read again -- and that place
             // may then be another recording's, which would be marked protected instead, or past the end.
-            if let index = side.list.titles.firstIndex(where: { $0.id == id }) { side.list.titles[index].protected = on }
-            job?.changed.append(id)
+            if let index = side.list.titles.firstIndex(where: { $0.listKey == key }) {
+                side.list.titles[index].protected = on
+            }
+            job?.changed.append(key)
         case .gone, .passedOver:
-            job?.skipped.append(.init(id: id, reason: came.reason ?? ""))
+            job?.skipped.append(.init(id: key, reason: came.reason ?? ""))
         case .stopped(let stop):
             return stop
         }

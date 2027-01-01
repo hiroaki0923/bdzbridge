@@ -362,15 +362,15 @@ final class TVScheduleTests: XCTestCase {
 
     // MARK: - telling the devices' rows apart
 
-    /// A recorder's row goes by its id, as it did while its were the only ones; a television's says which
-    /// device, and its id stays what a delete sends.
+    /// A row says which device holds it, a recorder's as a television's, and its id stays what a delete sends.
     func testTheKeyOfARowInAListOfBothDevices() throws {
         let television = try XCTUnwrap(row().reservation())
         var recorder = television
         recorder.id = "0x1"
         recorder.device = .recorder
-        XCTAssertEqual(recorder.listKey, "0x1")
-        XCTAssertEqual(television.listKey, "tv|recording.31")
+        XCTAssertEqual(recorder.listKey.rawValue, "recorder|0x1")
+        XCTAssertEqual(recorder.id, "0x1")
+        XCTAssertEqual(television.listKey.rawValue, "tv|recording.31")
         XCTAssertEqual(television.id, "recording.31")
         XCTAssertEqual(DeviceSlot.tv.rawValue, "tv")
     }

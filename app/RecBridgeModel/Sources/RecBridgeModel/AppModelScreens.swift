@@ -45,7 +45,7 @@ extension AppModel {
 
     /// The recordings ticked, of those the sheet lists. By key (`RecordedTitle.listKey`): the list can be read
     /// again under an open sheet, and a tick on a disk since gone says nothing of a row of the next one.
-    static func chosenTitles(among members: [RecordedTitle], _ selected: Set<String>) -> [RecordedTitle] {
+    static func chosenTitles(among members: [RecordedTitle], _ selected: Set<RowKey>) -> [RecordedTitle] {
         members.filter { selected.contains($0.listKey) }
     }
 }

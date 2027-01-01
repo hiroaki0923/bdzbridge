@@ -15,8 +15,9 @@ final class PendingReservationTests: XCTestCase {
     }
 
     /// A reservation waits for one device, and which is part of what it is: the same programme for two
-    /// devices is two reservations, each kept, found and removed by itself. The recorder's goes by the name
-    /// it always had, so that one queued by an earlier version is the same reservation still.
+    /// devices is two reservations, each kept, found and removed by itself. Both say their device first, the
+    /// recorder's as the television's: one queued by an earlier version, which left it off the recorder's, is brought
+    /// to this name as the cache opens (`CacheOfAnEarlierVersionTests`).
     func testTheSameProgrammeWaitsForTwoDevicesAsTwoReservations() async throws {
         let store = try temporaryStore()
         let recorders = pending()
@@ -24,8 +25,8 @@ final class PendingReservationTests: XCTestCase {
         try await store.queue(recorders)
         try await store.queue(televisions)
 
-        XCTAssertEqual(recorders.id, "2/1064/12575")
-        XCTAssertNotEqual(televisions.id, recorders.id)
+        XCTAssertEqual(recorders.id, "recorder|2/1064/12575")
+        XCTAssertEqual(televisions.id, "tv|2/1064/12575")
         let back = try await store.pendingReservations()
         XCTAssertEqual(back.sorted { $0.id < $1.id }, [recorders, televisions].sorted { $0.id < $1.id },
                        "each comes back as it went in, down to when it was queued and the device it waits for")

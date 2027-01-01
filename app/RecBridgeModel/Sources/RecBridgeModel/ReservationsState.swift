@@ -55,7 +55,7 @@ public final class ReservationsState {
     private var said: String?
 
     private struct Picked {
-        var listKey: String
+        var listKey: RowKey
         var device: DeviceSlot
         /// How many times the lists of the device that holds the row had been let go of as it was picked.
         var letGoAsPicked: Int
@@ -111,7 +111,7 @@ public final class ReservationsState {
     /// what it says.
     private static func key(_ asked: Ask) -> String {
         switch asked {
-        case .confirm(let reservation): "confirm-\(reservation.listKey)"
+        case .confirm(let reservation): "confirm-\(reservation.listKey.rawValue)"
         case .confirmPending(let waiting): "waiting-\(waiting.id)"
         case .failed(let said): "failed-\(said)"
         case .said(let said): "said-\(said)"
@@ -269,7 +269,7 @@ public final class ReservationsState {
     /// (`AppModel.listRow(for:dated:)`). How the parts are laid out and joined is each platform's.
     public struct Row: Equatable, Sendable {
         /// What tells it from the other rows (`Reservation.listKey`).
-        public var id: String
+        public var id: RowKey
         /// `21:00`, or `11/23(月) 21:00` where the list is not under the days' headings.
         public var when: String
         /// `54分`.

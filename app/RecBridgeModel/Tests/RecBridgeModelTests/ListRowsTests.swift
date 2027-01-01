@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 @testable import RecBridgeModel
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// What a row of the reservations' list and of the recordings' says, and the line under the reservations' list, as
 /// the model says them for every screen that lists them (`AppModel.listRow(for:)`, `ReservationsState.line`). How the
@@ -50,7 +51,7 @@ final class ListRowsTests: XCTestCase {
         reservation.genreCode = 0x3F
         let row = model.listRow(for: reservation)
         XCTAssertEqual(row.details, ["レコーダー", "USBHDD", "サンプルテレビ", "DR", "毎週(月)", "ドラマ"])
-        XCTAssertEqual(row.id, "0x0001")
+        XCTAssertEqual(row.id, rowKey("0x0001"))
         XCTAssertEqual(row.when, "21:00")
         XCTAssertEqual(row.length, "54分")
         XCTAssertEqual(row.title, "番組")
@@ -68,7 +69,7 @@ final class ListRowsTests: XCTestCase {
         let both = try aModel(television: true)
         XCTAssertEqual(both.listRow(for: aReservation()).details, ["レコーダー", "サンプルテレビ", "DR"])
         XCTAssertEqual(both.listRow(for: televisions).details, ["テレビ", "サンプルテレビ", "DR"])
-        XCTAssertEqual(both.listRow(for: televisions).id, "tv|0x0001")
+        XCTAssertEqual(both.listRow(for: televisions).id, rowKey("0x0001", on: .tv))
     }
 
     /// The disk is said only of a recorder's row off its internal disk, by the slot's id while no disk in it is
@@ -217,7 +218,7 @@ final class ListRowsTests: XCTestCase {
         XCTAssertEqual(row.beforeTheStation, ["11/23(月) 21:00", "USBHDD"])
         XCTAssertEqual(row.station, "サンプルテレビ")
         XCTAssertEqual(row.afterTheStation, ["54分", "3.0 GB", "DR"])
-        XCTAssertEqual(row.id, "12")
+        XCTAssertEqual(row.id, rowKey("12"))
         XCTAssertEqual(row.title, "録画した番組")
         XCTAssertFalse(row.recording)
         XCTAssertFalse(row.protected)

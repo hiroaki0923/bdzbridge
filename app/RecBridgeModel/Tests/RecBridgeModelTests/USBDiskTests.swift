@@ -464,7 +464,7 @@ final class USBDiskTests: XCTestCase {
             await recorder.hold(only: "X_DeleteTitle")
             let before = await recorder.asked
 
-            XCTAssertTrue(model.startBulk(.delete, ids: [own.id, usb.id]))
+            XCTAssertTrue(model.startBulk(.delete, over: [own, usb]))
             try await until("the first recording's delete never came") {
                 await recorder.asked("X_DeleteTitle", since: before) == 1
             }
@@ -473,7 +473,7 @@ final class USBDiskTests: XCTestCase {
             await recorder.letGo()
             try await until("the job never ended") { model.job?.finished == true }
 
-            XCTAssertEqual(model.job?.changed, [own.id])
+            XCTAssertEqual(model.job?.changed, [own.listKey])
             XCTAssertEqual(model.job?.skipped, [], "a recording of a disk gone was reported as gone from the recorder")
             XCTAssertEqual(model.job?.stopped, .said(RecorderDriver.diskChanged))
             expectEqual(await recorder.asked("X_DeleteTitle", since: before), 1)
@@ -501,9 +501,9 @@ final class USBDiskTests: XCTestCase {
         let (_, recorder, model) = try await connectedWithRecordings()
         let rows = [try aRow(model, on: "HDD"), try aRow(model, on: "USBHDD")]
 
-        XCTAssertTrue(model.startBulk(.protecting(true), ids: rows.map(\.id)))
+        XCTAssertTrue(model.startBulk(.protecting(true), over: rows))
         try await until("the protect never ended") { model.job?.finished == true }
-        XCTAssertEqual(model.job?.changed, rows.map(\.id))
+        XCTAssertEqual(model.job?.changed, rows.map(\.listKey))
         XCTAssertEqual(model.titles.filter { rows.map(\.id).contains($0.id) }.map(\.protected), [true, true])
         model.clearJob()
 
@@ -514,6 +514,64 @@ final class USBDiskTests: XCTestCase {
         expectEqual(await recorder.asked("X_GetTitleDetail", since: before), candidates.count)
         XCTAssertTrue(candidates.contains { $0.destination == "USBHDD" },
                       "the demo's disks were meant to hold copies of one another's programmes")
+    }
+
+    /// Each disk numbers its own recordings, and the two disks' are in one list. A protect and a delete of one disk's
+    /// row, by itself and in a run, change that row, where the other disk has a recording of the same number,
+    /// whichever stands first. Found by its number, the other would be marked, or go from the screen, in its place.
+    func testARowOfOneDiskIsChangedWhereTheOtherHasTheSameNumber() async throws {
+        for chosenOn in ["USBHDD", "HDD"] {
+            for inARun in [false, true] {
+                let what = "the \(chosenOn) row, \(inARun ? "in a run" : "by itself")"
+                let (_, _, model) = try await connectedWithRecordings()
+                let own = try aRow(model, on: "HDD")
+                var usb = try aRow(model, on: "USBHDD")
+                usb.id = own.id
+                let (chosen, other) = chosenOn == "HDD" ? (own, usb) : (usb, own)
+                model.recorderHost.said.titles = [other, chosen]
+
+                if inARun {
+                    XCTAssertTrue(model.startBulk(.protecting(true), over: [chosen]), what)
+                    try await until("the protect never ended") { model.job?.finished == true }
+                    model.clearJob()
+                } else {
+                    let protected = await model.setProtected(chosen, true)
+                    XCTAssertEqual(protected, .done(saying: nil), what)
+                }
+                XCTAssertEqual(model.titles.filter(\.protected).map(\.listKey), [chosen.listKey], what)
+
+                let unprotected = await model.setProtected(chosen, false)
+                XCTAssertEqual(unprotected, .done(saying: nil), what)
+                if inARun {
+                    XCTAssertTrue(model.startBulk(.delete, over: [chosen]), what)
+                    try await until("the delete never ended") { model.job?.finished == true }
+                    XCTAssertEqual(model.job?.changed, [chosen.listKey], what)
+                } else {
+                    let deleted = await model.delete(chosen)
+                    XCTAssertEqual(deleted, .done(saying: nil), what)
+                }
+                XCTAssertEqual(model.titles.map(\.listKey), [other.listKey], what)
+            }
+        }
+    }
+
+    /// Two copies of one programme under one number, one on each disk: the ticks tell them apart, so that the copy
+    /// to delete is the one the reader ticks and the other stays.
+    func testTheTicksTellTwoCopiesOfOneNumberApart() async throws {
+        let (_, _, model) = try await connectedWithRecordings()
+        var usb = try aRow(model, on: "USBHDD")
+        let own = try aRow(model, on: "HDD")
+        usb.id = own.id
+        model.recorderHost.said.duplicates = [
+            DuplicateSet(title: own.title, confidence: .high, sizeMB: 1000, items: [own, usb], keep: own.listKey,
+                         suggestDelete: [usb.listKey], reasons: [:]),
+        ]
+        model.duplicatePicks = []
+        let state = DuplicatesState(model: model)
+        state.toggle(usb)
+        XCTAssertEqual(state.chosen, [usb])
+        XCTAssertTrue(state.keeps(own), "a tick on the USB disk's copy marked the internal disk's as going")
+        XCTAssertFalse(state.keeps(usb))
     }
 
     /// What is kept of a row past the read that gave it goes with its disk, whatever numbers the next disk gives
@@ -528,9 +586,9 @@ final class USBDiskTests: XCTestCase {
         let copy = try XCTUnwrap(model.duplicates.flatMap(\.items).first { $0.destination == "USBHDD" },
                                  "the demo's disks were meant to hold a copy of one recording")
         expectEqual(try await GuideStore(path: bench.guidePath).titleSummaries([copy.listKey]).count, 1)
-        expectEqual(try await GuideStore(path: bench.guidePath).titleSummaries([copy.id]).count, 0,
-                    "a USB disk's text was kept under its number alone")
-        model.duplicatePicks.insert(copy.id)
+        expectEqual(try await GuideStore(path: bench.guidePath).titleSummaries([rowKey(copy.id)]).count, 0,
+                    "a USB disk's text was kept as one of the internal disk's")
+        model.duplicatePicks.insert(copy.listKey)
         let selection: Set = [copy.listKey]
         XCTAssertEqual(AppModel.chosenTitles(among: [copy], selection), [copy])
         XCTAssertEqual(model.row(like: copy), copy)
@@ -542,7 +600,7 @@ final class USBDiskTests: XCTestCase {
         let next = try XCTUnwrap(model.titles.first { $0.id == copy.id }, "the next disk was meant to number it alike")
         XCTAssertNotEqual(next.listKey, copy.listKey)
         XCTAssertEqual(model.duplicates.count, 0, "a text of the last disk made a set of the next one's")
-        XCTAssertFalse(model.duplicatePicks.contains(copy.id), "a tick of the last disk stood on the next one's row")
+        XCTAssertEqual(model.duplicatePicks, [], "a tick of the last disk stood on the next one's row")
         XCTAssertEqual(AppModel.chosenTitles(among: [next], selection), [], "a selection passed to the next disk's row")
         XCTAssertNil(model.row(like: copy), "a sheet held on the last disk's row took the next one's for it")
     }

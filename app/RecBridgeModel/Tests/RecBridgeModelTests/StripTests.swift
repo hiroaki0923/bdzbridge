@@ -50,7 +50,7 @@ final class StripTests: XCTestCase {
         await model.loadTitles()
         let idle = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
         await recorder.hold(only: Ask.details)
-        model.startBulk(.delete, ids: [idle.id])
+        model.startBulk(.delete, over: [idle])
         XCTAssertTrue(model.jobRunning, "the job was not started")
         XCTAssertEqual(held(model), [.leaveDemo, .reconnect, .search])
 

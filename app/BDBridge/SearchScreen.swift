@@ -191,12 +191,12 @@ struct SearchScreen: View {
         return sheet.program.id
     }
 
-    private var markedReservation: String? {
+    private var markedReservation: RowKey? {
         guard inColumn, case .reservation(let sheet)? = row.opened else { return nil }
         return sheet.reservation.listKey
     }
 
-    private var markedTitle: String? {
+    private var markedTitle: RowKey? {
         guard inColumn, case .title(let sheet)? = row.opened else { return nil }
         return sheet.title.listKey
     }
@@ -251,7 +251,7 @@ struct SearchScreen: View {
             }
             .listStyle(.plain)
         case .recordings:
-            List(search.recordings) { title in
+            List(search.recordings, id: \.listKey) { title in
                 Button { row.open { .title(TitleSheetState(title: title, model: model)) } } label: {
                     TitleRowView(row: model.listRow(for: title))
                         .rowHitArea()

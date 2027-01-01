@@ -92,7 +92,7 @@ extension AppModel {
     /// One row of the list by what tells its rows apart (`Reservation.listKey`), whichever kind is shown: a
     /// row picked on the screen, found again as it is held now. Not by its id, which the two devices each
     /// number for themselves.
-    public func reservation(listKey: String) -> Reservation? {
+    public func reservation(listKey: RowKey) -> Reservation? {
         allReservations.first { $0.listKey == listKey }
     }
 

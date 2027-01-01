@@ -160,7 +160,7 @@ struct RecordingsScreen: View {
             .safeAreaInset(edge: .bottom) { noteOfTheTelevision }
         } else {
             let listed = model.shownTitles
-            List(listed) { title in
+            List(listed, id: \.listKey) { title in
                 Button { open(title) } label: {
                     TitleRowView(row: model.listRow(for: title)).rowHitArea()
                 }
@@ -181,7 +181,7 @@ struct RecordingsScreen: View {
 
     /// The recording the list or the duplicates mark as the one in the column, by what tells their rows apart. None
     /// in a sheet, which covers the list.
-    private var marked: String? { inColumn ? row.opened?.title.listKey : nil }
+    private var marked: RowKey? { inColumn ? row.opened?.title.listKey : nil }
 
     /// Opens a recording, in place of the one open unless that one holds it (`OpenRow.open`).
     private func open(_ title: RecordedTitle) {
@@ -397,7 +397,7 @@ struct GroupSheet: View {
     }
 
     private func list(_ members: [RecordedTitle]) -> some View {
-        List(members) { title in
+        List(members, id: \.listKey) { title in
             Button {
                 if sheet.selecting {
                     sheet.toggle(title)

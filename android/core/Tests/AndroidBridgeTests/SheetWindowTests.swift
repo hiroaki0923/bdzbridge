@@ -246,7 +246,7 @@ final class SheetWindowTests: WindowTestCase {
     func testATelevisionsRecordingIsPlayedOnTheTelevisionFromItsSheet() async throws {
         let (app, recordings) = try await withTheDemosTelevision()
         let row = try aTelevisionsRecording(app)
-        let opening = await recordings.open(row.listKey)
+        let opening = await recordings.open(row.listKey.rawValue)
         let sheet = try XCTUnwrap(opening)
         defer { Task { await sheet.closed() } }
         let opened = await until(sheet.read) { $0.offersPlayback && !$0.playbackHeld && !$0.pauseAndStopHeld }
@@ -637,14 +637,14 @@ final class SheetWindowTests: WindowTestCase {
         }
         let list = await app.reservations()
         await list.load()
-        let listed = await until({ await self.rows(list) }) { $0.contains { $0.id == viewing.listKey } }
-        let row = try XCTUnwrap(listed.first { $0.id == viewing.listKey })
+        let listed = await until({ await self.rows(list) }) { $0.contains { $0.id == viewing.listKey.rawValue } }
+        let row = try XCTUnwrap(listed.first { $0.id == viewing.listKey.rawValue })
         XCTAssertTrue(row.viewing, "the list's row was not marked as a viewing reservation")
         XCTAssertFalse(row.details.contains(ReservationsState.viewingMark),
                        "marked among how it records: \(row.details)")
         XCTAssertFalse(row.recording || row.conflict || row.byTheRecorder)
-        XCTAssertFalse(listed.contains { $0.viewing && $0.id != viewing.listKey }, "a recording was marked as viewing")
-        await list.delete(viewing.listKey)
+        XCTAssertFalse(listed.contains { $0.viewing && $0.id != viewing.listKey.rawValue }, "a recording was marked as viewing")
+        await list.delete(viewing.listKey.rawValue)
         let swiped = await until(list.read) { $0.asked != nil }
         XCTAssertEqual(swiped.asked?.title, SheetWords.deleteViewingQuestion, "the list's delete asked in other words")
         await list.closeAsked(swiped.asked?.key ?? "")
@@ -744,9 +744,9 @@ final class SheetWindowTests: WindowTestCase {
         let viewing = try XCTUnwrap(app.model.viewing(for: program))
         let list = await app.reservations()
         await list.load()
-        _ = await until({ await self.rows(list) }) { $0.contains { $0.id == viewing.listKey } }
+        _ = await until({ await self.rows(list) }) { $0.contains { $0.id == viewing.listKey.rawValue } }
 
-        let opening = await list.open(viewing.listKey)
+        let opening = await list.open(viewing.listKey.rawValue)
         let sheet = try XCTUnwrap(opening)
         defer { Task { await sheet.closed() } }
         let opened = await until(sheet.read) { $0.isViewing && !$0.buttonsHeld }
@@ -774,7 +774,7 @@ final class SheetWindowTests: WindowTestCase {
         XCTAssertEqual(question.asked?.destructive, true)
         await sheet.confirmDelete(question.asked?.key ?? "")
         _ = await until(sheet.read) { $0.done }
-        let gone = await until({ await self.rows(list) }) { !$0.contains { $0.id == viewing.listKey } }
+        let gone = await until({ await self.rows(list) }) { !$0.contains { $0.id == viewing.listKey.rawValue } }
         XCTAssertFalse(gone.contains { $0.viewing })
         XCTAssertNil(app.model.viewing(for: program))
 

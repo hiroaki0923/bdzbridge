@@ -5,10 +5,10 @@ import RecorderKitTesting
 /// Which copies of a broadcast to keep, and why. The ranking is easy to get subtly wrong, so it is pinned by
 /// vectors generated from the server's own code.
 final class DuplicatesVectorTests: XCTestCase {
-    private func sample() throws -> (titles: [RecordedTitle], summaries: [String: String], vectors: [String: Any]) {
+    private func sample() throws -> (titles: [RecordedTitle], summaries: [RowKey: String], vectors: [String: Any]) {
         let vectors = try Vectors.load("titles.json").dictionary("duplicates")
         var titles: [RecordedTitle] = []
-        var summaries: [String: String] = [:]
+        var summaries: [RowKey: String] = [:]
         for row in vectors.dictionaries("titles") {
             titles.append(RecordedTitle(
                 id: row.string("id"), title: row.string("title"),
@@ -17,7 +17,7 @@ final class DuplicatesVectorTests: XCTestCase {
                 protected: row.bool("protected"), isNew: row.bool("is_new"),
                 recording: row.bool("recording"), destination: "HDD",
                 sizeMB: row.int("size_mb"), genreCode: 48, lastPlayed: nil, resumeSec: row.int("resume_sec")))
-            summaries[row.string("id")] = row.string("summary")
+            summaries[rowKey(row.string("id"))] = row.string("summary")
         }
         return (titles, summaries, vectors)
     }
@@ -70,9 +70,10 @@ final class DuplicatesVectorTests: XCTestCase {
             XCTAssertEqual(set.confidence.rawValue, row.string("confidence"), set.title)
             XCTAssertEqual(set.sizeMB, row.int("size_mb"), set.title)
             XCTAssertEqual(set.items.map(\.id), row.list("items") as? [String], set.title)
-            XCTAssertEqual(set.keep, row.string("keep"), set.title)
-            XCTAssertEqual(set.suggestDelete, row.list("suggest_delete") as? [String], set.title)
-            XCTAssertEqual(set.reasons, row.dictionary("reasons") as? [String: String], set.title)
+            XCTAssertEqual(set.keep, rowKey(row.string("keep")), set.title)
+            XCTAssertEqual(set.suggestDelete, (row.list("suggest_delete") as? [String])?.map { rowKey($0) }, set.title)
+            let reasons = try XCTUnwrap(row.dictionary("reasons") as? [String: String])
+            XCTAssertEqual(set.reasons, Dictionary(uniqueKeysWithValues: reasons.map { (rowKey($0), $1) }), set.title)
         }
     }
 
@@ -80,7 +81,7 @@ final class DuplicatesVectorTests: XCTestCase {
     /// of them for deletion on the reader's behalf. Nor is a text the programme carries every time.
     func testOnlyASetConfirmedByItsTextComesUpTicked() throws {
         let sets = try sampleSets()
-        XCTAssertEqual(Duplicates.picks(for: sets, shown: [], picked: []), ["0xd1", "0xf1"])
+        XCTAssertEqual(Duplicates.picks(for: sets, shown: [], picked: []), [rowKey("0xd1"), rowKey("0xf1")])
     }
 
     /// A daily show's text is long enough to pass for an episode's, so only the guide tells that the show
@@ -107,12 +108,12 @@ final class DuplicatesVectorTests: XCTestCase {
     /// text -- while a recording that can no longer be deleted drops out.
     func testASetStillOnScreenKeepsTheReadersTicks() throws {
         let sets = try sampleSets()
-        let picked: Set<String> = ["0xd2", "0xe1", "0xf2"]
-        XCTAssertEqual(Duplicates.picks(for: sets, shown: sets, picked: picked), ["0xd2", "0xe1"],
+        let picked: Set<RowKey> = [rowKey("0xd2"), rowKey("0xe1"), rowKey("0xf2")]
+        XCTAssertEqual(Duplicates.picks(for: sets, shown: sets, picked: picked), [rowKey("0xd2"), rowKey("0xe1")],
                        "0xf2 is still being recorded, and 0xf1 was unticked")
 
-        let changed = sets.filter { $0.keep != "0xd2" }
-        XCTAssertEqual(Duplicates.picks(for: sets, shown: changed, picked: picked), ["0xd1", "0xe1"],
+        let changed = sets.filter { $0.keep != rowKey("0xd2") }
+        XCTAssertEqual(Duplicates.picks(for: sets, shown: changed, picked: picked), [rowKey("0xd1"), rowKey("0xe1")],
                        "a set the reader has not seen in this shape is ticked as suggested")
     }
 
@@ -122,19 +123,19 @@ final class DuplicatesVectorTests: XCTestCase {
         let (titles, summaries, _) = try sample()
         let before = Duplicates.sets(candidates: Duplicates.candidates(titles), summaries: summaries)
         let ticked = Duplicates.picks(for: before, shown: [], picked: [])
-        XCTAssertTrue(ticked.contains("0xb2"), "without the guide, the daily show looked confirmed")
+        XCTAssertTrue(ticked.contains(rowKey("0xb2")), "without the guide, the daily show looked confirmed")
 
         let after = try sampleSets()
         let picks = Duplicates.picks(for: after, shown: before, picked: ticked)
-        XCTAssertFalse(picks.contains("0xb2"))
-        XCTAssertEqual(picks, ["0xd1", "0xf1"], "the sets that are as sure as before keep their ticks")
+        XCTAssertFalse(picks.contains(rowKey("0xb2")))
+        XCTAssertEqual(picks, [rowKey("0xd1"), rowKey("0xf1")], "the sets that are as sure as before keep their ticks")
     }
 
     func testASetThatWouldLoseEveryCopyIsNamed() throws {
         let sets = try sampleSets()
-        let everything: Set<String> = ["0xd1", "0xd2", "0xe1", "0xf1", "0xf2"]
-        XCTAssertEqual(Duplicates.emptied(sets, picked: everything).map(\.keep), ["0xd2"],
+        let everything = Set(["0xd1", "0xd2", "0xe1", "0xf1", "0xf2"].map { rowKey($0) })
+        XCTAssertEqual(Duplicates.emptied(sets, picked: everything).map(\.keep), [rowKey("0xd2")],
                        "the recorder keeps 0xf2 whatever is ticked, and 0xe2 is not ticked")
-        XCTAssertTrue(Duplicates.emptied(sets, picked: ["0xd1", "0xf1", "0xe2"]).isEmpty)
+        XCTAssertTrue(Duplicates.emptied(sets, picked: [rowKey("0xd1"), rowKey("0xf1"), rowKey("0xe2")]).isEmpty)
     }
 }

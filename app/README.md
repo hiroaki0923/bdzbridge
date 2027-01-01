@@ -1855,10 +1855,12 @@ been seen, and they are left as they were), so such a row is neither protected, 
 it, and it is no candidate for the duplicates (`RecordedTitle.idChangesWhenItEnds`).
 
 Whether two USB disks give out the same number has not been seen, so what is held of a row past the read that gave it
-goes by `RecordedTitle.listKey`, the disk's registration and the id: its programme text, kept for good, a selection
-and a row picked on a sheet, a sheet held on it; a tick goes with its row. A row of the internal disk's key is its id,
-so the texts already on phones stand. `RecorderUSBTitlesTests` holds the driver's side, and `USBDiskTests` the model's,
-on the demo's disk.
+goes by `RecordedTitle.listKey`, the device's slot, the disk's registration and the id: its programme text, kept for
+good, a selection, a tick and a row picked on a sheet, a sheet held on it. So do the one-row updates, the bulk runs
+and the scan, which find a row of the one list by it. A row of the internal disk has the slot and the id. Up to 0.7 the
+recorder's keys had no slot, and the texts already on phones are brought to today's as the cache opens
+(`GuideStore.bringTheRowsToTheirKeysOfToday`, `CacheOfAnEarlierVersionTests`). `RecorderUSBTitlesTests` holds the
+driver's side, and `USBDiskTests` the model's, on the demo's disk.
 
 ### Coming back to the app
 

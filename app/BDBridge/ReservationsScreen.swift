@@ -153,7 +153,7 @@ struct ReservationsScreen: View {
 
     /// The reservation the list marks as the one in the column, by what tells its rows apart. None in a sheet, which
     /// covers the list.
-    private var marked: String? { inColumn ? row.opened?.reservation.listKey : nil }
+    private var marked: RowKey? { inColumn ? row.opened?.reservation.listKey : nil }
 
     /// Whether the reservation open is still one of either device's rows, whichever kind is shown: one deleted by a
     /// swipe on its own row beside the column, or gone from the list read again, is not.

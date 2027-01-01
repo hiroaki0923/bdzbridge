@@ -68,7 +68,7 @@ final class RecordingsStateTests: XCTestCase {
         XCTAssertEqual(value.message, AppModel.deleteMessage(title))
         XCTAssertEqual(value.action, .init(label: SheetWords.confirmDeleteLabel, destructive: true, held: false))
         XCTAssertEqual(value.closing, SheetWords.cancelLabel)
-        XCTAssertEqual(value.key, "confirm-\(title.listKey)")
+        XCTAssertEqual(value.key, "confirm-\(title.listKey.rawValue)")
 
         try press(state, acting: false)
         XCTAssertEqual(shown(state), "nothing")
@@ -166,7 +166,7 @@ final class RecordingsStateTests: XCTestCase {
 
         let other = try aDeletable(model)
         state.delete(other)
-        XCTAssertEqual(state.asked?.key, "confirm-\(other.listKey)")
+        XCTAssertEqual(state.asked?.key, "confirm-\(other.listKey.rawValue)")
         let recorderLetGo = model.timesForgotten
         await model.adopt(host: Bench.otherHost)
         XCTAssertEqual(model.timesForgotten, recorderLetGo + 1, "set up wrong: the recorder's lists stayed")
