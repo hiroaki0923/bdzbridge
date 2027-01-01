@@ -147,7 +147,7 @@ final class DemoTelevisionTests: XCTestCase {
 
         let second = try XCTUnwrap(model.tvHost?.titles.first { !$0.protected })
         let recorders = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
-        XCTAssertTrue(model.startBulk(.delete, ids: [recorders.id, second.id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [recorders, second]))
         try await until("the job never ended") { model.job?.finished == true }
         XCTAssertEqual(model.job?.changed.count, 2, model.job?.outcome ?? "no job")
         XCTAssertNil(model.row(like: second))

@@ -95,7 +95,8 @@ public struct ToldOnce: Codable, Sendable, Equatable {
     }
 
     public var stop: Stop?
-    /// The ids of the rows told of, while they still wait, are not over and are due before the next run.
+    /// The ids of the rows told of (`PendingReservation.id`), while they still wait, are not over and are
+    /// due before the next run.
     public var rows: Set<String>
     /// The television's alone: the registration what is kept was learnt under -- when the cookie of the
     /// registration that the round of the run that learnt it began under arrived, or, with no round, the one in

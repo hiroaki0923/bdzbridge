@@ -120,7 +120,7 @@ final class GroupSheetTests: XCTestCase {
         XCTAssertEqual(value.action, .init(label: "\(asATextShowsIt(chosen.count)) 件を削除する", destructive: true,
                                            held: false))
         XCTAssertEqual(value.closing, SheetWords.cancelLabel)
-        XCTAssertEqual(value.key, "bulk-" + chosen.map(\.listKey).joined(separator: ","))
+        XCTAssertEqual(value.key, "bulk-" + chosen.map(\.listKey.rawValue).joined(separator: ","))
 
         try press(sheet, acting: false)
         XCTAssertEqual(shown(sheet), "nothing")
@@ -152,7 +152,7 @@ final class GroupSheetTests: XCTestCase {
 
         // A run over the rest, held at its first write.
         await recorder.hold(only: "X_UpdateTitle")
-        XCTAssertTrue(model.startBulk(.protecting(true), ids: members.dropFirst().filter { !$0.protected }.map(\.id)))
+        XCTAssertTrue(model.startBulk(.protecting(true), over: members.dropFirst().filter { !$0.protected }))
         try await until("the run never began") { model.jobRunning }
         XCTAssertTrue(sheet.holdsActions(on: chosen))
         XCTAssertTrue(sheet.holdsProtectingAll(members))

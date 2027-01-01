@@ -76,19 +76,19 @@ final class BulkRunsTests: XCTestCase {
     private final class Said: DuplicatesHeld {
         var titles: [RecordedTitle]
         var titlesLoaded = true
-        var summaries: [String: String] = [:]
+        var summaries: [RowKey: String] = [:]
         var fixedBlurbs: Set<Duplicates.Blurb> = []
         var duplicates: [DuplicateSet] = []
         var lookedForDuplicates = false
         private(set) var recomputed = 0
         func recomputeDuplicates() { recomputed += 1 }
-        init(_ ids: [String]) { titles = ids.map { recording($0) } }
+        init(_ ids: [String]) { titles = ids.map { recordedTitle($0) } }
         init(_ titles: [RecordedTitle]) { self.titles = titles }
     }
 
     private final class TelevisionList: TitlesHeld {
         var titles: [RecordedTitle]
-        init(_ ids: [String]) { titles = ids.map { recording($0) } }
+        init(_ ids: [String]) { titles = ids.map { recordedTitle($0, on: .tv) } }
     }
 
     private var away = false
@@ -114,6 +114,14 @@ final class BulkRunsTests: XCTestCase {
                         ended: { [unowned self] walked in endings.append(walked) })
     }
 
+    /// Starts a run over the rows numbered `ids`, those in `onTV` the television's, as their lists would show them.
+    private func startBulk(_ kind: BulkJob.Kind, ids: [String], onTV: Set<String>,
+                           recorder: (driver: any RunDriver, said: any DuplicatesHeld),
+                           television: (driver: any RunDriver, list: any TitlesHeld)?) {
+        runs.startBulk(kind, over: ids.map { recordedTitle($0, on: onTV.contains($0) ? .tv : .recorder) },
+                       recorder: recorder, television: television)
+    }
+
     private func finished() async throws {
         let task = try XCTUnwrap(runs.task, "no run was started")
         await task.value
@@ -126,8 +134,8 @@ final class BulkRunsTests: XCTestCase {
     func testEachRowIsAskedOfItsOwnDevicesDriverAndBothAreToldTheEnd() async throws {
         let recorder = Driver(), television = Driver()
         let said = Said(["r1", "r2"]), list = TelevisionList(["t1"])
-        runs.startBulk(.delete, ids: ["r1", "t1", "r2"], onTV: ["t1"], recorder: (recorder, said),
-                       television: (television, list))
+        startBulk(.delete, ids: ["r1", "t1", "r2"], onTV: ["t1"], recorder: (recorder, said),
+                  television: (television, list))
         XCTAssertTrue(runs.isOnTheRecorder)
         XCTAssertTrue(runs.isOnTheTelevision)
         try await finished()
@@ -137,7 +145,7 @@ final class BulkRunsTests: XCTestCase {
         XCTAssertEqual(list.titles, [])
         let job = try XCTUnwrap(runs.job)
         XCTAssertEqual(job.done, 3)
-        XCTAssertEqual(job.changed, ["r1", "t1", "r2"])
+        XCTAssertEqual(job.changed, [rowKey("r1"), rowKey("t1", on: .tv), rowKey("r2")])
         XCTAssertNil(job.stopped)
         XCTAssertEqual(endings, [true], "what follows the end is told the run walked the television's rows")
         XCTAssertEqual(holds, 5, "each recording and each end is held")
@@ -151,26 +159,96 @@ final class BulkRunsTests: XCTestCase {
         let recorder = Driver()
         recorder.answers = ["r2": .gone, "r3": .passedOver("消せない理由")]
         let said = Said(["r1", "r2", "r3"])
-        runs.startBulk(.delete, ids: ["r1", "r2", "r3", "r4"], onTV: [], recorder: (recorder, said),
-                       television: nil)
+        startBulk(.delete, ids: ["r1", "r2", "r3", "r4"], onTV: [], recorder: (recorder, said),
+                  television: nil)
         XCTAssertEqual(runs.job?.total, 4)
         try await finished()
         let job = try XCTUnwrap(runs.job)
-        XCTAssertEqual(job.changed, ["r1"])
-        XCTAssertEqual(job.skipped, [.init(id: "r2", reason: ItemCame.alreadyGone),
-                                     .init(id: "r3", reason: "消せない理由"),
-                                     .init(id: "r4", reason: RecorderDriver.notInTheList)])
+        XCTAssertEqual(job.changed, [rowKey("r1")])
+        XCTAssertEqual(job.skipped, [.init(id: rowKey("r2"), reason: ItemCame.alreadyGone),
+                                     .init(id: rowKey("r3"), reason: "消せない理由"),
+                                     .init(id: rowKey("r4"), reason: RecorderDriver.notInTheList)])
         XCTAssertEqual(job.done, 4)
         XCTAssertEqual(said.titles.map(\.id), ["r3"], "the list does not hold what was passed over, and only that")
         XCTAssertFalse(recorder.asked.contains("delete r4"), "a row no longer listed is not sent")
         XCTAssertEqual(recorder.asked.last, "end, 1 deleted")
     }
 
+    /// The internal disk's recordings and a USB disk's are in one list, and each disk numbers its own. A run asked
+    /// for one disk's recording hands its driver that one, and takes that row out or marks it, where the other disk
+    /// has a recording of the same number, whichever of the two stands first in the list. Found by its number, the
+    /// first would be taken for it, and a recording nobody chose would be deleted.
+    func testARunOverOneDisksRecordingLeavesTheOtherDisksOfTheSameNumber() async throws {
+        let disk = RecorderDisk(destination: RecorderDisk.usbID, name: "サンプル", mounted: true, freeMB: 1, totalMB: 1,
+                                registered: "2026-02-03T04:05:06+0900")
+        let own = recordedTitle("7"), usb = recordedTitle("7", readFrom: disk)
+        XCTAssertNotEqual(own.listKey, usb.listKey)
+        for (chosen, other) in [(usb, own), (own, usb)] {
+            for list in [[own, usb], [usb, own]] {
+                let what = "the \(chosen.destination) recording, \(list[0].destination) listed first"
+                let deleting = Driver(), said = Said(list)
+                runs.startBulk(.delete, over: [chosen], recorder: (deleting, said), television: nil)
+                try await finished()
+                XCTAssertEqual(deleting.handed, [chosen], "deleted: \(what)")
+                XCTAssertEqual(said.titles, [other], "deleted: \(what)")
+                XCTAssertEqual(runs.job?.changed, [chosen.listKey], "deleted: \(what)")
+                XCTAssertEqual(deleting.asked.last, "end, 1 deleted", what)
+
+                let protecting = Driver(), listed = Said(list)
+                runs.startBulk(.protecting(true), over: [chosen], recorder: (protecting, listed), television: nil)
+                try await finished()
+                XCTAssertEqual(protecting.handed, [chosen], "protected: \(what)")
+                XCTAssertEqual(listed.titles.filter(\.protected).map(\.listKey), [chosen.listKey], "protected: \(what)")
+            }
+        }
+    }
+
+    /// A row goes to the device it says holds it, though the other device's has the same number: nothing but the row
+    /// tells the two apart.
+    func testARowGoesToItsOwnDeviceThoughTheOthersHasTheSameNumber() async throws {
+        let recorder = Driver(), television = Driver()
+        let said = Said(["r1"]), list = TelevisionList(["r1"])
+        runs.startBulk(.delete, over: list.titles, recorder: (recorder, said), television: (television, list))
+        XCTAssertFalse(runs.isOnTheRecorder)
+        try await finished()
+        XCTAssertEqual(recorder.asked, [])
+        XCTAssertEqual(television.asked, ["may go on", "delete r1", "end, 1 deleted"])
+        XCTAssertEqual(said.titles.map(\.listKey), [rowKey("r1")])
+        XCTAssertEqual(list.titles, [])
+    }
+
+    /// The rows of a television let go of between the tap and the run are in no list any more: each is passed over as
+    /// one no longer listed is, and the recorder is asked nothing about them.
+    func testTheRowsOfATelevisionLetGoOfArePassedOverAsNotListed() async throws {
+        let recorder = Driver()
+        startBulk(.delete, ids: ["t1"], onTV: ["t1"], recorder: (recorder, Said(["r1"])), television: nil)
+        try await finished()
+        XCTAssertEqual(recorder.asked, [])
+        let job = try XCTUnwrap(runs.job)
+        XCTAssertEqual(job.skipped, [.init(id: rowKey("t1", on: .tv), reason: RecorderDriver.notInTheList)])
+        XCTAssertEqual(job.done, 1)
+    }
+
+    /// A candidate the recorder no longer holds leaves the list by its key as well: the other disk's recording of
+    /// the same number, which was read, stays.
+    func testAScanTakesOutOnlyTheCopyThatIsGone() async throws {
+        let (_, driver, _, store, said) = try await scene([Self.text("一"), Stub.fault("820")])
+        let disk = RecorderDisk(destination: RecorderDisk.usbID, name: "サンプル", mounted: true, freeMB: 1, totalMB: 1,
+                                registered: "2026-02-03T04:05:06+0900")
+        let usb = recordedTitle("c1", title: Self.copied, readFrom: disk), own = recordedTitle("c1", title: Self.copied)
+        try await store.setTitleSummary(of: usb, "一")
+        said.titles = [usb, own, recordedTitle("c2", title: Self.copied)]
+        runs.startScan(through: driver, store: store, said: said)
+        try await finished()
+        XCTAssertEqual(said.titles.map(\.listKey), [usb.listKey, own.listKey])
+        XCTAssertEqual(said.summaries, [usb.listKey: "一", own.listKey: "一"])
+    }
+
     func testTheFirstStopIsTheEndAndSilenceAfterSendingHasTheListReadAgain() async throws {
         let recorder = Driver()
         recorder.answers["r1"] = .stopped(.silent(afterSending: true))
         let said = Said(["r1", "r2"])
-        runs.startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, said), television: nil)
+        startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, said), television: nil)
         try await finished()
         XCTAssertEqual(recorder.asked, ["may go on", "delete r1",
                                         "end, 0 deleted, stopped by \(RunStop.silent(afterSending: true))"])
@@ -199,16 +277,16 @@ final class BulkRunsTests: XCTestCase {
             let recorder = Driver(), television = Driver()
             let said = Said(["r1", "r2", "r3"]), list = TelevisionList(["t1"])
             (row.onTV ? television : recorder).answers[row.onTV ? "t1" : "r2"] = .stopped(row.stop)
-            runs.startBulk(.delete, ids: row.onTV ? ["r1", "t1", "r3"] : ["r1", "r2", "r3"],
-                           onTV: row.onTV ? ["t1"] : [], recorder: (recorder, said),
-                           television: row.onTV ? (television, list) : nil)
+            startBulk(.delete, ids: row.onTV ? ["r1", "t1", "r3"] : ["r1", "r2", "r3"],
+                      onTV: row.onTV ? ["t1"] : [], recorder: (recorder, said),
+                      television: row.onTV ? (television, list) : nil)
             try await finished()
 
             XCTAssertEqual(said.titlesLoaded, !row.readAgain,
                            row.readAgain ? "\(row.name) left the list as read" : "\(row.name) has the list read again")
             let job = try XCTUnwrap(runs.job)
             XCTAssertEqual(job.stopped, row.stop, row.name)
-            XCTAssertEqual(job.changed, ["r1"], row.name)
+            XCTAssertEqual(job.changed, [rowKey("r1")], row.name)
             XCTAssertEqual(job.skipped, [], "\(row.name): the recording the run stopped at is listed as passed over")
             XCTAssertEqual(job.done, 1, row.name)
             XCTAssertFalse(recorder.asked.contains("delete r3"), "\(row.name): the run went on past its stop")
@@ -225,8 +303,8 @@ final class BulkRunsTests: XCTestCase {
         let recorder = Driver(), television = Driver()
         television.goesOn = [.said("テレビの事情")]
         let said = Said(["r1", "r2"]), list = TelevisionList(["t1"])
-        runs.startBulk(.delete, ids: ["r1", "t1", "r2"], onTV: ["t1"], recorder: (recorder, said),
-                       television: (television, list))
+        startBulk(.delete, ids: ["r1", "t1", "r2"], onTV: ["t1"], recorder: (recorder, said),
+                  television: (television, list))
         try await finished()
         XCTAssertEqual(recorder.asked, ["may go on", "delete r1", "end, 1 deleted"])
         XCTAssertEqual(television.asked, ["may go on", "end, 0 deleted, stopped by \(RunStop.said("テレビの事情"))"])
@@ -234,7 +312,7 @@ final class BulkRunsTests: XCTestCase {
         XCTAssertEqual(job.stopped, .said("テレビの事情"))
         XCTAssertEqual(job.stoppedOn, .tv)
         XCTAssertEqual(job.done, 1)
-        XCTAssertEqual(job.changed, ["r1"])
+        XCTAssertEqual(job.changed, [rowKey("r1")])
         XCTAssertEqual(list.titles.map(\.id), ["t1"])
         XCTAssertEqual(said.titles.map(\.id), ["r2"])
         XCTAssertTrue(said.titlesLoaded)
@@ -242,15 +320,15 @@ final class BulkRunsTests: XCTestCase {
         // The recorder's own, before its second recording.
         let again = Driver()
         again.goesOn = [nil, .said("確認で聞いた文")]
-        runs.startBulk(.delete, ids: ["r1", "r2", "r3"], onTV: [], recorder: (again, Said(["r1", "r2", "r3"])),
-                       television: nil)
+        startBulk(.delete, ids: ["r1", "r2", "r3"], onTV: [], recorder: (again, Said(["r1", "r2", "r3"])),
+                  television: nil)
         try await finished()
         XCTAssertEqual(again.asked, ["may go on", "delete r1", "may go on",
                                      "end, 1 deleted, stopped by \(RunStop.said("確認で聞いた文"))"])
         job = try XCTUnwrap(runs.job)
         XCTAssertEqual(job.stopped, .said("確認で聞いた文"))
         XCTAssertEqual(job.stoppedOn, .recorder)
-        XCTAssertEqual(job.changed, ["r1"])
+        XCTAssertEqual(job.changed, [rowKey("r1")])
         XCTAssertEqual(job.done, 1)
     }
 
@@ -258,14 +336,14 @@ final class BulkRunsTests: XCTestCase {
         let recorder = Driver()
         recorder.answers = ["r2": .gone, "r3": .passedOver("保護されています")]
         let said = Said(["r1", "r2", "r3"])
-        runs.startBulk(.protecting(true), ids: ["r1", "r2", "r3", "r4"], onTV: [], recorder: (recorder, said),
-                       television: nil)
+        startBulk(.protecting(true), ids: ["r1", "r2", "r3", "r4"], onTV: [], recorder: (recorder, said),
+                  television: nil)
         try await finished()
         let job = try XCTUnwrap(runs.job)
-        XCTAssertEqual(job.changed, ["r1"])
-        XCTAssertEqual(job.skipped, [.init(id: "r2", reason: ItemCame.alreadyGone),
-                                     .init(id: "r3", reason: "保護されています"),
-                                     .init(id: "r4", reason: RecorderDriver.notInTheList)])
+        XCTAssertEqual(job.changed, [rowKey("r1")])
+        XCTAssertEqual(job.skipped, [.init(id: rowKey("r2"), reason: ItemCame.alreadyGone),
+                                     .init(id: rowKey("r3"), reason: "保護されています"),
+                                     .init(id: rowKey("r4"), reason: RecorderDriver.notInTheList)])
         XCTAssertEqual(job.done, 4)
         XCTAssertEqual(said.titles.map(\.protected), [true, false, false])
         XCTAssertFalse(recorder.asked.contains("protect r4 true"), "a row no longer listed is not sent")
@@ -274,7 +352,7 @@ final class BulkRunsTests: XCTestCase {
     func testARunADriverWillNotBeginIsAJobThatEndedWithWhy() throws {
         let recorder = Driver()
         recorder.refusesToBegin = .said("接続していません")
-        runs.startBulk(.delete, ids: ["r1"], onTV: [], recorder: (recorder, Said(["r1"])), television: nil)
+        startBulk(.delete, ids: ["r1"], onTV: [], recorder: (recorder, Said(["r1"])), television: nil)
         let job = try XCTUnwrap(runs.job)
         XCTAssertTrue(job.finished)
         XCTAssertEqual(job.stopped, .said("接続していません"))
@@ -289,7 +367,7 @@ final class BulkRunsTests: XCTestCase {
     func testAJobIsTakenAwayOnlyOnceItHasEnded() async throws {
         let recorder = Driver()
         recorder.holds = "r1"
-        runs.startBulk(.delete, ids: ["r1"], onTV: [], recorder: (recorder, Said(["r1"])), television: nil)
+        startBulk(.delete, ids: ["r1"], onTV: [], recorder: (recorder, Said(["r1"])), television: nil)
         let holding = await eventually { recorder.isHolding }
         XCTAssertTrue(holding)
         runs.clear()
@@ -304,7 +382,7 @@ final class BulkRunsTests: XCTestCase {
     func testNoStepIsStartedWhileTheAppIsAway() async throws {
         let recorder = Driver()
         recorder.holds = "r1"
-        runs.startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, Said(["r1", "r2"])), television: nil)
+        startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, Said(["r1", "r2"])), television: nil)
         let holding = await eventually { recorder.isHolding }
         XCTAssertTrue(holding)
         XCTAssertEqual(holds - released, 1, "the step under way is held")
@@ -332,8 +410,8 @@ final class BulkRunsTests: XCTestCase {
             let recorder = Driver()
             recorder.holds = "r1"
             if silent { recorder.answers["r1"] = .stopped(silence) }
-            runs.startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, Said(["r1", "r2"])),
-                           television: nil)
+            startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, Said(["r1", "r2"])),
+                      television: nil)
             let holding = await eventually { recorder.isHolding }
             XCTAssertTrue(holding, what)
             if !silent { runs.cancel() }
@@ -366,8 +444,8 @@ final class BulkRunsTests: XCTestCase {
             } else {
                 away = true
             }
-            runs.startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, Said(["r1", "r2"])),
-                           television: nil)
+            startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, Said(["r1", "r2"])),
+                      television: nil)
             if deletedOne {
                 let holding = await eventually { recorder.isHolding }
                 XCTAssertTrue(holding, what)
@@ -397,7 +475,7 @@ final class BulkRunsTests: XCTestCase {
     func testARunStoppedWhileItsDriverIsAskedWhetherItMayGoOnSendsNothingMore() async throws {
         let recorder = Driver()
         recorder.holdsTheQuestion = true
-        runs.startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, Said(["r1", "r2"])), television: nil)
+        startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, Said(["r1", "r2"])), television: nil)
         let holding = await eventually { recorder.isHolding }
         XCTAssertTrue(holding, "the run was never asked whether it may go on")
         runs.cancel()
@@ -417,17 +495,17 @@ final class BulkRunsTests: XCTestCase {
         let recorder = Driver()
         recorder.holdsTheRead = true
         let said = Said(["r1", "r2"])
-        runs.startBulk(.protecting(true), ids: ["r1", "r2"], onTV: [], recorder: (recorder, said), television: nil)
+        startBulk(.protecting(true), ids: ["r1", "r2"], onTV: [], recorder: (recorder, said), television: nil)
         let holding = await eventually { recorder.isHoldingTheRead }
         XCTAssertTrue(holding, "the run did not wait for the read of the list that was out")
         XCTAssertEqual(recorder.asked, [], "something was asked before the list came in")
-        said.titles = [recording("r2")]
+        said.titles = [recordedTitle("r2")]
         recorder.releaseTheRead()
         try await finished()
         XCTAssertEqual(recorder.asked, ["may go on", "may go on", "protect r2 true", "end, 0 deleted"])
         let job = try XCTUnwrap(runs.job)
-        XCTAssertEqual(job.skipped, [.init(id: "r1", reason: RecorderDriver.notInTheList)])
-        XCTAssertEqual(job.changed, ["r2"])
+        XCTAssertEqual(job.skipped, [.init(id: rowKey("r1"), reason: RecorderDriver.notInTheList)])
+        XCTAssertEqual(job.changed, [rowKey("r2")])
     }
 
     /// A run hands its driver each recording as the list has it when the run comes to it, and puts a protect's
@@ -439,7 +517,7 @@ final class BulkRunsTests: XCTestCase {
         let recorder = Driver()
         recorder.holds = "r1"
         let said = Said(["r1", "r2"])
-        runs.startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, said), television: nil)
+        startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, said), television: nil)
         let holding = await eventually { recorder.isHolding }
         XCTAssertTrue(holding)
         said.titles[1].protected = true
@@ -452,10 +530,10 @@ final class BulkRunsTests: XCTestCase {
         let protecting = Driver()
         protecting.holds = "r2"
         let listed = Said(["r1", "r2", "r3"])
-        runs.startBulk(.protecting(true), ids: ["r2"], onTV: [], recorder: (protecting, listed), television: nil)
+        startBulk(.protecting(true), ids: ["r2"], onTV: [], recorder: (protecting, listed), television: nil)
         let out = await eventually { protecting.isHolding }
         XCTAssertTrue(out)
-        listed.titles = [recording("r2"), recording("r3")]
+        listed.titles = [recordedTitle("r2"), recordedTitle("r3")]
         protecting.release()
         try await finished()
         XCTAssertEqual(listed.titles.map(\.protected), [true, false],
@@ -466,14 +544,14 @@ final class BulkRunsTests: XCTestCase {
     /// once one has ended; with no sets held there is nothing to work out.
     func testTheSetsOfCopiesAreWorkedOutAgainOnceARunHasEndedWhereThereAreAny() async throws {
         let said = Said(["r1", "r2"])
-        said.duplicates = [DuplicateSet(title: "", confidence: .high, sizeMB: 0, items: [recording("r1"), recording("r2")],
-                                        keep: "r2", suggestDelete: ["r1"], reasons: [:])]
-        runs.startBulk(.delete, ids: ["r1"], onTV: [], recorder: (Driver(), said), television: nil)
+        said.duplicates = [DuplicateSet(title: "", confidence: .high, sizeMB: 0, items: [recordedTitle("r1"), recordedTitle("r2")],
+                                        keep: rowKey("r2"), suggestDelete: [rowKey("r1")], reasons: [:])]
+        startBulk(.delete, ids: ["r1"], onTV: [], recorder: (Driver(), said), television: nil)
         try await finished()
         XCTAssertEqual(said.recomputed, 1, "the sets were not worked out again once the run had ended")
 
         said.duplicates = []
-        runs.startBulk(.protecting(true), ids: ["r2"], onTV: [], recorder: (Driver(), said), television: nil)
+        startBulk(.protecting(true), ids: ["r2"], onTV: [], recorder: (Driver(), said), television: nil)
         try await finished()
         XCTAssertEqual(said.recomputed, 1, "sets were worked out with none held")
     }
@@ -481,7 +559,7 @@ final class BulkRunsTests: XCTestCase {
     func testAStoppedRunGoesNoFurtherThanTheRecordingItIsOn() async throws {
         let recorder = Driver()
         recorder.holds = "r1"
-        runs.startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, Said(["r1", "r2"])), television: nil)
+        startBulk(.delete, ids: ["r1", "r2"], onTV: [], recorder: (recorder, Said(["r1", "r2"])), television: nil)
         let holding = await eventually { recorder.isHolding }
         XCTAssertTrue(holding)
         runs.cancel()
@@ -513,8 +591,8 @@ final class BulkRunsTests: XCTestCase {
     private func scene(_ texts: [HTTPResponse]) async throws
         -> (world: LinkWorld, driver: RecorderDriver, recorder: PlayingRecorder, store: GuideStore, said: Said) {
         let (world, driver, recorder) = try await RecorderDriverBench.playing([Self.detail: texts])
-        let said = Said([recording("c1", title: Self.copied), recording("c2", title: Self.copied),
-                         recording("o1", title: "別の番組")])
+        let said = Said([recordedTitle("c1", title: Self.copied), recordedTitle("c2", title: Self.copied),
+                         recordedTitle("o1", title: "別の番組")])
         inPlayNow = said
         return (world, driver, recorder, try temporaryStore(), said)
     }
@@ -531,8 +609,8 @@ final class BulkRunsTests: XCTestCase {
         XCTAssertEqual(runs.job?.total, 2)
         try await finished()
         expectEqual(await recorder.actions, [Self.detail, Self.detail], "each candidate is asked about once")
-        XCTAssertEqual(said.summaries, ["c1": "一", "c2": "二"])
-        expectEqual(try await store.titleSummaries(["c1", "c2"]), said.summaries,
+        XCTAssertEqual(said.summaries, [rowKey("c1"): "一", rowKey("c2"): "二"])
+        expectEqual(try await store.titleSummaries([rowKey("c1"), rowKey("c2")]), said.summaries,
                     "what the recorder said is not in the cache as it is in memory")
         var job = try XCTUnwrap(runs.job)
         XCTAssertEqual(job.done, 2)
@@ -547,11 +625,11 @@ final class BulkRunsTests: XCTestCase {
         let (_, again, refusing, cache, other) = try await scene([Self.text("一"), Stub.fault("402"), Stub.fault("820")])
         runs.startScan(through: again, store: cache, said: other)
         try await finished()
-        XCTAssertEqual(other.summaries, ["c1": "一"])
-        expectEqual(try await cache.titleSummaries(["c1", "c2"]), ["c1": "一"],
+        XCTAssertEqual(other.summaries, [rowKey("c1"): "一"])
+        expectEqual(try await cache.titleSummaries([rowKey("c1"), rowKey("c2")]), [rowKey("c1"): "一"],
                     "something is kept in the cache of a text the recorder would not give")
         job = try XCTUnwrap(runs.job)
-        XCTAssertEqual(job.skipped, [.init(id: "c2", reason: refused)])
+        XCTAssertEqual(job.skipped, [.init(id: rowKey("c2"), reason: refused)])
         XCTAssertEqual(job.done, 2)
 
         await refusing.forget()
@@ -559,7 +637,7 @@ final class BulkRunsTests: XCTestCase {
         try await finished()
         expectEqual(await refusing.actions, [Self.detail], "a text already read was asked for again, or the one refused not")
         XCTAssertEqual(other.titles.map(\.id), ["c1", "o1"], "a recording the recorder no longer holds is listed")
-        XCTAssertEqual(other.summaries, ["c1": "一"])
+        XCTAssertEqual(other.summaries, [rowKey("c1"): "一"])
         job = try XCTUnwrap(runs.job)
         XCTAssertEqual(job.skipped, [])
         XCTAssertEqual(job.done, 2)
@@ -571,11 +649,11 @@ final class BulkRunsTests: XCTestCase {
     /// recorder known to be away, the scan stops before that text with why, nothing asked.
     func testAScanAsksForNoTextTheCacheHoldsAndNeedsNoRecorderForIt() async throws {
         let (world, driver, recorder, store, said) = try await scene([Self.text("一")])
-        try await store.setTitleSummary("c2", "前に読んだ番組内容")
+        try await store.setTitleSummary(of: recordedTitle("c2"), "前に読んだ番組内容")
         runs.startScan(through: driver, store: store, said: said)
         try await finished()
         expectEqual(await recorder.actions, [Self.detail], "a text the cache holds was asked for")
-        XCTAssertEqual(said.summaries, ["c1": "一", "c2": "前に読んだ番組内容"])
+        XCTAssertEqual(said.summaries, [rowKey("c1"): "一", rowKey("c2"): "前に読んだ番組内容"])
 
         await recorder.forget()
         runs.startScan(through: driver, store: store, said: said)
@@ -609,7 +687,7 @@ final class BulkRunsTests: XCTestCase {
     /// the cache, and the job counts it and keeps that silence stopped it. The recordings stay as read: a scan
     /// changes nothing on the recorder. At the first of two candidates, and at the second.
     func testSilenceAtACandidateStopsTheScanAndKeepsNothingForIt() async throws {
-        for (silentAt, read) in [(1, [String: String]()), (2, ["c1": "一"])] {
+        for (silentAt, read) in [(1, [RowKey: String]()), (2, [rowKey("c1"): "一"])] {
             let (_, driver, recorder, store, said) = try await scene([Self.text("一")])
             await recorder.sayNothing(to: Self.detail, afterAnswering: silentAt - 1)
             runs.startScan(through: driver, store: store, said: said)
@@ -618,7 +696,7 @@ final class BulkRunsTests: XCTestCase {
             expectEqual(await recorder.actions, Array(repeating: Self.detail, count: silentAt),
                         "silence at candidate \(silentAt): asked again, or the scan went on")
             XCTAssertEqual(said.summaries, read, "candidate \(silentAt)")
-            expectEqual(try await store.titleSummaries(["c1", "c2"]), read, "candidate \(silentAt)")
+            expectEqual(try await store.titleSummaries([rowKey("c1"), rowKey("c2")]), read, "candidate \(silentAt)")
             let job = try XCTUnwrap(runs.job)
             XCTAssertEqual(job.stopped, .silent(afterSending: false), "candidate \(silentAt)")
             XCTAssertEqual(job.done, silentAt - 1, "candidate \(silentAt)")
@@ -635,7 +713,7 @@ final class BulkRunsTests: XCTestCase {
         for cachedSecond in [false, true] {
             let what = cachedSecond ? "the second text in the cache" : "nothing in the cache"
             let (_, driver, recorder, store, said) = try await scene([Self.text("一"), Self.text("二")])
-            if cachedSecond { try await store.setTitleSummary("c2", "前に読んだ番組内容") }
+            if cachedSecond { try await store.setTitleSummary(of: recordedTitle("c2"), "前に読んだ番組内容") }
             await recorder.holdTheNext(Self.detail)
             runs.startScan(through: driver, store: store, said: said)
             try await recorder.whenHeld()
@@ -644,8 +722,8 @@ final class BulkRunsTests: XCTestCase {
             try await finished()
 
             expectEqual(await recorder.actions, [Self.detail], "\(what): a candidate after 中止 was asked about")
-            XCTAssertEqual(said.summaries["c1"], "一", "\(what): the text that was out as 中止 was tapped is not kept")
-            expectEqual(try await store.titleSummaries(["c1"]), ["c1": "一"], what)
+            XCTAssertEqual(said.summaries[rowKey("c1")], "一", "\(what): the text that was out as 中止 was tapped is not kept")
+            expectEqual(try await store.titleSummaries([rowKey("c1")]), [rowKey("c1"): "一"], what)
             let job = try XCTUnwrap(runs.job)
             XCTAssertEqual(job.done, 1, "\(what): a candidate was counted after 中止")
             XCTAssertTrue(job.cancelled, what)
@@ -732,7 +810,7 @@ final class BulkRunsTests: XCTestCase {
         let waits = await eventually { self.runs.waitsForTheApp }
         XCTAssertTrue(waits, "the scan did not wait for the app to come back")
         XCTAssertEqual(runs.job?.done, 1)
-        XCTAssertEqual(said.summaries, ["c1": "一"])
+        XCTAssertEqual(said.summaries, [rowKey("c1"): "一"])
         XCTAssertEqual(holds, released, "a hold was kept while the scan waited")
         expectEqual(await recorder.actions, [Self.detail], "the scan went on to its next text while the app was away")
 
@@ -740,7 +818,7 @@ final class BulkRunsTests: XCTestCase {
         runs.appIsBack()
         try await finished()
         expectEqual(await recorder.actions, [Self.detail, Self.detail])
-        XCTAssertEqual(said.summaries, ["c1": "一", "c2": "二"])
+        XCTAssertEqual(said.summaries, [rowKey("c1"): "一", rowKey("c2"): "二"])
         XCTAssertEqual(runs.job?.done, 2)
         XCTAssertNil(runs.job?.stopped)
     }
@@ -755,8 +833,8 @@ final class BulkRunsTests: XCTestCase {
     /// counted or asked, its job stands, and the duplicates do not count as looked for.
     func testAScanKeepsToWhatItsRecorderSaidOnceThatRecorderWasLetGoOf() async throws {
         let (world, driver, recorder, store, said) = try await scene([Self.text("一")])
-        try await store.setTitleSummary("c1", "前に読んだ番組内容")
-        try await store.setTitleSummary("c2", "前に読んだ番組内容")
+        try await store.setTitleSummary(of: recordedTitle("c1"), "前に読んだ番組内容")
+        try await store.setTitleSummary(of: recordedTitle("c2"), "前に読んだ番組内容")
         // Two broadcast days a week apart, with one text: a blurb the programme carries every time.
         let day = Date(timeIntervalSince1970: 1_900_000_000)
         let programmes = [0, 7].map { days in
@@ -768,7 +846,7 @@ final class BulkRunsTests: XCTestCase {
                                 broadcasting: "td")
         expectFalse(try await store.fixedBlurbs(among: [Series.sameTitleKey(Self.copied)]).isEmpty,
                     "the guide was meant to show the copies' title with one text on two days")
-        let newcomer = Said([recording("c1", title: Self.copied), recording("c2", title: Self.copied)])
+        let newcomer = Said([recordedTitle("c1", title: Self.copied), recordedTitle("c2", title: Self.copied)])
 
         runs.startScan(through: driver, store: store, said: said)
         driver.link?.forgetTheDevice()
@@ -776,7 +854,7 @@ final class BulkRunsTests: XCTestCase {
         inPlayNow = newcomer
         try await finished()
 
-        XCTAssertEqual(said.summaries, ["c1": "前に読んだ番組内容", "c2": "前に読んだ番組内容"])
+        XCTAssertEqual(said.summaries, [rowKey("c1"): "前に読んだ番組内容", rowKey("c2"): "前に読んだ番組内容"])
         XCTAssertFalse(said.fixedBlurbs.isEmpty, "the scan did not read the guide's fixed blurbs for its own")
         XCTAssertEqual(said.recomputed, 1)
         XCTAssertEqual(newcomer.summaries, [:], "texts the cache held for the last recorder are in what the newcomer said")
@@ -798,7 +876,7 @@ final class BulkRunsTests: XCTestCase {
     func testTheDuplicatesCountAsLookedForOnlyAfterAScanTheRecorderDidNotStop() async throws {
         // A bulk run that came to its end is not a scan.
         var (_, driver, recorder, store, said) = try await scene([Self.text("一"), Self.text("二")])
-        runs.startBulk(.delete, ids: ["o1"], onTV: [], recorder: (Driver(), said), television: nil)
+        startBulk(.delete, ids: ["o1"], onTV: [], recorder: (Driver(), said), television: nil)
         try await finished()
         XCTAssertFalse(said.lookedForDuplicates, "a bulk run that ended was taken for a scan")
 
@@ -845,7 +923,7 @@ final class BulkRunsTests: XCTestCase {
         for waiting in [false, true] {
             let when = waiting ? "while it waits for the app" : "in the turn it was asked for"
             let (world, driver, recorder, store, said) = try await scene([Self.text("一")])
-            let newcomer = Said([recording("c1", title: Self.copied), recording("c2", title: Self.copied)])
+            let newcomer = Said([recordedTitle("c1", title: Self.copied), recordedTitle("c2", title: Self.copied)])
             away = waiting
             runs.startScan(through: driver, store: store, said: said)
             if waiting {
@@ -869,10 +947,4 @@ final class BulkRunsTests: XCTestCase {
             expectEqual(await recorder.actions, [], "\(when): the recorder was asked something")
         }
     }
-}
-
-private func recording(_ id: String, title: String = "") -> RecordedTitle {
-    RecordedTitle(id: id, title: title, start: Date(timeIntervalSince1970: 1_800_000_000), durationSec: 60,
-                  broadcastingType: 0, serviceID: 0, qualityCode: 0, protected: false, isNew: false,
-                  recording: false, destination: RecorderDisk.internalID, sizeMB: nil)
 }

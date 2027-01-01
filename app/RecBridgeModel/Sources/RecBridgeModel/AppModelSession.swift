@@ -213,10 +213,12 @@ extension AppModel {
     var jobRunning: Bool { recorderHost.jobRunning }
     var jobIsOnTheTelevision: Bool { recorderHost.jobIsOnTheTelevision }
     var canStartARun: Bool { recorderHost.canStartARun }
-    func canStartARun(over titles: [RecordedTitle]) -> Bool { recorderHost.canStartARun(over: titles.map(\.id)) }
+    func canStartARun(over titles: [RecordedTitle]) -> Bool { recorderHost.canStartARun(over: titles) }
     var scannedForDuplicates: Bool { recorderHost.scannedForDuplicates }
     @discardableResult
-    func startBulk(_ kind: BulkJob.Kind, ids: [String]) -> Bool { recorderHost.startBulk(kind, ids: ids) }
+    func startBulk(_ kind: BulkJob.Kind, over titles: [RecordedTitle]) -> Bool {
+        recorderHost.startBulk(kind, over: titles)
+    }
     public func cancelBulk() { recorderHost.cancelBulk() }
     public func clearJob() { recorderHost.clearJob() }
     func startDuplicateScan() { recorderHost.startDuplicateScan() }

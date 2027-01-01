@@ -8,13 +8,13 @@ import SwiftUI
 struct DuplicatesView: View {
     /// The copy open in the column beside the list, by `RecordedTitle.listKey`: filled while it is open. Nil with
     /// none open, and under a sheet, which covers the list.
-    let marked: String?
+    let marked: RowKey?
     let onOpen: (RecordedTitle) -> Void
     @Environment(AppModel.self) private var model
     /// What is ticked, asked and said here: the model's (`DuplicatesState`).
     @State private var state: DuplicatesState
 
-    init(model: AppModel, marked: String?, onOpen: @escaping (RecordedTitle) -> Void) {
+    init(model: AppModel, marked: RowKey?, onOpen: @escaping (RecordedTitle) -> Void) {
         self.marked = marked
         self.onOpen = onOpen
         _state = State(initialValue: DuplicatesState(model: model))
@@ -60,7 +60,7 @@ struct DuplicatesView: View {
             }
             ForEach(model.duplicates) { set in
                 Section {
-                    ForEach(set.items) { title in
+                    ForEach(set.items, id: \.listKey) { title in
                         row(title, in: set)
                             .listRowBackground(marked == title.listKey ? Color(.systemFill) : nil)
                     }

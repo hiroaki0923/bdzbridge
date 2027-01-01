@@ -50,8 +50,8 @@ final class RecorderRunsTests: XCTestCase {
     }
 
     /// A bulk delete or protect as its screen starts one, and waited for until it is over.
-    private func run(_ model: AppModel, _ kind: BulkJob.Kind, _ ids: [String]) async throws {
-        model.startBulk(kind, ids: ids)
+    private func run(_ model: AppModel, _ kind: BulkJob.Kind, _ titles: [RecordedTitle]) async throws {
+        model.startBulk(kind, over: titles)
         try await untilTheRunEnds(model)
     }
 
@@ -63,18 +63,18 @@ final class RecorderRunsTests: XCTestCase {
 
     /// The two recordings a scan of the recorder with a copy asks about, in the order it asks: one a run can
     /// delete, and the demo's protected one.
-    private func copies(_ model: AppModel) throws -> (first: String, second: String) {
+    private func copies(_ model: AppModel) throws -> (first: RowKey, second: RowKey) {
         let found = Duplicates.candidates(model.titles).flatMap { $0 }
         guard found.count == 2, !found[0].protected, found[1].protected else {
             XCTFail("the recorder was meant to hold one broadcast twice, the second copy protected")
             throw StillWaiting()
         }
-        return (found[0].id, found[1].id)
+        return (found[0].listKey, found[1].listKey)
     }
 
     /// A recording a run passed over, and why, as its job lists it.
     private func skip(_ title: RecordedTitle, _ reason: String) -> BulkJob.Skip {
-        BulkJob.Skip(id: title.id, reason: reason)
+        BulkJob.Skip(id: title.listKey, reason: reason)
     }
 
     // MARK: - a bulk delete and a bulk protect to their ends
@@ -92,7 +92,7 @@ final class RecorderRunsTests: XCTestCase {
 
         await recorder.holdTheNext(Ask.details)
         let before = await recorder.asked
-        model.startBulk(.delete, ids: [guarded.id, deleted.id])
+        model.startBulk(.delete, over: [guarded, deleted])
         try await until("the run never asked about a recording") { await recorder.asked(Ask.details, since: before) == 1 }
         XCTAssertNil(model.busy, "a run put a line on the strip")
         XCTAssertEqual(model.job?.total, 2)
@@ -100,7 +100,7 @@ final class RecorderRunsTests: XCTestCase {
         try await untilTheRunEnds(model)
 
         expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 1)
-        XCTAssertEqual(model.job?.changed, [deleted.id])
+        XCTAssertEqual(model.job?.changed, [deleted.listKey])
         XCTAssertEqual(model.job?.skipped, [skip(guarded, Said.protectedCannotBeDeleted)])
         XCTAssertFalse(model.titles.contains { $0.id == deleted.id }, "the recording deleted is still listed")
         XCTAssertTrue(model.titles.contains { $0.id == guarded.id }, "a recording passed over left the list")
@@ -119,9 +119,9 @@ final class RecorderRunsTests: XCTestCase {
         func protected() -> Set<String> { Set(model.titles.filter(\.protected).map(\.id)) }
 
         var count = await recorder.heard.count
-        try await run(model, .protecting(true), [guarded.id, first.id, second.id])
+        try await run(model, .protecting(true), [guarded, first, second])
         expectEqual(await recorder.heard(since: count), [Ask.changeRecording, Ask.changeRecording])
-        XCTAssertEqual(model.job?.changed, [first.id, second.id])
+        XCTAssertEqual(model.job?.changed, [first.listKey, second.listKey])
         XCTAssertEqual(model.job?.skipped, [skip(guarded, "すでに保護されています")])
         XCTAssertEqual(model.job?.done, 3)
         XCTAssertEqual(model.job?.outcome, "2 件を保護しました（1 件はスキップ）")
@@ -130,9 +130,9 @@ final class RecorderRunsTests: XCTestCase {
         // Taken off again, the second of them refused.
         await recorder.answer(Ask.changeRecording, with: .fault(402), after: 1)
         count = await recorder.heard.count
-        try await run(model, .protecting(false), [first.id, second.id, open.id])
+        try await run(model, .protecting(false), [first, second, open])
         expectEqual(await recorder.heard(since: count), [Ask.changeRecording, Ask.changeRecording])
-        XCTAssertEqual(model.job?.changed, [first.id])
+        XCTAssertEqual(model.job?.changed, [first.listKey])
         XCTAssertEqual(model.job?.skipped, [skip(second, Said.fault(402, Ask.changeRecording)),
                                             skip(open, "保護されていません")])
         XCTAssertEqual(model.job?.outcome, "1 件を保護解除しました（2 件はスキップ）")
@@ -149,13 +149,13 @@ final class RecorderRunsTests: XCTestCase {
     func testAJobStandsInTheTurnItIsAskedForAndKeepsTheRecorderToItself() async throws {
         let (_, recorder, model, idle) = try await settled()
         addTeardownBlock { await recorder.letGo() }
-        model.startBulk(.delete, ids: [])
+        model.startBulk(.delete, over: [])
         XCTAssertNil(model.job, "a run of no recordings was started")
         XCTAssertFalse(model.jobRunning)
 
         await recorder.hold(only: Ask.details)
         let before = await recorder.asked
-        model.startBulk(.delete, ids: [idle[0].id])
+        model.startBulk(.delete, over: [idle[0]])
         XCTAssertTrue(model.jobRunning, "the job does not stand in the turn it was asked for")
         XCTAssertEqual(model.job?.total, 1)
         XCTAssertFalse(model.canChangeRecorder, "another recorder could be chosen in the turn a job was asked for")
@@ -188,7 +188,7 @@ final class RecorderRunsTests: XCTestCase {
             await recorder.asked(Ask.description, since: before) == 1 && !isConnecting(model) && model.busy == nil
         }
         expectEqual(await recorder.asked(Ask.recordings, since: before), 0, "the recordings were read beside a job")
-        XCTAssertEqual(model.job?.changed, [idle[0].id])
+        XCTAssertEqual(model.job?.changed, [idle[0].listKey])
     }
 
     /// A run is started only with the recorder at rest, however it is asked for: a confirm or a menu left open
@@ -207,7 +207,7 @@ final class RecorderRunsTests: XCTestCase {
         try await until("the connect never asked who answers") {
             await recorder.asked(Ask.description, since: before) == 1
         }
-        XCTAssertFalse(model.startBulk(.delete, ids: [idle[0].id]), "a bulk delete pressed beside a connect was taken")
+        XCTAssertFalse(model.startBulk(.delete, over: [idle[0]]), "a bulk delete pressed beside a connect was taken")
         XCTAssertNil(model.job, "a bulk delete pressed beside a connect started a job, or said something")
         model.startDuplicateScan()
         XCTAssertNil(model.job, "a scan pressed beside a connect started a job, or said something")
@@ -224,7 +224,7 @@ final class RecorderRunsTests: XCTestCase {
         let protecting = Task { await model.setProtected(idle[0], true) }
         try await until("the protect never went out") { await recorder.asked(Ask.changeRecording, since: before) == 1 }
         XCTAssertNotNil(model.busy, "the protect was meant to have its line up")
-        XCTAssertFalse(model.startBulk(.protecting(true), ids: [idle[1].id]),
+        XCTAssertFalse(model.startBulk(.protecting(true), over: [idle[1]]),
                        "a bulk protect pressed beside a protect was taken")
         XCTAssertNil(model.job, "a bulk protect pressed beside a protect started a job, or said something")
         model.startDuplicateScan()
@@ -237,11 +237,11 @@ final class RecorderRunsTests: XCTestCase {
 
         // At rest again, the same press starts its job.
         try await until("the protect's line never came down") { model.busy == nil }
-        XCTAssertTrue(model.startBulk(.protecting(true), ids: [idle[1].id]),
+        XCTAssertTrue(model.startBulk(.protecting(true), over: [idle[1]]),
                       "a bulk protect pressed with the recorder at rest was turned away")
         XCTAssertTrue(model.jobRunning, "a bulk protect pressed with the recorder at rest was not started")
         try await untilTheRunEnds(model)
-        XCTAssertEqual(model.job?.changed, [idle[1].id])
+        XCTAssertEqual(model.job?.changed, [idle[1].listKey])
     }
 
     /// The same while a connect is under way with no line of its own up: between the reads that follow its
@@ -267,12 +267,12 @@ final class RecorderRunsTests: XCTestCase {
             await recorder.asked(Ask.reservations, since: before) == 1
         }
         let writer = Writer(to: bench.guidePath)
-        let waiting = Task { try? await store.setTitleSummary("0x0", "") }
+        let waiting = Task { try? await store.setTitleSummary(of: title, "") }
         await recorder.letGo()
         try await until("the connect never came to the cache with no line up") {
             model.busy == nil && model.connecting
         }
-        XCTAssertFalse(model.startBulk(.delete, ids: [title.id]),
+        XCTAssertFalse(model.startBulk(.delete, over: [title]),
                        "a bulk delete pressed between the lines of a connect was taken")
         XCTAssertNil(model.job, "a bulk delete pressed between the lines of a connect started a job, or said something")
         model.startDuplicateScan()
@@ -293,7 +293,7 @@ final class RecorderRunsTests: XCTestCase {
         let (_, recorder, model, idle) = try await settled()
         await recorder.hold(only: Ask.freeSpace)
         let before = await recorder.asked
-        model.startBulk(.delete, ids: [idle[0].id])
+        model.startBulk(.delete, over: [idle[0]])
         try await until("the free space was never asked for") {
             await recorder.asked(Ask.freeSpace, since: before) == 1
         }
@@ -329,7 +329,7 @@ final class RecorderRunsTests: XCTestCase {
             try await until("the recorder was never made sure of") {
                 await recorder.asked(Ask.description, since: before) == 1
             }
-            model.startBulk(.delete, ids: [idle[0].id])
+            model.startBulk(.delete, over: [idle[0]])
             // The run's first turn takes it to its wait for the check that is out, with no other wait before it.
             await aThousandTurns()
             XCTAssertTrue(model.jobRunning && isMakingSure(model), "the run was meant to be waiting for the check")
@@ -381,7 +381,7 @@ final class RecorderRunsTests: XCTestCase {
         let count = await recorder.heard.count
         for row in kinds {
             leaveALine(on: model)
-            model.startBulk(row.kind, ids: [idle[0].id])
+            model.startBulk(row.kind, over: [idle[0]])
             XCTAssertFalse(model.jobRunning, "a run was started on a client that never heard which recorder answers")
             XCTAssertEqual(model.job?.outcome, row.outcome)
             XCTAssertEqual(model.job?.stopped, .said(Said.notConnected))
@@ -407,7 +407,7 @@ final class RecorderRunsTests: XCTestCase {
         try await until("the connect never asked who answers") {
             await recorder.asked(Ask.description, since: before) == 1
         }
-        model.startBulk(.delete, ids: [idle[1].id])
+        model.startBulk(.delete, over: [idle[1]])
         XCTAssertFalse(model.jobRunning, "a run was started beside a connect under way")
         XCTAssertNil(model.job, "a run pressed beside a connect under way was set up as a job")
         await recorder.letGo()
@@ -432,7 +432,7 @@ final class RecorderRunsTests: XCTestCase {
     /// begins, and with a text to read it stops before that text, nothing asked, with the same two sentences.
     func testARunThatCannotBeginIsAJobThatHasEndedAndSaysWhy() async throws {
         let (_, recorder, model, idle) = try await settled(withACopy: true)
-        let two = [idle[0].id, idle[1].id]
+        let two = [idle[0], idle[1]]
         let kinds: [(kind: BulkJob.Kind, outcome: String)] = [
             (.delete, "0 件を削除したところで中止しました"), (.protecting(true), "0 件を保護したところで中止しました"),
             (.protecting(false), "0 件を保護解除したところで中止しました"),
@@ -441,7 +441,7 @@ final class RecorderRunsTests: XCTestCase {
         func askForEach(_ what: String) {
             for row in kinds {
                 leaveALine(on: model)
-                model.startBulk(row.kind, ids: two)
+                model.startBulk(row.kind, over: two)
                 XCTAssertNotNil(model.job, "\(what): nothing says that the run did not begin")
                 XCTAssertFalse(model.jobRunning, "\(what): the job did not end in the turn it was asked for")
                 XCTAssertEqual(model.job?.kind, row.kind, what)
@@ -484,7 +484,7 @@ final class RecorderRunsTests: XCTestCase {
         let (_, recorder, model, idle) = try await settled()
         await recorder.hold(only: Ask.deleteRecording)
         let before = await recorder.asked
-        model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
+        model.startBulk(.delete, over: [idle[0], idle[1]])
         try await until("the run never came to its first delete") {
             await recorder.asked(Ask.deleteRecording, since: before) == 1
         }
@@ -534,7 +534,7 @@ final class RecorderRunsTests: XCTestCase {
         let (_, recorder, model, idle) = try await settled()
         await recorder.hold(only: Ask.details)
         let before = await recorder.asked
-        model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
+        model.startBulk(.delete, over: [idle[0], idle[1]])
         try await leaveAndComeBack(model, recorder, "the bulk delete", since: before)
         expectEqual(await recorder.asked(Ask.deleteRecording, since: before), 2)
         XCTAssertEqual(model.job?.outcome, "2 件を削除しました")
@@ -629,7 +629,7 @@ final class RecorderRunsTests: XCTestCase {
         let (bench, recorder, model, idle) = try await settled()
         await recorder.hold(only: Ask.deleteRecording)
         let count = await recorder.heard.count
-        model.startBulk(.delete, ids: [idle[0].id, idle[1].id])
+        model.startBulk(.delete, over: [idle[0], idle[1]])
         try await until("the run never came to its first delete") { await recorder.heard.count == count + 2 }
         bench.network = "away"
         let check = Task { await lookAtTheNetwork(model) }
@@ -655,7 +655,7 @@ final class RecorderRunsTests: XCTestCase {
         let (bench, recorder, model, idle) = try await settled()
         addTeardownBlock { await recorder.letGo() }
         model.wentToBackground()
-        model.startBulk(.delete, ids: [idle[0].id])
+        model.startBulk(.delete, over: [idle[0]])
         try await until("the run never waited for the app to come back") { model.jobWaitsForTheApp }
         await recorder.become(2)
         bench.network = "another"
@@ -685,13 +685,13 @@ final class RecorderRunsTests: XCTestCase {
         for scanning in [false, true] {
             let what = scanning ? "the scan" : "the bulk delete"
             let (bench, recorder, model) = try await settledOverACacheThatGivesUpSoon()
-            let id = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected }?.id,
-                                   "the demo was meant to hold a recording to write to")
+            let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected },
+                                      "the demo was meant to hold a recording to write to")
             model.wentToBackground()
             if scanning {
                 model.startDuplicateScan()
             } else {
-                model.startBulk(.delete, ids: [id])
+                model.startBulk(.delete, over: [title])
             }
             try await until("\(what) never waited for the app to come back") { model.jobWaitsForTheApp }
 
@@ -738,7 +738,7 @@ final class RecorderRunsTests: XCTestCase {
         addTeardownBlock { await recorder.letGo() }
         // Not one of the two copies, which the scan below is to find still there.
         let (first, second) = try copies(model)
-        let spare = try XCTUnwrap(idle.first { $0.id != first && $0.id != second },
+        let spare = try XCTUnwrap(idle.first { $0.listKey != first && $0.listKey != second },
                                   "the demo was meant to hold a recording beside the copies")
         /// Both may be done, nothing being under way.
         func atRest(_ what: String) {
@@ -780,7 +780,7 @@ final class RecorderRunsTests: XCTestCase {
         // A bulk delete under way, the question it asks first out: nothing on the strip.
         await recorder.hold(only: Ask.details)
         before = await recorder.asked
-        model.startBulk(.delete, ids: [spare.id])
+        model.startBulk(.delete, over: [spare])
         try await until("the run never asked about its recording") {
             await recorder.asked(Ask.details, since: before) == 1
         }
@@ -839,15 +839,15 @@ final class RecorderRunsTests: XCTestCase {
     func testTheDuplicatesStayLookedForUntilTheRecorderIsLetGoOf() async throws {
         let (bench, recorder, model, idle) = try await settled(withACopy: true)
         let (first, second) = try copies(model)
-        let spare = try XCTUnwrap(idle.first { $0.id != first && $0.id != second },
+        let spare = try XCTUnwrap(idle.first { $0.listKey != first && $0.listKey != second },
                                   "the demo was meant to hold a recording beside the copies")
         try await scan(model)
         XCTAssertEqual(model.job?.outcome, "2 件の確認が完了しました")
         XCTAssertTrue(model.scannedForDuplicates, "not looked for, after a scan that came to its end")
 
-        try await run(model, .protecting(true), [spare.id])
+        try await run(model, .protecting(true), [spare])
         XCTAssertEqual(model.job?.kind, .protecting(true))
-        XCTAssertEqual(model.job?.changed, [spare.id])
+        XCTAssertEqual(model.job?.changed, [spare.listKey])
         XCTAssertTrue(model.scannedForDuplicates, "a bulk protect that came to its end took the look away")
         model.clearJob()
         XCTAssertNil(model.job)

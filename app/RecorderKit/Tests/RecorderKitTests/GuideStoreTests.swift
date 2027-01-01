@@ -817,7 +817,7 @@ final class GuideStoreTests: XCTestCase {
             try await store.replace(try sampleServices(), broadcasting: "td", at: fetched)
             try await store.setChannelPreferences(broadcasting: "td", hidden: [1025])
             try await store.claim(for: recorder(1))
-            try await store.setTitleSummary("0x0000010000000001", "あらすじ")
+            try await store.setTitleSummary(of: recordedTitle("0x0000010000000001"), "あらすじ")
             try await store.queue(pending())
         }
 
@@ -829,7 +829,7 @@ final class GuideStoreTests: XCTestCase {
             XCTAssertEqual(counts["td"]?.lastAnswered, guideKept ? fetched : nil,
                            "the mark that says it need not be fetched, schema \(schema)")
             expectEqual(try await store.recognises(recorder(1)), .same, "whose cache it is, schema \(schema)")
-            expectEqual(try await store.titleSummaries(["0x0000010000000001"]).count, 1,
+            expectEqual(try await store.titleSummaries([rowKey("0x0000010000000001")]).count, 1,
                         "the recordings' texts, schema \(schema)")
             expectEqual(try await store.pendingReservations(), [pending()], "the queue, schema \(schema)")
 
@@ -845,20 +845,20 @@ final class GuideStoreTests: XCTestCase {
         let path = temporaryPath()
         do {
             let store = try GuideStore(path: path)
-            try await store.setTitleSummary("0x1", "")
-            try await store.setTitleSummary("0x2", "あらすじ")
+            try await store.setTitleSummary(of: recordedTitle("0x1"), "")
+            try await store.setTitleSummary(of: recordedTitle("0x2"), "あらすじ")
             // what a database written by an older build looks like: the rows, and no mark that they were seen to
             try Sqlite(path: path).run("DELETE FROM meta WHERE key='blank_summaries_cleared'")
         }
 
         let upgraded = try GuideStore(path: path)
-        let cleared = try await upgraded.titleSummaries(["0x1", "0x2"])
-        XCTAssertEqual(cleared, ["0x2": "あらすじ"], "the empty one is asked about again; the text is kept")
+        let cleared = try await upgraded.titleSummaries([rowKey("0x1"), rowKey("0x2")])
+        XCTAssertEqual(cleared, [rowKey("0x2"): "あらすじ"], "the empty one is asked about again; the text is kept")
 
-        try await upgraded.setTitleSummary("0x1", "")
+        try await upgraded.setTitleSummary(of: recordedTitle("0x1"), "")
         let reopened = try GuideStore(path: path)
-        let kept = try await reopened.titleSummaries(["0x1"])
-        XCTAssertEqual(kept, ["0x1": ""], "an empty text read now is an answer, and is not thrown away again")
+        let kept = try await reopened.titleSummaries([rowKey("0x1")])
+        XCTAssertEqual(kept, [rowKey("0x1"): ""], "an empty text read now is an answer, and is not thrown away again")
     }
 
     // MARK: - whose cache it is
@@ -889,7 +889,7 @@ final class GuideStoreTests: XCTestCase {
         let store = try await loadedStore()
         try await store.replaceLogos([(serviceID: 1024, channelNo: 1, png: Data([1, 2, 3]))], broadcasting: "td")
         try await store.noteNoGuide(broadcasting: "bs4k", at: jst("2026-09-14T03:00:00+09:00"))
-        try await store.setTitleSummary("0x0000010000000001", "港町にもどった主人公が、古い灯台の記録を読みはじめる。")
+        try await store.setTitleSummary(of: recordedTitle("0x0000010000000001"), "港町にもどった主人公が、古い灯台の記録を読みはじめる。")
         try await store.setChannelPreferences(broadcasting: "td", hidden: [1025])
         try await store.queue(pending())
         return store
@@ -920,7 +920,7 @@ final class GuideStoreTests: XCTestCase {
         XCTAssertEqual(counts["td"]?.programs, 4)
         XCTAssertEqual(counts["td"]?.refreshed, "2026-09-14T03:00:00+09:00")
         XCTAssertEqual(counts["bs4k"]?.checked, "2026-09-14T03:00:00+09:00")
-        let texts = try await store.titleSummaries(["0x0000010000000001"])
+        let texts = try await store.titleSummaries([rowKey("0x0000010000000001")])
         XCTAssertEqual(texts.count, 1, "the texts take one request a recording to gather again")
         let queue = try await store.pendingReservations()
         XCTAssertEqual(queue.map(\.problem), [nil], "the queue goes to it as before")
@@ -943,7 +943,7 @@ final class GuideStoreTests: XCTestCase {
 
         let asked = try await store.recognises(recorder(2))
         XCTAssertEqual(asked, .another)
-        let untouched = try await store.titleSummaries(["0x0000010000000001"])
+        let untouched = try await store.titleSummaries([rowKey("0x0000010000000001")])
         XCTAssertEqual(untouched.count, 1, "asking who it is changes nothing")
         expectEqual(try await store.owner(), "uuid:00000000-0000-0000-0000-f84e17000001")
 
@@ -951,7 +951,7 @@ final class GuideStoreTests: XCTestCase {
         XCTAssertEqual(taken, .another)
         expectEqual(try await store.owner(), "uuid:00000000-0000-0000-0000-f84e17000002")
 
-        let texts = try await store.titleSummaries(["0x0000010000000001"])
+        let texts = try await store.titleSummaries([rowKey("0x0000010000000001")])
         XCTAssertTrue(texts.isEmpty, "another recorder's text would confirm a duplicate on this one")
         let counts = try await store.counts()
         XCTAssertEqual(counts["td"]?.programs, 0)
@@ -1013,16 +1013,16 @@ final class GuideStoreTests: XCTestCase {
         let taken = try await store.claim(for: recorder(2), holdingTheQueueWith: "別のレコーダー",
                                           knownToBeAnother: true)
         XCTAssertEqual(taken, .another)
-        expectTrue(try await store.titleSummaries(["0x0000010000000001"]).isEmpty)
+        expectTrue(try await store.titleSummaries([rowKey("0x0000010000000001")]).isEmpty)
         expectEqual(try await store.pendingReservations().map(\.problem), ["別のレコーダー"])
         let owner = try await store.owner()
         XCTAssertEqual(owner, "uuid:00000000-0000-0000-0000-f84e17000002")
 
-        try await store.setTitleSummary("0x0000010000000001", "あらすじ")
+        try await store.setTitleSummary(of: recordedTitle("0x0000010000000001"), "あらすじ")
         let known = try await store.claim(for: recorder(2), holdingTheQueueWith: "別のレコーダー",
                                           knownToBeAnother: true)
         XCTAssertEqual(known, .same, "the owner written down is what counts")
-        expectEqual(try await store.titleSummaries(["0x0000010000000001"]).count, 1)
+        expectEqual(try await store.titleSummaries([rowKey("0x0000010000000001")]).count, 1)
 
         // One that does not say which it is has no name to be put down under, and takes nothing over.
         var nameless = recorder(3)
@@ -1031,7 +1031,7 @@ final class GuideStoreTests: XCTestCase {
         let nobody = try await unowned.claim(for: nameless, holdingTheQueueWith: "別のレコーダー",
                                              knownToBeAnother: true)
         XCTAssertEqual(nobody, .first)
-        expectEqual(try await unowned.titleSummaries(["0x0000010000000001"]).count, 1)
+        expectEqual(try await unowned.titleSummaries([rowKey("0x0000010000000001")]).count, 1)
         expectNil(try await unowned.owner())
     }
 
@@ -1048,7 +1048,7 @@ final class GuideStoreTests: XCTestCase {
         try await store.claim(for: recorder(1))
         expectEqual(try await store.claim(for: nameless, holdingTheQueueWith: "別のレコーダー"), .same)
         expectEqual(try await store.owner(), "uuid:00000000-0000-0000-0000-f84e17000001")
-        expectEqual(try await store.titleSummaries(["0x0000010000000001"]).count, 1)
+        expectEqual(try await store.titleSummaries([rowKey("0x0000010000000001")]).count, 1)
     }
 
     /// The recorder the cache is of is nearly every answer there is, and knowing it again writes nothing. A
@@ -1061,7 +1061,7 @@ final class GuideStoreTests: XCTestCase {
         // that stood still for seconds.
         let store = try GuideStore(path: path, busyTimeoutMilliseconds: 60_000)
         try await store.claim(for: recorder(1))
-        try await store.setTitleSummary("0x0000010000000001", "あらすじ")
+        try await store.setTitleSummary(of: recordedTitle("0x0000010000000001"), "あらすじ")
 
         let other = try Sqlite(path: path)
         try other.execute("BEGIN IMMEDIATE")
@@ -1081,7 +1081,7 @@ final class GuideStoreTests: XCTestCase {
     func testAClaimThatWaitedForAnotherWriterLooksAgainAtWhoseTheCacheIs() async throws {
         let path = temporaryPath()
         let store = try GuideStore(path: path)
-        try await store.setTitleSummary("0x0000010000000001", "あらすじ")
+        try await store.setTitleSummary(of: recordedTitle("0x0000010000000001"), "あらすじ")
         try await store.queue(pending())
 
         let other = try Sqlite(path: path)
@@ -1097,7 +1097,7 @@ final class GuideStoreTests: XCTestCase {
 
         let who = try await claimed
         XCTAssertEqual(who, .another, "taken for the first to answer, on a look made before the other's write")
-        expectTrue(try await store.titleSummaries(["0x0000010000000001"]).isEmpty)
+        expectTrue(try await store.titleSummaries([rowKey("0x0000010000000001")]).isEmpty)
         expectEqual(try await store.pendingReservations().map(\.problem), ["別のレコーダー"])
         expectEqual(try await store.owner(), "uuid:00000000-0000-0000-0000-f84e17000002")
     }
@@ -1324,9 +1324,9 @@ final class GuideStoreTests: XCTestCase {
     }
 
     /// The update that has a reservation say which device it waits for meets a queue filled before it. Every
-    /// row in it is the recorder's, there having been nothing else it could be for, and keeps the name it was
-    /// queued under: a reservation is sent, refused and removed by that name, and one no longer found by it
-    /// once it was sent would be sent again at every chance.
+    /// row in it is the recorder's, there having been nothing else it could be for, and is brought to the name
+    /// the recorder's rows have now, in the table and not only as it is read: a reservation is sent, refused and
+    /// removed by that name, and one not found by it once it was sent would be sent again at every chance.
     func testAQueueFromBeforeTargetsIsTheRecordersRowForRow() async throws {
         let path = temporaryPath()
         let nine = jst("2026-09-20T21:00:00+09:00")
@@ -1351,14 +1351,15 @@ final class GuideStoreTests: XCTestCase {
         let stored = try db.query("SELECT id, target FROM pending_reservations ORDER BY start") {
             [$0.string("id"), $0.string("target")]
         }
-        XCTAssertEqual(stored, [["2/1064/12575", "recorder"], [byItsTime, "recorder"]])
+        XCTAssertEqual(stored, [["recorder|2/1064/12575", "recorder"], ["recorder|" + byItsTime, "recorder"]])
         XCTAssertEqual(waiting.map(\.id), stored.map { $0[0] }, "a row is no longer found by the name it is kept under")
         try await store.removePending(waiting[0].id)
         expectEqual(try await store.pendingReservations().map(\.request.title), ["時刻で予約した番組"])
     }
 
     /// Going back to an earlier version happens: a build from the store put over a later one. Its statements
-    /// name the columns it knows and still run, and what it queues is the recorder's, as everything it queues is.
+    /// name the columns it knows and still run, and what it queues is the recorder's, as everything it queues is:
+    /// read as that at once, and kept under the name the recorder's rows have now from the next opening on.
     func testAnEarlierVersionsQueueingStillRunsOnTheTableAsItIsNow() async throws {
         let path = temporaryPath()
         let store = try GuideStore(path: path)
@@ -1368,7 +1369,10 @@ final class GuideStoreTests: XCTestCase {
         try db.run(Self.queuedBeforeTargets, ["2/1064/12575", "サンプル番組", .integer(nine), 3600, "1", 2, 1064,
                                               "サンプルテレビ", 240, 12575, .integer(nine - 86_400), nil])
 
-        expectEqual(try await store.pendingReservations().map(\.id), ["2/1064/12575"])
+        expectEqual(try await store.pendingReservations().map(\.id), ["recorder|2/1064/12575"])
+        _ = try GuideStore(path: path)
+        XCTAssertEqual(try db.query("SELECT id FROM pending_reservations") { $0.string("id") },
+                       ["recorder|2/1064/12575"])
         XCTAssertEqual(try db.query("SELECT target FROM pending_reservations") { $0.string("target") }, ["recorder"])
     }
 
@@ -1401,8 +1405,8 @@ final class GuideStoreTests: XCTestCase {
     }
 
     /// The update that has a row say whether it records or reminds meets a queue filled before it, by the
-    /// version before: every row in it is a recording, there having been nothing else to queue, and is read so
-    /// under the name it was queued under. That version's queueing still runs on the table as it is now, and
+    /// version before: every row in it is a recording, there having been nothing else to queue, and is read so,
+    /// with its device in front of its name. That version's queueing still runs on the table as it is now, and
     /// what it queues is a recording.
     func testAQueueFromBeforeKindsIsRecordingsRowForRow() async throws {
         let path = temporaryPath()
@@ -1424,7 +1428,7 @@ final class GuideStoreTests: XCTestCase {
                                        "サンプルテレビ", 240, 12575, .integer(nine - 86_400), nil, "recorder", "HDD"])
 
         let waiting = try await store.pendingReservations()
-        XCTAssertEqual(waiting.map(\.id).sorted(), ["2/1064/12575", "tv|2/1064/12576"])
+        XCTAssertEqual(waiting.map(\.id).sorted(), ["recorder|2/1064/12575", "tv|2/1064/12576"])
         XCTAssertEqual(waiting.map(\.kind), [.recording, .recording])
     }
 
@@ -1480,8 +1484,9 @@ final class GuideStoreTests: XCTestCase {
     }
 
     /// A row keeps the disk it was queued for, so that it is sent there. Going back to the version before, whose
-    /// statement names the columns it knows and still runs: what it queues is the internal disk's, and its queueing
-    /// of a programme this version queued for the USB disk puts that row on the internal disk.
+    /// statement names the columns it knows and still runs, under the name that version has for the recorder's: what
+    /// it queues is the internal disk's, and its queueing of a programme this version queued for the USB disk puts that
+    /// reservation on the internal disk, in the one row, once this version opens the cache again.
     func testAWaitingRowKeepsItsDisk() async throws {
         let path = temporaryPath()
         let store = try GuideStore(path: path)
@@ -1495,12 +1500,12 @@ final class GuideStoreTests: XCTestCase {
 
         let db = try Sqlite(path: path)
         let r = usb.request
-        try db.run(Self.queuedBeforeDisks, [.text(usb.id), .text(r.title), .integer(Int(r.start.timeIntervalSince1970)),
+        try db.run(Self.queuedBeforeDisks, ["2/1064/12575", .text(r.title), .integer(Int(r.start.timeIntervalSince1970)),
                                            .integer(r.durationSec), .text(r.repeatCode), .integer(r.broadcastingType),
                                            .integer(r.serviceID), .text(usb.serviceName), .integer(r.qualityCode),
                                            SqlValue(r.eventID), .integer(Int(usb.queuedAt.timeIntervalSince1970)),
                                            nil, "recorder"])
-        let waiting = try await store.pendingReservations()
+        let waiting = try await GuideStore(path: path).pendingReservations()
         XCTAssertEqual(waiting.map(\.id), [usb.id, own.id])
         XCTAssertEqual(waiting.map(\.request.destination), ["HDD", "HDD"])
     }

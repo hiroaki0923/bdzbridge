@@ -815,11 +815,12 @@ final class RecorderUSBTitlesTests: XCTestCase {
                       lastPlayed: nil, resumeSec: nil, readFrom: disk)
     }
 
-    /// A row of the internal disk keeps the key it always had, which is what the texts kept on phones are under,
-    /// and the same number on two USB disks is two keys, whether or not a disk ever gives one out twice.
-    func testARowsKeyIsItsIdWithTheDiskItWasReadFrom() {
-        XCTAssertEqual(numbered("0x1").listKey, "0x1")
-        XCTAssertEqual(numbered("0x1", readFrom: Self.disk).listKey, "2026-01-02T03:04:05+0900|0x1")
+    /// A row's key says the recorder first, as every device's does, and then, for a USB disk's, which disk: the texts
+    /// kept on phones are under these. The same number on two USB disks is two keys, whether or not a disk ever
+    /// gives one out twice.
+    func testARowsKeyIsItsIdWithTheRecorderAndTheDiskItWasReadFrom() {
+        XCTAssertEqual(numbered("0x1").listKey.rawValue, "recorder|0x1")
+        XCTAssertEqual(numbered("0x1", readFrom: Self.disk).listKey.rawValue, "recorder|2026-01-02T03:04:05+0900|0x1")
         XCTAssertNotEqual(numbered("0x1", readFrom: Self.disk).listKey, numbered("0x1", readFrom: Self.another).listKey)
     }
 

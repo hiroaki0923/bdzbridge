@@ -70,7 +70,7 @@ final class DuplicatesStateTests: XCTestCase {
         XCTAssertEqual(state.mark(going), "削除")
         XCTAssertFalse(state.holdsTheTick(going))
         XCTAssertEqual(state.tickLabel(going), "\(Format.dateTime.string(from: going.start))の録画を削除する対象に選ぶ")
-        XCTAssertEqual(state.reason(going, in: set), set.reasons[going.id])
+        XCTAssertEqual(state.reason(going, in: set), set.reasons[going.listKey])
         XCTAssertEqual(state.details(of: going).last, going.watchState.label)
         XCTAssertEqual(state.chosen.map(\.id), [going.id])
         XCTAssertEqual(state.deleteLabel?.hasPrefix("選択した 1 件を削除（"), true)
@@ -100,7 +100,7 @@ final class DuplicatesStateTests: XCTestCase {
         XCTAssertTrue(value.message.hasSuffix("。"), value.message)
         XCTAssertEqual(value.action, .init(label: "1 件を削除する", destructive: true, held: false))
         XCTAssertEqual(value.closing, SheetWords.cancelLabel)
-        XCTAssertEqual(value.key, "delete-\(going.id)")
+        XCTAssertEqual(value.key, "delete-\(going.listKey.rawValue)")
 
         state.act(on: .delete)
         state.askClosed()
@@ -173,7 +173,7 @@ final class DuplicatesStateTests: XCTestCase {
         XCTAssertFalse(state.holdsScanningAgain, "still held once the recorder's work was over")
 
         await recorder.hold(only: "X_DeleteTitle")
-        XCTAssertTrue(model.startBulk(.delete, ids: [going.id]), "the run was not started")
+        XCTAssertTrue(model.startBulk(.delete, over: [going]), "the run was not started")
         try await until("the run never came to its delete") { await recorder.asked("X_DeleteTitle") > 0 }
         XCTAssertFalse(model.isBusy(for: .recorder), "set up wrong: the recorder was at work beside the run")
         XCTAssertTrue(state.holdsScanningAgain, "not held while a run was under way")

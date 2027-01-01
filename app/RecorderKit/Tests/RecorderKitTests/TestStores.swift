@@ -47,3 +47,13 @@ func pending(_ title: String = "サンプル番組", eventID: Int? = 0x311f,
                        serviceName: "サンプルテレビ", queuedAt: Date(timeIntervalSince1970: 1_789_000_000),
                        problem: problem, hold: hold, target: target)
 }
+
+/// A recording of which nothing is said but its number and where it is: on the internal disk of the recorder, unless
+/// a USB disk or another device is named.
+func recordedTitle(_ id: String, title: String = "", readFrom disk: RecorderDisk? = nil,
+                          on device: DeviceSlot = .recorder) -> RecordedTitle {
+    RecordedTitle(id: id, title: title, start: Date(timeIntervalSince1970: 1_800_000_000), durationSec: 60,
+                  broadcastingType: 0, serviceID: 0, qualityCode: 0, protected: false, isNew: false,
+                  recording: false, destination: disk?.destination ?? RecorderDisk.internalID, sizeMB: nil,
+                  readFrom: disk, device: device)
+}

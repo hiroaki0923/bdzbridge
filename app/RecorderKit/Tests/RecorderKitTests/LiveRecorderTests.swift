@@ -507,12 +507,18 @@ extension LiveRecorderTests {
         // if the programme text is there from an earlier run, the sets can be compared at full scale too
         let summariesFile = directory.appendingPathComponent("summaries.json")
         guard let data = try? Data(contentsOf: summariesFile),
-              let summaries = try JSONSerialization.jsonObject(with: data) as? [String: String] else { return }
+              let texts = try JSONSerialization.jsonObject(with: data) as? [String: String] else { return }
+        // The files go by the recordings' ids, as the server's own sets do; the sets here go by their keys.
+        let asked = candidates.flatMap { $0 }
+        let summaries = Dictionary(asked.compactMap { title in texts[title.id].map { (title.listKey, $0) } },
+                                   uniquingKeysWith: { first, _ in first })
+        let ids = Dictionary(asked.map { ($0.listKey, $0.id) }, uniquingKeysWith: { first, _ in first })
         let sets = Duplicates.sets(candidates: candidates, summaries: summaries)
         print("sets \(sets.count), total \(String(format: "%.1f", sets.reduce(0) { $0 + $1.sizeGB })) GB")
         let setRows: [[String: Any]] = sets.map { set in
             ["title": set.title, "confidence": set.confidence.rawValue, "size_mb": set.sizeMB,
-             "keep": set.keep, "suggest_delete": set.suggestDelete, "reasons": set.reasons,
+             "keep": ids[set.keep] ?? "", "suggest_delete": set.suggestDelete.compactMap { ids[$0] },
+             "reasons": Dictionary(uniqueKeysWithValues: set.items.map { ($0.id, set.reasons[$0.listKey] ?? "") }),
              "items": set.items.map(\.id)]
         }
         try JSONSerialization.data(withJSONObject: setRows, options: [.sortedKeys])

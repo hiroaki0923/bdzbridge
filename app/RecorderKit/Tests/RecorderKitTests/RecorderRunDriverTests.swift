@@ -32,8 +32,8 @@ final class RecorderRunDriverTests: RecorderDriverBench {
         func job(_ kind: Job.Kind, cancelled: Bool = false, stopped: RunStop? = nil, skipped: Int = 0) -> Job {
             var job = Job(kind: kind, total: 5)
             job.done = 3
-            job.changed = ["a", "b"]
-            job.skipped = (0..<skipped).map { Job.Skip(id: "\($0)", reason: "") }
+            job.changed = [rowKey("a"), rowKey("b")]
+            job.skipped = (0..<skipped).map { Job.Skip(id: rowKey("\($0)"), reason: "") }
             job.cancelled = cancelled
             job.stopped = stopped
             job.finished = true

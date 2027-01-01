@@ -25,7 +25,7 @@ final class WhichRecorderTests: XCTestCase {
     // MARK: - what the tests start from
 
     /// The recording whose text is put in the cache, by `connected` or by the test itself.
-    var recording = ""
+    var recording = RowKey(rawValue: "")
 
     /// When the overnight run is on record as having last fetched (`leaveMarks`).
     static let lastNight = "2026-09-30T02:00:00+09:00"
@@ -46,8 +46,9 @@ final class WhichRecorderTests: XCTestCase {
         XCTAssertFalse(model.titles.isEmpty)
         XCTAssertFalse(model.reservations.isEmpty)
         XCTAssertFalse(model.recorderRules.isEmpty)
-        recording = try XCTUnwrap(model.titles.first).id
-        try await store(bench).setTitleSummary(recording, "あらすじ")
+        let title = try XCTUnwrap(model.titles.first)
+        recording = title.listKey
+        try await store(bench).setTitleSummary(of: title, "あらすじ")
         return model
     }
 

@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The sets of duplicates as the screens should build them: from the recordings whose programme text has
 /// actually been read. `Duplicates.sets` takes a missing text for an empty one, as the server its vectors come
@@ -30,14 +31,14 @@ final class DuplicatesReadTests: XCTestCase {
     }
 
     func testOneReadAndOneNotAreNotASet() {
-        let found = Duplicates.readSets([recording("a"), recording("b")], summaries: ["a": story])
+        let found = Duplicates.readSets([recording("a"), recording("b")], summaries: [rowKey("a"): story])
 
         XCTAssertTrue(found.sets.isEmpty)
         XCTAssertEqual(found.unread, 1)
     }
 
     func testTwoThatWereReadAndSayTheSameAreASet() {
-        let found = Duplicates.readSets([recording("a"), recording("b")], summaries: ["a": story, "b": story])
+        let found = Duplicates.readSets([recording("a"), recording("b")], summaries: [rowKey("a"): story, rowKey("b"): story])
 
         XCTAssertEqual(found.sets.map { $0.items.map(\.id).sorted() }, [["a", "b"]])
         XCTAssertEqual(found.unread, 0)
@@ -45,7 +46,7 @@ final class DuplicatesReadTests: XCTestCase {
 
     /// An empty text is an answer too: some recordings come with none, and the recorder said so.
     func testAnEmptyTextThatWasReadCounts() {
-        let found = Duplicates.readSets([recording("a"), recording("b")], summaries: ["a": "", "b": ""])
+        let found = Duplicates.readSets([recording("a"), recording("b")], summaries: [rowKey("a"): "", rowKey("b"): ""])
 
         XCTAssertEqual(found.sets.count, 1)
         XCTAssertEqual(found.unread, 0)
@@ -54,7 +55,7 @@ final class DuplicatesReadTests: XCTestCase {
     /// The unread one is left out and the two that were read still make their set.
     func testAnUnreadRecordingIsLeftOutOfASetOfThree() {
         let found = Duplicates.readSets([recording("a"), recording("b"), recording("c")],
-                                        summaries: ["a": story, "c": story])
+                                        summaries: [rowKey("a"): story, rowKey("c"): story])
 
         XCTAssertEqual(found.sets.map { $0.items.map(\.id).sorted() }, [["a", "c"]])
         XCTAssertEqual(found.unread, 1)

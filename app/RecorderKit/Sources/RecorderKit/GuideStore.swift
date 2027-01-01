@@ -189,7 +189,8 @@ public actor GuideStore {
             try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('search_text_version', ?)",
                        [.text(Self.currentSearchTextVersion)])
         }
-        try Self.addColumnsTheQueueLacks(db)
+        try Self.addColumnsTheTablesLack(db)
+        try Self.bringTheRowsToTheirKeysOfToday(db)
         try Self.bringTheHeldRowsToTodaysWords(db)
         // An earlier build kept a failed read as an empty text, so an empty row from before may be a failure
         // rather than a recording with no text. Those are thrown away once and asked about again at the next
@@ -203,23 +204,32 @@ public actor GuideStore {
         self.db = db
     }
 
-    /// The columns the queue's table has gained since it was first made. The table is the reader's own and is
-    /// never dropped, so `CREATE TABLE IF NOT EXISTS` gives one made by an earlier version nothing: they are
-    /// added. A table made today gets them the same way, so that there is one path and every cache has been
-    /// down it. An earlier version names the columns it knows, and goes on reading and writing a table that
-    /// has more. Each default is what a row from before the column was going to be: for the recorder, to its
+    /// The columns the queue's table and the recordings' texts' have gained since they were first made. Neither
+    /// table is ever dropped -- the one is the reader's own, the other slow to gather -- so `CREATE TABLE IF NOT
+    /// EXISTS` gives one made by an earlier version nothing: they are added. A table made today gets them the same
+    /// way, so that there is one path and every cache has been down it. An earlier version names the columns it
+    /// knows, and goes on writing a table that has more.
+    ///
+    /// Each default of the queue's is what a row from before the column was going to be: for the recorder, to its
     /// own disk, and a recording, as nothing else could be asked for then. A row from before the hold was kept
-    /// is held for what the words on it say, once, as the column is added (`recogniseTheReleasedHolds`).
-    private static let columnsTheQueueHasGained = [
-        (name: "target", declaration: "TEXT NOT NULL DEFAULT '\(DeviceSlot.recorder.rawValue)'"),
-        (name: "destination", declaration: "TEXT NOT NULL DEFAULT '\(RecorderDisk.internalID)'"),
-        (name: "kind", declaration: "TEXT NOT NULL DEFAULT '\(Reservation.Kind.recording.rawValue)'"),
-        (name: "hold", declaration: "TEXT"),
+    /// is held for what the words on it say, once, as the column is added (`recogniseTheReleasedHolds`). A text's
+    /// slot has no default: a text with none is one an earlier version wrote, under the key it had then, which is
+    /// how it is known (`bringTheRowsToTheirKeysOfToday`).
+    private static let columnsGained = [
+        (table: "pending_reservations", name: "target",
+         declaration: "TEXT NOT NULL DEFAULT '\(DeviceSlot.recorder.rawValue)'"),
+        (table: "pending_reservations", name: "destination",
+         declaration: "TEXT NOT NULL DEFAULT '\(RecorderDisk.internalID)'"),
+        (table: "pending_reservations", name: "kind",
+         declaration: "TEXT NOT NULL DEFAULT '\(Reservation.Kind.recording.rawValue)'"),
+        (table: "pending_reservations", name: "hold", declaration: "TEXT"),
+        (table: "title_summaries", name: "slot", declaration: "TEXT"),
     ]
 
-    private static func columnsTheQueueLacks(_ db: Sqlite) throws -> [(name: String, declaration: String)] {
-        let has = Set(try db.query("PRAGMA table_info(pending_reservations)") { $0.string("name") })
-        return columnsTheQueueHasGained.filter { !has.contains($0.name) }
+    private static func columnsLacking(_ db: Sqlite) throws -> [(table: String, name: String, declaration: String)] {
+        try columnsGained.filter { column in
+            try !db.query("PRAGMA table_info(\(column.table))") { $0.string("name") }.contains(column.name)
+        }
     }
 
     /// Adds them where they are missing. Looked for first with nothing held, which settles every opening but
@@ -227,15 +237,49 @@ public actor GuideStore {
     /// whoever is writing -- the overnight run storing a guide -- and fail once that outlasts the wait. Looked
     /// for again once the write is held: the screens and a run with no screen each open the cache, both can
     /// find a column missing, and the second to add it would be refused one that is there by then.
-    private static func addColumnsTheQueueLacks(_ db: Sqlite) throws {
-        guard try !columnsTheQueueLacks(db).isEmpty else { return }
+    private static func addColumnsTheTablesLack(_ db: Sqlite) throws {
+        guard try !columnsLacking(db).isEmpty else { return }
         try db.transaction {
-            let lacking = try columnsTheQueueLacks(db)
+            let lacking = try columnsLacking(db)
             for column in lacking {
-                try db.execute("ALTER TABLE pending_reservations ADD COLUMN \(column.name) \(column.declaration)")
+                try db.execute("ALTER TABLE \(column.table) ADD COLUMN \(column.name) \(column.declaration)")
             }
             if lacking.contains(where: { $0.name == "hold" }) { try recogniseTheReleasedHolds(db) }
         }
+    }
+
+    /// Has every waiting row and every recording's text kept under the key this version makes for it. The released
+    /// builds kept the recorder's with no slot in front. A waiting row is read and sent whatever it is kept under,
+    /// but everything done to one goes by its id (`PendingReservation.id`): one kept under another could not be
+    /// taken out once it was sent, and would be sent again at every chance. A text under another key would only be
+    /// asked of the recorder again.
+    ///
+    /// Looked for at every opening and not once with a mark: an earlier version put back over this one writes rows
+    /// of its own. With nothing held first, and again once the write is held, as the columns are, so that an
+    /// opening with nothing to bring over does not wait behind another connection's write.
+    ///
+    /// A row already under today's key gives way to the one brought to it, which was written later, by a version
+    /// that could not see it: a plain `UPDATE` would be refused there, and an opening that throws leaves the app
+    /// with no cache until it is started again.
+    private static func bringTheRowsToTheirKeysOfToday(_ db: Sqlite) throws {
+        let textsFromBefore = "slot IS NULL"
+        guard try !waitingRowsUnderAnotherID(db).isEmpty
+                || db.count("SELECT COUNT(*) FROM title_summaries WHERE \(textsFromBefore)") > 0 else { return }
+        try db.transaction {
+            for row in try waitingRowsUnderAnotherID(db) {
+                try db.run("UPDATE OR REPLACE pending_reservations SET id = ? WHERE id = ?",
+                           [.text(row.todays), .text(row.kept)])
+            }
+            // The first recorder's, which was the only device whose texts were kept.
+            try db.run("UPDATE OR REPLACE title_summaries SET id = ? || id, slot = ? WHERE \(textsFromBefore)",
+                       [.text(DeviceSlot.recorder.front), .text(DeviceSlot.recorder.rawValue)])
+        }
+    }
+
+    /// The waiting rows kept under an id that is not the one this version makes of the row's own columns.
+    private static func waitingRowsUnderAnotherID(_ db: Sqlite) throws -> [(kept: String, todays: String)] {
+        try db.query("SELECT * FROM pending_reservations") { ($0.string("id"), pendingReservation($0).id) }
+            .filter { $0.0 != $0.1 }.map { (kept: $0.0, todays: $0.1) }
     }
 
     /// The words the released builds wrote on a waiting row for each hold, and the device whose rows they
@@ -906,28 +950,30 @@ public actor GuideStore {
     }
 
     public func pendingReservations() throws -> [PendingReservation] {
-        try db.query("SELECT * FROM pending_reservations ORDER BY start") { row in
-            let start = Date(timeIntervalSince1970: TimeInterval(row.int("start")))
-            let queued = Date(timeIntervalSince1970: TimeInterval(row.int("queued_at")))
-            let request = ReservationRequest(title: row.string("title"),
-                                             start: start,
-                                             durationSec: row.int("duration_sec"),
-                                             repeatCode: row.string("repeat_code"),
-                                             broadcastingType: row.int("bt"),
-                                             serviceID: row.int("service_id"),
-                                             qualityCode: row.int("quality_code"),
-                                             eventID: row.optionalInt("event_id"),
-                                             destination: row.string("destination"))
-            let problem = row.string("problem")
-            // The device is read as it is written: a name this version does not know is kept, and nothing
-            // here sends it. A kind it does not know is read as a recording, as a row from before the kind was.
-            // A hold it does not know is read as none, the row held for a refusal's sentence.
-            return PendingReservation(request: request, serviceName: row.string("service_name"),
-                                      queuedAt: queued, problem: problem.isEmpty ? nil : problem,
-                                      hold: PendingReservation.Hold(rawValue: row.string("hold")),
-                                      target: DeviceSlot(rawValue: row.string("target")),
-                                      kind: Reservation.Kind(rawValue: row.string("kind")) ?? .recording)
-        }
+        try db.query("SELECT * FROM pending_reservations ORDER BY start") { Self.pendingReservation($0) }
+    }
+
+    private static func pendingReservation(_ row: SqlRow) -> PendingReservation {
+        let start = Date(timeIntervalSince1970: TimeInterval(row.int("start")))
+        let queued = Date(timeIntervalSince1970: TimeInterval(row.int("queued_at")))
+        let request = ReservationRequest(title: row.string("title"),
+                                         start: start,
+                                         durationSec: row.int("duration_sec"),
+                                         repeatCode: row.string("repeat_code"),
+                                         broadcastingType: row.int("bt"),
+                                         serviceID: row.int("service_id"),
+                                         qualityCode: row.int("quality_code"),
+                                         eventID: row.optionalInt("event_id"),
+                                         destination: row.string("destination"))
+        let problem = row.string("problem")
+        // The device is read as it is written: a name this version does not know is kept, and nothing
+        // here sends it. A kind it does not know is read as a recording, as a row from before the kind was.
+        // A hold it does not know is read as none, the row held for a refusal's sentence.
+        return PendingReservation(request: request, serviceName: row.string("service_name"),
+                                  queuedAt: queued, problem: problem.isEmpty ? nil : problem,
+                                  hold: PendingReservation.Hold(rawValue: row.string("hold")),
+                                  target: DeviceSlot(rawValue: row.string("target")),
+                                  kind: Reservation.Kind(rawValue: row.string("kind")) ?? .recording)
     }
 
     public func removePending(_ id: String) throws {
@@ -988,18 +1034,22 @@ public actor GuideStore {
 
     /// The recorder gives up a recording's programme text one recording at a time, so what it says is kept.
     /// This is not dropped when the guide's schema changes: it is slow to gather and never goes stale. Each is
-    /// kept under its row's `RecordedTitle.listKey`, which is the recording's id for the internal disk's.
-    public func titleSummaries(_ ids: [String]) throws -> [String: String] {
-        guard !ids.isEmpty else { return [:] }
-        let places = Array(repeating: "?", count: ids.count).joined(separator: ",")
+    /// kept under its row's key (`RecordedTitle.listKey`), with the device that holds the recording beside it.
+    public func titleSummaries(_ keys: [RowKey]) throws -> [RowKey: String] {
+        guard !keys.isEmpty else { return [:] }
+        let places = Array(repeating: "?", count: keys.count).joined(separator: ",")
         let rows = try db.query("SELECT id, summary FROM title_summaries WHERE id IN (\(places))",
-                                ids.map { SqlValue.text($0) }) { ($0.string("id"), $0.string("summary")) }
+                                keys.map { SqlValue.text($0.rawValue) }) {
+            (RowKey(rawValue: $0.string("id")), $0.string("summary"))
+        }
         return Dictionary(rows, uniquingKeysWith: { first, _ in first })
     }
 
-    public func setTitleSummary(_ id: String, _ summary: String) throws {
-        try db.run("INSERT OR REPLACE INTO title_summaries (id, summary, at) VALUES (?,?,?)",
-                   [.text(id), .text(summary), .text(RecorderTime.format(Date()))])
+    /// Keeps what `title` is about. The recording is handed over whole, so that the key and the device are one row's.
+    public func setTitleSummary(of title: RecordedTitle, _ summary: String) throws {
+        try db.run("INSERT OR REPLACE INTO title_summaries (id, summary, at, slot) VALUES (?,?,?,?)",
+                   [.text(title.listKey.rawValue), .text(summary), .text(RecorderTime.format(Date())),
+                    .text(title.device.rawValue)])
     }
 
     /// Which of `titleKeys` the guide shows with the same programme text on two or more broadcast days

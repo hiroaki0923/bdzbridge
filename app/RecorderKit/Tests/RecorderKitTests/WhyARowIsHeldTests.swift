@@ -73,12 +73,12 @@ final class WhyARowIsHeldTests: XCTestCase {
         return Dictionary(uniqueKeysWithValues: rows)
     }
 
-    /// A cache as a released build left it, its queue holding a row for each of the three holds in the words
-    /// that build wrote, a refusal of each device's, and a row with no reason. Opened by this build, every row
-    /// is there as it was, and each of the three is held for what its words said, the others for nothing: the
-    /// refusals are refusals, the row with no reason not held. Opened again, nothing changes. A row is known by
-    /// its device as well as its words, as a released build wrote them: the words a television's row was held
-    /// with for what it would stop, on a recorder's, are a refusal there.
+    /// A cache as a released build left it, its queue holding a row for each of the three holds in the words that
+    /// build wrote, a refusal of each device's, and a row with no reason. Opened by this build, every row is there as
+    /// it was, the recorder's now with their device in front of their ids, and each of the three is held for what its
+    /// words said, the others for nothing: the refusals are refusals, the row with no reason not held. Opened again,
+    /// nothing changes. A row is known by its device as well as its words, as a released build wrote them: the words
+    /// a television's row was held with for what it would stop, on a recorder's, are a refusal there.
     func testACacheAReleasedBuildLeftKnowsWhyEachOfItsRowsIsHeld() async throws {
         let path = temporaryPath()
         let rows: [(id: String, problem: String?, target: DeviceSlot)] = [
@@ -91,22 +91,24 @@ final class WhyARowIsHeldTests: XCTestCase {
             ("2/1064/12576", Self.releasedWouldStop, .recorder),
         ]
         let held: [String: PendingReservation.Hold?] = [
-            "2/1064/12570": .forAnotherRecorder, "2/1064/12571": .afterSilence, "tv|2/1064/12572": .forWhatItWouldStop,
-            "2/1064/12573": nil, "tv|2/1064/12574": nil, "2/1064/12575": nil, "2/1064/12576": nil,
+            "recorder|2/1064/12570": .forAnotherRecorder, "recorder|2/1064/12571": .afterSilence,
+            "tv|2/1064/12572": .forWhatItWouldStop, "recorder|2/1064/12573": nil, "tv|2/1064/12574": nil,
+            "recorder|2/1064/12575": nil, "recorder|2/1064/12576": nil,
         ]
         let db = try cacheFromBeforeHolds(at: path, queued: rows)
+        let ids = rows.map { $0.target == .recorder ? "recorder|" + $0.id : $0.id }
 
         for opening in ["opened", "opened again"] {
             let waiting = try await GuideStore(path: path).pendingReservations()
 
-            XCTAssertEqual(waiting.map(\.id), rows.map(\.id), "a row was lost or moved: \(opening)")
+            XCTAssertEqual(waiting.map(\.id), ids, "a row was lost or moved: \(opening)")
             XCTAssertEqual(waiting.map(\.problem), rows.map(\.problem), "a sentence changed: \(opening)")
             XCTAssertEqual(waiting.map(\.target), rows.map(\.target), opening)
             XCTAssertEqual(Dictionary(uniqueKeysWithValues: waiting.map { ($0.id, $0.hold) }), held, opening)
         }
         // As the table keeps them: the hold of a row with none is no text.
-        XCTAssertEqual(try stored(db)["2/1064/12570"]?.last, "another_recorder")
-        XCTAssertEqual(try stored(db)["2/1064/12573"]?.last, "")
+        XCTAssertEqual(try stored(db)["recorder|2/1064/12570"]?.last, "another_recorder")
+        XCTAssertEqual(try stored(db)["recorder|2/1064/12573"]?.last, "")
     }
 
     // MARK: - a row of the first two holds in other words

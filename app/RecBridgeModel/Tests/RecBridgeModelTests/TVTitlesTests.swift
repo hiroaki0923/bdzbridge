@@ -108,7 +108,7 @@ final class TVTitlesTests: XCTestCase {
 
         let row = try XCTUnwrap(model.allTitles.first { $0.device == .tv })
         XCTAssertEqual(model.diskShown(row), "テレビ")
-        XCTAssertEqual(model.row(like: row)?.listKey, "tv|\(row.id)")
+        XCTAssertEqual(model.row(like: row)?.listKey.rawValue, "tv|\(row.id)")
         XCTAssertEqual(model.channelName(for: row), "サンプルテレビ")
         XCTAssertNil(model.logo(for: row))
         let recorderRow = try XCTUnwrap(model.titles.first)
@@ -189,7 +189,7 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertEqual(model.tvHost?.titles.first?.protected, true)
         expectTrue(await deleteARecording(model, try tvRow(model, 2)), model.problem(for: .tv) ?? "no reason given")
 
-        model.startBulk(.delete, ids: [try tvRow(model, 3).id])
+        model.startBulk(.delete, over: [try tvRow(model, 3)])
         try await until("the job never ended") { model.job?.finished == true }
         XCTAssertEqual(model.job?.changed.count, 1)
         expectEqual(await television.recordings.map(\.contentID), [1])
@@ -805,7 +805,7 @@ final class TVTitlesTests: XCTestCase {
         recorders.delete(onTheRecorder)
         televisions.delete(onTheTelevision)
         XCTAssertEqual([recorders.asked?.key, televisions.asked?.key],
-                       ["confirm-\(onTheRecorder.listKey)", "confirm-\(onTheTelevision.listKey)"])
+                       ["confirm-\(onTheRecorder.listKey.rawValue)", "confirm-\(onTheTelevision.listKey.rawValue)"])
 
         let televisionLetGo = model.tvTimesForgotten
         await model.adopt(host: Bench.otherHost)
@@ -834,7 +834,7 @@ final class TVTitlesTests: XCTestCase {
         expectEqual(await model.registerTV(at: Bench.tvHost, pin: nil), .registered)
         XCTAssertEqual([model.timesForgotten, model.tvTimesForgotten], [recorderLetGo, televisionLetGo + 1],
                        "set up wrong: the lists let go of were not the television's alone")
-        XCTAssertEqual([recorders.asked?.key, televisions.asked?.key], ["confirm-\(onTheRecorder.listKey)", nil])
+        XCTAssertEqual([recorders.asked?.key, televisions.asked?.key], ["confirm-\(onTheRecorder.listKey.rawValue)", nil])
 
         try await untilTheTelevisionIsConnected(model)
         await model.loadTVTitles()
@@ -842,7 +842,7 @@ final class TVTitlesTests: XCTestCase {
             model.allTitles.contains { $0.listKey == onTheTelevision.listKey }
         }
         XCTAssertNil(televisions.asked, "the television's recording listed again was picked")
-        XCTAssertEqual(recorders.asked?.key, "confirm-\(onTheRecorder.listKey)")
+        XCTAssertEqual(recorders.asked?.key, "confirm-\(onTheRecorder.listKey.rawValue)")
     }
 
     // MARK: - a run over both
@@ -853,16 +853,16 @@ final class TVTitlesTests: XCTestCase {
         let home = try await atHome(diskMB: 20_000)
         let model = home.model
         let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
-        let ids = [try tvRow(model).id, title.id, try tvRow(model, 2).id]
+        let chosen = [try tvRow(model), title, try tvRow(model, 2)]
         let calls = await home.television.calls.count
         let storageReads = await home.television.calls.filter { $0.hasPrefix("getStorageList") }.count
 
-        XCTAssertTrue(model.startBulk(.delete, ids: ids))
+        XCTAssertTrue(model.startBulk(.delete, over: chosen))
         try await until("the job never ended") { model.job?.finished == true }
         try await untilTheListIsReadAfterTheRun(home, storageReads: storageReads)
 
         XCTAssertEqual(model.job?.outcome, "3 件を削除しました")
-        XCTAssertEqual(model.job?.changed, ids)
+        XCTAssertEqual(model.job?.changed, chosen.map(\.listKey))
         XCTAssertFalse(model.titles.contains { $0.id == title.id })
         XCTAssertEqual(model.tvHost?.titles, [])
         expectEqual(await home.television.recordings, [])
@@ -889,7 +889,7 @@ final class TVTitlesTests: XCTestCase {
         let idle = model.tvTitlesToWaitFor
 
         await home.door.hold(only: "deleteContent")
-        XCTAssertTrue(model.startBulk(.delete, ids: [row.id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [row]))
         try await until("the delete was never sent") { await home.door.isHolding }
         XCTAssertNotEqual(model.tvTitlesToWaitFor, idle, "the wait's task was not told")
 
@@ -915,7 +915,7 @@ final class TVTitlesTests: XCTestCase {
         await home.television.records([Self.recording(1, protected: true), Self.recording(2)])
         XCTAssertFalse(row.protected)
 
-        XCTAssertTrue(model.startBulk(.delete, ids: [row.id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [row]))
         try await until("the list was not read as the run ended") {
             model.job?.finished == true && model.row(like: row)?.protected == true
         }
@@ -923,7 +923,7 @@ final class TVTitlesTests: XCTestCase {
 
         let gone = try await atHome()
         await gone.television.unmount()
-        XCTAssertTrue(gone.model.startBulk(.delete, ids: [try tvRow(gone.model).id]))
+        XCTAssertTrue(gone.model.startBulk(.delete, over: [try tvRow(gone.model)]))
         try await until("the rows stayed with the disk gone") { gone.model.tvHost?.titles.isEmpty == true }
         XCTAssertEqual(gone.model.job?.stopped, .said("録画用の USB ハードディスクが見つかりません"))
         XCTAssertEqual(gone.model.titleDestinations, [], "the filter offered a disk that has gone")
@@ -935,7 +935,7 @@ final class TVTitlesTests: XCTestCase {
         let model = home.model
         let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
 
-        model.startBulk(.protecting(true), ids: [title.id, try tvRow(model).id, try tvRow(model, 2).id])
+        model.startBulk(.protecting(true), over: [title, try tvRow(model), try tvRow(model, 2)])
         try await until("the job never ended") { model.job?.finished == true }
 
         XCTAssertEqual(model.job?.changed.count, 2)
@@ -949,11 +949,11 @@ final class TVTitlesTests: XCTestCase {
     func testATelevisionsSilenceStopsARunAndIsNamed() async throws {
         let home = try await atHome()
         let model = home.model
-        let ids = [try tvRow(model).id, try tvRow(model, 2).id]
+        let chosen = [try tvRow(model), try tvRow(model, 2)]
         let reads = await home.recorder.asked("X_GetTitleList")
 
         await home.door.hold(only: "deleteContent")
-        XCTAssertTrue(model.startBulk(.delete, ids: ids))
+        XCTAssertTrue(model.startBulk(.delete, over: chosen))
         try await until("the delete was never sent") { await home.door.isHolding }
         await home.television.goSilent()
         await home.door.letGo()
@@ -974,7 +974,7 @@ final class TVTitlesTests: XCTestCase {
         let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
         await home.door.hold(only: "deleteContent")
 
-        XCTAssertTrue(model.startBulk(.delete, ids: [title.id, try tvRow(model).id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [title, try tvRow(model)]))
         try await until("the delete was never sent") { await home.door.isHolding }
         let before = await home.recorder.asked("X_HDLnkGetRecordDestinationInfo")
         await home.television.goSilent()
@@ -997,7 +997,7 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertFalse(model.tvDriver?.canBeAsked ?? true)
         let before = await home.recorder.asked("X_DeleteTitle")
 
-        XCTAssertTrue(model.startBulk(.delete, ids: [title.id, row.id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [title, row]))
 
         XCTAssertEqual(model.job?.finished, true)
         XCTAssertEqual(model.job?.stopped, .said(TVDriver.notConnected))
@@ -1012,7 +1012,7 @@ final class TVTitlesTests: XCTestCase {
         let model = home.model
         let attached = model.tv?.session.timesAttached
         await home.door.hold(only: "deleteContent")
-        XCTAssertTrue(model.startBulk(.delete, ids: [try tvRow(model).id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [try tvRow(model)]))
         try await until("the delete was never sent") { await home.door.isHolding }
         await model.tv?.connect()
 
@@ -1033,7 +1033,7 @@ final class TVTitlesTests: XCTestCase {
         let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
         let attached = model.tv?.session.timesAttached
         await home.door.hold(only: "deleteContent")
-        XCTAssertTrue(model.startBulk(.delete, ids: [title.id, try tvRow(model).id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [title, try tvRow(model)]))
         try await until("the delete was never sent") { await home.door.isHolding }
         await model.connect()
         await model.tv?.connect()
@@ -1055,7 +1055,7 @@ final class TVTitlesTests: XCTestCase {
         let row = try tvRow(model)
         await home.door.hold(only: "deleteContent")
 
-        XCTAssertTrue(model.startBulk(.delete, ids: [row.id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [row]))
         try await until("the delete was never sent") { await home.door.isHolding }
         XCTAssertEqual(model.tvHost?.holdsOffConnect, true)
         let attached = model.tv?.session.timesAttached
@@ -1069,7 +1069,7 @@ final class TVTitlesTests: XCTestCase {
 
         let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
         await home.recorder.hold(only: "X_DeleteTitle")
-        XCTAssertTrue(model.startBulk(.delete, ids: [title.id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [title]))
         XCTAssertEqual(model.tvHost?.holdsOffConnect, false, "the recorder's job held the television's connect")
         await home.recorder.letGo()
         try await until("the job never ended") { model.job?.finished == true }
@@ -1086,7 +1086,7 @@ final class TVTitlesTests: XCTestCase {
         let storageReads = await home.television.calls.filter { $0.hasPrefix("getStorageList") }.count
 
         await home.door.hold(only: "deleteContent")
-        XCTAssertTrue(model.startBulk(.delete, ids: [onTV.id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [onTV]))
         try await until("the delete was never sent") { await home.door.isHolding }
         XCTAssertFalse(model.canAlter(onTV), "its own rows were not held")
         XCTAssertTrue(model.canAlter(onTheRecorder), "a run of the television's rows held the recorder's")
@@ -1103,7 +1103,7 @@ final class TVTitlesTests: XCTestCase {
         try await untilTheListIsReadAfterTheRun(home, storageReads: storageReads)
 
         await home.recorder.hold(only: "X_DeleteTitle")
-        XCTAssertTrue(model.startBulk(.delete, ids: [onTheRecorder.id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [onTheRecorder]))
         try await until("the delete was never sent") { await home.recorder.asked("X_DeleteTitle") > 0 }
         XCTAssertTrue(model.canAlter(try tvRow(model, 2)), "a run of the recorder's rows held the television's")
         XCTAssertFalse(model.recorderHost.canAlterARecording, "its own rows were not held")
@@ -1134,10 +1134,10 @@ final class TVTitlesTests: XCTestCase {
         XCTAssertTrue(model.canStartARun(over: [onTV]), "the recorder's work held a run of the television's rows")
         XCTAssertFalse(model.canStartARun(over: [onTV, onTheRecorder]))
         XCTAssertFalse(model.canStartARun(over: []))
-        XCTAssertFalse(model.startBulk(.delete, ids: [onTV.id, onTheRecorder.id]))
+        XCTAssertFalse(model.startBulk(.delete, over: [onTV, onTheRecorder]))
         XCTAssertNil(model.job, "a run with a row of the recorder's started beside its work")
 
-        XCTAssertTrue(model.startBulk(.protecting(true), ids: [onTV.id]))
+        XCTAssertTrue(model.startBulk(.protecting(true), over: [onTV]))
         try await until("the job never ended") { model.job?.finished == true }
         XCTAssertEqual(try tvRow(model).protected, true)
 
@@ -1176,14 +1176,14 @@ final class TVTitlesTests: XCTestCase {
     func testARunComeBackToAfterARestartSendsNothing() async throws {
         let home = try await atHome()
         let model = home.model
-        let ids = [try tvRow(model).id, try tvRow(model, 2).id]
+        let chosen = [try tvRow(model), try tvRow(model, 2)]
         await home.door.hold(only: "deleteContent")
-        XCTAssertTrue(model.startBulk(.delete, ids: ids))
+        XCTAssertTrue(model.startBulk(.delete, over: chosen))
         try await until("the delete was never sent") { await home.door.isHolding }
         model.wentToBackground()
         await home.door.letGo()
         try await until("the run did not stop to wait for the app") { model.jobWaitsForTheApp }
-        await home.television.leavesOutOfItsList(Set(ids))
+        await home.television.leavesOutOfItsList(Set(chosen.map(\.id)))
         let deletes = await home.television.calls.filter { $0.hasPrefix("deleteContent") }.count
 
         await model.returnedToForeground()
@@ -1393,10 +1393,10 @@ final class TVTitlesTests: XCTestCase {
         let alone = await recorder.heard(since: before + pulled.count)
         XCTAssertEqual(pulled, alone, "a pull-down asks what a read of the recorder's list asks")
 
-        XCTAssertTrue(model.startBulk(.delete, ids: [row.id]))
+        XCTAssertTrue(model.startBulk(.delete, over: [row]))
         try await until("the job never ended") { model.job?.finished == true }
         XCTAssertEqual(model.job?.outcome, "1 件を削除しました")
-        XCTAssertEqual(model.job?.onTV, [])
+        XCTAssertEqual(model.job?.devices, [.recorder])
     }
 
     /// With a USB disk and no television the filter is the two disks, as it was.

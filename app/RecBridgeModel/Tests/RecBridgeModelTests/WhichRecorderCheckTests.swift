@@ -212,10 +212,10 @@ extension WhichRecorderTests {
     /// the recorder it was about.
     func testAnotherRecorderHeardWhileAJobIsUnderWayIsTakenUpOnceItHasEnded() async throws {
         let (bench, recorder, model) = try await atHome()
-        let id = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected }).id
+        let title = try XCTUnwrap(model.titles.first { !$0.recording && !$0.protected })
 
         model.wentToBackground()
-        model.startBulk(.delete, ids: [id])
+        model.startBulk(.delete, over: [title])
         try await until("the job never waited for the app to come back") { model.jobWaitsForTheApp }
         await recorder.become(2)
         bench.network = "another"
@@ -256,11 +256,11 @@ extension WhichRecorderTests {
     /// the same number.
     func testAJobInFrontHearsTheCheckOutBeforeItsNextStep() async throws {
         let (bench, recorder, model) = try await atHome()
-        let ids = model.titles.filter { !$0.recording && !$0.protected }.prefix(2).map(\.id)
-        XCTAssertEqual(ids.count, 2, "the recorder was meant to have two recordings that can be deleted")
+        let titles = Array(model.titles.filter { !$0.recording && !$0.protected }.prefix(2))
+        XCTAssertEqual(titles.count, 2, "the recorder was meant to have two recordings that can be deleted")
 
         await recorder.hold(only: "X_DeleteTitle")
-        model.startBulk(.delete, ids: Array(ids))
+        model.startBulk(.delete, over: titles)
         try await until("the job never came to its first delete") { await recorder.asked("X_DeleteTitle") == 1 }
         bench.network = "away"
         let check = Task { await lookAtTheNetwork(model) }

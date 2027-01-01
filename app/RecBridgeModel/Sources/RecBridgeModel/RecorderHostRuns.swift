@@ -34,17 +34,11 @@ extension RecorderHost {
     /// it is on a client of its own.
     var canStartARun: Bool { !jobRunning && !isBusy && !session.connecting && !refreshesTheGuideAfterAConnect }
 
-    /// Whether a run over these rows may be started now, by their ids: the recorder's conditions (`canStartARun`) only
-    /// where one of them is the recorder's, what the recorder is doing being nothing to the television's rows. Not
-    /// beside another run either way.
-    func canStartARun(over ids: [String]) -> Bool {
-        let chosen = Set(ids)
-        return chosen.isEmpty || !chosen.isSubset(of: onTheTelevision(ids)) ? canStartARun : !jobRunning
-    }
-
-    /// Which of `ids` are the television's rows, as they are held now.
-    private func onTheTelevision(_ ids: [String]) -> Set<String> {
-        Set(model?.tvHost?.titles.map(\.id) ?? []).intersection(ids)
+    /// Whether a run over these rows may be started now: the recorder's conditions (`canStartARun`) only where one of
+    /// them is the recorder's, what the recorder is doing being nothing to the television's rows. Not beside another
+    /// run either way.
+    func canStartARun(over titles: [RecordedTitle]) -> Bool {
+        titles.isEmpty || titles.contains { $0.device != .tv } ? canStartARun : !jobRunning
     }
 
     /// Whether one recording may be deleted or protected now, for the buttons that do it: not while the recorder
@@ -63,15 +57,14 @@ extension RecorderHost {
     /// after its button went grey, and the job that stands is left as it is. False then, for the screen to keep
     /// the selection the press was about; true otherwise, a job set or none asked for.
     ///
-    /// `ids` are the rows' ids, whichever device holds them: a television's is its uri, which no recorder's number
-    /// can be. A television's rows are nothing to a recorder that is away, and a recorder's are as they always were
-    /// with a television that is.
+    /// `titles` are rows of either device's, each asked of the device it says holds it. A television's rows are nothing
+    /// to a recorder that is away, and a recorder's are as they always were with a television that is.
     @discardableResult
-    func startBulk(_ kind: BulkJob.Kind, ids: [String]) -> Bool {
-        guard canStartARun(over: ids), runs.task == nil else { return false }
-        guard !ids.isEmpty, let driver = recorderDriver else { return true }
+    func startBulk(_ kind: BulkJob.Kind, over titles: [RecordedTitle]) -> Bool {
+        guard canStartARun(over: titles), runs.task == nil else { return false }
+        guard !titles.isEmpty, let driver = recorderDriver else { return true }
         let television = model?.tvHost
-        runs.startBulk(kind, ids: ids, onTV: onTheTelevision(ids), recorder: (driver, said),
+        runs.startBulk(kind, over: titles, recorder: (driver, said),
                        television: television.flatMap { host in host.runDriver.map { ($0, host) } })
         return true
     }

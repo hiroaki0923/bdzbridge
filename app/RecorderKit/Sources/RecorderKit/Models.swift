@@ -48,10 +48,9 @@ public struct Reservation: Equatable, Sendable, Identifiable {
     public var qualityName: String? { Codes.quality(code: qualityCode) }
     public var repeatName: String? { Codes.repeatName(code: repeatCode) }
 
-    /// What tells the rows apart in a list that shows the reservations of more than one device. A recorder's is
-    /// its id as it stands, as it was while the recorder's were the only ones; any other device's carries the
-    /// device in front.
-    public var listKey: String { device == .recorder ? id : "\(device.rawValue)|\(id)" }
+    /// What tells the rows apart in a list that shows the reservations of more than one device: the device that
+    /// holds it, then its id there.
+    public var listKey: RowKey { RowKey(rawValue: device.key(id)) }
 
     /// An app on the network set this up: this one, or the official one.
     public var createdByApp: Bool { creator == "2200" }
@@ -175,14 +174,14 @@ public struct RecordedTitle: Equatable, Sendable, Identifiable {
     /// Whether its length can be said. Not of one a television is recording: its row says nought until it ends. A
     /// recorder lists what a recording was set to, from the moment it starts.
     public var lengthKnown: Bool { !(device == .tv && recording) }
-    /// What tells this row from another past the read that gave it. A row of the internal disk's list is its id as
-    /// it stands, as it always was; one of a USB disk carries the disk in front, since whether two disks give out
-    /// the same number has not been seen, and a number means nothing off its own disk; and a television's carries
-    /// the device, as its reservations do. What is held of a row by more than the list goes by this: its programme
-    /// text, kept for good, a selection on a sheet, a sheet itself.
-    public var listKey: String {
-        guard device == .recorder else { return "\(device.rawValue)|\(id)" }
-        return readFrom.map { "\($0.registered)|\(id)" } ?? id
+    /// What tells this row from another past the read that gave it: the device that holds it, as its reservations
+    /// have it, then its id there. One of a recorder's USB disk carries the disk between the two, since whether two
+    /// disks give out the same number has not been seen, and a number means nothing off its own disk. What is held
+    /// of a row by more than the list goes by this -- its programme text, kept for good, a selection on a sheet, a
+    /// sheet itself -- and so does whatever finds the row in a list that can hold another disk's or another
+    /// device's.
+    public var listKey: RowKey {
+        RowKey(rawValue: readFrom.map { device.key($0.registered, id) } ?? device.key(id))
     }
 }
 

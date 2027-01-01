@@ -17,10 +17,10 @@ public final class GroupSheetState {
 
     public private(set) var selecting = false
     /// The rows ticked, by key (`RecordedTitle.listKey`).
-    private(set) var selected: Set<String> = []
+    private(set) var selected: Set<RowKey> = []
     private var confirmingDelete = false
     /// The row swiped, by key, read back out of the model when the question asks.
-    private var removing: String?
+    private var removing: RowKey?
     private var failure: String?
     /// What a single delete that went through had to say: that the recording was deleted already.
     private var told: String?
@@ -81,8 +81,8 @@ public final class GroupSheetState {
     /// the rows it would take as well, so that a press is for the selection it was shown with.
     private static func key(_ asked: Ask, _ chosen: [RecordedTitle]) -> String {
         switch asked {
-        case .bulk: "bulk-" + chosen.map(\.listKey).joined(separator: ",")
-        case .one(let title): "one-\(title.listKey)"
+        case .bulk: "bulk-" + chosen.map(\.listKey.rawValue).joined(separator: ",")
+        case .one(let title): "one-\(title.listKey.rawValue)"
         case .failed(let said): "failed-\(said)"
         case .told(let said): "told-\(said)"
         }
@@ -121,8 +121,8 @@ public final class GroupSheetState {
     public func act(on asked: Ask, chosen: [RecordedTitle]) {
         switch asked {
         case .bulk:
-            let deletable = chosen.filter { model.whyNot(deleting: $0) == nil }.map(\.id)
-            if model.startBulk(.delete, ids: deletable) { endSelecting() }
+            let deletable = chosen.filter { model.whyNot(deleting: $0) == nil }
+            if model.startBulk(.delete, over: deletable) { endSelecting() }
         case .one(let title):
             request { await self.model.delete(title) }
         case .failed, .told:
@@ -220,7 +220,7 @@ public final class GroupSheetState {
 
     /// 保護する or 保護を解除 over the ticked rows. The selection ends once the run has begun.
     public func protect(_ on: Bool, _ chosen: [RecordedTitle]) {
-        guard model.startBulk(.protecting(on), ids: chosen.map(\.id)) else { return }
+        guard model.startBulk(.protecting(on), over: chosen) else { return }
         endSelecting()
     }
 
@@ -233,7 +233,7 @@ public final class GroupSheetState {
 
     /// この番組をすべて保護, or この番組の保護をすべて解除.
     public func protectAll(_ on: Bool, _ members: [RecordedTitle]) {
-        model.startBulk(.protecting(on), ids: members.map(\.id))
+        model.startBulk(.protecting(on), over: members)
     }
 
     public func holdsProtectingAll(_ members: [RecordedTitle]) -> Bool {

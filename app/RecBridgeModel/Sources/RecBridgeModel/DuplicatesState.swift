@@ -21,7 +21,7 @@ public final class DuplicatesState {
 
     /// What a delete would take: the ticked copies the recorder will part with.
     public var chosen: [RecordedTitle] {
-        model.duplicates.flatMap(\.items).filter { Duplicates.deletable($0) && model.duplicatePicks.contains($0.id) }
+        model.duplicates.flatMap(\.items).filter { Duplicates.deletable($0) && model.duplicatePicks.contains($0.listKey) }
     }
 
     /// Sets with every copy ticked. Nothing is deleted while there are any: see `Duplicates.emptied`.
@@ -89,7 +89,7 @@ public final class DuplicatesState {
 
     /// Whether the copy stays: unticked, or one the recorder would refuse to delete.
     public func keeps(_ title: RecordedTitle) -> Bool {
-        !(Duplicates.deletable(title) && model.duplicatePicks.contains(title.id))
+        !(Duplicates.deletable(title) && model.duplicatePicks.contains(title.listKey))
     }
 
     /// 残す or 削除, beside the copy.
@@ -97,10 +97,10 @@ public final class DuplicatesState {
 
     /// The tick tapped.
     public func toggle(_ title: RecordedTitle) {
-        if model.duplicatePicks.contains(title.id) {
-            model.duplicatePicks.remove(title.id)
+        if model.duplicatePicks.contains(title.listKey) {
+            model.duplicatePicks.remove(title.listKey)
         } else {
-            model.duplicatePicks.insert(title.id)
+            model.duplicatePicks.insert(title.listKey)
         }
     }
 
@@ -116,7 +116,7 @@ public final class DuplicatesState {
     }
 
     /// Why this copy is kept or not, as the scan gave it.
-    public func reason(_ title: RecordedTitle, in set: DuplicateSet) -> String { set.reasons[title.id] ?? "" }
+    public func reason(_ title: RecordedTitle, in set: DuplicateSet) -> String { set.reasons[title.listKey] ?? "" }
 
     /// The disk off the internal one, the channel, the length, the size, the mode and whether it has been watched:
     /// the parts of one line.
@@ -162,7 +162,7 @@ public final class DuplicatesState {
         switch ask {
         case .delete:
             let chosen = chosen, count = Format.count(chosen.count)
-            return AppModel.Asked(.delete, key: "delete-" + chosen.map(\.id).joined(separator: ","),
+            return AppModel.Asked(.delete, key: "delete-" + chosen.map(\.listKey.rawValue).joined(separator: ","),
                                   title: "重複した \(count) 件を削除しますか？",
                                   message: "合計 \(Format.gigabytes(Gigabytes.of(chosen)))。チェックの無いものは残ります。\n"
                                       + chosen.deletedForGood + "。",
@@ -187,7 +187,7 @@ public final class DuplicatesState {
     /// N 件を削除する, under the question: the run over what is ticked now. The answer that names a set has no button
     /// that does something.
     public func act(on asked: Ask) {
-        if asked == .delete { model.startBulk(.delete, ids: chosen.map(\.id)) }
+        if asked == .delete { model.startBulk(.delete, over: chosen) }
     }
 
     /// The question or the answer has been closed, whichever it was.

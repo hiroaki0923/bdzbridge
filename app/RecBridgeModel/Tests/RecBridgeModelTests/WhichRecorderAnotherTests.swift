@@ -266,8 +266,9 @@ extension WhichRecorderTests {
         writer.letGo()
         expectNil(try await kept(bench).owner, "the owner was meant not to have been written")
         await model.loadTitles()
-        recording = try XCTUnwrap(model.titles.first).id
-        try await store(bench).setTitleSummary(recording, "あらすじ")
+        let title = try XCTUnwrap(model.titles.first)
+        recording = title.listKey
+        try await store(bench).setTitleSummary(of: title, "あらすじ")
         try await queueAReservation(bench, model)
 
         await recorder.become(2)
