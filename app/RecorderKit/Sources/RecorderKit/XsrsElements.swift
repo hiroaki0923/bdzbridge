@@ -136,7 +136,7 @@ public struct PendingReservation: Sendable, Equatable, Identifiable {
 
     /// A hold is kept only beside a sentence: with no `problem`, `hold` is dropped.
     public init(request: ReservationRequest, serviceName: String, queuedAt: Date = Date(), problem: String? = nil,
-                hold: Hold? = nil, target: DeviceSlot = .recorder, kind: Reservation.Kind = .recording) {
+                hold: Hold? = nil, target: DeviceSlot, kind: Reservation.Kind = .recording) {
         self.request = request
         self.serviceName = serviceName
         self.queuedAt = queuedAt

@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// What the runs with no screen told once, kept between runs in a store handed in (`KeptOnce`).
 final class KeptOnceTests: XCTestCase {
@@ -20,7 +21,7 @@ final class KeptOnceTests: XCTestCase {
         XCTAssertEqual(KeptOnce.recorder(in: store).read(), told)
         XCTAssertNil(KeptOnce.television(in: store).read(), "the television's is kept apart")
         XCTAssertEqual(KeptOnce.recorder(in: store).reading(), told)
-        XCTAssertNotNil(store.data(forKey: KeptOnce.recorderKey))
+        XCTAssertNotNil(store.data(forKey: "recorderTold"))
     }
 
     func testNothingKeptOrNothingReadableIsNothingTold() {
@@ -28,7 +29,7 @@ final class KeptOnceTests: XCTestCase {
         let kept = KeptOnce.television(in: store)
         XCTAssertNil(kept.read())
         XCTAssertEqual(kept.reading(), ToldOnce())
-        store.set(Data("not JSON".utf8), forKey: KeptOnce.televisionKey)
+        store.set(Data("not JSON".utf8), forKey: "tvTold")
         XCTAssertNil(kept.read())
         XCTAssertEqual(kept.reading(), ToldOnce())
     }
@@ -40,11 +41,11 @@ final class KeptOnceTests: XCTestCase {
         let store = Store()
         let row = pending(start: Date(timeIntervalSince1970: 1_790_000_000))
         let before = try JSONEncoder().encode(ToldOnce(rows: ["2/1064/12575", "2/1025/2027-01-15T19:00:00+09:00"]))
-        store.set(before, forKey: KeptOnce.recorderKey)
+        store.set(before, forKey: "recorderTold")
 
         let told = KeptOnce.recorder(in: store).reading()
         XCTAssertEqual(told.rows, ["recorder|2/1064/12575", "recorder|2/1025/2027-01-15T19:00:00+09:00"])
-        XCTAssertEqual(store.data(forKey: KeptOnce.recorderKey), before, "reading wrote")
+        XCTAssertEqual(store.data(forKey: "recorderTold"), before, "reading wrote")
 
         let now = row.request.start - 3600, nextRun = row.request.start + 3600
         let (notices, kept) = told.after(.sent(PendingQueue.Outcome(slot: .recorder)), waiting: [row],
@@ -66,6 +67,6 @@ final class KeptOnceTests: XCTestCase {
         kept.keep(ToldOnce(stop: .disk))
         kept.forget()
         XCTAssertNil(kept.read())
-        XCTAssertNil(store.data(forKey: KeptOnce.recorderKey))
+        XCTAssertNil(store.data(forKey: "recorderTold"))
     }
 }

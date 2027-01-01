@@ -153,21 +153,23 @@ public enum GuideRefresh {
         case .turnedAway(let why):
             outcome.stopped = .turnedAway(why)
         case .fetch(let client, let store, let recorder):
-            outcome = await fetch(await types(which, by: store), client: client, store: store, from: recorder,
+            outcome = await fetch(await types(which, of: client.slot, by: store), client: client, store: store,
+                                  from: recorder,
                                   beforeAFile: beforeAFile, onType: onType, onStored: onStored)
         }
         await turn.giveBack()
         return outcome
     }
 
-    /// The types a refresh asked for with `which` fetches, judged as it comes to fetch them. A cache whose
-    /// marks cannot be read is taken as never answered for.
-    static func types(_ which: GuideAsked, by store: GuideStore) async -> [String] {
+    /// The types a refresh asked for with `which` fetches from the device in `slot`, judged as it comes to fetch them.
+    /// A cache whose marks cannot be read is taken as never answered for.
+    static func types(_ which: GuideAsked, of slot: DeviceSlot, by store: GuideStore) async -> [String] {
         switch which {
         case .all: broadcastingTypes
         case .only(let these): these
-        case .notAnsweredSince(let moment): staleTypes((try? await store.counts()) ?? [:], since: moment)
-        case .whatIsBehind: staleTypes((try? await store.counts()) ?? [:])
+        case .notAnsweredSince(let moment):
+            staleTypes((try? await store.counts()) ?? [:], of: slot, since: moment)
+        case .whatIsBehind: staleTypes((try? await store.counts()) ?? [:], of: slot)
         }
     }
 
@@ -196,12 +198,12 @@ public enum GuideRefresh {
                     // What the cache held of the type as the other device's goes with the note, unless this
                     // device has given no type yet.
                     try await store.noteNoGuide(broadcasting: broadcasting, from: recorder,
-                                                notHadBy: type(of: client).slot)
+                                                notHadBy: client.slot)
                     outcome.answered.append(broadcasting)
                     continue
                 }
                 outcome.stored += try await store.replace(services, broadcasting: broadcasting, from: recorder,
-                                                          givenBy: type(of: client).slot)
+                                                          givenBy: client.slot)
                 outcome.answered.append(broadcasting)
                 if Task.isCancelled {
                     // The programmes are in: the type is reported as stored, with the logos it had.
@@ -217,7 +219,8 @@ public enum GuideRefresh {
                 }
                 do {
                     if let logos = try await client.logos(broadcasting) {
-                        try await store.replaceLogos(logos, broadcasting: broadcasting, from: recorder)
+                        try await store.replaceLogos(logos, broadcasting: broadcasting, from: recorder,
+                                                     givenBy: client.slot)
                     }
                 } catch let error as any DeviceError where error.failure == .silent {
                     throw error
@@ -232,7 +235,7 @@ public enum GuideRefresh {
             } catch is TypeNotOnThisRecorder {
                 // Noted, as it would be asked for at every connect otherwise, and neither answered for nor failed.
                 try? await store.noteNoGuide(broadcasting: broadcasting, from: recorder,
-                                             notHadBy: type(of: client).slot)
+                                             notHadBy: client.slot)
             } catch let error as any DeviceError where error.failure == .silent {
                 outcome.stopped = .silent
                 break
@@ -287,7 +290,7 @@ public enum GuideRefresh {
         do {
             return try await client.guide(broadcasting)
         } catch RecorderError.guideFileMissing(let name, let status) {
-            let device = type(of: client).slot
+            let device = client.slot
             guard fourKTypes.contains(broadcasting), let counts = try? await store.counts(),
                   let held = counts[broadcasting], !held.given(by: device),
                   counts.values.contains(where: { $0.given(by: device) })
@@ -317,30 +320,30 @@ public enum GuideRefresh {
         return next ?? now.addingTimeInterval(6 * 3600)
     }
 
-    /// The broadcasting types the recorder has not been asked for since that rebuild, or never: the ones
+    /// The broadcasting types the recorder in `slot` has not been asked for since that rebuild, or never: the ones
     /// worth fetching again. Each type by its own time: by the newest, a type that failed while the others
     /// came in would count as fresh; by the oldest, one the recorder cannot give would have every connect
     /// fetch all four. A type it answered with no file for is marked as asked (`GuideCounts.checked`).
     ///
-    /// A type whose rows the cache holds as the other device's is behind whatever its marks say
+    /// A type whose rows the cache holds as another device's is behind whatever its marks say
     /// (`GuideCounts.givenBy`): the recorder has not given it. So where the recorder gives the home's guide,
     /// a cache that holds the television's comes round to the recorder's by the next refresh, however the
     /// guide's device was changed. This is the recorder's rule, and whether the recorder gives the guide is the
     /// app's to say before it asks; the television's rule is `TVHelperGuide.behind`.
-    public static func staleTypes(_ counts: [String: GuideCounts], now: Date = Date(),
+    public static func staleTypes(_ counts: [String: GuideCounts], of slot: DeviceSlot, now: Date = Date(),
                                   types: [String] = broadcastingTypes) -> [String] {
-        staleTypes(counts, since: lastRebuild(before: now), types: types)
+        staleTypes(counts, of: slot, since: lastRebuild(before: now), types: types)
     }
 
     /// The same by any moment in place of the last rebuild: the types the recorder has not been asked for and
-    /// answered since `moment`, or never, and those the other device gave. A type whose mark is of that very
+    /// answered since `moment`, or never, and those another device gave. A type whose mark is of that very
     /// moment counts as answered since.
     /// The marks are kept to the whole second (`RecorderTime.format`), so a moment that is to be told from a
     /// mark written just after it is taken to the whole second as well (`toTheSecond`).
-    public static func staleTypes(_ counts: [String: GuideCounts], since moment: Date,
+    public static func staleTypes(_ counts: [String: GuideCounts], of slot: DeviceSlot, since moment: Date,
                                   types: [String] = broadcastingTypes) -> [String] {
         types.filter { broadcasting in
-            guard let held = counts[broadcasting], held.givenBy == RecorderClient.slot,
+            guard let held = counts[broadcasting], held.givenBy == slot,
                   let answered = held.lastAnswered else { return true }
             return answered < moment
         }

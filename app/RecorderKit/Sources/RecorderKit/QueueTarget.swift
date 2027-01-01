@@ -2,9 +2,9 @@ import Foundation
 
 /// A device the guide can be fetched from, a broadcasting type at a time.
 public protocol GuideSource: DeviceEndpoint {
-    /// Which of the household's devices this is. Said here, by the kind of client: what a refresh stores of a
-    /// type is written down as this device's (`GuideStore.replace`).
-    static var slot: DeviceSlot { get }
+    /// Which of the household's saved devices this is, as the client was given it when it was made: what a refresh
+    /// stores of a type is written down as this device's (`GuideStore.replace`).
+    nonisolated var slot: DeviceSlot { get }
     /// The guide for one broadcasting type. Nil when the device has no such channels.
     func guide(_ broadcasting: String) async throws -> [GuideService]?
     /// The station logos for one broadcasting type. Nil when the device has no such channels.
@@ -87,10 +87,10 @@ public struct NoRound: Sendable {
 public protocol QueueTarget: DeviceEndpoint {
     /// What the device was read for before the first row, and what is carried from one row to the next.
     associatedtype Round: Sendable
-    /// The device whose waiting rows this is sent (`PendingReservation.target`). Said here, by the kind of
-    /// client, and nowhere else: the queue takes its rows by it, so a client cannot be handed the rows that
-    /// wait for another device.
-    static var slot: DeviceSlot { get }
+    /// The device whose waiting rows this is sent (`PendingReservation.target`). The client is
+    /// given it as it is made, with its link's (`DeviceLink.slot`), and the queue takes its rows by it, so a client
+    /// cannot be handed the rows that wait for another device, another of its own kind among them.
+    nonisolated var slot: DeviceSlot { get }
     /// The reason written on a row whose create met silence (`SendingStop.silent(afterSending: true)`), with its
     /// hold (`PendingReservation.Hold.afterSilence`), which holds the row for the reader as a refusal does: it may
     /// have been made, and the device's way is not to send it again by itself. Nil for a device whose row goes
@@ -165,10 +165,6 @@ public protocol ReservationTarget: QueueTarget where Round == NoRound {
 }
 
 public extension ReservationTarget {
-    /// What waits for the recorder: a device with a create alone is sent the recorder's rows. Given here and
-    /// not to `QueueTarget`, so that a device sent in a way of its own has to say whose rows it takes.
-    static var slot: DeviceSlot { .recorder }
-
     /// Nothing is asked and nothing is found: a device with a create alone is read for nothing before it.
     func openRound(for waiting: [PendingReservation]) async -> RoundOpened<NoRound> {
         .open(NoRound(), alreadyThere: [])

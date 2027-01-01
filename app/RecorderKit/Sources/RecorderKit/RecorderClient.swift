@@ -16,6 +16,9 @@ public actor RecorderClient {
     /// make sure of it before asking. Recorded here, where every request passes, so that no answer is missed.
     public private(set) var lastAnswer: Date?
 
+    /// The saved recorder the client is for: its rows say it, it is sent what waits for it, and its guide is stored
+    /// as that one's.
+    public nonisolated let slot: DeviceSlot
     private let transport: any HTTPTransport
     /// What this client calls itself to the recorder, nil for nothing: said on every request
     /// (`Soap.clientInfoHeader`), and by the sentence for a recorder that has not let it in
@@ -62,16 +65,17 @@ public actor RecorderClient {
     private let wireWaitLimit: TimeInterval?
 
     /// `clientName`: what the recorder is told this client is called, on every request (`Soap.clientInfo`).
-    public init(host: String, transport: any HTTPTransport = URLSessionTransport(),
+    public init(host: String, slot: DeviceSlot, transport: any HTTPTransport = URLSessionTransport(),
                 upnpPort: Int = Upnp.port, streamPort: Int? = nil, busyRetryDelay: ClosedRange<Double> = 0.5...1,
                 slotSettling: SlotSettling = .afterAWaking, clientName: String? = nil) {
-        self.init(host: host, transport: transport, upnpPort: upnpPort, streamPort: streamPort,
+        self.init(host: host, slot: slot, transport: transport, upnpPort: upnpPort, streamPort: streamPort,
                   busyRetryDelay: busyRetryDelay, slotSettling: slotSettling, madeBy: nil, clientName: clientName)
     }
 
     /// A client of a link's, given its place among the clients the link has made (`clients`), and how long at
     /// most a request of it waits for the wire (`onTheWire`), nil for its own timeout.
-    init(host: String, transport: any HTTPTransport, upnpPort: Int = Upnp.port, streamPort: Int? = nil,
+    init(host: String, slot: DeviceSlot, transport: any HTTPTransport, upnpPort: Int = Upnp.port,
+         streamPort: Int? = nil,
          busyRetryDelay: ClosedRange<Double>, slotSettling: SlotSettling, madeBy clients: LinkClients?,
          waitingForTheWireAtMost wireWaitLimit: TimeInterval? = nil, clientName: String? = nil) {
         place = clients?.enrol()
@@ -79,6 +83,7 @@ public actor RecorderClient {
         clientInfo = clientName.map(Soap.clientInfo(name:))
         self.wireWaitLimit = wireWaitLimit
         self.host = host
+        self.slot = slot
         self.upnpPort = upnpPort
         self.transport = transport
         self.busyRetryDelay = busyRetryDelay
@@ -169,14 +174,15 @@ public actor RecorderClient {
                                           [("SearchCriteria", ""), ("StartingIndex", "0"), ("RequestedCount", "\(count)"),
                                            ("SortCriteria", "-scheduledStartDateTime"), ("Filter", "*")])
         let items = try XsrsParse.items(inResult: answer.result)
-        return (items.compactMap(XsrsParse.reservation), items.count, answer.totalMatches.flatMap { Int($0) })
+        return (items.compactMap { XsrsParse.reservation($0, of: slot) }, items.count,
+                answer.totalMatches.flatMap { Int($0) })
     }
 
     /// Reservations that would clash with this one; the payload is the same as for creating it.
     public func conflicts(elements: String) async throws -> [Reservation] {
         let result = try await resultText(Upnp.xsrsControlURL, Upnp.xsrsService, "X_GetConflictList",
                                           [("Elements", elements)]).result
-        return try XsrsParse.items(inResult: result).compactMap(XsrsParse.reservation)
+        return try XsrsParse.items(inResult: result).compactMap { XsrsParse.reservation($0, of: slot) }
     }
 
     /// Creates a reservation. The recorder answers with the new reservation's id, which nothing needs: the
@@ -233,7 +239,7 @@ public actor RecorderClient {
                                            ("RequestedCount", "\(count)"), ("SortCriteria", "-scheduledStartDateTime"),
                                            ("Filter", "*")])
         let items = try XsrsParse.items(inResult: answer.result)
-        return (items.compactMap(XsrsParse.title), items.count, Int(answer.totalMatches ?? "") ?? 0)
+        return (items.compactMap { XsrsParse.title($0, of: slot) }, items.count, Int(answer.totalMatches ?? "") ?? 0)
     }
 
     /// Renames a recording or changes its protect / new flag. Send only what should change.

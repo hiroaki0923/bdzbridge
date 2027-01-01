@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Which broadcasting types are worth fetching again: the ones the recorder has not answered for since it
 /// last rebuilt its guide files, at one in the morning its own time.

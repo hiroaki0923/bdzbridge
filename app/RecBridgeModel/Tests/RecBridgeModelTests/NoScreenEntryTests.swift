@@ -373,6 +373,93 @@ final class NoScreenEntryTests: XCTestCase {
         XCTAssertNil(KeptOnce.television(in: bench.defaults).read(), "kept once the run's time was up")
     }
 
+    // MARK: - devices in other slots
+
+    /// The overnight run and the Shortcuts action with the recorder and the television saved in slots that are not the
+    /// first of their kind (`Bench.saveTheDevices`), beside rows waiting for slots no saved device has, the first ones
+    /// among them: each run wakes the recorder at the MAC kept for its slot, sends each device its own row and leaves
+    /// the others waiting, and what it tells once, and the marks of the low-space warnings, are kept under the slots'
+    /// names and no first device's. A run has no model to ask, and reads all of this from what is saved.
+    func testTheRunsGoByTheSlotsOfTheDevicesSaved() async throws {
+        let strays = [DeviceSlot.recorder, .tv, .added(.recorder, id: "gone"), .added(.television, id: "gone")]
+        for entry in ["the overnight run", "the Shortcuts action"] {
+            let bench = try aBench()
+            let recorderSlot = OtherSlotsTests.recorderSlot, televisionSlot = OtherSlotsTests.televisionSlot
+            bench.saveTheDevices(in: recorderSlot, and: televisionSlot)
+            try await bench.cacheAGuide()
+            let (kept, tvKept) = (bench.defaults.of(recorderSlot), bench.defaults.of(televisionSlot))
+            kept.keep(Bench.host, as: DefaultsKey.recorderHost)
+            kept.keep(WhichRecorderTests.firstsMAC, as: DefaultsKey.recorderMac)
+            tvKept.keep(Bench.tvHost, as: DefaultsKey.tvHost)
+            let store = try GuideStore(path: bench.guidePath)
+            func queue(_ programme: Int, for slot: DeviceSlot) async throws {
+                var row = waiting("番組 \(programme)", startingIn: 120, programme: programme)
+                row.target = slot
+                try await store.queue(row)
+            }
+            try await queue(4401, for: recorderSlot)
+            try await queue(4402, for: televisionSlot)
+            // Of the strays nothing is asked, by another programme each.
+            for (place, slot) in strays.enumerated() { try await queue(4500 + place, for: slot) }
+            let recorder = NamedRecorder(1), television = DemoTV()
+            await television.receives([DemoTV.Station()])
+            await recorder.answer(Ask.freeSpace,
+                                  with: .text("<recordDestinationInfo totalCapacity=\"2000000000000\" "
+                                              + "availableCapacity=\"30000000000\" />", in: "RecordDestinationInfo"))
+            await recorder.answer(Ask.slot, with: .result(USBSlot.answer(remain: "12345")))
+            var (surroundings, reached, posted) = handedIn(bench, recorder: recorder, television: television,
+                                                          credentials: await registered(with: television))
+            let packets = Packets()
+            surroundings.sendPacket = { packets.send($0, for: $1) }
+
+            if entry == "the overnight run" {
+                _ = await BackgroundWork.refreshNow(in: surroundings)
+                XCTAssertEqual(posted.names.filter { $0 == "lowSpace" }.count, 2)
+                XCTAssertNotNil(kept.flag(DefaultsKey.warnedLowSpace), "the warning's mark was not kept")
+                XCTAssertNotNil(kept.flag(DefaultsKey.warnedLowSpaceOnUSB), "the USB disk's mark was not kept")
+            } else {
+                let sending = await BackgroundWork.sendWaiting(in: surroundings)
+                guard case .sent = sending else { return XCTFail("not sent: \(sending)") }
+                _ = await BackgroundWork.sendToTheTelevisionNow(in: surroundings)
+            }
+
+            XCTAssertEqual(packets.all, ["\(WhichRecorderTests.firstsMAC) for \(Bench.host)"], entry)
+            XCTAssertTrue(reached.all.contains("television \(Bench.tvHost)"), entry)
+            expectEqual(await recorder.asked(Ask.create), 1, entry)
+            expectEqual(await television.schedules.map(\.eventId), [4402], entry)
+            expectEqual(Set(try await store.pendingReservations().map(\.target)), Set(strays), entry)
+            XCTAssertNotNil(tvKept.toldOnce.read(), "what was told of the television was not kept by \(entry)")
+            // The strays are the test's own: with them gone, nothing says a first device.
+            for row in try await store.pendingReservations() { try await store.removePending(row.id) }
+            assertNothingIsOfTheFirstDevices(in: bench)
+        }
+    }
+
+    /// Another recorder answering for the one saved in another slot: that it was told is kept under that slot's name,
+    /// so that the next night does not tell it again, and nothing under the first recorder's.
+    func testWhatIsToldOnceIsKeptForTheSlotOfTheRecorderSaved() async throws {
+        let bench = try aBench()
+        let slot = OtherSlotsTests.recorderSlot
+        bench.saveTheDevices(in: slot, and: OtherSlotsTests.televisionSlot)
+        try await bench.cacheAGuide()
+        let recorder = NamedRecorder(1)
+        let model = bench.model(recorder: recorder)
+        await model.start()
+        try await untilConnected(model)
+        var row = waiting("翌日の番組", startingIn: 30 * 60, programme: 4332)
+        row.target = slot
+        try await GuideStore(path: bench.guidePath).queue(row)
+        await recorder.become(2)
+        for night in [["queueHeldBack", "recorder"], ["recorder"]] {
+            let (surroundings, _, posted) = handedIn(bench, recorder: recorder)
+            _ = await BackgroundWork.refreshNow(in: surroundings)
+            XCTAssertEqual(posted.names, night)
+            XCTAssertEqual(bench.defaults.of(slot).toldOnce.read(), ToldOnce(stop: .another))
+        }
+        expectEqual(await recorder.asked(Ask.create), 0)
+        assertNothingIsOfTheFirstDevices(in: bench)
+    }
+
     // MARK: - what the settings say
 
     /// What the settings say of the last overnight refresh (最終自動更新): nothing until a run has written its

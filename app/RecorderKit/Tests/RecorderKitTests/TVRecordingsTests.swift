@@ -62,7 +62,7 @@ final class TVRecordingsTests: XCTestCase {
             "description": .object(["summary": "あらすじ", "detail": "くわしい内容"]),
             "broadcastGenreInfo": .list([.object(["genreId": 103]), .object(["genreId": 106])]),
         ]
-        let title = try XCTUnwrap(RecordedTitle(televisionRow: row))
+        let title = try XCTUnwrap(RecordedTitle(televisionRow: row, of: .tv))
 
         XCTAssertEqual(title.id, "usb:recStorage?contentId=7")
         XCTAssertEqual(title.title, "サンプル番組")
@@ -93,7 +93,7 @@ final class TVRecordingsTests: XCTestCase {
             "isProtected": "false", "isAlreadyPlayed": "false", "recordingInfo": .object(["isRecording": "true"]),
             "description": .object(["summary": "", "detail": ""]),
         ]
-        let title = try XCTUnwrap(RecordedTitle(televisionRow: recording))
+        let title = try XCTUnwrap(RecordedTitle(televisionRow: recording, of: .tv))
         XCTAssertTrue(title.recording)
         XCTAssertFalse(title.lengthKnown)
         XCTAssertNil(title.sizeMB)
@@ -103,7 +103,8 @@ final class TVRecordingsTests: XCTestCase {
         XCTAssertFalse(title.protected)
 
         let bare = try XCTUnwrap(RecordedTitle(televisionRow: ["uri": "usb:recStorage?contentId=9",
-                                                               "startDateTime": .string(Self.written)]))
+                                                               "startDateTime": .string(Self.written)],
+                                                 of: .tv))
         XCTAssertEqual(bare.title, "")
         XCTAssertEqual(bare.durationSec, 0)
         XCTAssertTrue(bare.lengthKnown, "only a row being recorded has its length unknown")
@@ -111,9 +112,11 @@ final class TVRecordingsTests: XCTestCase {
         XCTAssertNil(bare.channelName)
         XCTAssertNil(bare.genreCode)
 
-        XCTAssertNil(RecordedTitle(televisionRow: ["startDateTime": .string(Self.written)]), "a row with no uri")
-        XCTAssertNil(RecordedTitle(televisionRow: ["uri": "x", "startDateTime": "yesterday"]), "a start that does not read")
-        XCTAssertNil(RecordedTitle(televisionRow: ["uri": "x"]), "a row with no start")
+        XCTAssertNil(RecordedTitle(televisionRow: ["startDateTime": .string(Self.written)], of: .tv),
+                     "a row with no uri")
+        XCTAssertNil(RecordedTitle(televisionRow: ["uri": "x", "startDateTime": "yesterday"], of: .tv),
+                     "a start that does not read")
+        XCTAssertNil(RecordedTitle(televisionRow: ["uri": "x"], of: .tv), "a row with no start")
     }
 
     /// A television writes a genre as 100 and ARIB's first level of it, nought to fifteen, and says no second
@@ -124,7 +127,7 @@ final class TVRecordingsTests: XCTestCase {
             var row: [String: ScalarValue] = ["uri": "usb:recStorage?contentId=7",
                                               "startDateTime": .string(Self.written)]
             if let written { row["broadcastGenreInfo"] = .list(written.map { .object(["genreId": $0]) }) }
-            return try XCTUnwrap(RecordedTitle(televisionRow: row)).genreCode
+            return try XCTUnwrap(RecordedTitle(televisionRow: row, of: .tv)).genreCode
         }
         XCTAssertEqual(try code([100]), 0x0F)
         XCTAssertEqual(try code([107, 110, 101]), 0x7F)
@@ -132,7 +135,7 @@ final class TVRecordingsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(RecordedTitle(televisionRow: [
             "uri": "usb:recStorage?contentId=7", "startDateTime": .string(Self.written),
             "broadcastGenreInfo": .list([.object(["genreId": 108])]),
-        ])).genre?.level1, 8)
+        ], of: .tv)).genre?.level1, 8)
         for other in [99, 116, 48, 0, -1, 255, 1000] {
             XCTAssertNil(try code([.int(other)]), "\(other)")
         }
@@ -149,7 +152,7 @@ final class TVRecordingsTests: XCTestCase {
             var row: [String: ScalarValue] = ["uri": "usb:recStorage?contentId=7",
                                               "startDateTime": .string(Self.written)]
             row.merge(fields) { _, new in new }
-            return try XCTUnwrap(RecordedTitle(televisionRow: row)).sizeMB
+            return try XCTUnwrap(RecordedTitle(televisionRow: row, of: .tv)).sizeMB
         }
         XCTAssertNil(try size(["sizeMB": -1, "fileSizeByte": -1]), "1.5 with neither")
         XCTAssertEqual(try size(["sizeMB": -1, "fileSizeByte": 10_485_760]), 10, "the bytes, where they say")
@@ -163,7 +166,8 @@ final class TVRecordingsTests: XCTestCase {
     /// recording being recorded on one is known, the recorder listing what it was set to.
     func testTheTwoDevicesRowsAreToldApart() throws {
         let row = try XCTUnwrap(RecordedTitle(televisionRow: ["uri": "usb:recStorage?contentId=7",
-                                                              "startDateTime": .string(Self.written)]))
+                                                              "startDateTime": .string(Self.written)],
+                                                 of: .tv))
         XCTAssertEqual(row.listKey.rawValue, "tv|usb:recStorage?contentId=7")
         var recorders = RecordedTitle(id: "7", title: "", start: Self.start, durationSec: 60, broadcastingType: 0,
                                       serviceID: 0, qualityCode: 0, protected: false, isNew: false, recording: true,

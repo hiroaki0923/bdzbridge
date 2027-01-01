@@ -1,5 +1,6 @@
 import Foundation
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// One programme a check of the sitting may reserve: what a reservation of it is made of, and nothing that
 /// says what it is called or who broadcasts it.

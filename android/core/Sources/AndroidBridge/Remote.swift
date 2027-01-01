@@ -123,7 +123,7 @@ public final class RemoteWindow: Sendable {
         await MainActor.run { remote.closed() }
     }
 
-    /// The device to turn it to, `recorder` or `tv`, one of those it offers.
+    /// The device to turn it to, by its slot, one of those it offers.
     public func choose(_ code: String) async {
         await MainActor.run { remote.choose(DeviceSlot(rawValue: code)) }
     }

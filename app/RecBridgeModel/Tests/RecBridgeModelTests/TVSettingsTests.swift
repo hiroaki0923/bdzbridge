@@ -196,7 +196,7 @@ final class TVSettingsTests: XCTestCase {
         XCTAssertEqual(helper.asked, [], "set up wrong: the helper was asked before the page opened")
         XCTAssertNil(settings.helperVersion, "a version was said before the helper had said it")
         let away = settings.storageLine
-        XCTAssertEqual(away, Format.storage(mounted: false, freeBytes: nil, totalBytes: nil, on: .tv))
+        XCTAssertEqual(away, Format.storage(mounted: false, freeBytes: nil, totalBytes: nil, onA: .television))
         await television.unmount(false)
 
         await settings.opened()

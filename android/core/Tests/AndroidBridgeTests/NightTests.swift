@@ -54,7 +54,7 @@ final class NightTests: XCTestCase {
 
     /// Nothing a run writes is there: what was told once of either device, and the time of the last guide.
     private func assertNothingWritten(file: StaticString = #filePath, line: UInt = #line) {
-        for key in [KeptOnce.recorderKey, KeptOnce.televisionKey, DefaultsKey.lastBackgroundRefresh] {
+        for key in [KeptOnce.name(of: .recorder), KeptOnce.name(of: .television), DefaultsKey.lastBackgroundRefresh] {
             XCTAssertNil(defaults.object(forKey: key), "\(key) was written", file: file, line: line)
         }
     }

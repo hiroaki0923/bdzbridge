@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// How long after a wake the recorder takes to answer its USB slot with the disk it has: right after one it answers
 /// as if no disk were registered, and a while later with the disk. Read only. Meant to be run with the recorder off

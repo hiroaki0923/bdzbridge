@@ -72,9 +72,7 @@ public final class NightRun: Sendable {
     /// saved address lets it go (`onTheNetwork`). With neither, the run ends there: nothing is opened, no packet is
     /// sent, nothing is written.
     static func mayGo(in defaults: UserDefaults, on interfaces: [LocalNetwork.Interface]) -> Bool {
-        [DefaultsKey.recorderHost, DefaultsKey.tvHost].contains { key in
-            defaults.string(forKey: key).map { onTheNetwork($0, of: interfaces) } ?? false
-        }
+        BackgroundWork.addressesSaved(in: defaults).contains { onTheNetwork($0, of: interfaces) }
     }
 
     /// An IPv4 address is on the network when it is on that of one of `interfaces`, by that interface's mask. Any other

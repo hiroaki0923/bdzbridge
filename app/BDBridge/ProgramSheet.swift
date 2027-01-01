@@ -108,7 +108,7 @@ private struct ProgramDetails: View {
             if let waiting = sheet.waiting(on: .recorder) {
                 waitingSection(sheet.waitingRow(waiting), waiting)
             }
-            if let waiting = sheet.waiting(on: .tv) {
+            if let waiting = sheet.waiting(on: .television) {
                 waitingSection(sheet.waitingRow(waiting), waiting)
             }
             if let requestLine = sheet.requestLine {
@@ -127,7 +127,7 @@ private struct ProgramDetails: View {
             if !program.extended.isEmpty {
                 Section(SheetWords.detailsHeading) { Text(program.extended) }
             }
-            if let problem = model.problem(for: .recorder) {
+            if let problem = model.problem(for: model.recorderSlot) {
                 Section { Text(problem.asABody).foregroundStyle(.red).font(.callout) }
             }
         }

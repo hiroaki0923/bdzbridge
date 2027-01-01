@@ -194,7 +194,7 @@ public final class RemoteState {
     /// buttons, and offers the ones it has as a row otherwise. A television whose list is empty has none.
     public func blocks(on page: RemotePage) -> [RemoteBlock] {
         guard let device else { return [] }
-        guard device == .tv else {
+        guard device.kind == .television else {
             return RemoteLayout.recorderPage(page, withTheRecordings: model.remoteOpensTheRecordings).map(\.all)
         }
         return RemoteLayout.offered(RemoteLayout.televisionPage(page), from: model.tvRemoteKeys)
@@ -216,9 +216,9 @@ public final class RemoteState {
     /// and the sheet covers the strip that says so. Only with nothing gone wrong is it that it listed no keys.
     public var note: String? {
         guard let device else { return nil }
-        if device == .tv, model.tvRemoteKeys.isEmpty { return model.problem(for: .tv) ?? Self.noKeys }
+        if device.kind == .television, model.tvRemoteKeys.isEmpty { return model.problem(for: device) ?? Self.noKeys }
         guard power == .standby else { return nil }
-        return device == .tv ? Self.televisionInStandby : Self.recorderInStandby
+        return device.kind == .television ? Self.televisionInStandby : Self.recorderInStandby
     }
 
     /// The recorder's line while the sheet waits on the recorder for what takes it seconds, as the screens that speak
@@ -232,9 +232,9 @@ public final class RemoteState {
     /// remote is turned to the recorder; nil otherwise, and nil for a television, which is never woken. And while
     /// 録画リスト is out, which takes seconds of keys and reads under the way's own line.
     public var progress: String? {
-        guard device == .recorder else { return nil }
+        guard device?.kind == .recorder else { return nil }
         let waitedOn = beingSent.map {
-            $0.device == .recorder && ($0.isPower || $0.takesTheWay || !model.connected)
+            $0.device.kind == .recorder && ($0.isPower || $0.takesTheWay || !model.connected)
         } ?? false
         guard waitingForPower || waitedOn else { return nil }
         return model.recorderBusy
@@ -245,7 +245,7 @@ public final class RemoteState {
     /// the remote is turned to a television known to be in standby, which is sent nothing but its power key, and
     /// while the keys are held after 電源を入れる or 録画リスト (`holdsKeys`, which holds the power's button too). Not
     /// for a recorder in standby, whose buttons ask to switch it on.
-    public var subdued: Bool { holdsKeys || (device == .tv && power == .standby) }
+    public var subdued: Bool { holdsKeys || (device?.kind == .television && power == .standby) }
 
     /// The power the device the remote is turned to is known to have, nil while it is not: what the screen shows of
     /// it, by the note and the buttons, and what the power's button means.
@@ -300,7 +300,7 @@ public final class RemoteState {
             switch came {
             case .pressed, .switchedOn:
                 failure = nil
-                say(.on, of: .recorder)
+                say(.on, of: model.recorderSlot)
             case .inStandby:
                 failure = Self.didNotComeOn
             case .notListed:
@@ -348,7 +348,7 @@ public final class RemoteState {
         let isPower = face.id == RemoteLayout.power.id
         guard isPower || !subdued else { return }
         let wanting: DevicePower? = isPower ? power.map { $0 == .standby ? .on : .standby } : nil
-        let press = Press(key: key, isPower: isPower, wanting: wanting, turn: turn)
+        let press = Press(key: key, device: device, isPower: isPower, wanting: wanting, turn: turn)
         if press.isPower, ([beingSent].compactMap { $0 } + waiting).contains(where: {
             $0.isPower && $0.device == press.device
         }) { return }
@@ -367,14 +367,10 @@ public final class RemoteState {
     /// of the power by what the screen showed as it was pressed, and the choice it was pressed under.
     private struct Press {
         let key: Key
+        let device: DeviceSlot
         let isPower: Bool
         let wanting: DevicePower?
         let turn: Int
-
-        var device: DeviceSlot {
-            if case .television = key { return .tv }
-            return .recorder
-        }
 
         /// Whether it is 録画リスト, the way to the recorder's recordings list.
         var takesTheWay: Bool {
@@ -403,7 +399,7 @@ public final class RemoteState {
     /// is offered; a television's by the first of the button's names its list holds. Nil for a button the device
     /// does not have.
     private func key(for face: RemoteFace, on device: DeviceSlot) -> Key? {
-        guard device == .tv else {
+        guard device.kind == .television else {
             switch RemoteLayout.recorderButtons[face.id] {
             case .key(let key)?: return .recorder(key)
             case .recordings?: return model.remoteOpensTheRecordings ? .recordings : nil
@@ -456,7 +452,7 @@ public final class RemoteState {
             dropWhatWaits()
             say(.standby, of: press.device)
             if press.isPower {
-                failure = press.device == .recorder && press.wanting != .standby ? Self.didNotComeOn : nil
+                failure = press.device.kind == .recorder && press.wanting != .standby ? Self.didNotComeOn : nil
             } else if let button = press.recorderButton {
                 failure = nil
                 askingFor = button
@@ -503,7 +499,7 @@ public final class RemoteState {
             while !Task.isCancelled {
                 try? await Task.sleep(for: poll)
                 guard !Task.isCancelled, let remote = self else { return }
-                guard remote.device == .tv, remote.beingSent == nil, !remote.holdsKeys,
+                guard remote.device?.kind == .television, remote.beingSent == nil, !remote.holdsKeys,
                       !remote.model.inBackground else { continue }
                 await remote.readThePower()
             }

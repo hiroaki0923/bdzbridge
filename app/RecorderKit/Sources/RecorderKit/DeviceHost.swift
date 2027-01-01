@@ -11,7 +11,8 @@ import Foundation
 /// Not a `LinkHost`: a screen reads a host's line here, and is given no way to set it.
 @MainActor
 public protocol DeviceHost: AnyObject {
-    static var slot: DeviceSlot { get }
+    /// Which saved device the host is of: its link's slot.
+    var slot: DeviceSlot { get }
     /// What went wrong with the device.
     var problem: String? { get }
     /// Busy with the device, for the buttons that write to it.
@@ -100,7 +101,7 @@ extension DeviceHost {
     public func cancel(_ reservation: Reservation) async -> Altered? {
         let keep = keeping
         await openCache()
-        guard let driver = reservationDriver else { return .notDone(Self.slot.notConnected) }
+        guard let driver = reservationDriver else { return .notDone(slot.notConnected) }
         let came = await driver.cancel(reservation)
         if let list = came.list { keep(list) }
         return came.deleted
@@ -111,7 +112,7 @@ extension DeviceHost {
     public func change(_ reservation: Reservation, _ terms: ReservationTerms) async -> Altered? {
         let keep = keeping
         await openCache()
-        guard let driver = reservationDriver else { return .notDone(Self.slot.notConnected) }
+        guard let driver = reservationDriver else { return .notDone(slot.notConnected) }
         let came = await driver.update(reservation, terms)
         if let list = came.list { keep(list) }
         return came.altered
@@ -136,7 +137,7 @@ extension DeviceHost {
     ) async -> Reserved {
         let keep = keeping
         await openCache()
-        guard let driver = reservationDriver else { return .notDone(Self.slot.notConnected) }
+        guard let driver = reservationDriver else { return .notDone(slot.notConnected) }
         let came = await step(driver)
         if let list = came.list { keep(list) }
         await afterAReservation(came.reserved)

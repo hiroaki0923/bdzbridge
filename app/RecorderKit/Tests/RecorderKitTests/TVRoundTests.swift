@@ -1184,7 +1184,6 @@ final class TVRoundTests: XCTestCase {
                        + "選んだ設定にするには、テレビの予約の毎回録画を変更してから「もう一度送る」を選んでください。")
         XCTAssertEqual(TVDriver.diskNotFound, "録画用の USB ハードディスクが見つからないため、テレビへの録画予約は送っていません")
         XCTAssertEqual(TVDriver.refusals.keys.sorted(), [7])
-        XCTAssertEqual(ScalarClient.slot, .tv)
 
         // On the first station unless a uri is given: one that ends at its three numbers, one whose name is
         // empty, and one whose name holds what a uri is cut at.

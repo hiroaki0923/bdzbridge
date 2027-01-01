@@ -186,8 +186,10 @@ extension RecorderDriver {
     /// recorder and says nothing, unless the link asks through another client by then: nothing on the strip
     /// says this is out, so another recorder can be chosen meanwhile, and a connect can make a new client, and
     /// silence met by a client the link no longer holds says nothing of the recorder in play. Anything else is
-    /// no details, said nowhere.
+    /// no details, said nowhere. Nothing is asked about a recording that is another device's (`isAnothers`): the
+    /// recorder would answer with its own of that number.
     public func detail(of title: RecordedTitle) async -> (summary: String, details: [String])? {
+        guard !isAnothers(title.device) else { return nil }
         guard let link, let client = link.client as? RecorderClient, !link.session.unreachable,
               await link.ensureUp() else { return nil }
         do {
@@ -293,15 +295,15 @@ extension RecorderDriver {
     /// app's list shows it, called once the recorder has taken it.
     ///
     /// What a door turns away, with nothing sent, is said in the result and not on the line, which keeps what an
-    /// earlier operation left there (`Reserved`): the link gone, no recorder's client in hand, the recorder
-    /// known to be away, or nothing that can be written to it (`canBeAsked`) -- a connect being under way, or
-    /// the recorder not having said which it is -- each that the app is not connected (`whyNotConnected`), as
-    /// for a reservation's delete or change. Otherwise one operation, as `DeviceLink.run` makes one, on the client
-    /// in hand at the door. A check that says no has said why on the line, and the result says it again
-    /// (`altered`); one that heard something in place of the recorder saying which it is has nothing sent
-    /// (`asked`), and what it heard is said on the line and in the result. Silence says that the protect may have
-    /// arrived (`mayHaveArrived`), and anything else is said in the recorder's words, on the line and in the
-    /// result.
+    /// earlier operation left there (`Reserved`): a recording that is another device's, first and whatever the link
+    /// (`isAnothers`, `notTheRecordersRecording`), as for `delete`; the link gone, no recorder's client in hand, the
+    /// recorder known to be away, or nothing that can be written to it (`canBeAsked`) -- a connect being under way, or
+    /// the recorder not having said which it is -- each that the app is not connected (`whyNotConnected`), as for a
+    /// reservation's delete or change. Otherwise one operation, as `DeviceLink.run` makes one, on the client in hand
+    /// at the door. A check that says no has said why on the line, and the result says it again (`altered`); one that
+    /// heard something in place of the recorder saying which it is has nothing sent (`asked`), and what it heard is
+    /// said on the line and in the result. Silence says that the protect may have arrived (`mayHaveArrived`), and
+    /// anything else is said in the recorder's words, on the line and in the result.
     ///
     /// The protect is for the recorder in play as it was asked for (`asked`). Let go of before it is handed to
     /// the client, nothing is sent and the result says why (`whyLetGo`); so too when it was handed over and
@@ -322,6 +324,7 @@ extension RecorderDriver {
     /// (`waitForTheDisk`).
     public func protect(_ title: RecordedTitle, _ on: Bool, keep: @MainActor () -> Void) async
         -> (altered: Altered, readAgain: Bool) {
+        guard !isAnothers(title.device) else { return (.notDone(Self.notTheRecordersRecording), false) }
         guard let link else { return (.notDone(Self.notConnected), false) }
         if let why = Self.whyNot(altering: title, usb: facts.usbDisk) { return (.notDone(why), false) }
         guard link.client is RecorderClient else { return (.notDone(whyNotConnected), false) }
@@ -368,6 +371,7 @@ extension RecorderDriver {
     /// answer across a let-go, which neither takes the row out nor reads the free space.
     public func delete(_ title: RecordedTitle, keep: @MainActor () -> Void) async
         -> (altered: Altered, readAgain: Bool) {
+        guard !isAnothers(title.device) else { return (.notDone(Self.notTheRecordersRecording), false) }
         guard let link else { return (.notDone(Self.notConnected), false) }
         if let why = Self.whyNot(deleting: title, usb: facts.usbDisk) { return (.notDone(why), false) }
         guard link.client is RecorderClient else { return (.notDone(whyNotConnected), false) }
@@ -428,8 +432,9 @@ extension RecorderDriver {
     public nonisolated static let instructionMayHaveArrived = "指示の途中でレコーダーの応答がなくなりました。"
         + "届いている場合もあるため、送り直していません。テレビの画面で確かめてください。"
 
-    /// Said where a recording that is not the recorder's was handed to the recorder to play: nothing was sent. No
-    /// screen hands one over, each going to the device that holds the row (`AppModel.play`).
+    /// Said where a recording that is not this recorder's -- a television's, or another recorder's, whose number
+    /// this one may have a recording of its own under -- was handed to it to play, protect or delete: nothing was
+    /// sent. No screen hands one over, each going to the device that holds the row (`AppModel.play`).
     public nonisolated static let notTheRecordersRecording = "この録画はレコーダーの録画ではないため、レコーダーには何も送っていません。"
 
     /// Playback happens on the television the recorder is attached to, not here. `operation` is the recorder's own
@@ -467,7 +472,7 @@ extension RecorderDriver {
     /// the recorder is showing. It is its own device's to play (`TVDriver.play`).
     @discardableResult
     public func play(_ title: RecordedTitle, _ operation: String) async -> Altered {
-        guard title.device == .recorder else { return .notDone(Self.notTheRecordersRecording) }
+        guard !isAnothers(title.device) else { return .notDone(Self.notTheRecordersRecording) }
         guard let link else { return .notDone(Self.notConnected) }
         if operation == "play", let why = Self.whyNot(playing: title, usb: facts.usbDisk) {
             return .notDone(why)

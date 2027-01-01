@@ -356,13 +356,19 @@ public final class DeviceLink {
     /// (`generation`): owed, and made once the hold lifts (`connectIfOwed`). Nil when none is owed: none was
     /// turned away, or an attach, a let-go, silence met since (`lost`) or the app's leaving has dropped it.
     @ObservationIgnored private var owedSince: Int?
+    /// Which of the saved devices the link is to, for good: another machine that takes the device's place is in the
+    /// same slot. Everything under the link reads it here -- its clients, its host, the rows read from the device,
+    /// the rows of the queue it sends, what the cache keeps of the device.
+    @ObservationIgnored public let slot: DeviceSlot
     @ObservationIgnored public weak var owner: (any LinkHost)?
     @ObservationIgnored public let driver: any LinkDriver
     @ObservationIgnored public var environment: LinkEnvironment
 
-    /// Writes nothing: `host` is the address as saved, or the demo's. The driver is told whose it is, and is
-    /// to be no other link's.
-    public init(host: String, session: SessionState, driver: any LinkDriver, environment: LinkEnvironment) {
+    /// Writes nothing: `host` is the address as saved, or the demo's. `slot` is which saved device the link is to.
+    /// The driver is told whose it is, and is to be no other link's.
+    public init(slot: DeviceSlot, host: String, session: SessionState, driver: any LinkDriver,
+                environment: LinkEnvironment) {
+        self.slot = slot
         self.host = host
         self.session = session
         self.driver = driver

@@ -42,7 +42,17 @@ public final class TVDriver: LinkDriver {
     public let facts = TVFacts()
     /// The link holds the driver, so weak. Each operation reads it once, as it is asked for, and goes through
     /// on the link it found there.
-    public weak var link: DeviceLink?
+    public weak var link: DeviceLink? {
+        didSet { if let link { slot = link.slot } }
+    }
+    /// The slot of the link the driver is of, kept beside it for once the link has gone; nil for one that has had none.
+    private var slot: DeviceSlot?
+
+    /// Whether what is on `device` is another device's than this driver's, to be turned away at its doors before
+    /// anything else, its link gone or not: another television's as much as what no television holds.
+    func isAnothers(_ device: DeviceSlot) -> Bool {
+        slot.map { $0 != device } ?? (device.kind != .television)
+    }
     private let credentials: any TVCredentialStore
     /// What the television lists the app as, among the devices registered with it.
     private let nickname: String
@@ -86,7 +96,8 @@ public final class TVDriver: LinkDriver {
     public func takesSilenceOnARead(_ link: DeviceLink) -> Bool { link.session.connected }
 
     public func makeClient(for link: DeviceLink) -> any LinkClient {
-        ScalarClient(host: link.host, transport: link.environment.transport(link.host), credentials: credentials,
+        ScalarClient(host: link.host, slot: link.slot, transport: link.environment.transport(link.host),
+                     credentials: credentials,
                      madeBy: link.session.clients)
     }
 
@@ -244,7 +255,8 @@ public final class TVDriver: LinkDriver {
     /// link afterwards whether the television was let go of meanwhile. Nil with the link gone.
     func clientBesideTheLink(at host: String) -> ScalarClient? {
         guard let link else { return nil }
-        return ScalarClient(host: host, transport: link.environment.transport(host), credentials: credentials)
+        return ScalarClient(host: host, slot: link.slot, transport: link.environment.transport(host),
+                            credentials: credentials)
     }
 
     /// Whether the first ask of an attach failing with `error` is the television not being there, to the
@@ -475,7 +487,7 @@ public final class TVDriver: LinkDriver {
             // A connect begun since this read's check put a client of its own in the link, which has not yet
             // heard which television answers there: nothing goes to it with the cookie until it has.
             guard self.canBeAsked(on: link) else { return [Reservation]?.none }
-            return try await (link.client as? ScalarClient)?.schedules().compactMap { $0.reservation() }
+            return try await (link.client as? ScalarClient)?.schedules().compactMap { $0.reservation(on: link.slot) }
         }
         switch read {
         case .success(let list):
@@ -538,7 +550,7 @@ public final class TVDriver: LinkDriver {
     /// Two cancels of one reservation at once would each send their delete; the screens hold the second back
     /// while the first is out (the host's `isBusy`).
     public func cancel(_ reservation: Reservation) async -> (deleted: Altered?, list: [Reservation]?) {
-        guard reservation.device == .tv else { return (nil, nil) }
+        guard !isAnothers(reservation.device) else { return (nil, nil) }
         guard let link else { return (.notDone(Self.notConnected), nil) }
         guard canBeAsked(on: link) else {
             return (.notDone(facts.needsPairing ? ScalarError.notRegistered.explanation : whyNotConnected), nil)
@@ -687,7 +699,7 @@ public final class TVDriver: LinkDriver {
     /// it left marked is said once it is made.
     public func update(_ reservation: Reservation, repeating: String, start: Date? = nil,
                        durationSec: Int? = nil) async -> (altered: Altered?, list: [Reservation]?) {
-        guard reservation.device == .tv else { return (nil, nil) }
+        guard !isAnothers(reservation.device) else { return (nil, nil) }
         guard let link else { return (.notDone(Self.notConnected), nil) }
         if let why = Self.whyNot(changing: reservation) { return (.notDone(why), nil) }
         if let why = reservation.times(changedTo: start, durationSec: durationSec)?.whyNot() {
@@ -741,7 +753,7 @@ public final class TVDriver: LinkDriver {
                 return (.notDone(newer.contains { $0.id == row.id } ? Self.changeRefused : Self.notInList), newer)
             }
             guard let after = await self.read(link, underALine: false) else {
-                return (.done(saying: nil), read.map { $0.id == row.id ? sent.reservation() ?? $0 : $0 })
+                return (.done(saying: nil), read.map { $0.id == row.id ? sent.reservation(on: link.slot) ?? $0 : $0 })
             }
             guard case .found(let found) = after.tvTarget(of: listed, whateverItsStart: true),
                   let changed = found.tvRow else {
@@ -754,7 +766,7 @@ public final class TVDriver: LinkDriver {
             let marked = Self.remark(changing: changed.title ?? "", itsTimes: times != nil, row: changed,
                                      before: read.compactMap(\.tvRow), after: after.compactMap(\.tvRow))
             let beside = times == nil ? nil
-                : after.overlapping(changed: found, on: .tv, station: TVScheduleRow.stationName(of: changed.uri))
+                : after.overlapping(changed: found, on: link.slot, station: TVScheduleRow.stationName(of: changed.uri))
             let said = [marked, beside].compactMap { $0 }
             return (.done(saying: said.isEmpty ? nil : said.joined(separator: "。")), after)
         }
@@ -799,8 +811,8 @@ public final class TVDriver: LinkDriver {
     public func sendWhatWaits() async -> PendingQueue.Outcome? {
         guard let link, canBeAsked(on: link), let store = link.owner?.cache else { return nil }
         let now = Date()
-        let rows = ((try? await store.pendingReservations()) ?? []).filter { $0.target == ScalarClient.slot }
-        guard PendingQueue.hasSomethingToSend(rows, for: ScalarClient.slot, now: now) else {
+        let rows = ((try? await store.pendingReservations()) ?? []).filter { $0.target == link.slot }
+        guard PendingQueue.hasSomethingToSend(rows, for: link.slot, now: now) else {
             guard rows.contains(where: { $0.lapses < now }) else { return nil }
             return await flush(store, on: link)
         }
@@ -922,14 +934,15 @@ public final class TVDriver: LinkDriver {
     /// unsent, with nothing said, when the list cannot be read -- as it often cannot, a television that was
     /// silent to the action being silent to the app as well -- and the television keeps the reservation.
     ///
-    /// Nil for a row that is not the television's, with nothing read, asked or taken out: it is another
-    /// device's to delete.
+    /// The television in play is whoever calls to judge: one in another slot than the row's has neither list nor
+    /// play to answer for it. Nil for a row that waits for no television, with nothing read, asked or taken out: it
+    /// is a recorder's to delete.
     public static func deleteWaiting(_ waiting: PendingReservation,
                                      queue: @escaping @Sendable @MainActor () -> GuideStore?,
                                      listing: @escaping @Sendable @MainActor () async -> [Reservation]?,
                                      inPlay: @escaping @Sendable @MainActor () -> Bool,
                                      queueWritten: @escaping @Sendable @MainActor () async -> Void) async -> Bool? {
-        guard waiting.target == ScalarClient.slot else { return nil }
+        guard waiting.target.kind == .television else { return nil }
         return await PendingQueue.betweenFlushes { @MainActor in
             let stillWaits = (try? await queue()?.pendingReservations())
                 .map { rows in rows.contains { $0.id == waiting.id } } ?? true
@@ -1080,7 +1093,7 @@ public final class TVDriver: LinkDriver {
                              under line: String,
                              on link: DeviceLink) async -> (reserved: Reserved, list: [Reservation]?) {
         guard let store = link.owner?.cache else { return (.notDone(PendingQueue.noCache), nil) }
-        switch await PendingQueue.keep(request, serviceName: serviceName, for: ScalarClient.slot, kind: kind,
+        switch await PendingQueue.keep(request, serviceName: serviceName, for: link.slot, kind: kind,
                                        in: store) {
         case .not(let why):
             return (.notDone(why), nil)
@@ -1254,7 +1267,7 @@ public final class TVDriver: LinkDriver {
     public func resend(_ waiting: PendingReservation, neverWaited: Bool = false) async
         -> (round: PendingQueue.Outcome?, list: [Reservation]?, came: Reserved?) {
         func again(_ came: Reserved?) -> Reserved? { neverWaited ? came : Self.sentAgain(came) }
-        guard waiting.target == ScalarClient.slot, let link, let store = link.owner?.cache else {
+        guard let link, waiting.target == link.slot, let store = link.owner?.cache else {
             return (nil, nil, nil)
         }
         guard var row = (try? await store.pendingReservations())?.first(where: { $0.id == waiting.id }) else {

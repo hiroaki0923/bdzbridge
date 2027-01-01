@@ -513,7 +513,8 @@ final class GuideRefreshTests: XCTestCase {
         let (first, second, transport, held) = twoClients()
         let store = try temporaryStore()
         let yesterday = Date().addingTimeInterval(-86_400)
-        expectEqual(await GuideRefresh.types(.notAnsweredSince(yesterday), by: store), GuideRefresh.broadcastingTypes)
+        expectEqual(await GuideRefresh.types(.notAnsweredSince(yesterday), of: .recorder, by: store),
+                    GuideRefresh.broadcastingTypes)
 
         let out = Task { await GuideRefresh.run(client: first, store: store) }
         try await whenHeld(held)
@@ -538,9 +539,9 @@ final class GuideRefreshTests: XCTestCase {
         for type in GuideRefresh.broadcastingTypes {
             try await store.noteNoGuide(broadcasting: type, at: type == "cs" ? longAgo : ahead)
         }
-        expectEqual(await GuideRefresh.types(.whatIsBehind, by: store), ["cs"])
-        expectEqual(await GuideRefresh.types(.all, by: store), GuideRefresh.broadcastingTypes)
-        expectEqual(await GuideRefresh.types(.only(["bs"]), by: store), ["bs"])
+        expectEqual(await GuideRefresh.types(.whatIsBehind, of: .recorder, by: store), ["cs"])
+        expectEqual(await GuideRefresh.types(.all, of: .recorder, by: store), GuideRefresh.broadcastingTypes)
+        expectEqual(await GuideRefresh.types(.only(["bs"]), of: .recorder, by: store), ["bs"])
     }
 
     /// A refresh runs in the task that asked for it, also once it has waited its turn: that task being

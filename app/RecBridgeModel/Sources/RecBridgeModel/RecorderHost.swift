@@ -187,7 +187,7 @@ final class RecorderHost: RecorderLinkHost {
     private var host: String { link.host }
     /// What is kept of the recorder in play: the defaults, which the runs with no screen read, or the demo's own, so
     /// that what is kept of the real one stays through the demo, whatever is typed in it or reported by its recorder.
-    private var memory: (any DeviceMemory)? { model?.surroundings.memory }
+    private var memory: MemoryOfDevice? { model?.surroundings.memory.of(slot) }
     private var client: RecorderClient? { link.client as? RecorderClient }
     private var unreachable: Bool { session.unreachable }
 
@@ -413,11 +413,11 @@ final class RecorderHost: RecorderLinkHost {
     /// which ends only once its request on the wire does.
     func cacheMadeOver() async {
         guard let model else { return }
-        let defaults = model.defaults
-        defaults.removeObject(forKey: DefaultsKey.warnedLowSpace)
-        defaults.removeObject(forKey: DefaultsKey.warnedLowSpaceOnUSB)
-        defaults.removeObject(forKey: DefaultsKey.lastBackgroundRefresh)
-        let kept = model.surroundings.toldOnce(of: .recorder), notifications = model.surroundings.notificationsAsked
+        let warned = model.defaults.of(slot)
+        warned.forget(DefaultsKey.warnedLowSpace)
+        warned.forget(DefaultsKey.warnedLowSpaceOnUSB)
+        model.defaults.removeObject(forKey: DefaultsKey.lastBackgroundRefresh)
+        let kept = model.surroundings.toldOnce(of: slot), notifications = model.surroundings.notificationsAsked
         kept.forget()
         Task {
             _ = await PendingQueue.betweenFlushes {
@@ -454,7 +454,7 @@ final class RecorderHost: RecorderLinkHost {
         guard let sent = await recorderDriver?.sendWhatWaits() else { return }
         said.keep(reservations: sent.list)
         tellTheStrip(sent.round)
-        model?.forgetTheWarningOnceSent(of: .recorder)
+        model?.forgetTheWarningOnceSent(of: slot)
     }
 
     func queueWritten() async {
@@ -573,7 +573,7 @@ final class RecorderHost: RecorderLinkHost {
         let deleted = await recorderDriver?.deleteWaiting(waiting)
         said.keep(reservations: deleted?.list)
         await model?.loadPending()
-        model?.forgetTheWarningOnceSent(of: .recorder)
+        model?.forgetTheWarningOnceSent(of: slot)
         return deleted?.made == true
             ? RecorderDriver.madeBeforeItsDelete(waiting, naming: model?.deviceSaid(for: waiting)) : nil
     }
@@ -832,7 +832,7 @@ final class RecorderHost: RecorderLinkHost {
 /// replaces (`RecorderSaid.keep`), so that a list read for a recorder let go of meanwhile is kept where no screen
 /// reads it; and what follows a reservation and a sending again is this host's own.
 extension RecorderHost: ModelHost {
-    static var slot: DeviceSlot { .recorder }
+    var slot: DeviceSlot { link.slot }
     func openCache() async { await model?.start() }
     var reservations: [Reservation] { said.reservations }
     var reservationsByProgram: [String: Reservation] { said.reservationsByProgram }
@@ -857,7 +857,7 @@ extension RecorderHost: ModelHost {
     /// said, and once the reservation's line is down. The dialog waits on the reader, who may leave the app
     /// instead of answering, and neither the reservation nor the app's work waits with it.
     func afterAReservation(_ reserved: Reserved) async {
-        model?.forgetTheWarningOnceSent(of: .recorder)
+        model?.forgetTheWarningOnceSent(of: slot)
         await model?.askForNotifications(of: reserved)
     }
 
@@ -865,6 +865,6 @@ extension RecorderHost: ModelHost {
     /// left of reservations not yet at the recorder goes once none of them waits to go.
     func tell(_ round: PendingQueue.Outcome?) async {
         tellTheStrip(round)
-        model?.forgetTheWarningOnceSent(of: .recorder)
+        model?.forgetTheWarningOnceSent(of: slot)
     }
 }

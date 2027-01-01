@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// A cache an earlier version made, opened by this one: what waits in it can be read, marked and taken out, and the
 /// recordings' texts are found, though that version kept the recorder's rows with no device in front of their keys.

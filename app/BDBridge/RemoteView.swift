@@ -171,9 +171,10 @@ struct RemoteView: View {
     @ViewBuilder
     private var devicePicker: some View {
         if state.devices.count > 1 {
-            Picker(selection: Binding(get: { state.device ?? .recorder }, set: { state.choose($0) })) {
+            Picker(selection: Binding<DeviceSlot?>(get: { state.device },
+                                                   set: { if let device = $0 { state.choose(device) } })) {
                 ForEach(state.devices, id: \.self) { device in
-                    Text(device.label).tag(device)
+                    Text(device.label).tag(DeviceSlot?.some(device))
                 }
             } label: {
                 EmptyView()

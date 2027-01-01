@@ -34,11 +34,12 @@ public extension RecordedTitle {
 }
 
 public extension Array where Element == RecordedTitle {
-    /// What the question before a delete says is not to be undone, naming the devices these are on: the recorder
-    /// alone, as it always has, with nothing of a television's among them. Written with no full stop of its own.
+    /// What the question before a delete says is not to be undone, naming the kinds of device these are on: the
+    /// recorder alone, as it always has, with nothing of a television's among them. Written with no full stop of its
+    /// own.
     var deletedForGood: String {
-        let devices = [DeviceSlot.recorder, .tv].filter { device in contains { $0.device == device } }
-        return (devices.isEmpty ? [.recorder] : devices).map(\.label).joined(separator: "と") + "から削除され、元に戻せません"
+        let kinds = [DeviceKind.recorder, .television].filter { kind in contains { $0.device.kind == kind } }
+        return (kinds.isEmpty ? [.recorder] : kinds).map(\.label).joined(separator: "と") + "から削除され、元に戻せません"
     }
 }
 

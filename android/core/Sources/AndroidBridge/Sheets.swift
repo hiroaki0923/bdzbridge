@@ -385,7 +385,7 @@ public final class ProgrammeSheetWindow: Sendable {
     // Compose shows comes a turn after the model, and a second tap could otherwise send a write twice. The sheet is
     // held whole while a request of its own is out (`holdsTheSheet`, `.disabled(sheet.requestLine != nil)` on iOS).
 
-    /// 予約先, `recorder` or `tv`.
+    /// 予約先, by its slot.
     public func chooseDevice(_ code: String) async {
         await MainActor.run { if !sheet.holdsTheSheet { sheet.choose(DeviceSlot(rawValue: code)) } }
     }
@@ -414,7 +414,7 @@ public final class ProgrammeSheetWindow: Sendable {
     public func delete(_ code: String) async {
         await MainActor.run {
             guard !sheet.holdsTheSheet, sheet.ask == nil,
-                  let reservation = code == "tv" ? sheet.televisions : code == "recorder" ? sheet.reservation : nil,
+                  let reservation = held(code),
                   !sheet.heldRow(reservation).deletingHeld else { return }
             sheet.delete(reservation)
         }
@@ -423,9 +423,7 @@ public final class ProgrammeSheetWindow: Sendable {
     /// 予約を変更する: the reservation's own sheet, for the reservation the device holds of the programme.
     public func change(_ code: String) async -> ReservationSheetWindow? {
         await MainActor.run {
-            guard !sheet.holdsTheSheet, let reservation = code == "tv" ? sheet.televisions : sheet.reservation else {
-                return nil
-            }
+            guard !sheet.holdsTheSheet, let reservation = held(code) else { return nil }
             let row = sheet.heldRow(reservation)
             guard row.offersChanging, !row.changingHeld else { return nil }
             sheet.change(reservation)
@@ -459,11 +457,31 @@ public final class ProgrammeSheetWindow: Sendable {
         }
     }
 
+    /// The kind of device a section of the sheet is about, by the code its buttons are pressed with: `recorder` or
+    /// `tv`, the sheet's own two, and no device's slot. Nil for any other.
+    private static func section(_ code: String) -> DeviceKind? {
+        switch code {
+        case "recorder": .recorder
+        case "tv": .television
+        default: nil
+        }
+    }
+
+    /// The reservation a section's buttons are for: the one its device holds of the programme.
+    @MainActor
+    private func held(_ code: String) -> Reservation? {
+        switch Self.section(code) {
+        case .recorder: sheet.reservation
+        case .television: sheet.televisions
+        case nil: nil
+        }
+    }
+
     /// The row a waiting section's button is for: the recording waiting for the device `code` names, or, for
     /// `viewing`, the viewing reservation waiting for the television, which a recording may wait beside.
     @MainActor
     private func waiting(_ code: String) -> PendingReservation? {
-        code == "viewing" ? sheet.viewingWaiting : sheet.waiting(on: DeviceSlot(rawValue: code))
+        code == "viewing" ? sheet.viewingWaiting : Self.section(code).flatMap { sheet.waiting(on: $0) }
     }
 
     /// テレビで見る: the television switched to the programme's station, or, where it is in standby, the question whether
@@ -520,7 +538,7 @@ public final class ProgrammeSheetWindow: Sendable {
     @MainActor
     private static func screen(_ sheet: ProgramSheetState, _ model: AppModel) -> ProgrammeSheetScreen {
         let program = sheet.program
-        func waiting(_ device: DeviceSlot) -> WaitingReservation? {
+        func waiting(_ device: DeviceKind) -> WaitingReservation? {
             sheet.waiting(on: device).map { said(sheet.waitingRow($0)) }
         }
         // What stands in テレビで見る's place, one at most. A viewing reservation waiting is said as iOS says it, under
@@ -555,9 +573,9 @@ public final class ProgrammeSheetWindow: Sendable {
             viewingWaiting: viewingWaiting,
             offersAViewingReservation: place == .reserveToWatch,
             recorders: recorders, televisions: televisions,
-            waitingForTheRecorder: waiting(.recorder), waitingForTheTelevision: waiting(.tv),
+            waitingForTheRecorder: waiting(.recorder), waitingForTheTelevision: waiting(.television),
             requestLine: sheet.requestLine ?? "", held: sheet.holdsTheSheet,
-            offer: offer.flatMap { ReserveOn($0.device) },
+            offer: offer.map { ReserveOn($0.device.kind) },
             destinations: (offer?.destinations ?? []).map { Labelled(code: $0.rawValue, label: $0.label) },
             destinationAlone: offer?.destinationAlone ?? "",
             device: sheet.device?.rawValue ?? "",
@@ -573,21 +591,19 @@ public final class ProgrammeSheetWindow: Sendable {
             checking: clash?.checking ?? false, checkingLine: ProgramSheetState.checkingLine,
             conflictsLine: clash?.line ?? "", clashes: clash?.clashes ?? false, conflicts: clash?.others ?? [],
             reserveHeld: offer?.held ?? sheet.holdsReservingOnTheRecorder,
-            problem: model.problem(for: .recorder)?.asABody ?? "",
+            problem: model.problem(for: model.recorderSlot)?.asABody ?? "",
             asked: Asked(asked),
             done: sheet.done)
     }
 }
 
 extension ReserveOn {
-    /// A device is named by a `DeviceSlot`, a struct rather than an enum, so that a slot written by a version that
-    /// knows more devices is read as what it is: no switch over it leaves none out. A slot with no case here is offered
-    /// nothing; the sheet offers 録画予約 on these two alone (`ProgramSheetState.newReservation`).
-    init?(_ device: DeviceSlot) {
-        switch device {
+    /// By the kind of the device 録画予約 is offered on (`ProgramSheetState.newReservation`), whichever of its kind it is:
+    /// what the sheet lays out differs by the kind alone.
+    init(_ kind: DeviceKind) {
+        switch kind {
         case .recorder: self = .recorder
-        case .tv: self = .tv
-        default: return nil
+        case .television: self = .tv
         }
     }
 }

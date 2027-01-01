@@ -25,7 +25,7 @@ public final class RecorderRulesState {
     /// The condition picked for deletion, while the recorder's lists have not been let go of since
     /// (`AppModel.timesLetGo(of:)`). One being typed is the form's and nobody's yet, and stays.
     private var picked: RecorderRule? {
-        removing.flatMap { model.timesLetGo(of: .recorder) == $0.letGoAsPicked ? $0.rule : nil }
+        removing.flatMap { model.timesLetGo(of: model.recorderSlot) == $0.letGoAsPicked ? $0.rule : nil }
     }
 
     public init(model: AppModel) {
@@ -79,7 +79,7 @@ public final class RecorderRulesState {
     }
 
     /// 条件を追加 is held while the app is not connected, or the recorder works.
-    public var holdsAdding: Bool { !model.connected || model.isBusy(for: .recorder) }
+    public var holdsAdding: Bool { !model.connected || model.isBusy(for: model.recorderSlot) }
 
     // MARK: - the question or the answer
 
@@ -103,7 +103,7 @@ public final class RecorderRulesState {
         case .confirm(let rule):
             AppModel.Asked(.confirm(rule), key: "confirm-\(rule.id)", title: "この条件を削除しますか？",
                            message: "「\(rule.name)」をレコーダーから削除します。本体で設定した対象チャンネルの指定も削除されます。",
-                           action: (SheetWords.confirmDeleteLabel, true), held: model.isBusy(for: .recorder))
+                           action: (SheetWords.confirmDeleteLabel, true), held: model.isBusy(for: model.recorderSlot))
         case .failed(let said):
             AppModel.Asked(.failed(said), key: "failed-\(said)", title: Self.failureTitle, message: said.asABody,
                            action: nil)
@@ -128,11 +128,11 @@ public final class RecorderRulesState {
 
     /// 削除 on a row: asked first.
     public func delete(_ rule: RecorderRule) {
-        removing = Picked(rule: rule, letGoAsPicked: model.timesLetGo(of: .recorder))
+        removing = Picked(rule: rule, letGoAsPicked: model.timesLetGo(of: model.recorderSlot))
     }
 
     /// A row's 削除 is held while the recorder works.
-    public var holdsDeleting: Bool { model.isBusy(for: .recorder) }
+    public var holdsDeleting: Bool { model.isBusy(for: model.recorderSlot) }
 }
 
 /// The form for a new condition, over what the recorder takes (`RecorderRuleDraft`), as the reader works it: the
@@ -245,7 +245,7 @@ public final class RecorderRuleSheetState {
     // MARK: - the registration
 
     /// レコーダーに登録 is held while the condition cannot be sent, the recorder works, or the registration is out.
-    public var holdsRegistering: Bool { draft.problem != nil || model.isBusy(for: .recorder) || requestOut }
+    public var holdsRegistering: Bool { draft.problem != nil || model.isBusy(for: model.recorderSlot) || requestOut }
 
     /// レコーダーに登録. Refused for a disk that cannot be had -- no longer offered, or not answered by the slot while
     /// it was waited for -- the sheet goes back to the internal disk, named, for the reader to send again or leave.

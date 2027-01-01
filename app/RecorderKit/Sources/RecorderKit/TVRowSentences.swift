@@ -100,11 +100,11 @@ extension TVDriver {
     /// from recording (`wouldStop(naming:)`), or both. Both are one reason, the last sentence said once:
     /// the reader consents to a sentence, and one consent cannot answer two asked in turn. The hold is the first's
     /// where that is asked.
-    nonisolated static func question(overlapping: [TVScheduleRow], naming named: [TVScheduleRow])
+    nonisolated static func question(overlapping: [TVScheduleRow], naming named: [TVScheduleRow], on slot: DeviceSlot)
         -> (reason: String, hold: PendingReservation.Hold)? {
         let clash = named.isEmpty ? nil : wouldStop(naming: named)
         guard !overlapping.isEmpty else { return clash.map { ($0, .forWhatItWouldStop) } }
-        let beside = PendingReservation.overlapping(overlapping.map(name(of:)), on: .tv)
+        let beside = PendingReservation.overlapping(overlapping.map(name(of:)), on: slot)
         return (beside + (clash ?? sendAgainToMakeIt), .forWhatItOverlaps)
     }
 

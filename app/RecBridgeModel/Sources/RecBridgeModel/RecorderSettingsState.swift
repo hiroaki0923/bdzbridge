@@ -105,7 +105,7 @@ public final class RecorderSettingsState {
 
     /// What went wrong with the recorder, as a body says it: in red under 状態, as what any device said is shown in the
     /// settings.
-    public var problem: String? { model.problem(for: .recorder)?.asABody }
+    public var problem: String? { model.problem(for: model.recorderSlot)?.asABody }
 
     /// What the recorder's row on the settings screen says: the model it said it is and how the link stands; how the
     /// link stands alone until it has said; 未設定 with no address. Drawn as a problem while there is one, whose
@@ -135,7 +135,7 @@ public final class RecorderSettingsState {
 
     /// 再接続 is held while the recorder works, and while a run is under way, when a connect is only owed until it
     /// ends, and dropped if it meets silence first (`DeviceLink.connect`); by nothing the television does.
-    public var holdsReconnect: Bool { model.isBusy(for: .recorder) || model.jobRunning }
+    public var holdsReconnect: Bool { model.isBusy(for: model.recorderSlot) || model.jobRunning }
 
     // MARK: - the part's words
 

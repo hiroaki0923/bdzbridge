@@ -17,7 +17,14 @@ public enum BackgroundWork {
     /// recorder's queue says which device it went to (`Notify.queueFlushed`, `BackgroundWork.saying`), and
     /// the television's part tells nothing of a television taken away while it was out.
     public static func televisionSaved(in defaults: UserDefaults) -> Bool {
-        SavedTelevision(in: defaults) != nil
+        SavedTelevision(in: SavedDevices(in: defaults).television) != nil
+    }
+
+    /// The addresses of the devices saved, the recorder's first, for a platform that lets its run go only on their
+    /// network. An address saved empty is none.
+    public static func addressesSaved(in defaults: UserDefaults) -> [String] {
+        let saved = SavedDevices(in: defaults)
+        return [SavedRecorder(in: saved.recorder).host, SavedTelevision(in: saved.television)?.host].compactMap { $0 }
     }
 
     /// Which device this home's guide is fetched from, for what runs with no screen and so has no model to
@@ -26,9 +33,9 @@ public enum BackgroundWork {
     /// platform keeps it (`NoScreenSurroundings.tvHelperTokens`), which counts only with a television saved, as
     /// the model has a helper only with a television's link.
     static func guideSource(in surroundings: NoScreenSurroundings) -> GuideSourceChoice {
-        let defaults = surroundings.defaults
-        return .of(recorderSaved: SavedRecorder(in: defaults).host != nil,
-                   recorderGivesAGuide: GuideSourceChoice.recorderGivesAGuide(in: defaults),
+        let defaults = surroundings.defaults, recorder = SavedDevices(in: defaults).recorder
+        return .of(recorderSaved: SavedRecorder(in: recorder).host != nil,
+                   recorderGivesAGuide: GuideSourceChoice.recorderGivesAGuide(in: recorder),
                    helperRegistered: televisionSaved(in: defaults) && surroundings.tvHelperTokens.load() != nil,
                    preference: .preference(in: defaults))
     }
@@ -64,7 +71,7 @@ public enum BackgroundWork {
     /// (`TVHelperGuide.refreshWithNoScreen`). The helper is reached at the television's address, by the way to
     /// the television handed in, with its token where the platform keeps it, and the cache is opened directly.
     /// The television at that address is asked first which it is, through a client made as the sending's is
-    /// (`NoScreenSurroundings.television(at:)`), and held against the MAC saved with it: unless it is the
+    /// (`NoScreenSurroundings.television(_:)`), and held against the MAC saved with it: unless it is the
     /// television saved, the helper is asked nothing and nothing is written. The time the fetch tells is written
     /// where the settings read it, as the recorder's night writes its own (`keepWhenAGuideWasFetched`). Nothing is
     /// posted, as nothing is for the recorder's guide. Nothing is opened, asked or written in the demo, where the
@@ -72,13 +79,14 @@ public enum BackgroundWork {
     private static func fetchTheTelevisionsGuideNow(in surroundings: NoScreenSurroundings) async -> Bool {
         let defaults = surroundings.defaults
         guard !DemoData.on(in: defaults), guideSource(in: surroundings) == .tv,
-              let saved = SavedTelevision(in: defaults), let store = surroundings.openGuide() else {
+              let saved = SavedTelevision(in: SavedDevices(in: defaults).television),
+              let store = surroundings.openGuide() else {
             return false
         }
-        let client = TVHelperClient(host: saved.host, transport: surroundings.tvTransport(saved.host),
+        let client = TVHelperClient(host: saved.host, slot: saved.slot, transport: surroundings.tvTransport(saved.host),
                                     tokens: surroundings.tvHelperTokens)
         return await TVHelperGuide.refreshWithNoScreen(client, store: store,
-                                                       television: surroundings.television(at: saved.host),
+                                                       television: surroundings.television(saved),
                                                        knownAs: saved.mac) {
             keepWhenAGuideWasFetched(at: $0, in: surroundings.defaults)
         }
@@ -112,14 +120,15 @@ public enum BackgroundWork {
         let defaults = surroundings.defaults
         // Nothing to fetch and nobody to wake while the demo is on the screen: what was saved is the real recorder's.
         guard !DemoData.on(in: defaults) else { return false }
-        let saved = SavedRecorder(in: defaults)
+        let saved = SavedRecorder(in: SavedDevices(in: defaults).recorder)
         guard let host = saved.host, let store = surroundings.openGuide() else { return false }
-        let client = RecorderClient(host: host, transport: surroundings.transport(host),
+        let client = RecorderClient(host: host, slot: saved.slot, transport: surroundings.transport(host),
                                     clientName: surroundings.clientName)
         return await refresh(client: client, store: store, macs: saved.macs,
                              sendingPacketsBy: surroundings.sendPacket,
                              givesTheGuide: guideSource(in: surroundings) == .recorder,
-                             telling: .through(surroundings), told: KeptOnce.recorder(in: defaults).reading,
+                             telling: .through(surroundings, for: saved.slot),
+                             told: defaults.of(saved.slot).toldOnce.reading,
                              nextRun: nextNightlyRun())
     }
 
@@ -142,14 +151,15 @@ public enum BackgroundWork {
     @discardableResult
     public static func sendToTheTelevisionNow(in surroundings: NoScreenSurroundings) async -> NoScreenSending? {
         let defaults = surroundings.defaults
-        guard !DemoData.on(in: defaults), let saved = SavedTelevision(in: defaults),
+        guard !DemoData.on(in: defaults),
+              let saved = SavedTelevision(in: SavedDevices(in: defaults).television),
               let store = surroundings.openGuide() else {
             return nil
         }
-        let kept = KeptOnce.television(in: defaults)
+        let kept = defaults.of(saved.slot).toldOnce
         let now = Date()
         let (sending, _) = await TVDriver.sendWithNoScreen(
-            surroundings.television(at: saved.host), store: store, knownAs: saved.mac, told: kept.reading,
+            surroundings.television(saved), store: store, knownAs: saved.mac, told: kept.reading,
             nextRun: nextNightlyRun(after: now), now: now,
             stillSaved: { televisionSaved(in: surroundings.defaults) }) { notices, told in
             await surroundings.notifications.television(notices)
@@ -173,11 +183,11 @@ public enum BackgroundWork {
     public static func sendWaiting(in surroundings: NoScreenSurroundings) async -> Sending {
         let defaults = surroundings.defaults
         guard !DemoData.on(in: defaults) else { return .demo }
-        let saved = SavedRecorder(in: defaults)
+        let saved = SavedRecorder(in: SavedDevices(in: defaults).recorder)
         guard let host = saved.host, let store = surroundings.openGuide() else { return .noRecorder }
-        let kept = KeptOnce.recorder(in: defaults)
+        let kept = defaults.of(saved.slot).toldOnce
         let notifications = surroundings.notifications
-        let client = RecorderClient(host: host, transport: surroundings.transport(host),
+        let client = RecorderClient(host: host, slot: saved.slot, transport: surroundings.transport(host),
                                     clientName: surroundings.clientName)
         let (sending, _) = await sendWaiting(client: client, store: store, macs: saved.macs,
                                              sendingPacketsBy: surroundings.sendPacket,
@@ -357,7 +367,7 @@ public enum BackgroundWork {
         default:
             recorders = saying(sending, televisionSaved: true)
         }
-        let halves = [recorders, TVDriver.says(television, naming: DeviceSlot.tv.label)].compactMap { $0 }
+        let halves = [recorders, TVDriver.says(television, naming: DeviceKind.television.label)].compactMap { $0 }
         guard halves.count > 1 else { return halves.first?.asABody ?? ActionWords.nothingWaiting }
         return halves.map { $0.hasSuffix("。") ? String($0.dropLast()) : $0 }.joined(separator: "。").asABody
     }
@@ -401,20 +411,22 @@ public enum BackgroundWork {
 }
 
 extension BackgroundWork.Telling {
-    /// What a night tells through the notifications handed in, and what it keeps where the screens read it: what
-    /// has been told once (`KeptOnce`), once its notice has been posted, which disk was warned about
-    /// (`LowSpaceWarning`), and the time the settings show (`AppModel.lastOvernightRefresh`).
-    static func through(_ surroundings: NoScreenSurroundings) -> Self {
+    /// What a night of the recorder in `slot` tells through the notifications handed in, and what it keeps where the
+    /// screens read it: what has been told once (`KeptOnce`), once its notice has been posted, which disk was warned
+    /// about (`LowSpaceWarning`), and the time the settings show (`AppModel.lastOvernightRefresh`).
+    static func through(_ surroundings: NoScreenSurroundings, for slot: DeviceSlot) -> Self {
         let notifications = surroundings.notifications
+        let kept = surroundings.defaults.of(slot)
+        let lowSpace = LowSpaceWarning(kept: kept, notifications: notifications), toldOnce = kept.toldOnce
         return Self(heldBack: notifications.queueHeldBack,
                     flushed: notifications.queueFlushed,
                     freeSpace: { free, total, naming in
-                        await surroundings.lowSpaceWarning.ownDisk(freeBytes: free, totalBytes: total, naming: naming)
+                        await lowSpace.ownDisk(freeBytes: free, totalBytes: total, naming: naming)
                     },
-                    usbSpace: { await surroundings.lowSpaceWarning.usbDisk($0) },
+                    usbSpace: { await lowSpace.usbDisk($0) },
                     kept: { notYet, withdraws, told in
                         await notifications.recorder(notYet, withdraws)
-                        KeptOnce.recorder(in: surroundings.defaults).keep(told)
+                        toldOnce.keep(told)
                     },
                     fetched: { BackgroundWork.keepWhenAGuideWasFetched(at: $0, in: surroundings.defaults) })
     }
@@ -470,14 +482,12 @@ public struct NoScreenSurroundings: @unchecked Sendable {
         self.notifications = notifications
     }
 
-    /// A client of the television at `host`, by the way to it and with the registration handed in: the one the
+    /// A client of the television saved, by the way to it and with the registration handed in: the one the
     /// sending asks through, and the one the guide's fetch asks which television is there.
-    func television(at host: String) -> ScalarClient {
-        ScalarClient(host: host, transport: tvTransport(host), credentials: tvCredentials)
+    func television(_ saved: SavedTelevision) -> ScalarClient {
+        ScalarClient(host: saved.host, slot: saved.slot, transport: tvTransport(saved.host),
+                     credentials: tvCredentials)
     }
-
-    /// The warning of the recorder's disks, its marks kept where the rest a run has told is.
-    var lowSpaceWarning: LowSpaceWarning { LowSpaceWarning(defaults: defaults, notifications: notifications) }
 
     /// The cache, opened directly: the one the screens open (`Storage.guidePath(demo:in:)`), or nil when the
     /// folder or the database cannot be opened.

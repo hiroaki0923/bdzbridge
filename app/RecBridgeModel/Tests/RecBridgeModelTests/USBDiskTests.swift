@@ -73,7 +73,7 @@ final class USBDiskTests: XCTestCase {
         let (_, _, away) = try await connected(answering: USBSlot.answer(mount: "0"))
         XCTAssertEqual(AppModel.storageRows(storage: away.storage, usb: away.usbDisk).last,
                        .init(label: "録画用ディスク", value: "つながっていません"))
-        XCTAssertEqual(Format.storage(mounted: true, freeBytes: nil, totalBytes: nil, on: .recorder), "つながっています")
+        XCTAssertEqual(Format.storage(mounted: true, freeBytes: nil, totalBytes: nil, onA: .recorder), "つながっています")
     }
 
     /// A disk known at an earlier launch is kept with the cache, and the first attach of the next -- usually a

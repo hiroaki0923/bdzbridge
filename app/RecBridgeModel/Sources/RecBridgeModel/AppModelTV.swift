@@ -40,31 +40,31 @@ extension AppModel {
     /// `report`), so that neither device's sending writes over what the other's said. With no television
     /// saved it is the recorder's alone, as it has always read.
     var queueReport: String? {
-        let said = Self.reportedDevices.compactMap { deviceHost(for: $0)?.report }
+        let said = reportedDevices.compactMap { deviceHost(for: $0)?.report }
         return said.isEmpty ? nil : said.joined(separator: "。")
     }
 
     /// Both go: the reader closed the line, or left the app.
     func closeQueueReport() {
-        for device in Self.reportedDevices { deviceHost(for: device)?.report = nil }
+        for device in reportedDevices { deviceHost(for: device)?.report = nil }
     }
 
     /// The devices whose sendings the strip says, in the order it says them.
-    private static let reportedDevices: [DeviceSlot] = [.recorder, .tv]
+    private var reportedDevices: [DeviceSlot] { [recorderSlot, televisionSlot] }
 
     /// The television switched to the station of `program`, a programme on the air, for テレビで見る on the programme's
     /// sheet (`TVHost.tune`); with no television in play, the sentence for that. A television in standby is sent
     /// nothing and comes to `Pressed.inStandby`, for the sheet to ask, and to call `switchOnAndTune` on a yes.
     @discardableResult
     func tune(to program: GuideProgramRow) async -> Pressed {
-        await tvHost?.tune(to: program, switchingOn: false) ?? .notDone(DeviceSlot.tv.notConnected)
+        await tvHost?.tune(to: program, switchingOn: false) ?? .notDone(televisionSlot.notConnected)
     }
 
     /// The television switched on and then to the station of `program`, once the reader has said yes to switching
     /// it on (`TVHost.tune`).
     @discardableResult
     func switchOnAndTune(to program: GuideProgramRow) async -> Pressed {
-        await tvHost?.tune(to: program, switchingOn: true) ?? .notDone(DeviceSlot.tv.notConnected)
+        await tvHost?.tune(to: program, switchingOn: true) ?? .notDone(televisionSlot.notConnected)
     }
 
     /// Whether the television's disk is away and a reservation is waiting for it to come back: what the
@@ -74,7 +74,7 @@ extension AppModel {
     /// viewing reservation, which is sent with the disk away.
     var tvWaitsForItsDisk: Bool {
         tvDriver?.facts.storage?.mounted == false
-            && pending.contains { $0.target == .tv && $0.problem == nil && $0.kind == .recording }
+            && pending.contains { $0.target == televisionSlot && $0.problem == nil && $0.kind == .recording }
     }
 
     /// Whether the television in play is known to have no viewing reservations as the app asks for one now: it
@@ -87,9 +87,9 @@ extension AppModel {
     /// as what the runs with no screen told is (`forgetWhatWasTold`): the next one is offered it afresh.
     func keep(viewingRefused way: String?) {
         if let way {
-            surroundings.memory.keep(way, as: DefaultsKey.tvViewingRefused)
+            televisionKept.keep(way, as: DefaultsKey.tvViewingRefused)
         } else {
-            surroundings.memory.forget(DefaultsKey.tvViewingRefused)
+            televisionKept.forget(DefaultsKey.tvViewingRefused)
         }
         savedViewingRefused = way
     }
@@ -99,11 +99,11 @@ extension AppModel {
     /// only with the app in front. Connects nothing.
     func makeTVLink() {
         guard tv == nil, let saved = savedTelevision else { return }
-        let owner = TVHost(model: self)
+        let owner = TVHost(model: self, slot: saved.slot)
         let driver = TVDriver(credentials: surroundings.tvCredentials, nickname: Self.tvNickname,
                               inFront: { [weak self] in self.map { !$0.inBackground } ?? false },
                               titlesWait: surroundings.tvTitlesWait)
-        let link = DeviceLink(host: saved.host, session: SessionState(device: saved.mac),
+        let link = DeviceLink(slot: saved.slot, host: saved.host, session: SessionState(device: saved.mac),
                               driver: driver, environment: tvLinkEnvironment())
         link.owner = owner
         owner.link = link
@@ -133,7 +133,7 @@ extension AppModel {
 
     /// The television in play, its address and the MAC saved with it: the one saved, or in the demo the demo's once
     /// it is added. Nil for none.
-    private var savedTelevision: SavedTelevision? { SavedTelevision(in: surroundings.memory) }
+    private var savedTelevision: SavedTelevision? { SavedTelevision(in: televisionKept) }
 
     // MARK: - adding one
 
@@ -171,7 +171,7 @@ extension AppModel {
     public func findTV(at host: String) async -> TVFound {
         tvFindRun += 1
         let run = tvFindRun
-        let client = ScalarClient(host: host, transport: surroundings.tvTransport(host),
+        let client = ScalarClient(host: host, slot: televisionSlot, transport: surroundings.tvTransport(host),
                                   credentials: surroundings.tvCredentials)
         let found = await client.presence()
         guard found == .nothing, await surroundings.localNetworkAccess(host) == .blocked,
@@ -190,7 +190,7 @@ extension AppModel {
     /// the television saved. In the demo, the demo's television. The screen that shows it says what it does in
     /// `TVCapabilitiesWords`.
     public func tvCapabilities(at host: String) async -> TVCapabilitiesReport {
-        let client = ScalarClient(host: host, transport: surroundings.tvTransport(host),
+        let client = ScalarClient(host: host, slot: televisionSlot, transport: surroundings.tvTransport(host),
                                   credentials: surroundings.tvCredentials)
         let capabilities = await client.capabilities(knownAs: savedTelevision?.mac)
         return TVCapabilitiesReport(about: capabilities.about, summary: capabilities.summary,
@@ -223,7 +223,8 @@ extension AppModel {
         let credentials = surroundings.tvCredentials
         let clientID = TVDriver.clientID(saved: credentials.load(), pending: tvClientID)
         tvClientID = clientID
-        let client = ScalarClient(host: host, transport: surroundings.tvTransport(host), credentials: credentials)
+        let client = ScalarClient(host: host, slot: televisionSlot, transport: surroundings.tvTransport(host),
+                                  credentials: credentials)
         switch await client.enrol(clientID: clientID, nickname: Self.tvNickname, pin: pin,
                                   expecting: savedTelevision?.mac) {
         case .pinNeeded:
@@ -234,12 +235,12 @@ extension AppModel {
             guard theDemo === asked else { return .failed(TVDriver.notConnected) }
             tvClientID = nil
             dropTVLink()
-            let memory = surroundings.memory
-            memory.keep(host, as: DefaultsKey.tvHost)
-            if let mac { memory.keep(mac, as: DefaultsKey.tvMac) } else { memory.forget(DefaultsKey.tvMac) }
+            let saved = televisionKept
+            saved.keep(host, as: DefaultsKey.tvHost)
+            if let mac { saved.keep(mac, as: DefaultsKey.tvMac) } else { saved.forget(DefaultsKey.tvMac) }
             keep(viewingRefused: nil)
             keep(tvStations: nil)
-            let kept = surroundings.toldOnce(of: .tv), notifications = surroundings.notificationsAsked
+            let kept = surroundings.toldOnce(of: saved.slot), notifications = surroundings.notificationsAsked
             Self.forgetWhatWasTold(by: .registration, in: kept, withdrawingBy: notifications)
             // Once more in the queue's turn, not waited for, as the runs with no screen tell and keep it: a run
             // telling now is over first, and what it kept and posted of the registration before goes after it.
@@ -295,13 +296,14 @@ extension AppModel {
     /// it again (`forgetWhatWasTold`). In the demo, the demo's, in memory, and nothing of the real one's.
     func removeTV() {
         if tvHelper != nil { forgetHelper() }
+        let saved = televisionKept
         dropTVLink()
         surroundings.tvCredentials.remove()
-        surroundings.memory.forget(DefaultsKey.tvHost)
-        surroundings.memory.forget(DefaultsKey.tvMac)
+        saved.forget(DefaultsKey.tvHost)
+        saved.forget(DefaultsKey.tvMac)
         keep(viewingRefused: nil)
         keep(tvStations: nil)
-        Self.forgetWhatWasTold(by: .removal, in: surroundings.toldOnce(of: .tv),
+        Self.forgetWhatWasTold(by: .removal, in: surroundings.toldOnce(of: saved.slot),
                                withdrawingBy: surroundings.notificationsAsked)
         tvClientID = nil
     }
@@ -312,7 +314,7 @@ extension AppModel {
     /// count, where none would have it say nothing of reservations that 外す goes on to delete.
     func waitingForTheTelevision() async -> Int? {
         guard let store, let rows = try? await store.pendingReservations() else { return nil }
-        return rows.filter { $0.target == .tv }.count
+        return rows.filter { $0.target == televisionSlot }.count
     }
 
     /// What the settings' 外す asks: what waits for the television goes with it, unsent, and then the
@@ -345,13 +347,14 @@ extension AppModel {
     /// no longer there.
     func takeTheTelevisionAway(counted: Int?) async -> Bool {
         whyTheTelevisionStays = nil
-        guard !isBusy(for: .tv) else { return false }
+        guard !isBusy(for: televisionSlot) else { return false }
         // The television the question was about: the demo begun or ended while this waits for the queue's turn
         // puts another in play, which the reader was not asked about.
         let asked = tvHost
         return await PendingQueue.betweenFlushes { @MainActor in
             guard self.tvHost === asked, await self.waitingForTheTelevision() == counted else { return false }
-            guard let store = self.store, (try? await store.removePending(waitingFor: .tv)) != nil else {
+            guard let store = self.store,
+                  (try? await store.removePending(waitingFor: self.televisionSlot)) != nil else {
                 self.whyTheTelevisionStays = TVSettingsState.rowsNotTakenAway
                 return false
             }

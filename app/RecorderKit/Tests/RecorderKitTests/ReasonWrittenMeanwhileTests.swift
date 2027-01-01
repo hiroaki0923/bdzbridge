@@ -318,7 +318,7 @@ private actor WritesMeanwhile<Slot: Named>: QueueTarget {
         case asTheRoundOpens, whileTheFirstRowIsBeingMade
     }
 
-    static var slot: DeviceSlot { Slot.slot }
+    nonisolated var slot: DeviceSlot { Slot.slot }
 
     private let when: When
     private let finding: Set<String>
@@ -364,7 +364,7 @@ private actor WritesMeanwhile<Slot: Named>: QueueTarget {
 /// -- as that recorder's arrival writes it while the create is out. It holds a row whose create met silence for
 /// the reader with the recorder's sentence, as the recorder does (`QueueTarget.heldAfterSilence`).
 private actor FallsSilentAtTheCreate: ReservationTarget {
-    static let slot = DeviceSlot.recorder
+    nonisolated let slot = DeviceSlot.recorder
     static var heldAfterSilence: String? { RecorderDriver.heldAfterSilence }
 
     private let store: GuideStore
@@ -394,7 +394,7 @@ private actor FallsSilentAtTheCreate: ReservationTarget {
 /// record), having first written on the waiting row, when told to, that it is held for another recorder -- as
 /// that recorder's arrival writes it while the create is out.
 private actor TurnsTheCreateDown: ReservationTarget {
-    static let slot = DeviceSlot.recorder
+    nonisolated let slot = DeviceSlot.recorder
 
     private let store: GuideStore
     private let holding: Bool

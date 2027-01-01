@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// What a real recorder says of each disk it records to, read through the app's own client and transport. Read
 /// only, and skipped unless RECORDER_HOST names a recorder on the LAN:

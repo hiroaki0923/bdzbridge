@@ -87,7 +87,7 @@ public final class ReservationSheetState {
     /// A recorder's row the change's door would turn away -- being recorded, or over -- by its driver's rule
     /// (`RecorderDriver.whyNot(changing:)`): it is shown as values, and no change is offered.
     var settled: Bool { RecorderDriver.whyNot(changing: reservation) != nil }
-    public var onTelevision: Bool { reservation.device == .tv }
+    public var onTelevision: Bool { reservation.device.kind == .television }
     /// A viewing reservation: said by that name, its mode, its repeat and its marks left out.
     public var isViewing: Bool { reservation.kind == .viewing }
 
@@ -95,14 +95,14 @@ public final class ReservationSheetState {
     /// one by the programme's name only where it follows a programme. Once its times are picked other than they are,
     /// what a reservation by time is offered at the start picked.
     public var repeatOptions: [String] {
-        otherTimes?.repeats(on: .recorder) ?? RecorderDriver.repeats(changing: reservation)
+        otherTimes?.repeats(onA: .recorder) ?? RecorderDriver.repeats(changing: reservation)
     }
 
     /// What a television's row can be changed to, the row's own repeat among them: none once its programme has
     /// begun, and none for a repeat that has no name here. By the start picked, as a recorder's is.
     var televisionsRepeats: [String] {
         let own = TVDriver.repeats(changing: reservation)
-        return own.isEmpty ? [] : otherTimes?.repeats(on: .tv) ?? own
+        return own.isEmpty ? [] : otherTimes?.repeats(onA: .television) ?? own
     }
 
     /// Nothing of it can be changed: for a television's, no repeat can be sent; for the recorder's, `settled`.
@@ -131,7 +131,7 @@ public final class ReservationSheetState {
 
     private func dropTheRepeatNotOffered() {
         guard let otherTimes else { return }
-        repeating = otherTimes.keeping(repeating, on: reservation.device)
+        repeating = otherTimes.keeping(repeating, onA: reservation.device.kind)
     }
 
     /// The line under the pickers. Times left as the reservation's are warned of in nothing: a recorder's that has

@@ -56,7 +56,7 @@ final class DeviceHostTests: XCTestCase {
     }
 
     private final class Host: DeviceHost {
-        static var slot: DeviceSlot { .tv }
+        var slot: DeviceSlot { .tv }
         var problem: String?
         var isBusy = false
         var reservations: [Reservation] = []

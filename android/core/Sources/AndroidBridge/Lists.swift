@@ -176,7 +176,7 @@ public final class ReservationsWindow: Sendable {
     /// The television's list, apart from the recorder's: keyed with it, the recorder would be made sure of, and
     /// woken, whenever the television's state moved (`ReservationsScreen`).
     public func loadTV() async {
-        await model.loadReservations(of: .tv)
+        await model.loadTVReservations()
     }
 
     /// Pulled down, which is the reader asking: what waits sent and both devices' lists read, side by side.

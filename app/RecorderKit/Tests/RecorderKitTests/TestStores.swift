@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 extension XCTestCase {
     /// Where a test keeps a cache file of its own. The file goes when the test ends, and so do the two that

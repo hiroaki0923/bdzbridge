@@ -26,7 +26,17 @@ public final class RecorderDriver: LinkDriver {
     /// playback's, the power's, the remote's keys' and the keyword conditions' operations go through on the same
     /// parts, each as `DeviceLink.run` makes one (`asked`), and so does the guide's refresh, which says its own
     /// silence (`refreshGuide`).
-    public weak var link: DeviceLink?
+    public weak var link: DeviceLink? {
+        didSet { if let link { slot = link.slot } }
+    }
+    /// The slot of the link the driver is of, kept beside it for once the link has gone; nil for one that has had none.
+    private var slot: DeviceSlot?
+
+    /// Whether what is on `device` is another device's than this driver's, to be turned away at its doors before
+    /// anything else, its link gone or not: another recorder's as much as what no recorder holds.
+    func isAnothers(_ device: DeviceSlot) -> Bool {
+        slot.map { $0 != device } ?? (device.kind != .recorder)
+    }
     /// Written on each reservation that was waiting when another recorder took the place of the one it was made
     /// for (`GuideStore.claim`): `heldForAnotherRecorder`, unless a test gives a sentence of its own.
     private let heldWith: String
@@ -159,7 +169,7 @@ public final class RecorderDriver: LinkDriver {
     }
 
     public func makeClient(for link: DeviceLink) -> any LinkClient {
-        RecorderClient(host: link.host, transport: link.environment.transport(link.host),
+        RecorderClient(host: link.host, slot: link.slot, transport: link.environment.transport(link.host),
                        busyRetryDelay: busyRetryDelay, slotSettling: link.environment.slotSettling,
                        madeBy: link.session.clients, waitingForTheWireAtMost: link.environment.wireWaitLimit,
                        clientName: link.environment.clientName)
@@ -337,12 +347,12 @@ public final class RecorderDriver: LinkDriver {
         let lastWasAnother = inMemory == .another
         let onDisk: Recognition
         do {
-            onDisk = try await store.claim(for: recorder, holdingTheQueueWith: heldWith,
+            onDisk = try await store.claim(for: recorder, in: link.slot, holdingTheQueueWith: heldWith,
                                            knownToBeAnother: lastWasAnother)
         } catch {
             // The cache could not be written to. For the recorder it is of, or the first heard from, that costs
             // nothing. Another one's it stays, and one that cannot even be read is nobody's to go on over.
-            guard let asked = try? await store.recognises(recorder),
+            guard let asked = try? await store.recognises(recorder, in: link.slot),
                   asked == .same || (asked == .first && !lastWasAnother) else { return false }
             onDisk = asked
         }
@@ -589,8 +599,8 @@ public final class RecorderDriver: LinkDriver {
         }
         let now = Date(), began = link.generation
         await link.owner?.queueWritten()
-        let rows = ((try? await store.pendingReservations()) ?? []).filter { $0.target == RecorderClient.slot }
-        let toGo = PendingQueue.hasSomethingToSend(rows, for: RecorderClient.slot, now: now)
+        let rows = ((try? await store.pendingReservations()) ?? []).filter { $0.target == link.slot }
+        let toGo = PendingQueue.hasSomethingToSend(rows, for: link.slot, now: now)
         // Asked again once the queue has been read: the recorder may have been let go of meanwhile, or a check
         // have heard something in its place.
         guard toGo || rows.contains(where: { $0.request.end < now }),
@@ -775,7 +785,7 @@ public final class RecorderDriver: LinkDriver {
     public func resend(_ waiting: PendingReservation, neverWaited: Bool = false) async
         -> (round: PendingQueue.Outcome?, list: [Reservation]?, came: Reserved?) {
         func again(_ came: Reserved?) -> Reserved? { neverWaited ? came : Self.sentAgain(came) }
-        guard waiting.target == RecorderClient.slot, let link, let store = link.owner?.cache else {
+        guard let link, waiting.target == link.slot, let store = link.owner?.cache else {
             return (nil, nil, nil)
         }
         guard var row = (try? await store.pendingReservations())?.first(where: { $0.id == waiting.id }) else {
@@ -900,7 +910,7 @@ public final class RecorderDriver: LinkDriver {
     /// names the recorder whatever `device` is -- the word the app gives once a television is saved beside the
     /// recorder, or nil before: the reader is told where to delete the reservation.
     public nonisolated static func madeBeforeItsDelete(_ row: PendingReservation, naming device: String?) -> String {
-        let device = device ?? RecorderClient.slot.label
+        let device = device ?? DeviceKind.recorder.label
         return "「\(row.request.title)」は、削除する前に\(device)に予約されていました。"
             + "取り消すときは、\(device)の予約を削除してください。"
     }
@@ -942,7 +952,7 @@ public final class RecorderDriver: LinkDriver {
     /// Nil for a row that is not the recorder's, with nothing read or taken out: it is another device's to
     /// delete. Nil too with the link or the cache gone.
     public func deleteWaiting(_ waiting: PendingReservation) async -> (made: Bool, list: [Reservation]?)? {
-        guard waiting.target == RecorderClient.slot, let link, let store = link.owner?.cache else { return nil }
+        guard let link, waiting.target == link.slot, let store = link.owner?.cache else { return nil }
         let began = link.generation
         let deleted = await PendingQueue.betweenFlushes { @MainActor () -> (made: Bool, listed: ListRead?) in
             let queued = try? await store.pendingReservations()
@@ -1057,7 +1067,7 @@ public final class RecorderDriver: LinkDriver {
     /// nobody: the recorder now in play has not been asked anything (`DeviceLink.say(_:since:ofARead:)`); taken, it
     /// leaves the line alone, which is the newcomer's. The reads go by the same count.
     public func cancel(_ reservation: Reservation) async -> (deleted: Altered?, list: [Reservation]?) {
-        guard reservation.device == .recorder else { return (nil, nil) }
+        guard !isAnothers(reservation.device) else { return (nil, nil) }
         guard let link else { return (.notDone(Self.notConnected), nil) }
         let owner = link.owner
         guard link.client is RecorderClient, !link.offline, canBeAsked(on: link) else {
@@ -1261,7 +1271,7 @@ public final class RecorderDriver: LinkDriver {
     public func update(_ reservation: Reservation, quality: String, repeating: String, disk: String?,
                        start: Date? = nil, durationSec: Int? = nil,
                        now: Date = Date()) async -> (altered: Altered?, list: [Reservation]?) {
-        guard reservation.device == .recorder else { return (nil, nil) }
+        guard !isAnothers(reservation.device) else { return (nil, nil) }
         clearTheDiskNotHad()
         guard let link else { return (.notDone(Self.notConnected), nil) }
         if let why = Self.whyNot(changing: reservation, now: now)
@@ -1393,7 +1403,7 @@ public final class RecorderDriver: LinkDriver {
         func done(with after: [Reservation]) async -> (altered: Altered?, list: [Reservation]?) {
             guard let made = after.made(by: request, since: read) else { return (.done(saying: nil), after) }
             let station = await stationName(of: made, on: link)
-            return (.done(saying: after.overlapping(changed: made, on: .recorder, station: station)), after)
+            return (.done(saying: after.overlapping(changed: made, on: link.slot, station: station)), after)
         }
         if let ended = await whyNotWritten(from: read, on: link, since: began, { client in
             try await client.deleteReservation(id: target.id)
@@ -1707,7 +1717,7 @@ public final class RecorderDriver: LinkDriver {
                 guard !link.letGo(since: began) else { return nil }
                 guard let store = link.owner?.cache else { return .not(PendingQueue.noCache) }
                 let kept = await PendingQueue.keep(request, serviceName: serviceName,
-                                                   for: RecorderClient.slot, in: store)
+                                                   for: link.slot, in: store)
                 guard case .row(let row) = kept, link.letGo(since: began) else { return kept }
                 try? await store.removePending(row.id)
                 return nil
@@ -1802,7 +1812,7 @@ public final class RecorderDriver: LinkDriver {
     private func keep(_ request: ReservationRequest, serviceName: String, on link: DeviceLink) async -> Reserved {
         let owner = link.owner
         guard let store = owner?.cache else { return .notDone(PendingQueue.noCache) }
-        switch await PendingQueue.keep(request, serviceName: serviceName, for: RecorderClient.slot, in: store) {
+        switch await PendingQueue.keep(request, serviceName: serviceName, for: link.slot, in: store) {
         case .not(let why):
             return .notDone(why)
         case .row(let row):

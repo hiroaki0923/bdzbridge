@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Registering with a television from the form that adds one (`TVDriver.register`, `TVDriver.clientID`), over
 /// stand-ins for what is found at the address and for the app's registration.

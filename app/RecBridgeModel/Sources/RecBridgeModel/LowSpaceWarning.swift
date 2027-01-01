@@ -11,7 +11,7 @@ import RecorderKit
 /// afterwards would bring nothing until the disk had been cleared above the line and filled below it again. The mark is
 /// written before the notice is posted.
 ///
-/// Sendable by hand, for the defaults it holds, as `NoScreenSurroundings` is.
+/// Sendable by hand, for the defaults behind what it holds, as `NoScreenSurroundings` is.
 public struct LowSpaceWarning: @unchecked Sendable {
     /// The disk a warning is about: each has a notice of its own, which does not take the other's place.
     public enum Disk: Sendable, Equatable {
@@ -23,7 +23,8 @@ public struct LowSpaceWarning: @unchecked Sendable {
     /// The line it is given at, in the GB the recorder's screen shows, which the settings name as well.
     public static let line: Double = 50
 
-    let defaults: UserDefaults
+    /// What is kept of the recorder whose disks these are.
+    let kept: MemoryOfDevice
     let notifications: Notifications
 
     /// The recorder's own disk, as the night read it. A disk of no size does not come here: the run takes such an answer
@@ -32,14 +33,14 @@ public struct LowSpaceWarning: @unchecked Sendable {
     func ownDisk(freeBytes: Int, totalBytes: Int, naming label: String?) async {
         let key = DefaultsKey.warnedLowSpace
         switch RecorderDisk.internalSpace(freeBytes: freeBytes, totalBytes: totalBytes,
-                                          warned: defaults.bool(forKey: key), warnBelowGB: Self.line) {
+                                          warned: kept.flag(key) ?? false, warnBelowGB: Self.line) {
         case .nothing:
             return
         case .roomAgain:
-            defaults.set(false, forKey: key)
+            kept.keep(false, as: key)
         case .warn(let freeGB, _):
             guard await notifications.mayPost() else { return }
-            defaults.set(true, forKey: key)
+            kept.keep(true, as: key)
             await notifications.lowSpace(.own, RecorderDisk.lowSpaceBody(freeGB: freeGB, naming: label))
         }
     }
@@ -48,14 +49,14 @@ public struct LowSpaceWarning: @unchecked Sendable {
     /// low, is warned about as well.
     func usbDisk(_ disk: RecorderDisk) async {
         let key = DefaultsKey.warnedLowSpaceOnUSB
-        switch RecorderDisk.usbSpace(disk, marked: defaults.string(forKey: key), warnBelowGB: Self.line) {
+        switch RecorderDisk.usbSpace(disk, marked: kept.text(key), warnBelowGB: Self.line) {
         case .nothing:
             return
         case .roomAgain:
-            defaults.removeObject(forKey: key)
+            kept.forget(key)
         case .warn(let freeGB, let mark):
             guard await notifications.mayPost() else { return }
-            defaults.set(mark, forKey: key)
+            kept.keep(mark, as: key)
             let label = RecorderDisk.label(disk.destination, named: disk.name)
             await notifications.lowSpace(.usb, RecorderDisk.lowSpaceBody(freeGB: freeGB, naming: label))
         }

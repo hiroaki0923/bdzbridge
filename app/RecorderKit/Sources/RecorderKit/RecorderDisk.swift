@@ -94,7 +94,7 @@ public struct RecorderDisk: Equatable, Sendable, Codable {
     /// names no disk of one: what its rows carry for a disk is never read by what sends to the television.
     public static func choices(keeping destination: String, on device: DeviceSlot,
                                with usb: RecorderDisk?) -> [RecorderDisk] {
-        guard device == .recorder else { return [] }
+        guard device.kind == .recorder else { return [] }
         let offered = choices(with: usb)
         if destination == internalID || offered.contains(where: { $0.destination == destination }) { return offered }
         let own = usb.flatMap { $0.destination == destination ? $0 : nil }
@@ -116,7 +116,12 @@ public struct RecorderDisk: Equatable, Sendable, Codable {
     /// neither of which it reads. A row on the slot is named after the disk known there, or by the slot's id
     /// when none is known.
     public static func shown(_ destination: String, on device: DeviceSlot, usb: RecorderDisk?) -> String? {
-        guard device == .recorder, destination != internalID else { return nil }
+        device.kind == .recorder ? shown(destination, usb: usb) : nil
+    }
+
+    /// The same of a row known to be a recorder's.
+    private static func shown(_ destination: String, usb: RecorderDisk?) -> String? {
+        guard destination != internalID else { return nil }
         return label(destination, named: usb?.destination == destination ? usb?.name : nil)
     }
 
@@ -145,7 +150,7 @@ public struct RecorderDisk: Equatable, Sendable, Codable {
     /// (`refusalTheDiskCanBeBehind`), what the error says, as it always has.
     public static func turnedDown(_ error: any DeviceError, sentTo destination: String,
                                   usb: RecorderDisk?) -> String {
-        guard let disk = shown(destination, on: .recorder, usb: usb),
+        guard let disk = shown(destination, usb: usb),
               let (code, action) = refusalTheDiskCanBeBehind(error) else { return error.explanation }
         return turnedDown(on: disk, code: code, action: action)
     }
@@ -157,7 +162,7 @@ public struct RecorderDisk: Equatable, Sendable, Codable {
     public static func turnedDown(asWaiting reason: String, sentTo destination: String,
                                   usb: RecorderDisk?) -> String? {
         let lead = waitingRowTurnedDownLead + " ("
-        guard let disk = shown(destination, on: .recorder, usb: usb), reason.hasPrefix(lead), reason.hasSuffix(")")
+        guard let disk = shown(destination, usb: usb), reason.hasPrefix(lead), reason.hasSuffix(")")
         else { return nil }
         let inside = reason.dropFirst(lead.count).dropLast()
         guard let colon = inside.range(of: ": ") else { return nil }
@@ -245,7 +250,7 @@ public struct RecorderDisk: Equatable, Sendable, Codable {
     /// recorder's screen shows (`Gigabytes`).
     public static func usbSpace(_ disk: RecorderDisk, marked: String?, warnBelowGB: Double) -> SpaceNotice {
         guard disk.takesRecordings, let free = disk.freeBytes else { return .nothing }
-        let freeGB = Gigabytes.of(bytes: free, on: .recorder)
+        let freeGB = Gigabytes.of(bytes: free, onA: .recorder)
         let warned = marked == disk.identity
         if freeGB >= warnBelowGB { return warned ? .roomAgain : .nothing }
         return warned ? .nothing : .warn(freeGB: freeGB, mark: disk.identity)
@@ -261,7 +266,7 @@ public struct RecorderDisk: Equatable, Sendable, Codable {
     /// (`RecorderDriver.storage(of:)`), and nothing is told of it.
     public static func internalSpace(freeBytes: Int, totalBytes: Int, warned: Bool,
                                      warnBelowGB: Double) -> SpaceNotice {
-        let freeGB = Gigabytes.of(bytes: freeBytes, on: .recorder)
+        let freeGB = Gigabytes.of(bytes: freeBytes, onA: .recorder)
         if freeGB >= warnBelowGB { return warned ? .roomAgain : .nothing }
         return warned ? .nothing : .warn(freeGB: freeGB, mark: internalID)
     }

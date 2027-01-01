@@ -83,7 +83,7 @@ public final class TVSettingsState {
     /// there --; nil while the television has not said, as an older one never does.
     public var storageLine: String? {
         model.tvDriver?.facts.storage.map {
-            Format.storage(mounted: $0.mounted, freeBytes: $0.freeBytes, totalBytes: $0.totalBytes, on: .tv)
+            Format.storage(mounted: $0.mounted, freeBytes: $0.freeBytes, totalBytes: $0.totalBytes, onA: .television)
         }
     }
 
@@ -153,7 +153,7 @@ public final class TVSettingsState {
 
     /// テレビを外す is held while the television works: a sending that is out may be making a reservation that the
     /// question would say is deleted unsent.
-    public var holdsRemoving: Bool { model.isBusy(for: .tv) }
+    public var holdsRemoving: Bool { model.isBusy(for: model.televisionSlot) }
 
     /// テレビを外す: what waits for the television is counted, and the question goes up.
     public func remove() async {
@@ -201,7 +201,7 @@ public final class TVSettingsState {
 
     /// Why 外す left the television in place, above what went wrong with the television: both when both stand.
     public var footer: String? {
-        let lines = [model.whyTheTelevisionStays, model.problem(for: .tv)].compactMap { $0 }
+        let lines = [model.whyTheTelevisionStays, model.problem(for: model.televisionSlot)].compactMap { $0 }
         return lines.isEmpty ? nil : lines.joined(separator: "\n").asABody
     }
 }

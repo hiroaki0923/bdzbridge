@@ -127,10 +127,13 @@ public final class ProgramSheetState {
     // MARK: - what the sheet shows
 
     /// The recorder's reservation of this programme, and the television's, held apart.
-    public var reservation: Reservation? { model.reservations(for: program).first { $0.device == .recorder } }
-    public var televisions: Reservation? { model.reservations(for: program).first { $0.device == .tv } }
-    /// The rows waiting on this phone for the programme, the recorder's and the television's.
-    public func waiting(on device: DeviceSlot) -> PendingReservation? { model.pending(for: program, on: device) }
+    public var reservation: Reservation? { model.reservations(for: program).first { $0.device.kind == .recorder } }
+    public var televisions: Reservation? { model.reservations(for: program).first { $0.device.kind == .television } }
+    /// The rows waiting on this phone for the programme, the recorder's and the television's, each section's found by
+    /// the kind of device it is about: the one in play.
+    public func waiting(on kind: DeviceKind) -> PendingReservation? {
+        model.pending(for: program, on: kind == .recorder ? model.recorderSlot : model.televisionSlot)
+    }
     public var past: Bool {
         _ = moments
         return program.end <= Date()
@@ -204,7 +207,7 @@ public final class ProgramSheetState {
     /// are named for the device each is about -- レコーダー here, テレビ over the television's -- and what is in a
     /// section says the rest. With the recorder alone there is nothing to tell apart, and the heading says what it
     /// said before there was a television.
-    var recordersHeading: String { model.tv != nil ? DeviceSlot.recorder.label : "この番組は予約済みです" }
+    var recordersHeading: String { model.tv != nil ? DeviceKind.recorder.label : "この番組は予約済みです" }
 
     /// The heading of the section of a row that waits for `device`, named for the device once a television is
     /// saved.
@@ -217,23 +220,23 @@ public final class ProgramSheetState {
     /// would be turned away: being recorded, or over.
     func offersChanging(_ reservation: Reservation) -> Bool {
         _ = moments
-        return reservation.device == .tv ? !TVDriver.repeats(changing: reservation).isEmpty
+        return reservation.device.kind == .television ? !TVDriver.repeats(changing: reservation).isEmpty
             : RecorderDriver.whyNot(changing: reservation) == nil
     }
 
     /// Whether a button of the recorder's reservation -- its change and its delete -- is held back: while the
     /// recorder works, and while a request of this sheet's own is out (`others`).
-    var holdsTheRecordersButtons: Bool { model.isBusy(for: .recorder) || others > 0 }
+    var holdsTheRecordersButtons: Bool { model.isBusy(for: model.recorderSlot) || others > 0 }
 
     /// The television's reservation: the way to change it is held back while a request of this sheet's own is out
     /// (its sheet would send one of its own), and its delete while the television works.
     var holdsChangingTheTelevisions: Bool { others > 0 }
-    public var holdsDeletingTheTelevisions: Bool { model.isBusy(for: .tv) }
+    public var holdsDeletingTheTelevisions: Bool { model.isBusy(for: model.televisionSlot) }
 
     /// A row that waits for its device is neither sent again nor deleted while that device works, since a sending
     /// that is out may have it in hand; nor sent again while another request of this sheet's is out (`others`).
     func holdsSendingAgain(_ waiting: PendingReservation) -> Bool { model.isBusy(for: waiting.target) || others > 0 }
-    func holdsDeletingWaiting(_ waiting: PendingReservation) -> Bool { model.isBusy(for: waiting.target) }
+    func holdsDeletingWaiting(_ waiting: PendingReservation) -> Bool { model.holdsDeletingWaiting(waiting) }
 
     /// 録画予約する for the recorder: alive even while the recorder is being woken or cannot be reached at all, a
     /// reservation made now going to the queue and sent when the recorder next answers. Held while the recorder
@@ -242,7 +245,7 @@ public final class ProgramSheetState {
 
     /// 録画予約する for the television: held back by the television's work, and by a request of this sheet's own
     /// that is still out (`others`), never by the recorder's work as such.
-    var holdsReservingOnTheTelevision: Bool { model.isBusy(for: .tv) || others > 0 }
+    var holdsReservingOnTheTelevision: Bool { model.isBusy(for: model.televisionSlot) || others > 0 }
 
     /// Whether the sheet is held open, and nothing on it pressed: a request of its own is out (`requestLine`,
     /// `others`).
@@ -258,7 +261,7 @@ public final class ProgramSheetState {
 
     /// テレビで見る and 視聴予約する are held back by the television's work, and by a request of this sheet's own that is
     /// still out (`others`), as the television's other buttons are.
-    public var holdsWatching: Bool { model.isBusy(for: .tv) || others > 0 }
+    public var holdsWatching: Bool { model.isBusy(for: model.televisionSlot) || others > 0 }
 
     /// Whether the viewing reservation's place is the sheet's at all: a television is saved and the programme has
     /// not begun, by the rule the driver's door goes by (`TVDriver.whyNot(watching:)`). Where テレビで見る is offered
@@ -337,7 +340,7 @@ public final class ProgramSheetState {
 
     /// Under 録画予約 on the recorder alone: the television is asked nothing of what it would clash with.
     public var clashRow: ClashRow? {
-        offersAReservation(on: .recorder) ? ClashRow(checking: checking, answer: conflicts) : nil
+        offersAReservation(on: model.recorderSlot) ? ClashRow(checking: checking, answer: conflicts) : nil
     }
 
     // MARK: - the sheet's words
@@ -422,7 +425,7 @@ public final class ProgramSheetState {
         case .asks: SheetWords.allTheSameQuestion
         case .switchOnToWatch: Self.switchOnQuestion
         case .reserveToWatch: Self.reserveToWatchQuestion
-        case .reserve(.recorder, _) where model.offline: RecorderDriver.keepingTitle
+        case .reserve(let device, _) where device.kind == .recorder && model.offline: RecorderDriver.keepingTitle
         case .reserve: "この番組を録画予約しますか？"
         }
     }
@@ -431,9 +434,10 @@ public final class ProgramSheetState {
     private func message(for asked: Ask) -> String {
         switch asked {
         case .reserve(let device, let named):
-            let mode = device == .tv ? TVDriver.recordsIn : quality
+            let mode = device.kind == .television ? TVDriver.recordsIn : quality
             let disk = named.map { " · " + model.diskLabel($0) } ?? ""
-            let confirming = device == .tv ? TVDriver.confirming : RecorderDriver.confirming(away: model.offline)
+            let confirming = device.kind == .television ? TVDriver.confirming
+                : RecorderDriver.confirming(away: model.offline)
             return "\(Format.dateTime.string(from: program.start)) \(program.serviceName)\n"
                 + "\(Codes.qualityLabel[mode] ?? mode) · \(Codes.repeatLabel[repeating] ?? repeating)" + disk + "\n"
                 + confirming
@@ -498,7 +502,7 @@ public final class ProgramSheetState {
             watch(switchingOn: true)
         case .reserveToWatch:
             // Under the television's own line for it, the sheet held, by the queue's road as a reservation goes.
-            request(under: TVDriver.reservingToWatchLine, on: .tv, fresh: true) {
+            request(under: TVDriver.reservingToWatchLine, on: model.televisionSlot, fresh: true) {
                 await self.model.reserveToWatch(self.program)
             }
         case .failed, .kept, .said:
@@ -533,16 +537,20 @@ public final class ProgramSheetState {
     /// 録画予約する for the recorder. With a disk picked and let go of since, what 予約する would do is done at once:
     /// the question would promise a registration the recorder's driver is about to refuse.
     func reserveOnTheRecorder() {
-        turn = .recorder
+        let recorder = model.recorderSlot
+        turn = recorder
         if let gone = pickedAndGone {
-            reserve(on: .recorder, disk: gone)
+            reserve(on: recorder, disk: gone)
         } else {
-            ask = .reserve(.recorder, disk: askedDisk)
+            ask = .reserve(recorder, disk: askedDisk)
         }
     }
 
     /// 録画予約する for the television.
-    func reserveOnTheTelevision() { (turn, ask) = (.tv, .reserve(.tv, disk: nil)) }
+    func reserveOnTheTelevision() {
+        let television = model.televisionSlot
+        (turn, ask) = (television, .reserve(television, disk: nil))
+    }
 
     /// 予約を削除, for either device's reservation.
     public func delete(_ reservation: Reservation) { ask = .cancel(reservation) }
@@ -614,8 +622,9 @@ public final class ProgramSheetState {
 
     /// For the screen to follow, and to tell the sheet of each time it moves (`movedUnderTheSheet`).
     public var underTheSheet: UnderTheSheet {
-        UnderTheSheet(device: device, recordersLetGo: model.timesLetGo(of: .recorder), usbDisk: model.usbDisk,
-                      televisionsLetGo: model.timesLetGo(of: .tv), recordersAttached: model.timesAttached)
+        UnderTheSheet(device: device, recordersLetGo: model.timesLetGo(of: model.recorderSlot), usbDisk: model.usbDisk,
+                      televisionsLetGo: model.timesLetGo(of: model.televisionSlot),
+                      recordersAttached: model.timesAttached)
     }
 
     /// What is under the sheet has moved since it was last told, or since it was made: each part that moved is
@@ -637,7 +646,7 @@ public final class ProgramSheetState {
     /// sent all of them: whenever 録画予約 becomes the television's, by the reader's choice or by the recorder
     /// turning out to hold the programme, it starts from none.
     private func deviceChanged(to device: DeviceSlot?) {
-        if device == .tv { repeating = "none" }
+        if device?.kind == .television { repeating = "none" }
     }
 
     /// The recorder's lists were let go of (`AppModel.timesForgotten`). The programme is the broadcast's, and the
@@ -647,8 +656,9 @@ public final class ProgramSheetState {
     /// disk picked, and the question that names one off the internal disk, a disk of the recorder let go of. One
     /// naming none, as in a home with no USB disk, stays.
     private func recordersListsLetGo() {
-        if case .cancel(let picked) = ask, picked.device == .recorder { ask = nil }
-        if case .reserve(.recorder, let named?) = ask, named != RecorderDisk.internalID {
+        if case .cancel(let picked) = ask, picked.device.kind == .recorder { ask = nil }
+        if case .reserve(let device, let named?) = ask, device.kind == .recorder,
+           named != RecorderDisk.internalID {
             (ask, turn) = (nil, nil)
         }
         chosenDisk = nil
@@ -659,7 +669,8 @@ public final class ProgramSheetState {
     /// The USB disk known changed. A disk let go of while the question that names it is up: the question would
     /// promise a registration the recorder's driver is about to refuse. It goes, as above, and 録画予約する says why.
     private func usbDiskChanged() {
-        if case .reserve(.recorder, let named?) = ask, !RecorderDisk.offers(named, with: model.usbDisk) {
+        if case .reserve(let device, let named?) = ask, device.kind == .recorder,
+           !RecorderDisk.offers(named, with: model.usbDisk) {
             (ask, turn) = (nil, nil)
         }
     }
@@ -669,8 +680,8 @@ public final class ProgramSheetState {
     /// reservation all the same there: the names in it are that television's. So does the question
     /// whether to switch it on: it was about a television that was in standby.
     private func televisionsListsLetGo() {
-        if case .cancel(let picked) = ask, picked.device == .tv { ask = nil }
-        if case .asks(let held, _) = ask, held.target == .tv { (ask, turn) = (nil, nil) }
+        if case .cancel(let picked) = ask, picked.device.kind == .television { ask = nil }
+        if case .asks(let held, _) = ask, held.target.kind == .television { (ask, turn) = (nil, nil) }
         if case .switchOnToWatch = ask { ask = nil }
     }
 
@@ -688,7 +699,8 @@ public final class ProgramSheetState {
     /// disk is in it, so that the clashes asked are the ones on the disk the row under 録画先 shows, and none while
     /// that is a disk let go of.
     public var checkKey: String {
-        "\(program.id)-\(quality)-\(repeating)-\(checkedDisk ?? "")-\(checks)" + (device == .tv ? "-tv" : "")
+        "\(program.id)-\(quality)-\(repeating)-\(checkedDisk ?? "")-\(checks)"
+            + (device?.kind == .television ? "-tv" : "")
     }
 
     /// Asks the recorder what the reservation would clash with. Only where 録画予約 is the recorder's: nothing is
@@ -697,7 +709,7 @@ public final class ProgramSheetState {
     /// one shown. A USB disk the slot did not answer while it was waited for is said by the model, and the sheet
     /// goes back to the internal disk, asked afresh.
     public func check() async {
-        guard device == .recorder, !past else { return }
+        guard device?.kind == .recorder, !past else { return }
         guard let disk = checkedDisk else {
             (conflicts, checking) = (nil, false)
             return
@@ -753,7 +765,7 @@ public final class ProgramSheetState {
     /// The line a request of this sheet's is held under, as the device's driver puts it up: the recorder's names
     /// the recorder once a television is saved beside it (`RecorderDriver.line(_:withATelevisionSaved:)`).
     private func line(_ television: String, or recorder: String, on device: DeviceSlot) -> String {
-        device == .tv ? television : RecorderDriver.line(recorder, withATelevisionSaved: model.tv != nil)
+        device.kind == .television ? television : RecorderDriver.line(recorder, withATelevisionSaved: model.tv != nil)
     }
 
     /// What this sheet asks for a reservation: one on a device, a waiting row sent again, or the yes to making
@@ -819,15 +831,15 @@ extension ProgramSheetState {
 
     /// What the section of `reservation`, the recorder's (`reservation`) or the television's (`televisions`), says.
     public func heldRow(_ reservation: Reservation) -> HeldRow {
-        let onTV = reservation.device == .tv
+        let onTV = reservation.device.kind == .television
         return HeldRow(
-            heading: onTV ? DeviceSlot.tv.label : recordersHeading,
+            heading: onTV ? DeviceKind.television.label : recordersHeading,
             quality: onTV ? nil : Self.qualityName(reservation),
             repeating: SheetWords.repeatShown(reservation), disk: model.diskShown(reservation),
             recording: reservation.recording, offersChanging: offersChanging(reservation),
             changingHeld: onTV ? holdsChangingTheTelevisions : holdsTheRecordersButtons,
             deletingHeld: onTV ? holdsDeletingTheTelevisions : holdsTheRecordersButtons,
-            problem: onTV ? model.problem(for: .tv)?.asABody : nil)
+            problem: onTV ? model.problem(for: model.televisionSlot)?.asABody : nil)
     }
 
     /// A reservation waiting on this phone, as its section says it, or a viewing reservation's in テレビで見る's place.
@@ -884,8 +896,9 @@ extension ProgramSheetState {
 
     /// 録画予約, on the recorder where it is offered there and otherwise on the television; nil where neither is.
     public var newReservation: NewReservation? {
-        guard let device = [DeviceSlot.recorder, .tv].first(where: { offersAReservation(on: $0) }) else { return nil }
-        let onTV = device == .tv
+        guard let device = [model.recorderSlot, model.televisionSlot].first(where: { offersAReservation(on: $0) })
+        else { return nil }
+        let onTV = device.kind == .television
         return NewReservation(
             device: device, destinations: destinationChoices,
             destinationAlone: showsTheDestinationAlone ? device.label : nil,
@@ -899,6 +912,6 @@ extension ProgramSheetState {
     /// 録画予約する, on the device it is offered for; nothing while it is held.
     public func reserve() {
         guard let offer = newReservation, !offer.held else { return }
-        if offer.device == .tv { reserveOnTheTelevision() } else { reserveOnTheRecorder() }
+        if offer.device.kind == .television { reserveOnTheTelevision() } else { reserveOnTheRecorder() }
     }
 }

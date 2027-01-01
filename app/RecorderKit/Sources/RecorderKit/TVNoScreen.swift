@@ -45,9 +45,10 @@ public extension TVDriver {
                                                      now: now) { sending, registration, refusedBefore in
             let waiting = try? await store.pendingReservations()
             let decided = reading().after(sending, waiting: waiting, before: nextRun, now: now,
-                                          naming: DeviceSlot.tv.label, registration: registration,
+                                          naming: client.slot.label, words: .of(client.slot),
+                                          registration: registration,
                                           refusedForTheCookieBefore: refusedBefore)
-            let told = toldOnce(after: sending, decided, stillSaved: stillSaved)
+            let told = toldOnce(after: sending, decided, of: client.slot, stillSaved: stillSaved)
             if let told { await tell(told.notices, told.kept) }
             return told
         }
@@ -130,7 +131,7 @@ extension TVDriver {
             (sending, await PendingQueue.inATurnOfItsOwn { await then(sending, found, false) })
         }
         let waiting = (try? await store.pendingReservations()) ?? []
-        guard PendingQueue.hasSomethingToSend(waiting, for: ScalarClient.slot, now: now) else {
+        guard PendingQueue.hasSomethingToSend(waiting, for: client.slot, now: now) else {
             return await alone(.nothingWaiting)
         }
         let answering: Answering
@@ -172,13 +173,13 @@ extension TVDriver {
     /// and a television's goes again by itself.
     private nonisolated static func toldOnce(after sending: NoScreenSending,
                                              _ decided: (notices: NoScreenNotices, told: ToldOnce),
-                                             stillSaved: @Sendable () -> Bool)
+                                             of slot: DeviceSlot, stillSaved: @Sendable () -> Bool)
         -> (notices: NoScreenNotices, kept: ToldOnce?)? {
         guard stillSaved() else { return nil }
         guard Task.isCancelled else { return (decided.notices, decided.told) }
         guard case .sent(var outcome) = sending, !outcome.isEmpty else { return nil }
         if outcome.interrupted { outcome.stopped = nil }
-        return (NoScreenNotices(queue: outcome.says(naming: DeviceSlot.tv.label)), nil)
+        return (NoScreenNotices(queue: outcome.says(naming: slot.label)), nil)
     }
 
     /// What stands in the way of what still waits, as a run with no screen that came to `sending` found it,
@@ -198,11 +199,12 @@ extension TVDriver {
     }
 }
 
-public extension NoScreenWords {
+extension NoScreenWords {
     /// The television's. Of a round: what the queue says of it when it is news, and silence at a create, in
     /// its own sentence, only when the queue said nothing and no late notice carries it.
-    static let television = NoScreenWords(
-        slot: ScalarClient.slot,
+    static func television(at slot: DeviceSlot) -> NoScreenWords {
+        NoScreenWords(
+        slot: slot,
         notYet: { TVDriver.notYetAtTheTelevision($0) },
         inTheWay: { TVDriver.inTheWay(after: $0) },
         stop: { TVDriver.says($0) },
@@ -210,4 +212,5 @@ public extension NoScreenWords {
             if !outcome.isEmpty, let said = outcome.says(naming: device) { return said }
             return !late && outcome.stopped == .silent(afterSending: true) ? TVDriver.createMetSilence : nil
         })
+    }
 }

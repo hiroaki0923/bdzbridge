@@ -110,6 +110,17 @@ final class Bench {
     private(set) var watchersBegun = 0
     private weak var watcher: Watcher?
     private let suite: String
+    /// The slots the recorder and the television of a model made here are saved in: the first of each, unless a test
+    /// saves them in others (`saveTheDevices`).
+    private(set) var recorderSlot: DeviceSlot = .recorder
+    private(set) var televisionSlot: DeviceSlot = .tv
+
+    /// Has the models made here from now on find their recorder and their television saved in these slots, by the
+    /// list of the devices saved (`DefaultsKey.savedDevices`), which nothing in the app writes yet.
+    func saveTheDevices(in recorder: DeviceSlot, and television: DeviceSlot) {
+        (recorderSlot, televisionSlot) = (recorder, television)
+        defaults.set("\(recorder.rawValue),\(television.rawValue)", forKey: DefaultsKey.savedDevices)
+    }
 
     /// An address reserved for documentation (RFC 5737). The model never sends anything to it: its requests
     /// go to the transport a test hands it.
@@ -163,9 +174,9 @@ final class Bench {
                saved: Bool = true,
                helperTokens: any TVHelperTokenStore = MemoryTVHelperToken()) -> AppModel {
         if saved {
-            defaults.set(Bench.tvHost, forKey: DefaultsKey.tvHost)
+            defaults.of(televisionSlot).keep(Bench.tvHost, as: DefaultsKey.tvHost)
         } else {
-            defaults.removeObject(forKey: DefaultsKey.tvHost)
+            defaults.of(televisionSlot).forget(DefaultsKey.tvHost)
         }
         return model(transport: { _ in recorder }, tvTransport: { $0 == Bench.tvHost ? television : NoTelevision() },
                      tvCredentials: credentials, tvHelperTokens: helperTokens)
@@ -179,9 +190,9 @@ final class Bench {
                              saved: Bool = true,
                              helperTokens: any TVHelperTokenStore = MemoryTVHelperToken()) -> AppModel {
         if saved {
-            defaults.set(Bench.tvHost, forKey: DefaultsKey.tvHost)
+            defaults.of(televisionSlot).keep(Bench.tvHost, as: DefaultsKey.tvHost)
         } else {
-            defaults.removeObject(forKey: DefaultsKey.tvHost)
+            defaults.of(televisionSlot).forget(DefaultsKey.tvHost)
         }
         let nobody = SilentRecorder()
         return model(saved: nil, transport: { _ in nobody },
@@ -317,9 +328,9 @@ final class Bench {
                        tvCredentials: any TVCredentialStore = MemoryTVCredentials(),
                        tvHelperTokens: any TVHelperTokenStore = MemoryTVHelperToken()) -> AppModel {
         if let saved {
-            defaults.set(saved, forKey: DefaultsKey.recorderHost)
+            defaults.of(recorderSlot).keep(saved, as: DefaultsKey.recorderHost)
         } else {
-            defaults.removeObject(forKey: DefaultsKey.recorderHost)
+            defaults.of(recorderSlot).forget(DefaultsKey.recorderHost)
         }
         let folder = folder
         var surroundings = Surroundings(
@@ -383,13 +394,17 @@ final class Bench {
         return AppModel(surroundings: surroundings)
     }
 
+    /// Every setting kept here, by the name it is kept under.
+    var settingsKept: [String: Any] { defaults.persistentDomain(forName: suite) ?? [:] }
+
     /// The database a model made here opens for a real recorder.
     var guidePath: String { Storage.guidePath(demo: false, in: folder) }
 
     /// Puts the demo's invented guide where the model will look, as a guide fetched on an earlier day would
     /// be. Every broadcasting type counts as answered for, so a connect has nothing to fetch.
     func cacheAGuide() async throws {
-        try await DemoLineUp.seed(GuideStore(path: guidePath)) { _, _ in nil }
+        let store = try GuideStore(path: guidePath)
+        try await DemoLineUp.seed(store, for: recorderSlot, beside: televisionSlot) { _, _ in nil }
     }
 
     /// Saves a MAC as the app keeps one for waking the recorder, with the address it was read at. A model made

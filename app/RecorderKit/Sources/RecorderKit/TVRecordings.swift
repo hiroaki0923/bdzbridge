@@ -64,7 +64,7 @@ extension RecordedTitle {
     /// A row of 1.2 or 1.0, which an older television lists, has the length at the top, the two flags as booleans,
     /// and its size in bytes alone, which is -1 for a recording past what a 32-bit number holds: no size then.
     /// It says nothing of a recording under way, nor its text or its genre.
-    init?(televisionRow row: [String: ScalarValue]) {
+    init?(televisionRow row: [String: ScalarValue], of slot: DeviceSlot) {
         guard let uri = row["uri"]?.text, !uri.isEmpty,
               let start = row["startDateTime"]?.text.flatMap(RecorderTime.parse) else { return nil }
         // 1.5 writes the flags as text, 1.2 and 1.0 as booleans.
@@ -85,7 +85,7 @@ extension RecordedTitle {
                   recording: recording, destination: TVDriver.recordsTo,
                   sizeMB: recording ? nil : row["sizeMB"]?.whole.flatMap { $0 >= 0 ? $0 : nil }
                       ?? Self.megabytes(row["fileSizeByte"]?.whole),
-                  genreCode: genre, device: .tv,
+                  genreCode: genre, device: slot,
                   channelName: said(row["channelName"]), summary: said(row["description"]?["summary"]),
                   details: said(row["description"]?["detail"]))
     }
@@ -279,6 +279,10 @@ extension TVDriver {
     public static let titleNotInList = "この録画はテレビの録画一覧に見つかりませんでした。一覧を更新しました"
     /// Said when its uri is listed and is no longer the recording held (`TitleFoundAgain.changed`).
     public static let titleChanged = "テレビ側で録画が変わっていました。一覧を更新したので、もう一度お試しください"
+    /// Said where a recording that is not this television's -- a recorder's, or another television's -- was handed
+    /// to it to protect, delete or play: nothing was sent, as the recorder says of one that is not its own
+    /// (`RecorderDriver.notTheRecordersRecording`). No screen hands one over.
+    public nonisolated static let notTheTelevisionsRecording = "この録画はテレビの録画ではないため、テレビには何も送っていません。"
 
     /// Said of a recording still being recorded: nothing has been measured of a write to one, and its row says
     /// nothing of it until the list is read after it ends.
@@ -317,6 +321,7 @@ extension TVDriver {
     /// television stops listing between that and the protect is said to be so in the result alone, and the list is
     /// to be read again.
     public func protect(_ title: RecordedTitle, _ on: Bool, keep: @MainActor () -> Void) async -> Written {
+        guard !isAnothers(title.device) else { return (.notDone(Self.notTheTelevisionsRecording), false) }
         guard let link else { return (.notDone(Self.notConnected), false) }
         if let why = Self.whyNot(altering: title) { return (.notDone(why), false) }
         guard canBeAsked(on: link) else { return (.notDone(whyCannotBeAsked), false) }
@@ -343,6 +348,7 @@ extension TVDriver {
     /// recorder's 820 is, a uri listed a moment ago being no list that lacks a row: the row is taken out and the
     /// result says that it was.
     public func delete(_ title: RecordedTitle, keep: @MainActor () -> Void) async -> Written {
+        guard !isAnothers(title.device) else { return (.notDone(Self.notTheTelevisionsRecording), false) }
         guard let link else { return (.notDone(Self.notConnected), false) }
         if let why = Self.whyNot(deleting: title) { return (.notDone(why), false) }
         guard canBeAsked(on: link) else { return (.notDone(whyCannotBeAsked), false) }
@@ -460,6 +466,7 @@ extension TVDriver {
     /// by now: one not listed, listed as another, or being recorded by now, is sent nothing, each said in the result
     /// alone, and the list is to be read again.
     public func play(_ title: RecordedTitle, keep: @MainActor () -> Void) async -> Played {
+        guard !isAnothers(title.device) else { return (.notDone(Self.notTheTelevisionsRecording), false) }
         guard let link else { return (.notDone(Self.notConnected), false) }
         if let why = Self.whyNot(playing: title) { return (.notDone(why), false) }
         guard canBeAsked(on: link) else { return (.notDone(whyCannotBeAsked), false) }
@@ -473,6 +480,7 @@ extension TVDriver {
     /// is on (`show`). A television that lists no power key is sent nothing, and that is said (`cannotSwitchOn`).
     /// Nothing but this switches a television on to play: never the play itself.
     public func switchOnAndPlay(_ title: RecordedTitle, keep: @MainActor () -> Void) async -> Played {
+        guard !isAnothers(title.device) else { return (.notDone(Self.notTheTelevisionsRecording), false) }
         guard let link else { return (.notDone(Self.notConnected), false) }
         if let why = Self.whyNot(playing: title) { return (.notDone(why), false) }
         guard listsAPowerKey else { return (.notDone(Self.cannotSwitchOn), false) }
