@@ -2133,6 +2133,26 @@
      }
     }
    }
+  },
+  "/api/v1/health": {
+   "get": {
+    "tags": [
+     "health"
+    ],
+    "summary": "Health",
+    "description": "Whether the server is up and its guide refresh still running: no token, and nothing in the answer that\nsays what the server talks to. For a container's healthcheck.",
+    "operationId": "health_api_v1_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {

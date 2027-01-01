@@ -430,6 +430,16 @@ Stop after the item being processed; what is done stays done.
 レスポンス:
 - 200: `Job`
 
+## health
+
+### GET /health
+
+Whether the server is up and its guide refresh still running: no token, and nothing in the answer that
+says what the server talks to. For a container's healthcheck.
+
+レスポンス:
+- 200: 本文なし
+
 ## モデル
 
 ### RecorderCandidate

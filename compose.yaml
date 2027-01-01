@@ -1,0 +1,30 @@
+# The server and the PWA, always on. See docs/docker.md.
+#   cp server/.env.example server/.env && chmod 600 server/.env   # set BDZBRIDGE_API_TOKEN
+#   mkdir -p data && docker compose up -d --build
+services:
+  bdzbridge:
+    build: .
+    image: bdzbridge:local
+    restart: unless-stopped
+    # The recorder is found by SSDP and woken by Wake-on-LAN, both of which need the host's own network.
+    # The server listens where server/.env says (BDZBRIDGE_BIND_HOST, 127.0.0.1 by default): reach it from away
+    # through a VPN such as Tailscale (docs/docker.md), never by opening the port to the internet.
+    network_mode: host
+    env_file: server/.env
+    environment:
+      BDZBRIDGE_DB_PATH: /data/bdzbridge.sqlite3   # over the example's relative path: the image is read-only
+      TZ: Asia/Tokyo
+    volumes:
+      - ./data:/data
+    user: "${BDZBRIDGE_UID:-1000}:${BDZBRIDGE_GID:-1000}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

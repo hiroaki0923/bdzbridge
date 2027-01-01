@@ -12,6 +12,16 @@ from .recorder import discovery
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
+class _QuietHealth(logging.Filter):
+    """A container's healthcheck asks every 30 seconds; its lines would bury the ones worth reading."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "/api/v1/health" not in record.getMessage()
+
+
+logging.getLogger("uvicorn.access").addFilter(_QuietHealth())
+
+
 async def _discover(settings: Settings) -> int:
     async with httpx.AsyncClient() as http:
         found = await discovery.discover(http, networks=settings.scan_networks)

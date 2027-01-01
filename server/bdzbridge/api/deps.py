@@ -1,6 +1,8 @@
 """FastAPI dependencies: bearer-token auth and access to the application state."""
 from __future__ import annotations
 
+import secrets
+
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -14,5 +16,6 @@ def bridge_of(request: Request) -> Bridge:
 
 
 async def auth(request: Request, creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
-    if creds is None or creds.credentials != bridge_of(request).settings.api_token:
+    token = bridge_of(request).settings.api_token
+    if creds is None or not secrets.compare_digest(creds.credentials.encode(), token.encode()):
         raise HTTPException(401, "invalid token")
