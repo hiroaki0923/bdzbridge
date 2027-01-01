@@ -167,7 +167,7 @@ extension Surroundings {
 
     /// What the runs with no screen told once of `device`, for the screens to take away.
     func toldOnce(of device: DeviceSlot) -> KeptOnce {
-        device == .tv ? .television(in: memory.told) : .recorder(in: memory.told)
+        memory.of(device).toldOnce
     }
 
     /// What the system does about notifications, or nil where it is asked nothing (`asksAboutNotifications`).

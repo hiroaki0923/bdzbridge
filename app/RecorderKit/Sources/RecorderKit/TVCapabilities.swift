@@ -792,7 +792,7 @@ extension ScalarClient {
                               [version == "1.5" ? "uri" : "source": disk, "stIdx": 0, "cnt": Self.recordingsToAPage],
                               into: &trials, takes: { row in
                                   guard case .object(let fields)? = ScalarValue(json: row) else { return false }
-                                  return RecordedTitle(televisionRow: fields) != nil
+                                  return RecordedTitle(televisionRow: fields, of: slot) != nil
                               }) != nil else { return trials }
         }
         var station: TVStation?

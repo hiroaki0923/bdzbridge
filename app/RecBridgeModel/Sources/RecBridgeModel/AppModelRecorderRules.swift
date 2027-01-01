@@ -11,7 +11,7 @@ extension AppModel {
     /// The disk a condition's row names, or nil for none: only one off the internal disk, by the one rule the
     /// reservations' rows go by (`RecorderDisk.shown`).
     public func diskShown(_ rule: RecorderRule) -> String? {
-        RecorderDisk.shown(rule.destination, on: .recorder, usb: usbDisk)
+        RecorderDisk.shown(rule.destination, on: recorderSlot, usb: usbDisk)
     }
 
     /// Registers a condition on the recorder itself (`RecorderHost.addRecorderRule`).

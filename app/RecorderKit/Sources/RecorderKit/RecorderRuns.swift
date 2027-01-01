@@ -28,7 +28,7 @@ extension RecorderDriver {
     /// stop's own sentence, which the job shows under this one.
     public nonisolated static func outcome(of kind: RunKind, done: Int, changed: Int, passedOver: Int,
                                            cancelled: Bool, stopped: RunStop?,
-                                           on device: DeviceSlot = .recorder) -> String {
+                                           on device: DeviceSlot) -> String {
         let silent = if case .silent = stopped { true } else { false }
         let cut = cancelled || stopped != nil
         if case .scanning = kind {

@@ -122,7 +122,7 @@ public final class ByTimeSheetState {
     /// television's stations are listed by.
     public var types: [String] {
         guard let device else { return [] }
-        return device == .tv ? TVDriver.broadcastingTypes : GuideRefresh.offeredTypes(model.counts)
+        return device.kind == .television ? TVDriver.broadcastingTypes : GuideRefresh.offeredTypes(model.counts)
     }
 
     /// The type picked, or the first where the device does not have it.
@@ -175,7 +175,7 @@ public final class ByTimeSheetState {
 
     public var source: Source {
         Source(device: device, broadcasting: broadcasting, counts: model.counts[broadcasting], demo: model.demo,
-               televisionAttached: device == .tv ? model.tv?.session.timesAttached ?? 0 : 0)
+               televisionAttached: device?.kind == .television ? model.tv?.session.timesAttached ?? 0 : 0)
     }
 
     /// Reads the stations of the type picked: for the screen to run as the source changes (`source`). A television's
@@ -185,7 +185,7 @@ public final class ByTimeSheetState {
         guard let place else { return }
         let guides = await model.stationsForByTime(broadcasting: place.broadcasting)
         guard place == self.place else { return }
-        guard place.device == .tv else {
+        guard place.device.kind == .television else {
             list(guides.stations, at: place, none: ByTimeWords.noStationInTheGuide(place.broadcasting),
                  hidden: guides.hidden)
             return
@@ -239,22 +239,22 @@ public final class ByTimeSheetState {
 
     /// What the reservation can be given, as the device's driver offers it for the start: never the repeat by the
     /// programme's name.
-    public var repeatOptions: [String] { picked.repeats(on: device) }
+    public var repeatOptions: [String] { picked.repeats(onA: device?.kind) }
 
-    private func dropTheRepeatNotOffered() { repeating = picked.keeping(repeating, on: device) }
+    private func dropTheRepeatNotOffered() { repeating = picked.keeping(repeating, onA: device?.kind) }
 
     /// The modes a picker offers; on a television none, and its one mode is `qualityAlone`.
-    public var qualities: [String] { device == .recorder ? RecorderDriver.recordsIn : [] }
-    public var qualityAlone: String? { device == .tv ? ProgramSheetState.televisionsQuality : nil }
+    public var qualities: [String] { device?.kind == .recorder ? RecorderDriver.recordsIn : [] }
+    public var qualityAlone: String? { device?.kind == .television ? ProgramSheetState.televisionsQuality : nil }
 
     /// 録画先 as the programme's sheet says it (`AppModel.newDiskRow`); nil on a television.
-    public var disk: AppModel.DiskRow? { device == .recorder ? model.newDiskRow(chosen: chosenDisk) : nil }
+    public var disk: AppModel.DiskRow? { device?.kind == .recorder ? model.newDiskRow(chosen: chosenDisk) : nil }
 
     /// The disk picked, kept as picked though it is no longer offered, as the programme's sheet keeps it
     /// (`ProgramSheetState.chosenDisk`), and gone with the recorder it was picked of.
     public var chosenDisk: String? {
-        get { pickedDisk.flatMap { $0.letGo == model.timesLetGo(of: .recorder) ? $0.id : nil } }
-        set { pickedDisk = newValue.map { ($0, model.timesLetGo(of: .recorder)) } }
+        get { pickedDisk.flatMap { $0.letGo == model.timesLetGo(of: model.recorderSlot) ? $0.id : nil } }
+        set { pickedDisk = newValue.map { ($0, model.timesLetGo(of: model.recorderSlot)) } }
     }
 
     // MARK: - 予約する
@@ -264,7 +264,7 @@ public final class ByTimeSheetState {
     public func holdsReserving(now: Date = Date()) -> Bool {
         guard let device, station != nil else { return true }
         return timesLine(now: now).warning || requestLine != nil
-            || (device == .tv ? model.isBusy(for: .tv) : model.working)
+            || (device.kind == .television ? model.isBusy(for: device) : model.working)
     }
 
     public var holdsTheSheet: Bool { requestLine != nil }
@@ -278,11 +278,12 @@ public final class ByTimeSheetState {
             if start <= now { put(.failed(ByTimeWords.startHasPassed), about: device) }
             return
         }
-        if device == .recorder, let gone = chosenDisk, !RecorderDisk.offers(gone, with: model.usbDisk) {
+        if device.kind == .recorder, let gone = chosenDisk, !RecorderDisk.offers(gone, with: model.usbDisk) {
             send(times, to: device, disk: gone)
             return
         }
-        let named = device == .tv ? nil : chosenDisk ?? (model.diskChoices.isEmpty ? nil : RecorderDisk.internalID)
+        let named = device.kind == .television ? nil
+            : chosenDisk ?? (model.diskChoices.isEmpty ? nil : RecorderDisk.internalID)
         put(.reserve(device, times, disk: named), about: device)
     }
 
@@ -319,7 +320,7 @@ public final class ByTimeSheetState {
 
     private func title(for asked: Ask) -> String {
         switch asked {
-        case .reserve(.recorder, _, _) where model.offline: ByTimeWords.keepingQuestion
+        case .reserve(let device, _, _) where device.kind == .recorder && model.offline: ByTimeWords.keepingQuestion
         case .reserve: ByTimeWords.question
         case .asks: SheetWords.allTheSameQuestion
         case .kept: SheetWords.keptTitle
@@ -331,9 +332,10 @@ public final class ByTimeSheetState {
     private func message(for asked: Ask) -> String {
         switch asked {
         case .reserve(let device, let times, let named):
-            let mode = device == .tv ? TVDriver.recordsIn : quality
+            let mode = device.kind == .television ? TVDriver.recordsIn : quality
             let disk = named.map { " · " + model.diskLabel($0) } ?? ""
-            let confirming = device == .tv ? TVDriver.confirming : RecorderDriver.confirming(away: model.offline)
+            let confirming = device.kind == .television ? TVDriver.confirming
+                : RecorderDriver.confirming(away: model.offline)
             let how = "\(SheetWords.qualityLabel(mode)) · \(SheetWords.repeatLabel(repeating))" + disk
             return [Self.named(times), how, confirming].joined(separator: "\n")
         case .asks(let held): return held.question ?? held.problem ?? ""
@@ -388,13 +390,13 @@ public final class ByTimeSheetState {
         request(under: line(TVDriver.reservingLine, or: RecorderDriver.reservingLine, on: device), on: device) {
             let came = await self.model.reserve(at: times, on: device, quality: quality, repeating: repeating,
                                                 disk: sent)
-            if device == .recorder, self.model.diskCannotBeHad(sent) { self.chosenDisk = RecorderDisk.internalID }
+            if device.kind == .recorder, self.model.diskCannotBeHad(sent) { self.chosenDisk = RecorderDisk.internalID }
             return came
         }
     }
 
     private func line(_ television: String, or recorder: String, on device: DeviceSlot) -> String {
-        device == .tv ? television : RecorderDriver.line(recorder, withATelevisionSaved: model.tv != nil)
+        device.kind == .television ? television : RecorderDriver.line(recorder, withATelevisionSaved: model.tv != nil)
     }
 
     private func request(under line: String, on device: DeviceSlot,

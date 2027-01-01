@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Checks against a real television, sent by the client and the transport the app sends with, and skipped
 /// unless `TV_HOST` names one on the LAN:
@@ -725,7 +726,7 @@ final class LiveTVTests: XCTestCase {
                                          "stIdx": .int(0), "cnt": .int(ScalarClient.recordingsToAPage)])
             var same = 0, other = 0, notCompared = 0
             for (index, row) in rows.enumerated() {
-                guard let title = RecordedTitle(televisionRow: row),
+                guard let title = RecordedTitle(televisionRow: row, of: .tv),
                       case .list(let genres)? = row["broadcastGenreInfo"] else { continue }
                 let written = genres.compactMap { $0["genreId"]?.whole }.map { $0 - 100 }
                 let station = name(title.channelName ?? "")

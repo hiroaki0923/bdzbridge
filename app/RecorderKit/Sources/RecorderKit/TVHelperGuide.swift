@@ -302,7 +302,7 @@ public final class TVHelperGuide {
             for broadcasting in types {
                 filledFrom[broadcasting] = try? await store.helperChanged(broadcasting: broadcasting)
             }
-            types = behind(types, by: info, held: held, filledFrom: filledFrom)
+            types = behind(types, by: info, held: held, filledFrom: filledFrom, as: client.slot)
         }
         await checked?(info)
         // The turn is taken with nothing to fetch as well: what the television does not have is emptied in it.
@@ -310,8 +310,8 @@ public final class TVHelperGuide {
             // The wait for the turn can be as long as a refresh in front of it.
             guard !Task.isCancelled else { return .turnedAway(nil) }
             let held = (try? await store.counts()) ?? [:]
-            for broadcasting in notHad(by: info, held: held) {
-                try? await store.empty(broadcasting: broadcasting, notHadBy: TVHelperClient.slot)
+            for broadcasting in notHad(by: info, held: held, as: client.slot) {
+                try? await store.empty(broadcasting: broadcasting, notHadBy: client.slot)
             }
             return .fetch(client: client, store: store, from: nil)
         }, onType: onType, onStored: onStored)
@@ -359,32 +359,33 @@ public final class TVHelperGuide {
     /// The types of `types` that are behind what the helper has, and are fetched with nobody having pressed:
     /// one the helper saw change since the copy the cache was filled from (`filledFrom`, by type), or that the
     /// cache was never filled from the helper with; one the cache holds no programmes of; and one whose rows
-    /// the cache holds as the other device's (`GuideCounts.givenBy`), whatever the marks say -- the television
-    /// has not given it. So where the television gives the home's guide, a cache that holds the recorder's
-    /// comes round to the television's by the next fetch, however the guide's device was changed. This is the
-    /// television's rule; the recorder's is `GuideRefresh.staleTypes`.
+    /// the cache holds as another device's than the television in `slot` (`GuideCounts.givenBy`), whatever the
+    /// marks say -- the television has not given it. So where the television gives the home's guide, a cache that holds
+    /// the recorder's comes round to the television's by the next fetch, however the guide's device was changed. This
+    /// is the television's rule; the recorder's is `GuideRefresh.staleTypes`.
     nonisolated static func behind(_ types: [String], by info: TVHelperInfo, held: [String: GuideCounts],
-                                   filledFrom: [String: Date]) -> [String] {
+                                   filledFrom: [String: Date], as slot: DeviceSlot) -> [String] {
         types.filter { broadcasting in
             let changed = info.types[broadcasting]?.changedAt ?? Date()
             let cached = held[broadcasting]
             return filledFrom[broadcasting].map { changed > $0 } ?? true || (cached?.programs ?? 0) == 0
-                || cached?.givenBy != TVHelperClient.slot
+                || cached?.givenBy != slot
         }
     }
 
-    /// The types the cache holds as the recorder's that the television has no guide of, by what the helper says
-    /// it has: no channel of the type, or channels and no programmes, which is a type no fetch asks it for.
-    /// They are emptied (`GuideStore.empty`): the television gives this home's guide, and what the recorder gave
-    /// of a type the television does not have would stay the recorder's for good under it. None while the
-    /// helper has no copy at all, when it says nothing of what the television has (the fetch has stopped before
-    /// this then, the helper having said why it has no guide to give); and never a type that is the television's
-    /// own, which keeps what it has until the helper's next copy.
-    nonisolated static func notHad(by info: TVHelperInfo, held: [String: GuideCounts]) -> [String] {
+    /// The types the cache holds as another device's than `slot`'s that the television has no guide of, by what the
+    /// helper says it has: no channel of the type, or channels and no programmes, which is a type no fetch asks it for.
+    /// They are emptied (`GuideStore.empty`): the television gives this home's guide, and what a recorder gave of a
+    /// type the television does not have would stay the recorder's for good under it. None while the helper has no copy
+    /// at all, when it says nothing of what the television has (the fetch has stopped before this then, the helper
+    /// having said why it has no guide to give); and never a type that is the television's own, which keeps what it has
+    /// until the helper's next copy.
+    nonisolated static func notHad(by info: TVHelperInfo, held: [String: GuideCounts],
+                                   as slot: DeviceSlot) -> [String] {
         guard !info.types.isEmpty else { return [] }
         return GuideRefresh.broadcastingTypes.filter { broadcasting in
             guard (info.types[broadcasting]?.programs ?? 0) == 0, let cached = held[broadcasting] else { return false }
-            return cached.givenBy != TVHelperClient.slot && (cached.channels > 0 || cached.programs > 0)
+            return cached.givenBy != slot && (cached.channels > 0 || cached.programs > 0)
         }
     }
 }

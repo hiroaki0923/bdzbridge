@@ -12,8 +12,8 @@ extension AppModel {
     /// does not answer says so when a key is pressed.
     var remoteDevices: [DeviceSlot] {
         var devices: [DeviceSlot] = []
-        if !host.isEmpty { devices.append(.recorder) }
-        if tv != nil { devices.append(.tv) }
+        if !host.isEmpty { devices.append(recorderSlot) }
+        if let tv { devices.append(tv.slot) }
         return devices
     }
 
@@ -57,7 +57,7 @@ extension AppModel {
     /// power key, as for the recorder (`TVDriver.press(_:wanting:)`), handed to the host of the television in play:
     /// with none, nothing is sent, and the result says that the app is not connected.
     public func press(_ key: TVRemoteKey, wanting: DevicePower? = nil) async -> Pressed {
-        await tvHost?.press(key, wanting: wanting) ?? .notDone(DeviceSlot.tv.notConnected)
+        await tvHost?.press(key, wanting: wanting) ?? .notDone(televisionSlot.notConnected)
     }
 
     /// The keys of the television's remote, as its last attach read them (`TVFacts.remoteKeys`): what a remote can

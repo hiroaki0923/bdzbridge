@@ -179,7 +179,7 @@ public final class ReservationsState {
 
     /// A waiting row is held back while the device it waits for works, as that device's reservations are: a sending
     /// that is out may have this row in hand. Never by the other device's work.
-    public func holds(_ waiting: PendingReservation) -> Bool { model.isBusy(for: waiting.target) }
+    public func holds(_ waiting: PendingReservation) -> Bool { model.holdsDeletingWaiting(waiting) }
 
     /// もう一度送る is offered on a row a device refused. A refused one is not sent again by itself, since the answer
     /// would be the same; the reader is the one who knows when whatever it names has changed.
@@ -299,7 +299,7 @@ public final class ReservationsState {
     /// others. Nil with nothing to say.
     public var line: Line? {
         if let busy = model.busy { return Line(says: busy, isAProblem: false) }
-        let problem = model.problem(for: .recorder) ?? model.problem(for: .tv)
+        let problem = model.problem(for: model.recorderSlot) ?? model.problem(for: model.televisionSlot)
         return problem.map { Line(says: $0.asABody, isAProblem: true) }
     }
 
@@ -313,7 +313,7 @@ public final class ReservationsState {
     /// A device that cannot be asked leaves its last list up, and what is on screen says how old that is -- above
     /// its rows only, so not while the kind shown leaves them out. The recorder's first.
     public var stale: [Stale] {
-        [DeviceSlot.recorder, .tv].compactMap { device in
+        [model.recorderSlot, model.televisionSlot].compactMap { device in
             guard let since = model.staleSince(for: device),
                   model.shownReservations.contains(where: { $0.device == device }) else { return nil }
             return Stale(device: device, since: since)

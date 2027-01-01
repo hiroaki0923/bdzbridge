@@ -241,11 +241,11 @@ extension AppModel {
     func forgetTheWarningOnceSent(of device: DeviceSlot) {
         guard let store else { return }
         let kept = surroundings.toldOnce(of: device), notifications = surroundings.notificationsAsked
-        let television = device == .tv
+        let television = device.kind == .television
         Task { [weak self] in
             _ = await PendingQueue.betweenFlushes { @MainActor in
                 guard self != nil, let told = kept.read(), let waiting = try? await store.pendingReservations(),
-                      let after = told.afterTheScreensSent(waiting: waiting, words: television ? .television : .recorder)
+                      let after = told.afterTheScreensSent(waiting: waiting, words: .of(device))
                 else { return }
                 kept.keep(after)
                 if television {

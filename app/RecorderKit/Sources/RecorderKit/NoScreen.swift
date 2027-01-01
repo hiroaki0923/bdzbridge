@@ -68,9 +68,17 @@ extension NoScreenSending {
 }
 
 /// What in the rule of what is told once (`ToldOnce.after`) is a device's own, in one value: whose rows it is
-/// about and the device's words for them. The television's is `television` (`TVNoScreen.swift`), which the
-/// rule takes unless it is handed another; the recorder's is `recorder` (`RecorderNoScreen.swift`).
+/// about and the words for them, which are its kind's: the television's are in `TVNoScreen.swift`, the recorder's in
+/// `RecorderNoScreen.swift`.
 public struct NoScreenWords: Sendable {
+    /// Those of the device in `slot`.
+    public static func of(_ slot: DeviceSlot) -> NoScreenWords {
+        switch slot.kind {
+        case .recorder: recorder(at: slot)
+        case .television: television(at: slot)
+        }
+    }
+
     /// The device whose rows are told of.
     let slot: DeviceSlot
     /// The first sentence of the notice of reservations that have not reached the device in time.
@@ -89,7 +97,7 @@ public struct NoScreenWords: Sendable {
 /// apart (`TVDriver.sendWithNoScreen`, `RecorderDriver.refreshWithNoScreen`).
 public struct ToldOnce: Codable, Sendable, Equatable {
     /// What kept a round from going, of the kinds told once. The recorder has the first two alone.
-    /// Each device says them in its own words (`TVDriver.says`, `NoScreenWords.recorder`).
+    /// Each device says them in its own words (`TVDriver.says`, `NoScreenWords.of`).
     public enum Stop: String, Codable, Sendable {
         case another, registration, disk
     }
@@ -115,8 +123,7 @@ public struct ToldOnce: Codable, Sendable, Equatable {
     /// What to tell after a run that came to `sending`, and what is told from then on. `waiting` is the
     /// phone's queue read after the run (nil when it could not be read); `nextRun` is when the next overnight
     /// run is asked for; `device` the word for the device in the queue's sentences, nil where they name none.
-    /// The rule is one for both devices: whose rows it is about and every sentence are `words`, the
-    /// television's unless the recorder's are handed in.
+    /// The rule is one for both devices: whose rows it is about and every sentence are `words`.
     ///
     /// A row is late when it waits for the television with no reason on it, is not over, starts before the
     /// next run and is not one this round made or found there -- whose removal from the queue can fail
@@ -155,7 +162,7 @@ public struct ToldOnce: Codable, Sendable, Equatable {
     /// as a round that got as far as a row forgets it, the queue's notice that asked for it goes with it, and the
     /// next want of one is told.
     public func after(_ sending: NoScreenSending, waiting: [PendingReservation]?, before nextRun: Date,
-                      now: Date, naming device: String?, words: NoScreenWords = .television,
+                      now: Date, naming device: String?, words: NoScreenWords,
                       registration: Date? = nil,
                       refusedForTheCookieBefore: Bool = false) -> (notices: NoScreenNotices, told: ToldOnce) {
         var outcome: PendingQueue.Outcome?
@@ -206,7 +213,7 @@ public struct ToldOnce: Codable, Sendable, Equatable {
     /// hold against what they find, under the registration it was kept under. The rows are those of the
     /// device `words` is of, as in `after`.
     public func afterTheScreensSent(waiting: [PendingReservation], now: Date = Date(),
-                                    words: NoScreenWords = .television) -> ToldOnce? {
+                                    words: NoScreenWords) -> ToldOnce? {
         guard !rows.isEmpty, !waiting.contains(where: {
             rows.contains($0.id) && Self.waitsToGo($0, to: words.slot, now: now)
         }) else { return nil }

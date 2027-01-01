@@ -38,7 +38,7 @@ extension RecorderHost {
     /// them is the recorder's, what the recorder is doing being nothing to the television's rows. Not beside another
     /// run either way.
     func canStartARun(over titles: [RecordedTitle]) -> Bool {
-        titles.isEmpty || titles.contains { $0.device != .tv } ? canStartARun : !jobRunning
+        titles.isEmpty || titles.contains { $0.device.kind == .recorder } ? canStartARun : !jobRunning
     }
 
     /// Whether one recording may be deleted or protected now, for the buttons that do it: not while the recorder
@@ -64,8 +64,8 @@ extension RecorderHost {
         guard canStartARun(over: titles), runs.task == nil else { return false }
         guard !titles.isEmpty, let driver = recorderDriver else { return true }
         let television = model?.tvHost
-        runs.startBulk(kind, over: titles, recorder: (driver, said),
-                       television: television.flatMap { host in host.runDriver.map { ($0, host) } })
+        runs.startBulk(kind, over: titles, recorder: (slot, driver, said),
+                       television: television.flatMap { host in host.runDriver.map { (host.slot, $0, host) } })
         return true
     }
 
@@ -88,7 +88,7 @@ extension RecorderHost {
     /// started (`canStartARun`), as `startBulk`.
     func startDuplicateScan() {
         guard canStartARun, runs.task == nil, let store = model?.store, let driver = recorderDriver else { return }
-        runs.startScan(through: driver, store: store, said: said)
+        runs.startScan(of: slot, through: driver, store: store, said: said)
     }
 
     /// The job is over: it no longer holds a connect off (`holdsOffConnect`), and a connect turned away while it

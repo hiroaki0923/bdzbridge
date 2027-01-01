@@ -19,7 +19,7 @@ extension AppModel {
     /// stations nothing names, there being none in the guide.
     var byTimeDestinations: [DeviceSlot] {
         let guideHasAStation = counts.values.contains { $0.channels > 0 }
-        return (host.isEmpty || !guideHasAStation ? [] : [.recorder]) + (tv == nil ? [] : [.tv])
+        return (host.isEmpty || !guideHasAStation ? [] : [recorderSlot]) + (tv == nil ? [] : [televisionSlot])
     }
 
     /// The guide's stations of a broadcasting type, in the reader's order, and which of them the reader hid: the
@@ -41,14 +41,14 @@ extension AppModel {
     func keep(tvStations: [String: [TVListedStation]]?) {
         savedTVStations = tvStations ?? [:]
         if let tvStations, let data = try? JSONEncoder().encode(tvStations) {
-            surroundings.memory.keep(String(decoding: data, as: UTF8.self), as: DefaultsKey.tvStations)
+            televisionKept.keep(String(decoding: data, as: UTF8.self), as: DefaultsKey.tvStations)
         } else {
-            surroundings.memory.forget(DefaultsKey.tvStations)
+            televisionKept.forget(DefaultsKey.tvStations)
         }
     }
 
     /// What is kept in `memory`, none where nothing is or it does not read.
-    static func tvStations(in memory: any DeviceMemory) -> [String: [TVListedStation]] {
+    static func tvStations(in memory: MemoryOfDevice) -> [String: [TVListedStation]] {
         memory.text(DefaultsKey.tvStations).flatMap {
             try? JSONDecoder().decode([String: [TVListedStation]].self, from: Data($0.utf8))
         } ?? [:]

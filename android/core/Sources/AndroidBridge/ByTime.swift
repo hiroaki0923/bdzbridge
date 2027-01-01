@@ -172,7 +172,7 @@ public final class ByTimeSheetWindow: Sendable {
         if !sheet.holdsTheSheet { choice(sheet) }
     }
 
-    /// 予約先, `recorder` or `tv`.
+    /// 予約先, by its slot.
     public func chooseDevice(_ code: String) async {
         await MainActor.run { choose { $0.choose(DeviceSlot(rawValue: code)) } }
     }

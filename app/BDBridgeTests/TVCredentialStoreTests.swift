@@ -58,7 +58,8 @@ final class TVCredentialStoreTests: XCTestCase {
     /// store holds, for its client id, a cookie and a time it did not hold before (`ScalarClient.register`).
     func testARegistrationMadeThroughTheClientIsFoundKeptWhenReadBack() async throws {
         let kept = try aKeychain()
-        let client = ScalarClient(host: "192.0.2.30", transport: DemoTV(power: "active"), credentials: kept.store)
+        let client = ScalarClient(host: "192.0.2.30", slot: .tv, transport: DemoTV(power: "active"),
+                                  credentials: kept.store)
 
         let enrolled = await client.enrol(clientID: Self.registration.clientID, nickname: "RecBridge",
                                           pin: DemoTV.pin)

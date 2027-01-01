@@ -125,7 +125,7 @@ public enum PendingQueue {
         // Nothing in it throws, so neither does running it.
         (try? await oneAtATime.run {
             await oneRound(client: client, store: store, consenting: consenting, only: only, now: now)
-        }) ?? Outcome(slot: Target.slot)
+        }) ?? Outcome(slot: client.slot)
     }
 
     /// The same, and `then` after the round in the same turn, handed what the round came to: no other flush,
@@ -165,8 +165,8 @@ public enum PendingQueue {
     /// What is worth asking before a recorder is woken for the queue's sake.
     /// The rest of what waits for it needs no device: the refused ones wait for the reader, and the finished
     /// ones are dropped whenever a flush runs. What waits for another device is not this one's to be woken
-    /// for. There is no client here to say which device is meant, so it is named: the recorder, unless said.
-    public static func hasSomethingToSend(_ waiting: [PendingReservation], for slot: DeviceSlot = .recorder,
+    /// for. There is no client here to say which device is meant, so it is named.
+    public static func hasSomethingToSend(_ waiting: [PendingReservation], for slot: DeviceSlot,
                                           now: Date = Date()) -> Bool {
         waiting.contains { $0.target == slot && $0.problem == nil && $0.lapses >= now }
     }
@@ -217,9 +217,9 @@ public enum PendingQueue {
     private static func oneRound<Target: QueueTarget>(client: Target, store: GuideStore,
                                                       consenting: [String: String], only: String?,
                                                       now: Date) async -> Outcome {
-        var outcome = Outcome(slot: Target.slot)
+        var outcome = Outcome(slot: client.slot)
         let waiting = ((try? await store.pendingReservations()) ?? [])
-            .filter { $0.target == Target.slot && (only == nil || $0.id == only) }
+            .filter { $0.target == client.slot && (only == nil || $0.id == only) }
         var round: Target.Round?
         // The rows the opening found on the device, by id.
         var found: Set<String> = []
@@ -405,15 +405,19 @@ public extension PendingQueue {
     /// the television's disk to come back (`diskAway`), that the disk is away: of such a row the sentences before
     /// it say only that it goes when the television is next connected to, and the television may well be.
     static func whatWaits(for targets: Set<DeviceSlot>, anyHeld: Bool, diskAway: Bool) -> String {
-        let waits = targets == [.tv] ? notYetAtTheTelevision
-            : targets.contains(.tv) ? notYetAtEither : notYetAtTheRecorder
+        let kinds = Set(targets.map(\.kind))
+        let waits = kinds == [.television] ? notYetAtTheTelevision
+            : kinds.contains(.television) ? notYetAtEither : notYetAtTheRecorder
         return waits + (anyHeld ? reasonsWaitForTheReader : "")
             + (diskAway ? TVDriver.diskNotFound + "。" : "")
     }
 
     /// What a screen says of one row that waits for `device`, with no reason held on it.
     static func notYetAt(_ device: DeviceSlot) -> String {
-        device == .tv ? notYetAtTheTelevision : notYetAtTheRecorder
+        switch device.kind {
+        case .recorder: notYetAtTheRecorder
+        case .television: notYetAtTheTelevision
+        }
     }
 
     private static let notYetAtTheRecorder = "レコーダーにまだ届いていない予約です。次にレコーダーにつながったときに送ります。"

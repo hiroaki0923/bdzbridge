@@ -8,7 +8,18 @@ import RecorderKit
 /// They are names on the reader's phone rather than in the code: renaming one forgets whatever was saved under
 /// it. The UI tests and the screenshots set several as launch arguments (`-startTab guide`) and spell them out
 /// there, since that is another target.
+///
+/// What is kept of a device -- everything under the recorder and the television below but where the guide comes from,
+/// and the two low-space marks -- is kept under the name here for the first recorder and the first television alone,
+/// and for any other under the name made its own (`DeviceSlot.name(for:)`). It is read and written only through what
+/// is kept of one device (`MemoryOfDevice`), which makes the name.
 public enum DefaultsKey {
+    // MARK: - the devices
+
+    /// The slots of the devices saved (`DeviceSlot.rawValue`), joined by commas, in their order. Nothing in the product
+    /// writes it: absent, it is the first recorder and the first television, as in every home yet (`SavedDevices`).
+    static let savedDevices = "savedDevices"
+
     // MARK: - the recorder
 
     /// Its address. Written whenever it changes and again whenever the recorder answers there, and read by
@@ -50,8 +61,8 @@ public enum DefaultsKey {
     /// (`BackgroundWork.refreshNow(in:)`, `sendWaiting(in:)`), whether or not a notification could be heard;
     /// written by the screens once none of the reservations warned of waits to go
     /// (`AppModel.forgetTheWarningOnceSent(of:)`); forgotten when the cache is made over to another recorder
-    /// (`RecorderHost.cacheMadeOver`). The key is the package's (`KeptOnce.recorderKey`).
-    static let recorderTold = KeptOnce.recorderKey
+    /// (`RecorderHost.cacheMadeOver`). The name is the package's (`KeptOnce.name(of:)`).
+    static let recorderTold = KeptOnce.name(of: .recorder)
 
     // MARK: - the television
 
@@ -75,9 +86,9 @@ public enum DefaultsKey {
     /// it is the demo's memory that holds it, as with `tvViewingRefused`.
     static let tvStations = "tvStations"
     /// What the runs with no screen have told of it (`ToldOnce`), as JSON; forgotten when a television is
-    /// registered or taken away. The recorder's is kept apart from it (`recorderTold`). The key is the package's
-    /// (`KeptOnce.televisionKey`).
-    static let tvTold = KeptOnce.televisionKey
+    /// registered or taken away. The recorder's is kept apart from it (`recorderTold`). The name is the package's
+    /// (`KeptOnce.name(of:)`).
+    static let tvTold = KeptOnce.name(of: .television)
     /// Which device the guide is fetched from where both could give it (`GuideSourceChoice`): the reader's
     /// choice in the settings, unset meaning the recorder. The helper's token is in the Keychain
     /// (`KeychainTVHelperToken`).
@@ -148,16 +159,4 @@ struct DefaultsData: KeptData, @unchecked Sendable {
     func data(forKey key: String) -> Data? { defaults.data(forKey: key) }
     func set(_ data: Data, forKey key: String) { defaults.set(data, forKey: key) }
     func removeData(forKey key: String) { defaults.removeObject(forKey: key) }
-}
-
-extension KeptOnce {
-    /// The recorder's, in `defaults`.
-    public static func recorder(in defaults: UserDefaults) -> KeptOnce {
-        recorder(in: DefaultsData(defaults: defaults))
-    }
-
-    /// The television's, in `defaults`.
-    public static func television(in defaults: UserDefaults) -> KeptOnce {
-        television(in: DefaultsData(defaults: defaults))
-    }
 }

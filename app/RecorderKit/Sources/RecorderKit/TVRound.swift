@@ -23,9 +23,6 @@ public struct TVRound: Sendable {
 }
 
 extension ScalarClient: QueueTarget {
-    /// What waits for the television is what a television's client is sent.
-    public static let slot = DeviceSlot.tv
-
     /// How many reservations running may be answered with nothing that says anything about them before the
     /// round stops: at the second, what is wrong is taken to be the television's and not theirs.
     static let rowsThatSayNothing = 2
@@ -193,7 +190,8 @@ extension ScalarClient: QueueTarget {
         // The list has what was made earlier in the round: it is read again after every create that was answered,
         // and the round goes no further after one that was answered as taken and whose list could not be read, or
         // that met silence.
-        if let asks = TVDriver.question(overlapping: round.listed.overlapping(request), naming: named) {
+        if let asks = TVDriver.question(overlapping: round.listed.overlapping(request), naming: named,
+                                          on: slot) {
             guard consented, waiting.problem == asks.reason else {
                 return Self.settled(.refused(reason: asks.reason, holding: asks.hold), round)
             }

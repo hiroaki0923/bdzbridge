@@ -24,25 +24,29 @@ public extension DemoLineUp {
     /// with their programmes, and a logo for each that `logo` draws -- from the two characters of the station
     /// (`Station.logo`) and its place in the line-up, for a colour -- as a PNG, or nil for none. A real recorder
     /// hands over the broadcasters' own logos, which are theirs and do not belong in a shop window, but a guide
-    /// with nothing in the logo column does not look like the app either.
+    /// with nothing in the logo column does not look like the app either. The guide is marked as given by the device
+    /// in the slot `recorder`, and `television` is the one the demo's television would be in: the first of each, but
+    /// for a model whose devices are in others.
     @MainActor
-    static func seed(_ store: GuideStore, logo: (_ text: String, _ index: Int) -> Data?) async throws {
+    static func seed(_ store: GuideStore, for recorder: DeviceSlot = .recorder, beside television: DeviceSlot = .tv,
+                     logo: (_ text: String, _ index: Int) -> Data?) async throws {
         for (broadcasting, stations) in [("td", terrestrial), ("bs", satellite)] {
-            _ = try await store.replace(services(stations), broadcasting: broadcasting)
+            _ = try await store.replace(services(stations), broadcasting: broadcasting,
+                                        givenBy: recorder)
             let logos = stations.enumerated().compactMap { index, station -> (serviceID: Int, channelNo: Int, png: Data)? in
                 logo(station.logo, index).map { (station.serviceID, index + 1, $0) }
             }
-            try await store.replaceLogos(logos, broadcasting: broadcasting)
+            try await store.replaceLogos(logos, broadcasting: broadcasting, givenBy: recorder)
         }
         // The demo's recorder answers every guide file with none, and these two are not in the line-up. Noting
         // that keeps a connect from asking it for them each time: the guide is judged fresh a broadcasting type
         // at a time, and one never answered for is always behind.
         for broadcasting in ["cs", "bs4k"] {
-            try await store.noteNoGuide(broadcasting: broadcasting)
+            try await store.noteNoGuide(broadcasting: broadcasting, notHadBy: recorder)
         }
         // The demo's television is in memory alone, and a launch with the demo on has none: what waited for it
         // in the demo's cache would wait for nobody.
-        try await store.removePending(waitingFor: .tv)
+        try await store.removePending(waitingFor: television)
     }
 }
 

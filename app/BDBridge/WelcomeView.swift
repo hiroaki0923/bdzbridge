@@ -82,7 +82,7 @@ struct WelcomeView: View {
                     if let busy = model.busy {
                         HStack { ProgressView().controlSize(.small); Text(busy) }
                     }
-                    if let problem = model.problem(for: .recorder) {
+                    if let problem = model.problem(for: model.recorderSlot) {
                         Text(problem.asABody).foregroundStyle(.red).font(.callout)
                     }
                 }

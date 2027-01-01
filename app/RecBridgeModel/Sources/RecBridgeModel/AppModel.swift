@@ -325,24 +325,28 @@ public final class AppModel {
     public init(surroundings: Surroundings) {
         let defaults = surroundings.defaults
         let apps = surroundings.withNobodyAtTheDemosTelevision
-        let demo = DemoData.on(in: defaults) ? DemoInPlay(answerDelay: surroundings.demoAnswerDelay) : nil
+        // For the link's life, through the demo as well: the real devices', wherever the demo is on.
+        let slot = SavedDevices(in: defaults).recorder.slot
+        let demo = DemoData.on(in: defaults)
+            ? DemoInPlay(answerDelay: surroundings.demoAnswerDelay, recorder: slot) : nil
         let inPlay = demo.map(apps.inTheDemo) ?? apps
         appSurroundings = apps
         theDemo = demo
         self.surroundings = inPlay
-        recorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: inPlay.memory)
-        savedRecorderProduct = inPlay.memory.text(DefaultsKey.recorderProduct)
-        savedViewingRefused = inPlay.memory.text(DefaultsKey.tvViewingRefused)
-        savedTVStations = Self.tvStations(in: inPlay.memory)
+        let kept = inPlay.memory.of(slot), televisionKept = SavedDevices(in: inPlay.memory).television
+        recorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: kept)
+        savedRecorderProduct = kept.text(DefaultsKey.recorderProduct)
+        savedViewingRefused = televisionKept.text(DefaultsKey.tvViewingRefused)
+        savedTVStations = Self.tvStations(in: televisionKept)
         let days = GuideStore.broadcastDays()
         self.days = days
         // The address as saved, or the demo's, and nothing written while the model is made: the unit-test host
         // and a launch in the background make one too. The demo's is set here rather than in `start()`: the first
         // screen decides whether to show the tutorial by looking at whether a recorder is set, before `start()`.
         // The MACs are taken as saved even where no address is.
-        let known = SavedRecorder(in: inPlay.memory)
+        let known = SavedRecorder(in: kept)
         recorder = DeviceLink(
-            host: known.host ?? "",
+            slot: slot, host: known.host ?? "",
             session: SessionState(mac: known.macs.wired, wirelessMac: known.macs.wireless,
                                   typedMac: known.macs.typed),
             driver: RecorderDriver(busyRetryDelay: surroundings.busyRetryDelay,
@@ -455,7 +459,11 @@ public final class AppModel {
     /// (`done`), whichever screen opened it, and a reservation, a recording or a keyword condition picked for
     /// deletion is no longer picked. What becomes of the other device is nothing to the row, but for a recording
     /// picked, which the recorder's going takes whatever its device (`RecordingsState`).
-    func timesLetGo(of device: DeviceSlot) -> Int { device == .tv ? tvTimesForgotten : timesForgotten }
+    /// None ever were of a slot that is neither device's.
+    func timesLetGo(of device: DeviceSlot) -> Int {
+        if device == recorderSlot { return timesForgotten }
+        return device == televisionSlot ? tvTimesForgotten : 0
+    }
 
     /// Opens the cache and shows what is in it. Every screen awaits this before asking for anything, and
     /// only the first caller does the work.
@@ -490,7 +498,10 @@ public final class AppModel {
                                    busyTimeoutMilliseconds: surroundings.storeBusyTimeoutMilliseconds)
             // Invented programmes: for the screenshots, and for anyone without a recorder to hand. See
             // DemoData.
-            if demo, let store { try? await DemoLineUp.seed(store, logo: surroundings.demoLogo) }
+            if demo, let store {
+                try? await DemoLineUp.seed(store, for: recorderSlot, beside: televisionSlot,
+                                           logo: surroundings.demoLogo)
+            }
             await reloadFromCache()
             // A guide cached by a build that searched only titles and descriptions is made searchable by its
             // details here, once, in place: fetching it again would need the recorder. The guide is on

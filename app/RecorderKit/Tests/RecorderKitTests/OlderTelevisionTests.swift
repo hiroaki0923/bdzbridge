@@ -253,7 +253,7 @@ final class OlderTelevisionTests: XCTestCase {
             "durationSec": .int(1500), "fileSizeByte": .int(1_048_576 * 10), "index": .int(0),
             "isProtected": .bool(true), "isAlreadyPlayed": .bool(false),
         ]
-        let title = try XCTUnwrap(RecordedTitle(televisionRow: row))
+        let title = try XCTUnwrap(RecordedTitle(televisionRow: row, of: .tv))
         XCTAssertEqual(title.durationSec, 1500)
         XCTAssertEqual(title.sizeMB, 10)
         XCTAssertTrue(title.protected)

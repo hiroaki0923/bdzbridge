@@ -212,7 +212,7 @@ public final class DevicesWindow: Sendable {
             permissionNotice: state.showsPermissionNotice ? LocalNetwork.accessNotAllowed : "",
             outcome: outcome?.text ?? "", outcomeFailed: outcome?.failed ?? false,
             outcomeNote: outcome?.noRecorderBeside ?? "", causes: outcome?.causes ?? [],
-            busy: model.busy ?? "", problem: model.problem(for: .recorder)?.asABody ?? "",
+            busy: model.busy ?? "", problem: model.problem(for: model.recorderSlot)?.asABody ?? "",
             recorders: model.found.map { FoundRecorder($0, inUse: model.inUse($0)) },
             televisions: FoundTelevision.all(model), televisionsFooter: FoundTelevision.footer(model),
             choosing: state.holdsTelevisions,

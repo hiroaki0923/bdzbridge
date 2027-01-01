@@ -51,8 +51,9 @@ public final class RecordingsState {
     /// A recorder's row that has left the list stays picked through the television's going, so its question comes
     /// back if the row is listed again under the same key, as it does where no television goes in between.
     private var picked: RowKey? {
-        guard let removing, model.timesLetGo(of: .recorder) == removing.recordersLetGo,
-              removing.device != .tv || model.timesLetGo(of: .tv) == removing.televisionsLetGo else { return nil }
+        guard let removing, model.timesLetGo(of: model.recorderSlot) == removing.recordersLetGo,
+              removing.device.kind != .television
+                || model.timesLetGo(of: model.televisionSlot) == removing.televisionsLetGo else { return nil }
         return removing.listKey
     }
 
@@ -233,7 +234,8 @@ public final class RecordingsState {
     /// 削除 on a row: asked first -- this is the device's disk and there is no undo.
     public func delete(_ title: RecordedTitle) {
         removing = Picked(listKey: title.listKey, device: title.device,
-                          recordersLetGo: model.timesLetGo(of: .recorder), televisionsLetGo: model.timesLetGo(of: .tv))
+                          recordersLetGo: model.timesLetGo(of: model.recorderSlot),
+                          televisionsLetGo: model.timesLetGo(of: model.televisionSlot))
     }
 
     /// 保護解除 on a protected row, which has to happen before it can be deleted. Why it could not be done is said in

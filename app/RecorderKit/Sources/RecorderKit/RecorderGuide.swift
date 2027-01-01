@@ -9,7 +9,7 @@ public enum GuideAsked: Sendable {
     /// These, in this order.
     case only([String])
     /// The types the recorder has not answered for since this moment, or ever, by the marks the cache holds as
-    /// the refresh comes to fetch (`GuideRefresh.staleTypes(_:since:types:)`): none, where every type has been
+    /// the refresh comes to fetch (`GuideRefresh.staleTypes(_:of:since:types:)`): none, where every type has been
     /// answered for since.
     case notAnsweredSince(Date)
     /// What is behind: the types the recorder has not answered for since it last rebuilt its guide files, or

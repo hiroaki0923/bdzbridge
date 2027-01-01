@@ -17,7 +17,7 @@ extension AppModel {
         dropTVLink()
         tvClientID = nil
         DemoData.turnOn(in: defaults)
-        turn(to: DemoInPlay(answerDelay: appSurroundings.demoAnswerDelay))
+        turn(to: DemoInPlay(answerDelay: appSurroundings.demoAnswerDelay, recorder: recorderSlot))
         await openStore()
         // Not before the demo's cache is open: the first connect of a launch, still to come, goes by whether an address
         // is set, and would take this one's place over the cache of before.
@@ -64,16 +64,16 @@ extension AppModel {
         theDemo = demo
         surroundings = demo.map(appSurroundings.inTheDemo) ?? appSurroundings
         recorder.environment = recorderLinkEnvironment()
-        recorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: surroundings.memory)
-        savedRecorderProduct = surroundings.memory.text(DefaultsKey.recorderProduct)
-        savedViewingRefused = surroundings.memory.text(DefaultsKey.tvViewingRefused)
-        savedTVStations = Self.tvStations(in: surroundings.memory)
+        recorderGivesAGuide = GuideSourceChoice.recorderGivesAGuide(in: recorderKept)
+        savedRecorderProduct = recorderKept.text(DefaultsKey.recorderProduct)
+        savedViewingRefused = televisionKept.text(DefaultsKey.tvViewingRefused)
+        savedTVStations = Self.tvStations(in: televisionKept)
     }
 
     /// Takes the recorder up from what is kept of the devices in play, as a launch does (`SavedRecorder`): its address
     /// and the MACs it is woken at, in place of the last one's.
     private func takeUpTheRecorderKept() {
-        let saved = SavedRecorder(in: surroundings.memory)
+        let saved = SavedRecorder(in: recorderKept)
         host = saved.host ?? ""
         recorderHost.takeUp(saved.macs)
     }
@@ -148,7 +148,10 @@ extension AppModel {
             phoneProblem = GuideWords.cacheNotOpened(error)
         }
         if let store {
-            if demo { try? await DemoLineUp.seed(store, logo: surroundings.demoLogo) }
+            if demo {
+                try? await DemoLineUp.seed(store, for: recorderSlot, beside: televisionSlot,
+                                           logo: surroundings.demoLogo)
+            }
             await reloadFromCache()
             await loadPending()
         }

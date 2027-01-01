@@ -18,16 +18,16 @@ extension AppModel {
         if let storage {
             rows.append(usb == nil
                 ? StorageRow(label: RecorderSettingsState.freeSpaceLabel,
-                             value: "\(Format.gigabytes(storage.free, on: .recorder))"
-                                 + " / \(Format.gigabytes(storage.total, on: .recorder))")
+                             value: "\(Format.gigabytes(storage.free, onA: .recorder))"
+                                 + " / \(Format.gigabytes(storage.total, onA: .recorder))")
                 : StorageRow(label: RecorderDisk.label(RecorderDisk.internalID, named: nil),
                              value: Format.storage(mounted: true, freeBytes: storage.free, totalBytes: storage.total,
-                                                   on: .recorder)))
+                                                   onA: .recorder)))
         }
         if let usb {
             rows.append(StorageRow(label: RecorderDisk.label(usb.destination, named: usb.name),
                                    value: Format.storage(mounted: usb.mounted, freeBytes: usb.freeBytes,
-                                                         totalBytes: usb.totalBytes, on: .recorder)))
+                                                         totalBytes: usb.totalBytes, onA: .recorder)))
         }
         return rows
     }

@@ -169,7 +169,7 @@ public struct TVScheduleRow: Sendable, Equatable {
     /// mark it was seen with, `partlyOverlapped`, says that a recording shares its time, it has no recording to
     /// lose, and what a television does at its time beside a recording has not been seen. What making one says
     /// of the mark is the round's (`TVDriver.remark`).
-    public func reservation(now: Date = Date()) -> Reservation? {
+    public func reservation(on slot: DeviceSlot, now: Date = Date()) -> Reservation? {
         guard let kind = Self.kinds[type], let listed = RecorderTime.parse(startDateTime) else { return nil }
         let start = kind == .viewing ? Self.nearestMinute(listed) : listed
         let channel = Self.channel(of: uri)
@@ -190,7 +190,7 @@ public struct TVScheduleRow: Sendable, Equatable {
             sizeMB: nil,
             creator: nil,
             genreCode: nil,
-            device: .tv,
+            device: slot,
             tvRow: self,
             kind: kind
         )

@@ -70,8 +70,8 @@
   where a list is kept, and what follows a reservation and a sending again. Every one of the six opens the cache
   before it asks, whichever device it is for (`openCache`, which each host answers with `AppModel.start`); only the read a connect makes as it reaches a device,
   which may not wait for that, and the one a television's waiting-row delete makes in the queue's turn read with
-  nothing before them (`readReservationsNow`). `AppModelReservations` picks the host by the row's device
-  (`deviceHost(for:)`) and does nothing else: a reservation goes to the device the programme's sheet named, a
+  nothing before them (`readReservationsNow`). `AppModelReservations` picks the host whose link is in the
+  row's slot (`deviceHost(for:)`) and does nothing else: a reservation goes to the device the programme's sheet named, a
   change (`change`), a delete
   (`cancel`) or a waiting row sent again (`resend`, and `sendAgain` for a screen that says what it came to) to
   the device that holds the row; it puts the two devices' lists together for the screens. A waiting row's delete
@@ -1629,7 +1629,7 @@ such reservation whenever one is new, the first by its title and start and then 
 once none of them waits to go -- by the next run, or in the queue's turn after a sending, a reservation made by
 hand or a delete of the app's own, made in the demo or not and of the cache in play as it was asked, so that one
 asked before the demo began is made of the real queue. What was told is kept between runs
-(`DefaultsKey.recorderTold`, apart from the television's), written whether or not a notification could be heard, and
+(`DefaultsKey.recorderTold`, for each device apart), written whether or not a notification could be heard, and
 forgotten with the cache when another recorder is taken up, at once and again in the queue's turn. Nothing of it is
 handed over or written once the night's time is up, or once the cache is another recorder's than it was as the run
 began.
@@ -1939,7 +1939,9 @@ carries another reason than it was read with -- another recorder's arrival write
 a recorder -- is neither sent nor taken out, and is counted as held. The read comes before the device's own
 steps for the row, so a reason written while a recorder's round waits for its USB slot is not seen.
 Each row says which device it waits
-for, and a device is sent only its own: whose rows a client takes is said by its kind (`QueueTarget.slot`).
+for, and a device is sent only its own: whose rows a client takes is said by the slot it was made for
+(`QueueTarget.slot`). A row of a slot no saved device is in is listed and sent nowhere, and its delete takes it off
+the phone.
 The guide, the search results and the programme's sheet mark a waiting reservation 送信待ち, and the
 sheet offers to send it again or delete it rather than the reservation form. What became of the queue is
 said in one line at the top of the screen when the app sent it, and in a notification when the overnight

@@ -386,7 +386,7 @@ private struct Came: Equatable {
 /// what it was asked. Its round counts the rows it has been sent: what a device carries from one row to the
 /// next, so that the queue is seen to hand each row the round the row before it left.
 private actor FakeTarget: QueueTarget {
-    static let slot = DeviceSlot.tv
+    nonisolated let slot = DeviceSlot.tv
 
     struct Round: Sendable {
         var sent = 0

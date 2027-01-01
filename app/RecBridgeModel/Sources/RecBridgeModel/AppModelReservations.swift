@@ -38,6 +38,9 @@ extension AppModel {
         await deviceHost(for: device)?.loadReservations()
     }
 
+    /// The television's list read, as its rows come on a screen (`TVHost.loadReservations`); nothing with none in play.
+    public func loadTVReservations() async { await loadReservations(of: televisionSlot) }
+
     /// Since when the recorder's list on screen is old, for the screens to say so, by the one rule both hosts
     /// keep (`DeviceHost.staleSince`): here also while it is connected from an attach before a reconnect it
     /// answered without saying which it is, which cannot be asked either.
@@ -161,7 +164,7 @@ extension AppModel {
     /// recording: a viewing reservation records nothing, and is in no recording's way, nor one in its own.
     func overlapping(_ reservation: Reservation) -> [Reservation] {
         guard reservation.kind == .recording else { return [] }
-        return (reservation.device == .tv ? tvHost?.reservations ?? [] : reservations)
+        return (deviceHost(for: reservation.device)?.reservations ?? [])
             .filter { $0.id != reservation.id && $0.kind == .recording }
             .filter { $0.start < reservation.end && reservation.start < $0.end }
             .sorted { $0.start < $1.start }
@@ -192,7 +195,7 @@ extension AppModel {
     /// the demo's is added (`makeTVLink`); both with both; and the television alone where a television is
     /// saved and no recorder is.
     var destinations: [DeviceSlot] {
-        tv == nil ? [.recorder] : host.isEmpty ? [.tv] : [.recorder, .tv]
+        tv == nil ? [recorderSlot] : host.isEmpty ? [televisionSlot] : [recorderSlot, televisionSlot]
     }
 
     /// The devices a new reservation of `program` can still go to: each of `destinations` that neither
@@ -206,7 +209,7 @@ extension AppModel {
         let holding = reservations(for: program).map(\.device)
         return destinations.filter { device in
             !holding.contains(device) && pending(for: program, on: device) == nil
-                && (device != .tv || TVDriver.whyNot(program) == nil)
+                && (device.kind != .television || TVDriver.whyNot(program) == nil)
         }
     }
 
@@ -289,7 +292,7 @@ extension AppModel {
     /// A viewing reservation (視聴予約) of `program` on the television, as the programme's sheet asks for one: its
     /// host's (`TVHost.reserveToWatch`), and with no television in play, that the app is not connected to one.
     public func reserveToWatch(_ program: GuideProgramRow) async -> Reserved {
-        await tvHost?.reserveToWatch(program) ?? .notDone(DeviceSlot.tv.notConnected)
+        await tvHost?.reserveToWatch(program) ?? .notDone(televisionSlot.notConnected)
     }
 
     // MARK: - reservations waiting for the recorder
@@ -303,6 +306,13 @@ extension AppModel {
         guard let store else { return }
         try? await store.removePending(waiting.id)
         await loadPending()
+    }
+
+    /// Whether a waiting row is not to be deleted now: while the device it waits for works, and with no television in
+    /// play, the television's, whose rows go as it is taken away. Never a row of a slot that is neither's: nothing
+    /// could have it in hand, and nothing else would ever take it off the phone.
+    func holdsDeletingWaiting(_ waiting: PendingReservation) -> Bool {
+        deviceHost(for: waiting.target)?.isBusy ?? (waiting.target == televisionSlot)
     }
 
     /// 削除する as the reservations tab's question about a waiting row asks for it: the row is taken off the
@@ -333,21 +343,28 @@ extension AppModel {
     /// warning of reservations not yet at the device is taken away once none of its rows waits
     /// (`forgetTheWarningOnceSent(of:)`).
     ///
+    /// A row of a slot that neither device is in is taken off the phone's queue, in the queue's turn as the others are,
+    /// and no device is asked anything: there is none that could have been sent it.
+    ///
     /// Nil when the row was deleted, when nothing was done while its device works or while the row has a
     /// delete under way already, and when the row has gone and nothing says it was made.
     @discardableResult
     func deleteWaiting(_ waiting: PendingReservation) async -> String? {
-        guard !isBusy(for: waiting.target) else { return nil }
+        guard !holdsDeletingWaiting(waiting) else { return nil }
         guard deletingWaiting.insert(waiting.id).inserted else { return nil }
         defer { deletingWaiting.remove(waiting.id) }
-        guard waiting.target == .tv else { return await recorderHost.deleteWaiting(waiting) }
+        if waiting.target == recorderSlot { return await recorderHost.deleteWaiting(waiting) }
+        guard waiting.target == televisionSlot else {
+            _ = await PendingQueue.betweenFlushes { await self.removePending(waiting) }
+            return nil
+        }
         let made = await TVDriver.deleteWaiting(waiting, queue: { self.store },
                                                 listing: { await self.tvHost?.readReservationsNow() },
                                                 inPlay: { self.tvHost != nil },
                                                 queueWritten: { await self.loadPending() }) ?? false
         await loadPending()
-        forgetTheWarningOnceSent(of: .tv)
-        return made ? TVDriver.madeBeforeItsDelete(waiting, naming: DeviceSlot.tv.label) : nil
+        forgetTheWarningOnceSent(of: waiting.target)
+        return made ? TVDriver.madeBeforeItsDelete(waiting, naming: waiting.target.label) : nil
     }
 
     /// ［それでも予約］ at the question a screen asks before a reservation that would stop others from
@@ -405,7 +422,7 @@ extension AppModel {
     /// for a row that is not the recorder's. Nil in a home with a recorder alone, whose rows read as they
     /// always have.
     public func deviceSaid(for waiting: PendingReservation) -> String? {
-        tv != nil || waiting.target != .recorder ? waiting.target.label : nil
+        tv != nil || waiting.target != recorderSlot ? waiting.target.label : nil
     }
 
     /// What the reservations tab says under what waits: by the devices its rows wait for and not by the

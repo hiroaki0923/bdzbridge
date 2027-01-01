@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Reads the guide from a real recorder and from the helper on a real television, through the clients the app
 /// reads with, and says where the two differ: the channels each has, how far ahead each reaches, which

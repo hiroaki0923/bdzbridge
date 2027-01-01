@@ -55,7 +55,7 @@ extension RecorderDriver {
     /// has none yet, the one kept with the cache.
     func knownUSBDisk(on link: DeviceLink) async -> RecorderDisk? {
         if let known = facts.usbDisk { return known }
-        return try? await link.owner?.cache?.knownUSBDisk()
+        return try? await link.owner?.cache?.knownUSBDisk(in: link.slot)
     }
 
     /// The slot read once more, a while after an attach found no disk where one was known: one request, on that
@@ -86,7 +86,7 @@ extension RecorderDriver {
     /// when the facts held something else, so an attach answered as before writes nothing; one that cannot be
     /// written costs only that launch's first waking.
     private func keep(_ disk: RecorderDisk?, on link: DeviceLink) async {
-        if disk != facts.usbDisk { try? await link.owner?.cache?.keep(knownUSBDisk: disk) }
+        if disk != facts.usbDisk { try? await link.owner?.cache?.keep(knownUSBDisk: disk, in: link.slot) }
         facts.slotAnswered(disk)
     }
 
@@ -353,7 +353,7 @@ actor SlotWaitedFor: QueueTarget {
         self.client = client
     }
 
-    static var slot: DeviceSlot { RecorderClient.slot }
+    nonisolated var slot: DeviceSlot { client.slot }
     static var heldAfterSilence: String? { RecorderClient.heldAfterSilence }
 
     func probe(timeout: TimeInterval) async throws {

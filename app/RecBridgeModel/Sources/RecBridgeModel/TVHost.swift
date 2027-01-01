@@ -73,8 +73,12 @@ final class TVHost: TVLinkHost {
     /// happens to carry the same number.
     @ObservationIgnored private var shown: Set<Activities.Token> = []
 
-    init(model: AppModel) {
+    /// Which saved television this is the host of: the slot its link is made with.
+    @ObservationIgnored let slot: DeviceSlot
+
+    init(model: AppModel, slot: DeviceSlot) {
         self.model = model
+        self.slot = slot
     }
 
     /// Whether the app still holds this host: the television it answers for is the one in play.
@@ -273,12 +277,12 @@ final class TVHost: TVLinkHost {
 
     func keepAddress(_ host: String) {
         guard let model, inPlay else { return }
-        model.surroundings.memory.keep(host, as: DefaultsKey.tvHost)
+        model.surroundings.memory.of(slot).keep(host, as: DefaultsKey.tvHost)
     }
 
     func keepMAC(_ text: String) {
         guard let model, inPlay, let mac = WakeOnLan.normalise(text) else { return }
-        model.surroundings.memory.keep(mac, as: DefaultsKey.tvMac)
+        model.surroundings.memory.of(slot).keep(mac, as: DefaultsKey.tvMac)
     }
 
     /// Written down for the next launch, or forgotten, and told to the model, for what the programme's sheet offers
@@ -327,7 +331,7 @@ final class TVHost: TVLinkHost {
     /// of them waits to go any more (`AppModel.forgetTheWarningOnceSent(of:)`), whichever sending took them.
     func tell(_ round: PendingQueue.Outcome?) async {
         await model?.loadPending()
-        model?.forgetTheWarningOnceSent(of: .tv)
+        model?.forgetTheWarningOnceSent(of: slot)
         guard let said = round?.said(withATelevisionSaved: true) else { return }
         if let added = StripReport.adding(said, toUnread: report) { report = added }
     }
@@ -363,7 +367,6 @@ final class TVHost: TVLinkHost {
 /// before one asks, as for the recorder's; a list is kept on this host, which goes with the television it was
 /// read from; and what follows a reservation and a sending again is this host's own.
 extension TVHost: ModelHost {
-    static var slot: DeviceSlot { .tv }
     func openCache() async { await model?.start() }
     var reservationDriver: (any ReservationDriver)? { driver }
     var deviceSession: SessionState? { link?.session }
@@ -381,7 +384,7 @@ extension TVHost: ModelHost {
     /// said (`AppModel.askForNotifications(of:)`).
     func afterAReservation(_ reserved: Reserved) async {
         await model?.loadPending()
-        model?.forgetTheWarningOnceSent(of: .tv)
+        model?.forgetTheWarningOnceSent(of: slot)
         await model?.askForNotifications(of: reserved)
     }
 }

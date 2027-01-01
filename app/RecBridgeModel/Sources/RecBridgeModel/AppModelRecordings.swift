@@ -103,7 +103,7 @@ extension AppModel {
             TitleDestination(destination: $0.destination, label: RecorderDisk.label($0.destination, named: $0.name))
         }
         if tvDriver?.facts.storage?.mounted == true {
-            offered.append(TitleDestination(destination: TVDriver.recordsTo, label: DeviceSlot.tv.label))
+            offered.append(TitleDestination(destination: TVDriver.recordsTo, label: DeviceKind.television.label))
         }
         return offered.count > 1 ? offered : []
     }
@@ -116,7 +116,7 @@ extension AppModel {
     }
 
     /// Which device's disk `shownFreeBytes` is of, which says how its GB are counted (`Gigabytes`).
-    var shownFreeDevice: DeviceSlot { shownDestination == TVDriver.recordsTo ? .tv : .recorder }
+    var shownFreeDevice: DeviceSlot { shownDestination == TVDriver.recordsTo ? televisionSlot : recorderSlot }
 
     /// The free space the title bar shows: the USB disk's or the television's when the list is narrowed to it,
     /// otherwise the internal disk's, as it always was.
@@ -130,15 +130,15 @@ extension AppModel {
 
     /// One of `titleDestinations` as the screens name it.
     func titleDestinationLabel(_ destination: String) -> String {
-        destination == TVDriver.recordsTo ? DeviceSlot.tv.label : diskLabel(destination)
+        destination == TVDriver.recordsTo ? DeviceKind.television.label : diskLabel(destination)
     }
 
     /// The disk a recording's row names, or nil for none: the one rule (`RecorderDisk.shown`), so that a row of the
     /// internal disk is drawn as it always was. By the disk the row was read from, which may no longer be the one in
     /// the slot. A television's row is named by the device, its one disk being no name to anybody.
     public func diskShown(_ title: RecordedTitle) -> String? {
-        guard title.device == .recorder else { return title.device.label }
-        return RecorderDisk.shown(title.destination, on: .recorder, usb: title.readFrom ?? usbDisk)
+        guard title.device.kind == .recorder else { return title.device.label }
+        return RecorderDisk.shown(title.destination, on: title.device, usb: title.readFrom ?? usbDisk)
     }
 
     /// The recordings of the place the list is narrowed to, or all of them.
@@ -203,7 +203,7 @@ extension AppModel {
     /// Asked as a recording's sheet opens (`RecorderHost.detail`). A television's row says it itself, and nothing
     /// is asked.
     func detail(of title: RecordedTitle) async -> (summary: String, details: [String])? {
-        guard title.device == .recorder else { return (title.summary ?? "", [title.details].compactMap { $0 }) }
+        guard title.device.kind == .recorder else { return (title.summary ?? "", [title.details].compactMap { $0 }) }
         return await recorderHost.detail(of: title)
     }
 
@@ -211,13 +211,15 @@ extension AppModel {
     /// of the device that holds it (`RecorderDriver.whyNot(altering:usb:)`, with the USB disk known;
     /// `TVDriver.whyNot(altering:)`). Nil for a recording of the internal disk.
     func whyNot(altering title: RecordedTitle) -> String? {
-        title.device == .tv ? TVDriver.whyNot(altering: title) : RecorderDriver.whyNot(altering: title, usb: usbDisk)
+        title.device.kind == .television ? TVDriver.whyNot(altering: title)
+            : RecorderDriver.whyNot(altering: title, usb: usbDisk)
     }
 
     /// Why a recording cannot be deleted now, by the rule the delete's own door asks
     /// (`RecorderDriver.whyNot(deleting:usb:)`, `TVDriver.whyNot(deleting:)`).
     func whyNot(deleting title: RecordedTitle) -> String? {
-        title.device == .tv ? TVDriver.whyNot(deleting: title) : RecorderDriver.whyNot(deleting: title, usb: usbDisk)
+        title.device.kind == .television ? TVDriver.whyNot(deleting: title)
+            : RecorderDriver.whyNot(deleting: title, usb: usbDisk)
     }
 
     /// Whether one recording may be deleted or protected now, for the buttons that do it: by the work of the device
@@ -229,7 +231,8 @@ extension AppModel {
     /// Why a recording cannot be played now, by the rule the play's own door asks, of the device that holds it
     /// (`RecorderDriver.whyNot(playing:usb:)`, `TVDriver.whyNot(playing:)`).
     func whyNot(playing title: RecordedTitle) -> String? {
-        title.device == .tv ? TVDriver.whyNot(playing: title) : RecorderDriver.whyNot(playing: title, usb: usbDisk)
+        title.device.kind == .television ? TVDriver.whyNot(playing: title)
+            : RecorderDriver.whyNot(playing: title, usb: usbDisk)
     }
 
     /// A write: the device stops deleting this one (`RecorderHost.setProtected`, `TVHost.setProtected`), handed to
@@ -258,8 +261,9 @@ extension AppModel {
     /// (`TVHost.play`). Only a television's recording is played so; a recorder's is played as by `play`.
     @discardableResult
     func switchOnAndPlay(_ title: RecordedTitle) async -> Pressed {
-        guard title.device == .tv else { return await play(title, "play") }
-        return await tvHost?.play(title, switchingOn: true) ?? .notDone(DeviceSlot.tv.notConnected)
+        guard title.device.kind == .television else { return await play(title, "play") }
+        guard let tvHost, tvHost.slot == title.device else { return .notDone(title.device.notConnected) }
+        return await tvHost.play(title, switchingOn: true)
     }
 
     /// Turns the recorder on (`RecorderHost.powerOn`).

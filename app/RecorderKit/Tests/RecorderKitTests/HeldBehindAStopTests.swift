@@ -237,7 +237,7 @@ private enum Televisions: Named {
 /// opens (`opening`), or at the rows named by their titles, each answered as said (`at`). Just before it stops
 /// it does what the test handed it (`first`), as somebody else writing the queue while the round is out would.
 private actor Stops<Slot: Named>: QueueTarget {
-    static var slot: DeviceSlot { Slot.slot }
+    nonisolated var slot: DeviceSlot { Slot.slot }
     static var heldAfterSilence: String? { Slot.heldAfterSilence }
 
     private let opening: SendingStop?

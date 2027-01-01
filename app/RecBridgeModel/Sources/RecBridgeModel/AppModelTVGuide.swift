@@ -26,7 +26,7 @@ public enum GuideSourceChoice: String, Sendable {
 
     /// Whether the saved recorder gives a guide, as the screens kept what it last said of itself
     /// (`DefaultsKey.recorderGivesAGuide`): unset, a recorder never heard, is one that gives a guide.
-    static func recorderGivesAGuide(in memory: any DeviceMemory) -> Bool {
+    static func recorderGivesAGuide(in memory: MemoryOfDevice) -> Bool {
         memory.flag(DefaultsKey.recorderGivesAGuide) ?? true
     }
 }
@@ -88,7 +88,8 @@ extension AppModel {
     /// demo's television has no helper.
     func makeTVHelper(for host: String) {
         guard !demo else { return }
-        tvHelper = TVHelperGuide(client: TVHelperClient(host: host, transport: surroundings.tvTransport(host),
+        tvHelper = TVHelperGuide(client: TVHelperClient(host: host, slot: televisionSlot,
+                                                        transport: surroundings.tvTransport(host),
                                                         tokens: surroundings.tvHelperTokens))
     }
 
@@ -159,7 +160,7 @@ extension AppModel {
     var canRefreshGuideByHand: Bool {
         switch guideSource {
         case .tv: !(tvHelper?.isFetching ?? false)
-        case .recorder: connected && !isBusy(for: .recorder) && info?.epgCapable != false
+        case .recorder: connected && !isBusy(for: recorderSlot) && info?.epgCapable != false
         }
     }
 

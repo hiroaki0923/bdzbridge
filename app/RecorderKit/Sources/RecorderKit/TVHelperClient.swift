@@ -141,8 +141,6 @@ public actor TVHelperClient: GuideSource {
     public static let appName = "recbridge-helper"
     public static let apiVersion = 1
     public static let port = 8780
-    /// What the helper gives is the television's guide (`GuideSource.slot`).
-    public static let slot = DeviceSlot.tv
 
     /// For the short ask of whether the helper is there and is the helper (`ping`).
     public static let probeTimeout: TimeInterval = 5
@@ -156,6 +154,8 @@ public actor TVHelperClient: GuideSource {
     static let logosTimeout: TimeInterval = 60
 
     public nonisolated let host: String
+    /// The television the helper is on: what it gives is that television's guide (`GuideSource.slot`).
+    public nonisolated let slot: DeviceSlot
     private let port: Int
     private let transport: any HTTPTransport
     private let tokens: any TVHelperTokenStore
@@ -164,9 +164,10 @@ public actor TVHelperClient: GuideSource {
     /// When the helper last answered anything at all.
     public private(set) var lastAnswer: Date?
 
-    public init(host: String, port: Int = TVHelperClient.port, transport: any HTTPTransport,
+    public init(host: String, slot: DeviceSlot, port: Int = TVHelperClient.port, transport: any HTTPTransport,
                 tokens: any TVHelperTokenStore) {
         self.host = host
+        self.slot = slot
         self.port = port
         self.transport = transport
         self.tokens = tokens

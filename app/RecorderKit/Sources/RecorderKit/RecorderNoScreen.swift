@@ -33,7 +33,7 @@ public enum TheOneKnown: Sendable, Equatable {
 }
 
 /// What a run with no screen has to tell once of the recorder, beside what became of what waited: what the
-/// rule the television's runs have (`ToldOnce.after`) comes to in the recorder's words (`NoScreenWords.recorder`).
+/// rule the television's runs have (`ToldOnce.after`) comes to in the recorder's words (`NoScreenWords.recorder(at:)`).
 public struct NoScreenTold: Sendable, Equatable {
     /// Whether it is news that another recorder answered and what waits was not sent: the stop told last was
     /// not this one, and no notice below carries it. With no next run handed in, whenever one answered.
@@ -54,20 +54,22 @@ public struct NoScreenTold: Sendable, Equatable {
     }
 }
 
-public extension NoScreenWords {
+extension NoScreenWords {
     /// The recorder's. Its rows; its own first sentence for the notice of reservations not yet there; in their
     /// way, another recorder, the recorder not answering -- nobody reached, or a round that stopped at silence --
     /// or a recorder that has not let this device in, and otherwise nothing known, so that opening the app sends
     /// them; its two stops, another recorder, in the sentence the notification of a queue held back says, and a
     /// recorder that has not let this device in; and of a round, what a round with no screen tells
     /// (`RecorderDriver.tells`), a late notice or none.
-    static let recorder = NoScreenWords(
-        slot: RecorderClient.slot,
+    static func recorder(at slot: DeviceSlot) -> NoScreenWords {
+        NoScreenWords(
+        slot: slot,
         notYet: { RecorderDriver.notYetAtTheRecorder($0) },
         inTheWay: { RecorderDriver.inTheWay(after: $0) },
         stop: { $0 == .registration ? RecorderDriver.notRegisteredWithNoScreen
             : RecorderDriver.anotherAnsweredWithNoScreen },
         round: { outcome, device, _ in RecorderDriver.tells(outcome, naming: device) })
+    }
 }
 
 /// The recorder's runs with no screen -- the overnight run and the Shortcuts action -- which have no link: the
@@ -128,7 +130,8 @@ extension RecorderDriver {
     /// knows, and none is to be said to have.
     public nonisolated static func isTheOneKnown(_ client: RecorderClient,
                                                  to store: GuideStore) async -> TheOneKnown {
-        guard let answering = await client.info, let who = try? await store.recognises(answering) else {
+        guard let answering = await client.info,
+              let who = try? await store.recognises(answering, in: client.slot) else {
             return .cannotBeTold
         }
         return who == .another ? .another : .yes
@@ -192,7 +195,7 @@ extension RecorderDriver {
     /// been completed, and a cache made over holds none of it. `sendPacket` is `reachWithNoScreen`'s.
     ///
     /// With `nextRun`, when the next overnight run is asked for, the run tells once what the television's runs
-    /// tell once, by their rule (`ToldOnce.after`) in the recorder's words (`NoScreenWords.recorder`), against
+    /// tell once, by their rule (`ToldOnce.after`) in the recorder's words (`NoScreenWords.recorder(at:)`), against
     /// what was told before, which the app keeps between runs and `told` reads. What is told once is decided,
     /// handed over and kept inside the queue's turn, from what `told` reads there: the turn of the round it
     /// tells of, with what became of the queue (`PendingQueue.flush(client:store:consenting:only:now:then:)`),
@@ -233,7 +236,7 @@ extension RecorderDriver {
                                                        found: @escaping @Sendable (NightFound) async -> Void)
         async -> Bool {
         // Whose cache it is as the run begins, for what is told once.
-        let owner = try? await store.owner()
+        let owner = try? await store.owner(of: client.slot)
         guard await reachWithNoScreen(client, sendPacket: sendPacket) else {
             _ = await PendingQueue.inATurnOfItsOwn {
                 await tellOnce(after: .unreachable, reading(), before: nextRun, of: client, in: store, since: owner,
@@ -252,15 +255,16 @@ extension RecorderDriver {
         case .another:
             // Decided and told in a turn of its own, the queue read there.
             return await PendingQueue.inATurnOfItsOwn {
-                let waits = PendingQueue.hasSomethingToSend((try? await store.pendingReservations()) ?? [])
+                let waits = PendingQueue.hasSomethingToSend((try? await store.pendingReservations()) ?? [],
+                                                            for: client.slot)
                 let once = await once(after: waits ? .anotherAnswered : .nothingWaiting, reading(),
-                                      before: nextRun, in: store)
+                                      before: nextRun, of: client.slot, in: store)
                 // The cache is another's here by what answered, which keeps nothing back: the time does, and a
                 // make-over while the run was out, which is told by the owner noted as it began.
-                guard !Task.isCancelled, !(await madeOver(store, since: owner)) else { return false }
+                guard !Task.isCancelled, !(await madeOver(store, of: client.slot, since: owner)) else { return false }
                 if once.heldBackIsNews { await found(.heldBack) }
                 // Both once more behind that telling, where the app posts its notification.
-                if let kept = once.kept, !Task.isCancelled, !(await madeOver(store, since: owner)) {
+                if let kept = once.kept, !Task.isCancelled, !(await madeOver(store, of: client.slot, since: owner)) {
                     await found(.told(notYet: once.notYet, withdraws: once.withdrawsNotYet, kept: kept))
                 }
                 return false
@@ -320,7 +324,7 @@ extension RecorderDriver {
         // The time ran out while the slot was read: nothing is asked after it.
         guard !Task.isCancelled else { return false }
         let second = usb?.takesRecordings == true ? usb : nil
-        let known = usb == nil ? (try? await store.knownUSBDisk()) : nil
+        let known = usb == nil ? (try? await store.knownUSBDisk(in: client.slot)) : nil
         let readAgain = known?.takesRecordings == true
         // The free space as the screens read it (`storage(of:)`): a recorder that will not say, or that says a
         // disk of no size, has not said, and nothing is told of it. Its silence ends the run -- after the USB
@@ -408,11 +412,12 @@ extension RecorderDriver {
     /// what became of the queue from the round itself (`tells`) -- but for whether it has one after another
     /// recorder answered, which is whether that is news.
     private nonisolated static func once(after sending: NoScreenSending, _ told: ToldOnce, before nextRun: Date?,
-                                         in store: GuideStore, now: Date = Date()) async -> NoScreenTold {
+                                         of slot: DeviceSlot, in store: GuideStore,
+                                         now: Date = Date()) async -> NoScreenTold {
         guard let nextRun else { return NoScreenTold(heldBackIsNews: sending == .anotherAnswered) }
         let waiting = try? await store.pendingReservations()
         let (notices, kept) = told.after(sending, waiting: waiting, before: nextRun, now: now, naming: nil,
-                                         words: .recorder)
+                                         words: .of(slot))
         return NoScreenTold(heldBackIsNews: sending == .anotherAnswered && notices.queue != nil,
                             notYet: notices.notYet, withdrawsNotYet: notices.withdrawsNotYet, kept: kept)
     }
@@ -425,9 +430,9 @@ extension RecorderDriver {
                                              before nextRun: Date?, of client: RecorderClient,
                                              in store: GuideStore, since owner: String?,
                                              to found: @Sendable (NightFound) async -> Void) async -> Bool {
-        let once = await once(after: sending, told, before: nextRun, in: store)
+        let once = await once(after: sending, told, before: nextRun, of: client.slot, in: store)
         guard let kept = once.kept else { return true }
-        guard !(await madeOver(store, since: owner)) else { return false }
+        guard !(await madeOver(store, of: client.slot, since: owner)) else { return false }
         return await tell(.told(notYet: once.notYet, withdraws: once.withdrawsNotYet, kept: kept), of: client,
                           in: store, to: found)
     }
@@ -435,8 +440,9 @@ extension RecorderDriver {
     /// Whether the cache has become another recorder's than `owner`, which is whose it was as a run with no
     /// screen began: the screens took one up meanwhile (`GuideStore.claim`). Not where either cannot be said:
     /// a cache that had no owner or could not be read then, or cannot be read now.
-    private nonisolated static func madeOver(_ store: GuideStore, since owner: String?) async -> Bool {
-        guard let owner, let now = try? await store.owner() else { return false }
+    private nonisolated static func madeOver(_ store: GuideStore, of slot: DeviceSlot,
+                                                    since owner: String?) async -> Bool {
+        guard let owner, let now = try? await store.owner(of: slot) else { return false }
         return now != owner
     }
 
@@ -484,7 +490,7 @@ extension RecorderDriver {
                                                     tell: @escaping @Sendable (_ sending: NoScreenSending,
                                                                                _ told: NoScreenTold) async -> Void)
         async -> (sending: NoScreenSending, told: NoScreenTold) {
-        let owner = try? await store.owner()
+        let owner = try? await store.owner(of: client.slot)
         return await sendOnce(client, store: store, now: now, sendPacket: sendPacket) { sending in
             let news = await toldOnce(after: sending, reading(), before: nextRun, of: client, in: store,
                                       since: owner, now: now)
@@ -499,8 +505,8 @@ extension RecorderDriver {
                                              before nextRun: Date?, of client: RecorderClient,
                                              in store: GuideStore, since owner: String?,
                                              now: Date) async -> NoScreenTold {
-        let once = await once(after: sending, told, before: nextRun, in: store, now: now)
-        guard !(await madeOver(store, since: owner)) else { return NoScreenTold() }
+        let once = await once(after: sending, told, before: nextRun, of: client.slot, in: store, now: now)
+        guard !(await madeOver(store, of: client.slot, since: owner)) else { return NoScreenTold() }
         // Another recorder's answer is what makes the cache another's here, and is no reason to keep it back.
         let may = sending == .anotherAnswered ? !Task.isCancelled : await mayStillTell(of: client, in: store)
         guard !may else { return once }
@@ -519,7 +525,9 @@ extension RecorderDriver {
             (sending, await PendingQueue.inATurnOfItsOwn { await telling(sending) })
         }
         let waiting = (try? await store.pendingReservations()) ?? []
-        guard PendingQueue.hasSomethingToSend(waiting, now: now) else { return await alone(.nothingWaiting) }
+        guard PendingQueue.hasSomethingToSend(waiting, for: client.slot, now: now) else {
+            return await alone(.nothingWaiting)
+        }
         guard await reachWithNoScreen(client, sendPacket: sendPacket) else { return await alone(.unreachable) }
         switch await isTheOneKnown(client, to: store) {
         case .yes:

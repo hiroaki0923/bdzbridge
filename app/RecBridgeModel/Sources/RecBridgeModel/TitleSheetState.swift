@@ -56,10 +56,10 @@ public final class TitleSheetState {
     /// television's power, quietly.
     public func opened() async {
         detail = await model.detail(of: title)
-        guard title.device == .tv else { return }
+        guard title.device.kind == .television else { return }
         // A play or a key answered meanwhile knows the power better than a read sent before it.
         let asked = answered
-        let power = await model.power(of: .tv)
+        let power = await model.power(of: title.device)
         if answered == asked, let power { televisionPower = power }
     }
 
@@ -71,13 +71,13 @@ public final class TitleSheetState {
     /// is up: what they come to says the power. A read is kept only where no play or key was answered while it was
     /// out, and one with no clear answer leaves what is known. For a recorder's recording it returns at once.
     public func followThePower() async {
-        guard title.device == .tv else { return }
+        guard title.device.kind == .television else { return }
         while !Task.isCancelled {
             try? await Task.sleep(for: poll)
             guard !Task.isCancelled else { return }
             guard !requestOut, !askingToSwitchOn, !model.inBackground else { continue }
             let asked = answered
-            guard let power = await model.power(of: .tv), answered == asked, !requestOut else { continue }
+            guard let power = await model.power(of: title.device), answered == asked, !requestOut else { continue }
             televisionPower = power
         }
     }
@@ -119,7 +119,7 @@ public final class TitleSheetState {
     /// where a recording was stopped (docs/bravia-api.md), so its recordings' button is 再生 whatever they were
     /// watched to.
     public var playLabel: String {
-        current.device == .recorder && current.watchState == .partway ? "最初から再生" : "再生"
+        current.device.kind == .recorder && current.watchState == .partway ? "最初から再生" : "再生"
     }
 
     /// Why 再生 is held, where its own door would turn it away: 一時停止 and 停止 are about what is on the television.
@@ -127,17 +127,17 @@ public final class TitleSheetState {
 
     /// What is said under the playback's buttons: why 再生 is held, or where it plays.
     public var playbackNote: String {
-        whyNotPlayed ?? (current.device == .tv ? Self.televisionPlaybackNote : Self.recorderPlaybackNote)
+        whyNotPlayed ?? (current.device.kind == .television ? Self.televisionPlaybackNote : Self.recorderPlaybackNote)
     }
 
     /// 一時停止 / 再開: a recorder's, whose pause is a toggle; a television's where it lists both the pause key and
     /// the play key its press sends by turns.
     public var offersPause: Bool {
-        current.device == .recorder || [TVDriver.pauseKey, TVDriver.playOnKey].allSatisfy(lists)
+        current.device.kind == .recorder || [TVDriver.pauseKey, TVDriver.playOnKey].allSatisfy(lists)
     }
 
     /// 停止: a recorder's; a television's where it lists the stop key.
-    public var offersStop: Bool { current.device == .recorder || lists(TVDriver.stopKey) }
+    public var offersStop: Bool { current.device.kind == .recorder || lists(TVDriver.stopKey) }
 
     /// Whether the television lists the key of this name, as its last attach read them.
     private func lists(_ name: String) -> Bool { model.tvRemoteKeys.contains { $0.name == name } }
@@ -152,7 +152,7 @@ public final class TitleSheetState {
     /// television is known to be in standby: it is pressed no key but its power key then, and what is not pressed is
     /// faint. 再生 is not, its press being what asks whether to switch the television on.
     public var holdsPauseAndStop: Bool {
-        holdsPlayback || (current.device == .tv && televisionPower == .standby)
+        holdsPlayback || (current.device.kind == .television && televisionPower == .standby)
     }
 
     /// 再生 is held where the recording cannot be played (`whyNotPlayed`) and while the rest of the playback is
@@ -161,9 +161,9 @@ public final class TitleSheetState {
 
     /// レコーダーの電源を入れる, for a recorder's recording, while the recorder is in a standby that playing cannot
     /// reach.
-    public var offersPower: Bool { current.device == .recorder && model.needsPower }
+    public var offersPower: Bool { current.device.kind == .recorder && model.needsPower }
 
-    public var protectLabel: String { current.device == .tv ? "保護" : "保護（自動削除の対象外にする）" }
+    public var protectLabel: String { current.device.kind == .television ? "保護" : "保護（自動削除の対象外にする）" }
 
     /// The protect is held while a run is under way as well as while the device works (`AppModel.canAlter`): a run
     /// walks the list it writes to. Not by an id about to go, nor one of a disk gone from the slot: the protect's
@@ -351,7 +351,7 @@ public final class TitleSheetState {
     /// that. A key the television does not list is said as the remote says it.
     private func pressing(_ operation: @escaping @MainActor () async -> Pressed) {
         requestOut = true
-        let onTelevision = current.device == .tv
+        let onTelevision = current.device.kind == .television
         Task {
             let came = await operation()
             requestOut = false

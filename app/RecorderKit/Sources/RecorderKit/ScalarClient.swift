@@ -41,15 +41,19 @@ public actor ScalarClient {
     /// (`LinkClients`).
     nonisolated let place: LinkPlace?
 
-    public init(host: String, transport: any HTTPTransport, credentials: any TVCredentialStore) {
-        self.init(host: host, transport: transport, credentials: credentials, madeBy: nil)
+    /// The saved television the client is for: its rows say it, and it is sent what waits for it.
+    public nonisolated let slot: DeviceSlot
+
+    public init(host: String, slot: DeviceSlot, transport: any HTTPTransport, credentials: any TVCredentialStore) {
+        self.init(host: host, slot: slot, transport: transport, credentials: credentials, madeBy: nil)
     }
 
     /// A client of a link's, given its place among the clients the link has made (`clients`).
-    init(host: String, transport: any HTTPTransport, credentials: any TVCredentialStore,
+    init(host: String, slot: DeviceSlot, transport: any HTTPTransport, credentials: any TVCredentialStore,
          madeBy clients: LinkClients?) {
         place = clients?.enrol()
         self.host = host
+        self.slot = slot
         self.transport = transport
         self.credentials = credentials
     }
@@ -497,7 +501,7 @@ public actor ScalarClient {
             let rows = try await contentPage(version: version,
                                              params: [version == "1.5" ? "uri" : "source": .string(Self.recordingsSource),
                                                       "stIdx": .int(index), "cnt": .int(Self.recordingsToAPage)])
-            titles += rows.compactMap(RecordedTitle.init(televisionRow:))
+            titles += rows.compactMap { RecordedTitle(televisionRow: $0, of: slot) }
             guard rows.count >= Self.recordingsToAPage else { return titles }
             index += rows.count
         }

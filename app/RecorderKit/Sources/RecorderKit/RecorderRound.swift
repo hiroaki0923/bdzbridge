@@ -29,9 +29,6 @@ public struct RecorderRound: Sendable {
 }
 
 extension RecorderClient: QueueTarget {
-    /// What waits for the recorder is what a recorder's client is sent.
-    public static let slot = DeviceSlot.recorder
-
     /// The recorder's row whose create met silence waits for the reader to look at the recorder's list
     /// (`RecorderDriver.heldAfterSilence`), and goes again only when they send it, and only on a list that is
     /// known not to hold it (`send`).
@@ -65,7 +62,7 @@ extension RecorderClient: QueueTarget {
     /// with no screen alike, for the rows that name the slot (`send`). A cache that cannot be read knows none.
     public func openRound(for waiting: [PendingReservation],
                           keeping store: GuideStore) async -> RoundOpened<RecorderRound> {
-        let known = (try? await store.knownUSBDisk()) != nil
+        let known = (try? await store.knownUSBDisk(in: slot)) != nil
         return await opened(for: waiting, knowsADisk: known)
     }
 
@@ -130,7 +127,7 @@ extension RecorderClient: QueueTarget {
         if !overlapping.isEmpty {
             // The station is the row's own, and so is its name.
             let names = overlapping.map { TVDriver.name($0.title, station: waiting.serviceName, start: $0.start) }
-            let reason = PendingReservation.overlapping(names, on: Self.slot) + TVDriver.sendAgainToMakeIt
+            let reason = PendingReservation.overlapping(names, on: slot) + TVDriver.sendAgainToMakeIt
             guard consented, waiting.problem == reason else {
                 return (.refused(reason: reason, holding: .forWhatItOverlaps), round)
             }
@@ -148,17 +145,17 @@ extension RecorderClient: QueueTarget {
             }
         }
         let sent = await sentByCreating(waiting) { try await self.create($0) }
-        if case .made = sent { round.listed.append(Self.made(waiting.request)) }
+        if case .made = sent { round.listed.append(made(waiting.request)) }
         return (sent, round)
     }
 
     /// A reservation the round has just made, as far as a later row is asked about it: by the values it was sent
     /// with, under no id, the list not being read again for it.
-    private static func made(_ request: ReservationRequest) -> Reservation {
+    private func made(_ request: ReservationRequest) -> Reservation {
         Reservation(id: "", title: request.title, start: request.start, durationSec: request.durationSec,
                     repeatCode: request.repeatCode, broadcastingType: request.broadcastingType,
                     serviceID: request.serviceID, eventID: request.eventID, qualityCode: request.qualityCode,
                     recording: false, conflict: false, destination: request.destination, sizeMB: nil, creator: nil,
-                    genreCode: nil)
+                    genreCode: nil, device: slot)
     }
 }

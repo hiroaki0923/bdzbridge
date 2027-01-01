@@ -116,7 +116,7 @@ struct ReservationsScreen: View {
             // as well, that one would have the recorder made sure of, and woken, whenever the television's
             // state moved. A television that cannot be asked is sent nothing by this; a connect that reaches
             // one reads its list itself (`TVHost.reached`).
-            .task { await model.loadReservations(of: .tv) }
+            .task { await model.loadTVReservations() }
             .sheet(item: row.sheetShown(inColumn: inColumn)) { ReservationSheet(sheet: $0) }
             // Over the list on an iPad as well: no row opens it for a column to stand beside.
             .sheet(item: $byTime) { ByTimeSheet(sheet: $0) }

@@ -948,3 +948,18 @@ final class BulkRunsTests: XCTestCase {
         }
     }
 }
+
+/// A run over the first recorder and the first television, which these tests are about, by the two slots.
+@MainActor
+private extension BulkRuns {
+    func startBulk(_ kind: BulkJob.Kind, over titles: [RecordedTitle],
+                   recorder: (driver: any RunDriver, said: any DuplicatesHeld),
+                   television: (driver: any RunDriver, list: any TitlesHeld)?) {
+        startBulk(kind, over: titles, recorder: (.recorder, recorder.driver, recorder.said),
+                  television: television.map { (.tv, $0.driver, $0.list) })
+    }
+
+    func startScan(through driver: RecorderDriver, store: GuideStore, said: any DuplicatesHeld) {
+        startScan(of: .recorder, through: driver, store: store, said: said)
+    }
+}

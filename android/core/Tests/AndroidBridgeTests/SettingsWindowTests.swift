@@ -310,7 +310,7 @@ final class SettingsWindowTests: WindowTestCase {
         }
         XCTAssertEqual(before.television.helperVersion, "", "a version was said before the helper had said it")
         let disk = before.television.facts.first { $0.label == TVSettingsState.storageLabel }
-        let away = Format.storage(mounted: false, freeBytes: nil, totalBytes: nil, on: .tv)
+        let away = Format.storage(mounted: false, freeBytes: nil, totalBytes: nil, onA: .television)
         XCTAssertNotNil(disk, "set up wrong: the disk was never read")
         XCTAssertNotEqual(disk?.value, away, "set up wrong: the disk was away already")
         await app.model.theDemo?.television.unmount()

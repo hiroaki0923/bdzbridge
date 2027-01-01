@@ -69,7 +69,7 @@ final class TVWordsTests: XCTestCase {
         XCTAssertEqual(settings.productName, DemoTV.model)
         let storage = try XCTUnwrap(model.tvDriver?.facts.storage)
         XCTAssertEqual(settings.storageLine, Format.storage(mounted: storage.mounted, freeBytes: storage.freeBytes,
-                                                           totalBytes: storage.totalBytes, on: .tv))
+                                                           totalBytes: storage.totalBytes, onA: .television))
         XCTAssertTrue(settings.storageLine?.hasPrefix("残り ") == true, "the disk's sizes were not said")
     }
 

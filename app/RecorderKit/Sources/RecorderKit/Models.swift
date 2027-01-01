@@ -173,7 +173,7 @@ public struct RecordedTitle: Equatable, Sendable, Identifiable {
     public var idChangesWhenItEnds: Bool { recording && readFrom != nil }
     /// Whether its length can be said. Not of one a television is recording: its row says nought until it ends. A
     /// recorder lists what a recording was set to, from the moment it starts.
-    public var lengthKnown: Bool { !(device == .tv && recording) }
+    public var lengthKnown: Bool { !(device.kind == .television && recording) }
     /// What tells this row from another past the read that gave it: the device that holds it, as its reservations
     /// have it, then its id there. One of a recorder's USB disk carries the disk between the two, since whether two
     /// disks give out the same number has not been seen, and a number means nothing off its own disk. What is held
@@ -194,12 +194,23 @@ public struct RecordedTitle: Equatable, Sendable, Identifiable {
 public enum Gigabytes {
     /// A size `device` gave in its megabytes, as a recording's and a USB disk's are.
     public static func of(megabytes: Int, on device: DeviceSlot) -> Double {
-        device == .tv ? tenthsUp(Double(megabytes) / 1024) : Double(megabytes) / 1000
+        switch device.kind {
+        case .recorder: Double(megabytes) / 1000
+        case .television: tenthsUp(Double(megabytes) / 1024)
+        }
     }
 
     /// A size in bytes, as the recorder's own disk gives its space and the app keeps every disk's, of `device`.
     public static func of(bytes: Int, on device: DeviceSlot) -> Double {
-        device == .tv ? tenthsUp(Double(bytes) / 1_073_741_824) : Double(bytes) / 1_000_000_000
+        of(bytes: bytes, onA: device.kind)
+    }
+
+    /// The same by the kind of device alone, for what only one kind has.
+    public static func of(bytes: Int, onA kind: DeviceKind) -> Double {
+        switch kind {
+        case .recorder: Double(bytes) / 1_000_000_000
+        case .television: tenthsUp(Double(bytes) / 1_073_741_824)
+        }
     }
 
     /// What `titles` come to, each as its own device shows it: the sum of the figures the rows show. A row with no

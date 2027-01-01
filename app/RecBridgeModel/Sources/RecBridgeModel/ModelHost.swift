@@ -20,10 +20,22 @@ protocol ModelHost: DeviceHost {
 }
 
 extension AppModel {
-    /// The host of the device in `device`'s slot: the television's while one is in play, the recorder's always.
+    /// The host whose link is to the device in `device`'s slot: the recorder's, or the television's while one is in
+    /// play. Nil for a slot neither has, whatever kind of device is in it: a row that says it has nothing to be sent
+    /// to.
     func deviceHost(for device: DeviceSlot) -> (any ModelHost)? {
-        device == .tv ? tvHost : recorderHost
+        if device == recorderHost.slot { return recorderHost }
+        return device == tvHost?.slot ? tvHost : nil
     }
+
+    /// The slot of the recorder in play, its link's, which the link has whether or not a recorder is saved there.
+    public var recorderSlot: DeviceSlot { recorder.slot }
+    /// The slot of the television in play, and while there is none the one it would be saved in.
+    public var televisionSlot: DeviceSlot { tv?.slot ?? televisionKept.slot }
+
+    /// What is kept of the recorder in play, and of the television.
+    var recorderKept: MemoryOfDevice { surroundings.memory.of(recorderSlot) }
+    var televisionKept: MemoryOfDevice { SavedDevices(in: surroundings.memory).television }
 }
 
 /// A host's wait for the reader to allow the local network, after its link ran into it

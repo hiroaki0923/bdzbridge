@@ -13,11 +13,13 @@ final class DemoInPlay {
     private(set) lazy var television = DemoLineUp.television()
     let credentials = MemoryTVCredentials()
     let helperTokens = MemoryTVHelperToken()
-    let memory = DemoMemory()
+    let memory: DemoMemory
     private let answerDelay: Duration
 
-    /// A demo whose recorder takes `answerDelay` over each answer (`Surroundings.demoAnswerDelay`).
-    init(answerDelay: Duration) {
+    /// A demo whose recorder takes `answerDelay` over each answer (`Surroundings.demoAnswerDelay`), in the slot of the
+    /// recorder's link (`DemoMemory`).
+    init(answerDelay: Duration, recorder slot: DeviceSlot) {
+        memory = DemoMemory(recorder: slot)
         self.answerDelay = answerDelay
     }
 }

@@ -103,8 +103,8 @@ public struct GuideCounts: Sendable, Equatable {
     /// type is fetched again. Nil in a cache written before this was kept, where `refreshed` stands in.
     public var checked: String?
     /// Which of the household's devices this type's rows came from, as the write that put them in said
-    /// (`GuideStore.replace`). The recorder where nothing says: in a cache written before this was kept, which
-    /// only a recorder had filled, and for a type nothing has been written of.
+    /// (`GuideStore.replace`). The first recorder where nothing says: in a cache written before this was kept,
+    /// which only that one had filled, and for a type nothing has been written of.
     public var givenBy: DeviceSlot = .recorder
 
     /// When this broadcasting type was last asked for and answered, as a date.
@@ -210,11 +210,11 @@ public actor GuideStore {
     /// way, so that there is one path and every cache has been down it. An earlier version names the columns it
     /// knows, and goes on writing a table that has more.
     ///
-    /// Each default of the queue's is what a row from before the column was going to be: for the recorder, to its
-    /// own disk, and a recording, as nothing else could be asked for then. A row from before the hold was kept
-    /// is held for what the words on it say, once, as the column is added (`recogniseTheReleasedHolds`). A text's
-    /// slot has no default: a text with none is one an earlier version wrote, under the key it had then, which is
-    /// how it is known (`bringTheRowsToTheirKeysOfToday`).
+    /// Each default of the queue's is what a row from before the column was going to be: for the first recorder,
+    /// the only device there was then (`DeviceSlot.recorder`), to its own disk, and a recording, as nothing else could
+    /// be asked for then. A row from before the hold was kept is held for what the words on it say, once, as the column
+    /// is added (`recogniseTheReleasedHolds`). A text's slot has no default: a text with none is one an earlier version
+    /// wrote, under the key it had then, which is how it is known (`bringTheRowsToTheirKeysOfToday`).
     private static let columnsGained = [
         (table: "pending_reservations", name: "target",
          declaration: "TEXT NOT NULL DEFAULT '\(DeviceSlot.recorder.rawValue)'"),
@@ -283,10 +283,10 @@ public actor GuideStore {
     }
 
     /// The words the released builds wrote on a waiting row for each hold, and the device whose rows they
-    /// wrote them on: 0.4 to 0.6, each in one wording, which no build changed; none before 0.4 wrote any of
-    /// them. Typed as those builds wrote them, and not taken from today's sentences, which may be reworded.
-    /// A television's reason for what a row would stop names the recordings after these words, and is known
-    /// by beginning with them (`whole` false).
+    /// wrote them on, the first recorder and the first television, a home having had one of each: 0.4 to 0.6, each in
+    /// one wording, which no build changed; none before 0.4 wrote any of them. Typed as those builds wrote them, and
+    /// not taken from today's sentences, which may be reworded. A television's reason for what a row would stop names
+    /// the recordings after these words, and is known by beginning with them (`whole` false).
     private static let releasedHolds: [(hold: PendingReservation.Hold, target: DeviceSlot, words: String,
                                          whole: Bool)] = [
         (.forAnotherRecorder, .recorder,
@@ -388,12 +388,11 @@ public actor GuideStore {
     /// changed. Nil asks nothing, for a caller whose guide is no recorder's, the television's, or its own cache's
     /// by the way it was made: the demo's invented guide, a test's.
     ///
-    /// `device` is which of the household's devices the rows came from, the recorder unless told otherwise. It
-    /// is written down with them, in the same transaction, and is what the cache then says of the type
-    /// (`GuideCounts.givenBy`).
+    /// `device` is which of the household's devices the rows came from, and whose `recorder` is. It is written down
+    /// with them, in the same transaction, and is what the cache then says of the type (`GuideCounts.givenBy`).
     @discardableResult
     public func replace(_ services: [GuideService], broadcasting: String, from recorder: RecorderDescription? = nil,
-                        givenBy device: DeviceSlot = .recorder, at now: Date = Date()) throws -> Int {
+                        givenBy device: DeviceSlot, at now: Date = Date()) throws -> Int {
         var programs: [[SqlValue]] = []
         for service in services {
             for program in service.programs {
@@ -418,7 +417,7 @@ public actor GuideStore {
         }
 
         return try db.transaction {
-            try refuseAGuide(from: recorder)
+            try refuseAGuide(from: recorder, in: device)
             try db.run("DELETE FROM programs WHERE bt=?", [.text(broadcasting)])
             try db.run("DELETE FROM channels WHERE bt=?", [.text(broadcasting)])
             try db.insertMany("INSERT INTO channels (bt, service_id, name, sort) VALUES (?,?,?,?)", channels)
@@ -434,25 +433,36 @@ public actor GuideStore {
     /// that kind of tuner, a recorder's file not built yet -- so that the type counts as answered for: a
     /// recorder is then not asked for it again on every connect until it next rebuilds its files
     /// (`GuideRefresh.staleTypes`). What is cached for it is left as it is, where it is what that device gave;
-    /// what the other device gave goes (`empty`), in the same transaction, once this device has given a type of
+    /// what another device gave goes (`empty`), in the same transaction, once this device has given a type of
     /// its own (`GuideCounts.given`). A device that has given none -- a recorder with no guide to give at all,
     /// each type answered so -- empties nothing: it has shown no guide to put in the other's place, and the
     /// other's rows stay under the note. Not in a cache that is another recorder's than the one asked
     /// (`recorder`, as for `replace`): it is not the one that had none to give. `device` is the device that had
-    /// none, the recorder unless told otherwise.
+    /// none. A type nothing is held of is marked as its (`GuideCounts.givenBy`), as one it answered for: with no mark
+    /// it would be the first recorder's, and behind for any other at every connect. Rows with no mark keep none:
+    /// they are the first recorder's.
     public func noteNoGuide(broadcasting: String, from recorder: RecorderDescription? = nil,
-                            notHadBy device: DeviceSlot = .recorder, at now: Date = Date()) throws {
+                            notHadBy device: DeviceSlot, at now: Date = Date()) throws {
         try db.transaction {
-            try refuseAGuide(from: recorder)
+            try refuseAGuide(from: recorder, in: device)
             if try counts().values.contains(where: { $0.given(by: device) }) {
                 try emptyOfTheOthers(broadcasting: broadcasting, notHadBy: device)
+            }
+            if try mark(.givenBy, of: broadcasting) == nil, try holdsNothing(of: broadcasting) {
+                try write(.givenBy, of: broadcasting, device.rawValue)
             }
             try write(.checked, of: broadcasting, RecorderTime.format(now))
         }
     }
 
+    private func holdsNothing(of broadcasting: String) throws -> Bool {
+        try ["channels", "programs"].allSatisfy { table in
+            try db.count("SELECT COUNT(*) FROM \(table) WHERE bt=?", [.text(broadcasting)]) == 0
+        }
+    }
+
     /// Empties one broadcasting type that `device` has no guide of, where what the cache holds of it came from
-    /// the other device: its channels, programmes and logos go, with every mark of when it was fetched, and it
+    /// another device: its channels, programmes and logos go, with every mark of when it was fetched, and it
     /// stands as a type never fetched. A type whose rows `device` gave itself is left as it is.
     ///
     /// One device gives a household's guide. When that device changes, what the other gave stays until this
@@ -467,7 +477,7 @@ public actor GuideStore {
 
     /// The emptying itself, inside the caller's transaction. Which channels the reader hid, and their order,
     /// stay: they are kept by type and service, whichever device gives the guide. So does the device written
-    /// for a type that `device` gave: only `replace` writes one, and it goes with the rows.
+    /// for a type that `device` gave: it goes with the rows.
     private func emptyOfTheOthers(broadcasting: String, notHadBy device: DeviceSlot) throws {
         guard try givenBy(broadcasting) != device else { return }
         for table in ["programs", "channels", "logos"] {
@@ -476,15 +486,15 @@ public actor GuideStore {
         try Self.takeOffTheMarks(of: .only(broadcasting), rowsToo: true, in: db)
     }
 
-    /// Refuses what was fetched from `recorder` in a cache that is another recorder's (`recognises`): a guide
+    /// Refuses what was fetched from `recorder` in a cache whose `slot` is another recorder's (`recognises`): a guide
     /// goes only into the cache of the recorder it was fetched from. The cache is made over when another
     /// recorder describes itself (`claim`), while a file asked of the last one can still be out, and what it
     /// brings would stand in the newcomer's guide, marked as fetched, until the next refresh. Asked inside the
     /// write's own transaction, as `claim` asks again inside its own: another connection may have made the
     /// cache over since the caller last looked. A cache with no owner written down takes it, as `claim` takes
     /// the first to answer, and so does every cache from a recorder that gives no UDN. Nil asks nothing.
-    private func refuseAGuide(from recorder: RecorderDescription?) throws {
-        guard let recorder, try recognises(recorder) == .another else { return }
+    private func refuseAGuide(from recorder: RecorderDescription?, in slot: DeviceSlot) throws {
+        guard let recorder, try recognises(recorder, in: slot) == .another else { return }
         throw CacheIsAnothers()
     }
 
@@ -523,17 +533,18 @@ public actor GuideStore {
         return rewritten
     }
 
-    /// Replaces the station logos held for one broadcasting type; `recorder` as for `replace`.
+    /// Replaces the station logos held for one broadcasting type; `recorder` and
+    /// `device` as for `replace`.
     public func replaceLogos(_ logos: [StationLogo], broadcasting: String,
-                             from recorder: RecorderDescription? = nil) throws {
+                             from recorder: RecorderDescription? = nil, givenBy device: DeviceSlot) throws {
         try replaceLogos(logos.map { (serviceID: $0.serviceID, channelNo: $0.channelNo, png: $0.png) },
-                         broadcasting: broadcasting, from: recorder)
+                         broadcasting: broadcasting, from: recorder, givenBy: device)
     }
 
     public func replaceLogos(_ logos: [(serviceID: Int, channelNo: Int, png: Data)], broadcasting: String,
-                             from recorder: RecorderDescription? = nil) throws {
+                             from recorder: RecorderDescription? = nil, givenBy device: DeviceSlot) throws {
         try db.transaction {
-            try refuseAGuide(from: recorder)
+            try refuseAGuide(from: recorder, in: device)
             try db.run("DELETE FROM logos WHERE bt=?", [.text(broadcasting)])
             try db.insertMany("INSERT OR REPLACE INTO logos (bt, service_id, channel_no, png) VALUES (?,?,?,?)",
                               logos.map { [.text(broadcasting), .integer($0.serviceID), .integer($0.channelNo),
@@ -789,7 +800,7 @@ public actor GuideStore {
         try db.query("SELECT value FROM meta WHERE key=?", [.text(key)]) { $0.string("value") }.first
     }
 
-    /// Which device one type's rows came from (`GuideCounts.givenBy`): the recorder where nothing is written.
+    /// Which device one type's rows came from (`GuideCounts.givenBy`): the first recorder where nothing is written.
     private func givenBy(_ broadcasting: String) throws -> DeviceSlot {
         try mark(.givenBy, of: broadcasting).map(DeviceSlot.init(rawValue:)) ?? .recorder
     }
@@ -816,34 +827,37 @@ public actor GuideStore {
 
     // MARK: - whose cache this is
 
-    /// The UDN of the recorder this cache was filled from. Nil in a cache from before this was written down,
-    /// and in one no recorder has answered for yet.
-    public func owner() throws -> String? {
-        try meta("recorder_udn")
+    /// The UDN of the recorder that what this cache holds of the one saved in `slot` was read from. Nil in a cache
+    /// from before this was written down, and where no recorder has answered in that slot yet.
+    public func owner(of slot: DeviceSlot) throws -> String? {
+        try meta(Self.ownerKey(slot))
     }
 
-    /// Who `description` is to this cache, with nothing changed: see `claim`. For a caller that will not take
-    /// another recorder up by itself -- the overnight run and the Shortcuts action, which have no screen to
-    /// say so on.
-    public func recognises(_ description: RecorderDescription) throws -> Recognition {
-        description.recognised(as: try owner())
+    private static func ownerKey(_ slot: DeviceSlot) -> String { slot.name(for: "recorder_udn") }
+
+    /// Who `description` is to what this cache holds of the recorder in `slot`, with nothing changed: see `claim`. For
+    /// a caller that will not take another recorder up by itself -- the overnight run and the Shortcuts action, which
+    /// have no screen to say so on.
+    public func recognises(_ description: RecorderDescription, in slot: DeviceSlot) throws -> Recognition {
+        description.recognised(as: try owner(of: slot))
     }
 
-    /// Makes the cache the recorder's that has just described itself, and says who it is to it. For every
-    /// attach, before anything of the cache is sent to the recorder or judged against it.
+    /// Makes what the cache holds of the recorder in `slot` the one's that has just described itself there, and says
+    /// who it is to it. For every attach, before anything of the cache is sent to the recorder or judged against it.
     ///
     /// The same recorder, at any address, finds everything as it left it. It is told by reading alone and
     /// nothing is written, so a connect never waits behind another writer for this. Another recorder takes
-    /// the cache over, and in one transaction what the last one left goes -- the programme texts of its
+    /// the slot over, and in one transaction what the last one left goes -- the programme texts of its
     /// recordings (kept by the recording's number, which each recorder gives out for itself), the guide it
     /// gave with its logos and every mark of each of its types (`takeOffTheMarks`), and the USB disk it was last
-    /// known to have registered (`knownUSBDisk`) -- and every reservation waiting for a recorder is held with
+    /// known to have registered (`knownUSBDisk`) -- and every reservation waiting for that slot is held with
     /// `reason`, as one a recorder refused is, until the reader sends it again. What the reader set stays:
-    /// which channels are hidden, and their order. So does what waits for another device, which one recorder
-    /// taking another's place says nothing about, and so does every type of the guide that the television gave
-    /// (`GuideCounts.givenBy`), rows and marks: it is not what the last recorder left, and where the television
-    /// gives the home's guide no recorder would put it back. A cache written before the device was kept is the
-    /// recorder's in every type, and all of its guide goes.
+    /// which channels are hidden, and their order. So does everything of another slot, a television's and another
+    /// recorder's alike, which one recorder taking another's place in this one says nothing about: what waits for it,
+    /// its recordings' texts, its owner and its disk, and every type of the guide that it gave (`GuideCounts.givenBy`),
+    /// rows and marks. That guide is not what the last recorder left, and where the television gives the home's guide
+    /// no recorder would put it back. A cache written before the device was kept is the first recorder's in every type,
+    /// and all of its guide goes with that one.
     ///
     /// A cache from before its owner was written down does not say whose it is, and nothing is guessed: the
     /// first to answer is put down as its owner and finds it as it is. (The MAC kept for waking would tell
@@ -852,38 +866,39 @@ public actor GuideStore {
     /// recorder -- and then such a cache is taken over all the same. An owner that is written down counts,
     /// whatever the caller says.
     @discardableResult
-    public func claim(for description: RecorderDescription, holdingTheQueueWith reason: String? = nil,
+    public func claim(for description: RecorderDescription, in slot: DeviceSlot,
+                      holdingTheQueueWith reason: String? = nil,
                       knownToBeAnother: Bool = false) throws -> Recognition {
         // Whom a cache with no owner is taken from, when the caller knows. One with no name to be put down
         // under takes nothing over.
         func judged(_ asked: Recognition) -> Recognition {
             asked == .first && knownToBeAnother && !description.udn.isEmpty ? .another : asked
         }
-        let asked = judged(try recognises(description))
+        let asked = judged(try recognises(description, in: slot))
         guard asked == .another || (asked == .first && !description.udn.isEmpty) else { return asked }
         return try db.transaction {
             // Asked again inside: another connection may have written an owner down since.
-            let who = judged(try recognises(description))
+            let who = judged(try recognises(description, in: slot))
             if who == .another {
-                try db.run("DELETE FROM title_summaries")
-                // The types the television gave stay, rows and marks; every other type's go.
-                let kept = try Codes.epgFiles.keys.filter { try givenBy($0) == .tv }
+                try db.run("DELETE FROM title_summaries WHERE slot = ?", [.text(slot.rawValue)])
+                // The types another device gave stay, rows and marks; those this slot's gave go.
+                let kept = try Codes.epgFiles.keys.filter { try givenBy($0) != slot }
                 let holes = kept.map { _ in "?" }.joined(separator: ",")
                 for table in ["programs", "channels", "logos"] {
                     try db.run("DELETE FROM \(table) WHERE bt NOT IN (\(holes))", kept.map { .text($0) })
                 }
                 try Self.takeOffTheMarks(of: .allBut(kept), rowsToo: true, in: db)
-                try db.run("DELETE FROM meta WHERE key=?", [.text(Self.knownUSBDiskKey)])
+                try db.run("DELETE FROM meta WHERE key=?", [.text(Self.knownUSBDiskKey(slot))])
                 if let reason {
                     try db.run("UPDATE pending_reservations SET problem = ?, hold = ? WHERE target = ?",
                                [.text(reason), .text(PendingReservation.Hold.forAnotherRecorder.rawValue),
-                                .text(DeviceSlot.recorder.rawValue)])
+                                .text(slot.rawValue)])
                 }
             }
             // It has a name to write: one without is the first or the same, and did not get here.
             if who != .same {
-                try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('recorder_udn', ?)",
-                           [.text(description.udn)])
+                try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                           [.text(Self.ownerKey(slot)), .text(description.udn)])
             }
             return who
         }
@@ -891,27 +906,27 @@ public actor GuideStore {
 
     // MARK: - the disk in the recorder's USB slot
 
-    /// The USB disk the recorder this cache is of was last known to have registered, or nil. Kept here, with what
+    /// The USB disk the recorder in `slot` was last known to have registered, or nil. Kept here, with what
     /// else the cache holds of that recorder, for the first attach after a launch: that is usually one that woke
     /// the recorder, and right after a waking the slot answers as if no disk were registered (`RecorderDriver`).
     /// It goes to no other recorder (`claim`). What cannot be read back counts as none.
-    public func knownUSBDisk() throws -> RecorderDisk? {
-        guard let text = try meta(Self.knownUSBDiskKey) else { return nil }
+    public func knownUSBDisk(in slot: DeviceSlot) throws -> RecorderDisk? {
+        guard let text = try meta(Self.knownUSBDiskKey(slot)) else { return nil }
         return try? JSONDecoder().decode(RecorderDisk.self, from: Data(text.utf8))
     }
 
-    /// Keeps `disk` as the USB disk known, or keeps none.
-    public func keep(knownUSBDisk disk: RecorderDisk?) throws {
+    /// Keeps `disk` as the USB disk known of the recorder in `slot`, or keeps none.
+    public func keep(knownUSBDisk disk: RecorderDisk?, in slot: DeviceSlot) throws {
         guard let disk else {
-            try db.run("DELETE FROM meta WHERE key=?", [.text(Self.knownUSBDiskKey)])
+            try db.run("DELETE FROM meta WHERE key=?", [.text(Self.knownUSBDiskKey(slot))])
             return
         }
         let text = String(decoding: try JSONEncoder().encode(disk), as: UTF8.self)
         try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-                   [.text(Self.knownUSBDiskKey), .text(text)])
+                   [.text(Self.knownUSBDiskKey(slot)), .text(text)])
     }
 
-    private static let knownUSBDiskKey = "usb_disk"
+    private static func knownUSBDiskKey(_ slot: DeviceSlot) -> String { slot.name(for: "usb_disk") }
 
     // MARK: - reservations waiting for the recorder
 

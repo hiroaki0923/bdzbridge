@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// Checks against the helper on a real television, sent by the client and the transport the app sends with,
 /// and skipped unless `TV_HOST` names one on the LAN:

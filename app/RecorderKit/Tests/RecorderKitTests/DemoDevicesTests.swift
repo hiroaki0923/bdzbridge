@@ -1,5 +1,6 @@
 import XCTest
 @testable import RecorderKit
+import RecorderKitTesting
 
 /// The demo's surroundings (`DemoDevices.swift`): its guide written into a cache, and its devices as a search
 /// meets them.

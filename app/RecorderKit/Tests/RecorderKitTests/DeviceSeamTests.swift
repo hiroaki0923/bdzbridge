@@ -193,6 +193,7 @@ private struct Kind {
 
 /// A device with nothing of a recorder about it: it is probed, asked for guides and reserved on.
 private actor OtherDevice: GuideSource, ReservationTarget {
+    nonisolated let slot = DeviceSlot.recorder
     private(set) var probeTimeouts: [TimeInterval] = []
     private(set) var created: [ReservationRequest] = []
     private(set) var guidesAsked: [String] = []

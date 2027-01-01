@@ -136,7 +136,7 @@ final class ByItsTimesTests: XCTestCase {
         let one = Self.held(5).row, later = Self.held(6, from: 600, programme: 50101).row
         let stops = TVDriver.wouldStop(naming: [losing])
         XCTAssertTrue(stops.hasSuffix(Self.tail))
-        XCTAssertNil(TVDriver.question(overlapping: [], naming: []))
+        XCTAssertNil(TVDriver.question(overlapping: [], naming: [], on: .tv))
         let cases: [(over: [TVScheduleRow], named: [TVScheduleRow], reason: String, hold: PendingReservation.Hold)] = [
             ([one, later], [], Self.over(["21:00", "21:10"], on: "テレビ") + Self.tail, .forWhatItOverlaps),
             ([later], [], Self.over(["21:10"], on: "テレビ") + Self.tail, .forWhatItOverlaps),
@@ -144,7 +144,7 @@ final class ByItsTimesTests: XCTestCase {
             ([one], [losing], Self.over(["21:00"], on: "テレビ") + stops, .forWhatItOverlaps),
         ]
         for (over, named, reason, hold) in cases {
-            let asked = try XCTUnwrap(TVDriver.question(overlapping: over, naming: named))
+            let asked = try XCTUnwrap(TVDriver.question(overlapping: over, naming: named, on: .tv))
             XCTAssertEqual(asked.reason, reason)
             XCTAssertEqual(asked.hold, hold)
             XCTAssertEqual(pending(problem: reason, hold: hold).question, String(reason.dropLast(Self.tail.count)))

@@ -34,13 +34,13 @@ public final class GroupSheetState {
     public init(group: TitleGroup, model: AppModel) {
         self.group = group
         self.model = model
-        letGoAsMade = model.timesLetGo(of: .recorder)
+        letGoAsMade = model.timesLetGo(of: model.recorderSlot)
     }
 
     /// Set once the page is to close: the recorder's lists were let go of since it was made
     /// (`AppModel.timesLetGo(of:)`), whatever devices its rows are of. The television's going takes that
     /// television's rows off the page and leaves it open.
-    public var done: Bool { model.timesLetGo(of: .recorder) != letGoAsMade }
+    public var done: Bool { model.timesLetGo(of: model.recorderSlot) != letGoAsMade }
 
     /// The programme's recordings, through the screen's filters and in its order.
     public var members: [RecordedTitle] { model.members(of: group) }

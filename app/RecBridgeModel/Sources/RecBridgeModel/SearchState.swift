@@ -365,7 +365,7 @@ public final class SearchState {
     /// The television's, apart from the recorder's, as on their own tabs: that one asks the recorder, and is not to
     /// run again for anything that becomes of the television.
     public func readTheTelevisionsList() async {
-        if scope == .reservations { await model.loadReservations(of: .tv) }
+        if scope == .reservations { await model.loadTVReservations() }
         if scope == .recordings { await model.loadTVTitles() }
     }
 }

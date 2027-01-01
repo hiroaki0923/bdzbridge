@@ -25,7 +25,8 @@ public enum TVDiscovery {
                              timeout: TimeInterval = Discovery.probeTimeout) async -> TVSighting? {
         await Discovery.raced(timeout) {
             await leftWhenCancelled { () -> TVSighting? in
-                let client = ScalarClient(host: host, transport: transport, credentials: MemoryTVCredentials())
+                let client = ScalarClient(host: host, slot: .notSaved(.television), transport: transport,
+                                          credentials: MemoryTVCredentials())
                 guard let television = try? await client.interface(timeout: timeout),
                       television.isTelevision else { return nil }
                 return TVSighting(host: host, model: television.modelName)
@@ -44,7 +45,8 @@ public enum TVDiscovery {
         let found = await Discovery.look(hosts: hosts, atOnce: atOnce, until: { _ in true }) { host in
             await Discovery.raced(timeout) {
                 await leftWhenCancelled { () -> String? in
-                    let client = ScalarClient(host: host, transport: transport, credentials: MemoryTVCredentials())
+                    let client = ScalarClient(host: host, slot: .notSaved(.television), transport: transport,
+                                          credentials: MemoryTVCredentials())
                     guard let given = try? await client.wakeOnLANAddress(timeout: timeout),
                           WakeOnLan.normalise(given) == wanted else { return nil }
                     return host

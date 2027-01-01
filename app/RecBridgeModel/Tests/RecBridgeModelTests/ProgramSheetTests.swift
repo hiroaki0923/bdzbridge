@@ -869,7 +869,7 @@ final class ProgramSheetTests: XCTestCase {
         XCTAssertEqual(sheet.viewingWaiting, row)
         XCTAssertFalse(sheet.offersAViewingReservation)
         XCTAssertEqual(sheet.watchingPlace, .viewingWaiting(row))
-        XCTAssertNil(sheet.waiting(on: .tv), "the viewing reservation was taken for the television's recording")
+        XCTAssertNil(sheet.waiting(on: .television), "the viewing reservation was taken for the television's recording")
         XCTAssertEqual(ProgramSheetState.viewingWaitingLine, "視聴予約は送信待ちです")
         XCTAssertEqual(GuideMark(reservation: model.reservation(for: program), pending: model.pending(for: program)),
                        GuideMark(reservation: nil, pending: row))

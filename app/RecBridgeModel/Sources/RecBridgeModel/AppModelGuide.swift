@@ -43,7 +43,7 @@ extension AppModel {
     /// The broadcasting types the recorder has not been asked for since it last rebuilt its guide files, or
     /// never, and those whose rows the television gave: the ones worth fetching again from the recorder
     /// (`GuideRefresh.staleTypes`).
-    var staleBroadcastingTypes: [String] { GuideRefresh.staleTypes(counts) }
+    var staleBroadcastingTypes: [String] { GuideRefresh.staleTypes(counts, of: recorderSlot) }
 
     /// Whether the recorder's guide is to be fetched with nobody having pressed, as a connect to it ends
     /// (`RecorderHost.reached`): the recorder gives this home's guide (`guideSource`), and a broadcasting type

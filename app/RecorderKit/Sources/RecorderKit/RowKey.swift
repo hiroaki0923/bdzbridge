@@ -29,7 +29,8 @@ extension DeviceSlot {
     var front: String { rawValue + Self.bar }
 
     /// A waiting row's id as it is made now, of one that may have been kept by a version whose recorder's rows went
-    /// by their programme alone, with no slot in front. Such an id has no bar at all: it is numbers and a time.
+    /// by their programme alone, with no slot in front: the first recorder's, the only one such a version
+    /// had. Such an id has no bar at all: it is numbers and a time.
     static func keyAsMadeNow(of id: String) -> String {
         id.contains(bar) ? id : recorder.key(id)
     }

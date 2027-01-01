@@ -45,7 +45,8 @@ public enum XsrsParse {
         )
     }
 
-    public static func reservation(_ item: XmlNode) -> Reservation? {
+    /// A reservation of the recorder in `slot`.
+    public static func reservation(_ item: XmlNode, of slot: DeviceSlot) -> Reservation? {
         guard let start = RecorderTime.parse(item.childText("scheduledStartDateTime")) else { return nil }
         let channel = item.child("scheduledChannelID")
         let size = item.childText("recordSize")
@@ -64,11 +65,13 @@ public enum XsrsParse {
             destination: item.childText("recordDestinationID", default: RecorderDisk.internalID),
             sizeMB: size.isEmpty ? nil : Int(size),
             creator: item.childText("reservationCreatorID").isEmpty ? nil : item.childText("reservationCreatorID"),
-            genreCode: genreCode(item)
+            genreCode: genreCode(item),
+            device: slot
         )
     }
 
-    public static func title(_ item: XmlNode) -> RecordedTitle? {
+    /// A recording of the recorder in `slot`.
+    public static func title(_ item: XmlNode, of slot: DeviceSlot) -> RecordedTitle? {
         guard let start = RecorderTime.parse(item.childText("scheduledStartDateTime")) else { return nil }
         let channel = item.child("scheduledChannelID")
         let size = item.childText("recordSize")
@@ -91,7 +94,8 @@ public enum XsrsParse {
             genreCode: genreCode(item),
             // "notplayed" is what a recording that was never opened carries here.
             lastPlayed: playbackText.first?.isNumber == true ? RecorderTime.parse(playbackText) : nil,
-            resumeSec: resume.allSatisfy(\.isNumber) && !resume.isEmpty ? Int(resume) : nil
+            resumeSec: resume.allSatisfy(\.isNumber) && !resume.isEmpty ? Int(resume) : nil,
+            device: slot
         )
     }
 

@@ -72,15 +72,15 @@ public struct PickedTimes: Equatable, Sendable {
              warning: false)
     }
 
-    /// What a reservation by time at the start can be given on `device`, as its driver offers it: never the repeat by
-    /// the programme's name.
-    func repeats(on device: DeviceSlot?) -> [String] {
-        device == .tv ? TVDriver.repeats(byTimeAt: start) : RecorderDriver.repeats(byTimeAt: start)
+    /// What a reservation by time at the start can be given on a device of `kind`, as its driver offers it: never the
+    /// repeat by the programme's name.
+    func repeats(onA kind: DeviceKind?) -> [String] {
+        kind == .television ? TVDriver.repeats(byTimeAt: start) : RecorderDriver.repeats(byTimeAt: start)
     }
 
     /// `repeating` as it stands for the start: a repeat not offered for it, another weekday's for one, goes back to
     /// none.
-    func keeping(_ repeating: String, on device: DeviceSlot?) -> String {
-        repeats(on: device).contains(repeating) ? repeating : "none"
+    func keeping(_ repeating: String, onA kind: DeviceKind?) -> String {
+        repeats(onA: kind).contains(repeating) ? repeating : "none"
     }
 }
